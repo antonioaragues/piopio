@@ -118,7 +118,7 @@ export class WorkshopService {
 			// Answered already: what's left of the request is nothing's input.
 			if (over) return;
 			try {
-				const m = JSON.parse(line) as WorkshopRequest & { in?: string; eof?: true; kill?: true };
+				const m = JSON.parse(line) as WorkshopRequest & { in?: string; eof?: true; kill?: true; term?: true };
 				if (child) {
 					if (m.in && !child.stdin!.write(Buffer.from(m.in, "base64"))) {
 						socket.pause();
@@ -126,6 +126,7 @@ export class WorkshopService {
 					}
 					if (m.eof) child.stdin!.end();
 					if (m.kill) killGroup(child);
+					if (m.term) killGroup(child, "SIGTERM");
 					return;
 				}
 				if (m.hello) return void end({ protocol: WORKSHOP_PROTOCOL });
@@ -165,10 +166,10 @@ export class WorkshopService {
 	}
 }
 
-function killGroup(child: ChildProcess): void {
+function killGroup(child: ChildProcess, signal: "SIGTERM" | "SIGKILL" = "SIGKILL"): void {
 	if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
 	try {
-		process.kill(-child.pid, "SIGKILL");
+		process.kill(-child.pid, signal);
 	} catch {
 		// Already gone.
 	}

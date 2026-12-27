@@ -1,5 +1,5 @@
 /** Build runtime: one pi-coding-agent SDK session, persisted as a pi CLI-compatible JSONL file. */
-import { readWorkshopFolder, readWorkshopNotes, workshopToolsExtension } from "../workshop/build.js";
+import { readWorkshopFolder, readWorkshopNotes, runWorkshopCheck, workshopLaunch, workshopToolsExtension } from "../workshop/build.js";
 import type { WorkshopProjects } from "../workshop/projects.js";
 import { codingConnectorsExtension } from "../connectors/extension.js";
 import type { Revised } from "../connectors/revised.js";
@@ -103,7 +103,7 @@ export type BuildOpenOptions = {
 	/** Whether it's on in Settings, read whenever the session loads its extensions. */
 	computerEnabled?: () => boolean;
 	/** The check after the agent's edits (05-build "Diagnostics"): the command for this folder, or undefined for none. */
-	checkCommand?: (cwd: string) => string | undefined;
+	checkCommand?: (cwd: string) => string | undefined | Promise<string | undefined>;
 	/** A Build session in a project that builds for iOS, on a Mac: the iOS Simulator's tools (roadmap PAR9). */
 	simulator?: boolean;
 	/** A Build session in a project: the browser has the project preview (docs/spec/22 §6). */
@@ -251,7 +251,7 @@ export class BuildRuntime implements Runtime {
 		const broker = new PromptBroker();
 		if (o.unattended) broker.answerUnattended = o.unattended;
 		// Commands the agent leaves running (05-build §9 TM4).
-		const processes = new ProcessManager();
+		const processes = new ProcessManager(o.workshop ? workshopLaunch(o.workshop, () => filter!) : undefined);
 		let runtime: BuildRuntime | undefined;
 		let planHandle: PlanHandle | undefined;
 		const agentDir = o.piAgentDir ?? getAgentDir();
@@ -305,7 +305,8 @@ export class BuildRuntime implements Runtime {
 		};
 		/** A command of the project's (its check, Setup, a simulator build), confined as the session's own are. */
 		const projectCommand = (command: string, cwd: string) =>
-			projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), ...(o.signedOut ? { signedOut: true } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
+			// The workshop confines it, and it runs only there (`processes` starts it).
+			o.workshop ? command : projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), ...(o.signedOut ? { signedOut: true } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
 		// Started now when it's filtered or off, so the check after edits (which can't wait) finds it running.
 		if (networkMode() !== "open" && !o.workshop) await network().catch(() => undefined);
 		if (o.workshop) filter = makeFilter();
@@ -373,7 +374,7 @@ export class BuildRuntime implements Runtime {
 				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from, o.consult.reserved)] : []),
 				handNoteExtension(() => runtime),
 				// Full access runs commands as before; otherwise they write only inside the project.
-				...(o.workshop ? [workshopToolsExtension(o.workshop, o.cwd, { ownFolders: skillFolders, network: filter! })] : [sandboxExtension(
+				...(o.workshop ? [workshopToolsExtension(o.workshop, o.cwd, { ownFolders: skillFolders, network: filter!, processes: () => processes })] : [sandboxExtension(
 					{
 						enabled: () => (o.sandbox?.() ?? true) && o.approvals.mode() !== "full_auto",
 						// Linked folders that can be edited are writable like the project's own (18 §18).
@@ -382,8 +383,8 @@ export class BuildRuntime implements Runtime {
 						...(o.signedOut ? { signedOut: true } : {}),
 					},
 					{ shellPath: () => settingsManager.getShellPath(), processes: () => processes },
-				),
-				backgroundExtension(() => processes)]),
+				)]),
+				backgroundExtension(() => processes),
 				approvalsExtension({
 					mode: o.approvals.mode,
 					// Host rules are the network filter's (docs/spec/39), not a tool's.
@@ -479,13 +480,14 @@ export class BuildRuntime implements Runtime {
 				// approvals and plan mode: it runs the check as a baseline on the first edit's tool_call, and pi stops at
 				// the first handler that blocks, so a denied or plan-mode edit never runs the project's scripts
 				// (re-audit 2026-11-25 V2). Keep it after every extension that can block an edit.
-				...(o.checkCommand && !o.workshop
+				...(o.checkCommand
 					? [
 							diagnosticsExtension({
 								command: o.checkCommand,
 								shell: () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh",
 								// Filtered (or off) like the session's commands: through its proxy, or nowhere outside this Mac.
 								wrap: projectCommand,
+								...(o.workshop ? { run: (command: string, cwd: string, signal?: AbortSignal) => runWorkshopCheck(o.workshop!, filter!, command, cwd, signal) } : {}),
 							}),
 						]
 					: []),

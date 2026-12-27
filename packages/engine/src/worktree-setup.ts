@@ -11,8 +11,8 @@
 import { execFile } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { ProcessManager } from "@piopio/pi-extensions";
-import { addWorktree, mergeWorktree, removeWorktree } from "./git.js";
+import { type Launch, ProcessManager } from "@piopio/pi-extensions";
+import { addWorktree, inWorkshop, mergeWorktree, removeWorktree } from "./git.js";
 import { gitKey, oneAtATime } from "./sessions/one-at-a-time.js";
 
 /** Folders copied from the main checkout as clones before Setup (PJ5), at the root and in the folders under it. */
@@ -53,6 +53,8 @@ export type WorktreeHost = {
 	/** The command line that runs `command` in `cwd` as the project's commands run (`projectCommandLine`). */
 	commandLine(command: string, cwd: string, repo: string): string;
 	shell: string;
+	/** Where it runs when that isn't this machine (a server's workshop). */
+	launch?(repo: string): Launch | undefined;
 };
 
 /** Where a script runs: a session's background commands (shown as a terminal tab), or a manager of its own. */
@@ -65,8 +67,8 @@ const UNTRUSTED: ScriptOutcome = { ...NOTHING, ok: false, skipped: "untrusted" }
  * Runs `commandLine` (`command`, confined) in `cwd` as a background command marked as the `script`, and waits for it to
  * end, `timeoutMs` to pass (it's stopped, with what it started) or `signal` to abort.
  */
-export async function runScript(command: string, commandLine: string, cwd: string, o: { shell: string; script: "setup" | "archive"; timeoutMs: number; processes?: ProcessManager; signal?: AbortSignal }): Promise<ScriptOutcome> {
-	const processes = o.processes ?? new ProcessManager();
+export async function runScript(command: string, commandLine: string, cwd: string, o: { shell: string; script: "setup" | "archive"; timeoutMs: number; processes?: ProcessManager; launch?: Launch | undefined; signal?: AbortSignal }): Promise<ScriptOutcome> {
+	const processes = o.processes ?? new ProcessManager(o.launch);
 	const started = Date.now();
 	const p = processes.start(command, commandLine, cwd, { shell: o.shell, description: o.script === "setup" ? "Setup" : "Archive", script: o.script });
 	const end = await processes.wait(p.id, { ms: o.timeoutMs, ...(o.signal ? { signal: o.signal } : {}) });
@@ -178,16 +180,16 @@ export async function runSetup(repo: string, worktree: string, host: WorktreeHos
 	const scripts = host.scripts(repo);
 	if (!scripts.setup) return { ...NOTHING, cloned };
 	if (!scripts.trusted) return { ...UNTRUSTED, cloned };
-	const outcome = await runScript(scripts.setup, host.commandLine(scripts.setup, worktree, repo), worktree, { shell: host.shell, script: "setup", timeoutMs: run.timeoutMs ?? SETUP_TIMEOUT_MS, ...(run.processes ? { processes: run.processes } : {}), ...(run.signal ? { signal: run.signal } : {}) });
+	const outcome = await runScript(scripts.setup, host.commandLine(scripts.setup, worktree, repo), worktree, { shell: host.shell, script: "setup", launch: host.launch?.(repo), timeoutMs: run.timeoutMs ?? SETUP_TIMEOUT_MS, ...(run.processes ? { processes: run.processes } : {}), ...(run.signal ? { signal: run.signal } : {}) });
 	return { ...outcome, cloned };
 }
 
 /** The project's Archive in a worktree about to go (PJ1, PJ8), when it has one and is trusted; 2 minutes at most. */
 export async function runArchive(repo: string, worktree: string, host: WorktreeHost, run: ScriptRun = {}): Promise<ScriptOutcome> {
 	const scripts = host.scripts(repo);
-	if (!scripts.archive || !existsSync(worktree)) return NOTHING;
+	if (!scripts.archive || (!inWorkshop(worktree) && !existsSync(worktree))) return NOTHING;
 	if (!scripts.trusted) return UNTRUSTED;
-	return runScript(scripts.archive, host.commandLine(scripts.archive, worktree, repo), worktree, { shell: host.shell, script: "archive", timeoutMs: run.timeoutMs ?? ARCHIVE_TIMEOUT_MS, ...(run.processes ? { processes: run.processes } : {}), ...(run.signal ? { signal: run.signal } : {}) });
+	return runScript(scripts.archive, host.commandLine(scripts.archive, worktree, repo), worktree, { shell: host.shell, script: "archive", launch: host.launch?.(repo), timeoutMs: run.timeoutMs ?? ARCHIVE_TIMEOUT_MS, ...(run.processes ? { processes: run.processes } : {}), ...(run.signal ? { signal: run.signal } : {}) });
 }
 
 /**

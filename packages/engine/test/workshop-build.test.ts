@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { type Context, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
@@ -10,6 +10,7 @@ import { gitThrough } from "../src/git.js";
 import { enginePaths } from "../src/paths.js";
 import { BuildRuntime } from "../src/runtimes/build.js";
 import { Engine } from "../src/server.js";
+import { workshopCheck } from "../src/workshop/build.js";
 import { Workshop } from "../src/workshop/client.js";
 import { WorkshopProjects } from "../src/workshop/projects.js";
 import { WorkshopService } from "../src/workshop/service.js";
@@ -23,7 +24,7 @@ afterEach(async () => {
 	gitThrough(undefined);
 });
 
-async function made(o: { trusted: boolean; mode?: "auto_edit" | "read_only"; before?: (cwd: string, agentDir: string) => void }) {
+async function made(o: { trusted: boolean; mode?: "auto_edit" | "read_only"; before?: (cwd: string, agentDir: string) => void; check?: (projects: WorkshopProjects, cwd: string) => Promise<string | undefined> }) {
 	const home = realpathSync(mkdtempSync(join(tmpdir(), "pb-")));
 	const at = { exec: join(home, "e.sock"), proxy: join(home, "p.sock") };
 	const workshop = new Workshop(at);
@@ -55,6 +56,7 @@ async function made(o: { trusted: boolean; mode?: "auto_edit" | "read_only"; bef
 		checkpoints: new CheckpointStore(join(home, "checkpoints")),
 		plan: { initial: () => false },
 		workshop: projects,
+		...(o.check ? { checkCommand: () => o.check!(projects, cwd) } : {}),
 	});
 	/** Has the model call these tools, one after another, and gives what each answered. */
 	const calls = async (...list: [string, object][]) => {
@@ -147,3 +149,34 @@ test.skipIf(!hasRg)("Read only still holds there: it looks, and changes nothing"
 	expect(wrote).not.toContain("Successfully");
 	expect(existsSync(join(a.cwd, "b.txt"))).toBe(false);
 });
+
+test("a command left running there: its first output and address, read later, and stopped with what it started", async () => {
+	const a = await made({ trusted: true, mode: "full_auto" });
+	const script = "trap 'echo bye > ended; exit 0' TERM; echo \"key=$WORKSHOP_TEST_KEY at http://localhost:5173/\"; sleep 300 & echo $! > child; wait";
+	process.env.WORKSHOP_TEST_KEY = "s3cret";
+	const [started, listed] = await a.calls(["bash", { command: script, background: true, description: "Starting the server" }], ["process_list", {}]);
+	delete process.env.WORKSHOP_TEST_KEY;
+	expect(started).toContain("key= at http://localhost:5173/");
+	expect(listed).toMatch(/running · Starting the server/);
+	const [running] = a.runtime.runningProcesses();
+	// Its address is the workshop's: nothing of this machine to preview.
+	expect(await a.runtime.previewPorts()).toEqual([]);
+	const child = Number(readFileSync(join(a.cwd, "child"), "utf8"));
+	expect((await a.runtime.processStop(running!.id)).process.status).toBe("stopped");
+	expect(readFileSync(join(a.cwd, "ended"), "utf8")).toBe("bye\n");
+	await expect.poll(() => { try { process.kill(child, 0); return true; } catch { return false; } }).toBe(false);
+});
+
+test("the project's check runs there after its edits, and a new problem goes back to it", async () => {
+	const a = await made({
+		trusted: true,
+		check: workshopCheck,
+		before: (cwd) => {
+			writeFileSync(join(cwd, "package.json"), JSON.stringify({ scripts: { typecheck: "sh check.sh" } }, null, 2));
+			writeFileSync(join(cwd, "check.sh"), "grep -q bad a.ts && { echo 'a.ts(1,1): error TS1: bad'; exit 2; }; exit 0\n");
+			writeFileSync(join(cwd, "a.ts"), "fine\n");
+		},
+	});
+	await a.calls(["write", { path: "a.ts", content: "bad\n" }]);
+	await expect.poll(() => a.runtime.snapshot().items.some((i) => JSON.stringify(i).includes("Checked with npm run typecheck")), { timeout: 10_000 }).toBe(true);
+}, 20_000);

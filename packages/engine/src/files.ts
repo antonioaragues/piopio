@@ -4,9 +4,11 @@
  */
 import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { git } from "./git.js";
+import { git, workshopOf } from "./git.js";
 import { EngineError } from "./models.js";
 import { under, within } from "@piopio/pi-extensions";
+import type { WorkshopProjects } from "./workshop/projects.js";
+import { quote } from "./workshop/tools.js";
 
 const SKIP = new Set([".git", "node_modules", ".build", "DerivedData", "dist", "build", ".next", ".venv", "venv", "__pycache__", ".turbo", ".cache"]);
 const MAX_FILES = 50_000;
@@ -91,6 +93,14 @@ const MAX_READ = 2 * 1024 * 1024;
  */
 export async function readProjectFile(cwd: string, path: string): Promise<{ content: string; size: number; truncated: boolean; binary: boolean }> {
 	const full = inside(cwd, path);
+	const there = workshopOf(cwd);
+	if (there) {
+		const out = await thereIn(there, cwd, path, `[ -e "$r" ] || exit 44; [ -f "$r" ] || exit 46; wc -c < "$r" && head -c ${MAX_READ} -- "$r"`);
+		const at = out.indexOf(10);
+		const [size, buffer] = [Number(out.subarray(0, at).toString()), out.subarray(at + 1)];
+		if (buffer.subarray(0, 8000).includes(0)) return { content: "", size, truncated: false, binary: true };
+		return { content: buffer.toString("utf8"), size, truncated: size > MAX_READ, binary: false };
+	}
 	if (!within(full, cwd)) throw new EngineError("INVALID", "That file is a link to somewhere outside the project; open it there.");
 	const { readFile, stat } = await import("node:fs/promises");
 	const info = await stat(full).catch(() => {
@@ -110,9 +120,21 @@ export async function readProjectFile(cwd: string, path: string): Promise<{ cont
  */
 export async function writeProjectFile(cwd: string, path: string, content: string): Promise<void> {
 	const full = inside(cwd, path);
+	const there = workshopOf(cwd);
+	if (there) return void (await thereIn(there, cwd, path, `cat > "$r"`, content));
 	if (!within(full, cwd)) throw new EngineError("INVALID", "That file is a link to somewhere outside the project; edit it there.");
 	const { writeFile } = await import("node:fs/promises");
 	await writeFile(full, content);
+}
+
+/** Runs `script` on a file of a project of the workshop, `$r` where it really is, which has to be in its folder. */
+async function thereIn(there: WorkshopProjects, cwd: string, path: string, script: string, input = ""): Promise<Buffer> {
+	const r = await there.workshop.run(there.projectAt(cwd)!, `p=${quote(`./${path}`)}; root=$(realpath .); if [ -e "$p" ] || [ -L "$p" ]; then r=$(realpath -- "$p") || exit 44; else d=$(realpath -- "$(dirname -- "$p")") || exit 44; r="$d/$(basename -- "$p")"; fi\ncase "$r" in "$root"/*) ;; *) exit 45;; esac\n${script}`, { cwd, input, timeoutMs: 60_000 });
+	if (r.exit === 0) return r.out;
+	if (r.exit === 45) throw new EngineError("INVALID", "That file is a link to somewhere outside the project; open it there.");
+	if (r.exit === 44) throw new EngineError("NOT_FOUND", `No file ${path}`);
+	if (r.exit === 46) throw new EngineError("INVALID", `${path} isn't a file.`);
+	throw new EngineError("INVALID", r.err.toString().trim() || `${path} couldn't be opened in the workshop.`);
 }
 
 /** `path` resolved in `cwd`, refused when it's spelled outside it ("../x", "/etc"); callers that open it check `within` too. */

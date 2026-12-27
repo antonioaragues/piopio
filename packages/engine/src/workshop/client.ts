@@ -18,6 +18,8 @@ export type WorkshopRunOptions = {
 	env?: Record<string, string>;
 	input?: string | Buffer;
 	signal?: AbortSignal;
+	/** Asks it to end (SIGTERM to all it started); a workshop from before this only knows `signal`. */
+	terminate?: AbortSignal;
 	timeoutMs?: number;
 	onOutput?: (chunk: Buffer, from: "out" | "err") => void;
 };
@@ -110,6 +112,7 @@ export class Workshop {
 				then();
 			};
 			o.signal?.addEventListener("abort", kill, { once: true });
+			o.terminate?.addEventListener("abort", () => over || socket.write('{"term":true}\n'), { once: true });
 			socket.on("error", (e) => finish(() => fail(e)));
 			socket.on("close", () => finish(() => fail(new Error("The workshop stopped before the command ended."))));
 			createInterface({ input: socket }).on("error", () => {}).on("line", (line) => {

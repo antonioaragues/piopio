@@ -47,7 +47,12 @@ function watchExit(): void {
 	});
 }
 
-type Entry = { info: BackgroundProcess; child: ChildProcess; buffer: string; dropped: number; read: number; ended: Promise<void> };
+/** A command left running somewhere else (a server's workshop): `kill` reaches everything it started. */
+export type Launched = { kill(signal: "SIGTERM" | "SIGKILL"): void };
+/** Starts a command line there; `onEnd` comes once, with its exit code, or null when there's none. */
+export type Launch = (commandLine: string, cwd: string, env: Record<string, string>, on: { output(data: Buffer): void; end(code: number | null): void }) => Launched;
+
+type Entry = { info: BackgroundProcess; child?: ChildProcess; kill: (signal: NodeJS.Signals) => void; buffer: string; dropped: number; read: number; ended: Promise<void> };
 
 /** The longest `wait` process_output takes, in seconds. */
 export const MAX_WAIT_SECONDS = 300;
@@ -57,8 +62,10 @@ const DEFAULT_UNTIL_SECONDS = 30;
 /** Why a wait for a background command ended. */
 export type WaitEnd = "matched" | "ended" | "timeout" | "aborted";
 
-/** A session's background processes. */
+/** A session's background processes: on this machine, or wherever `launch` starts them. */
 export class ProcessManager {
+	constructor(private readonly launch?: Launch) {}
+
 	private readonly entries = new Map<string, Entry>();
 	private next = 0;
 	/**
@@ -83,26 +90,45 @@ export class ProcessManager {
 		const running = [...this.entries.values()].filter((e) => e.info.status === "running").length;
 		if (running >= MAX_RUNNING) throw new Error(`${MAX_RUNNING} background commands are already running. Stop one with process_stop first.`);
 		const id = `p${++this.next}-${this.tag}`;
-		const child = spawn(options.shell, ["-c", commandLine], { cwd, env: { ...(options.env ?? process.env), FORCE_COLOR: "0", NO_COLOR: "1" }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		const info: BackgroundProcess = { id, command, ...(options.description ? { description: options.description } : {}), cwd, status: "running", startedAt: new Date().toISOString(), urls: [], ...(options.script ? { script: options.script } : {}) };
 		let resolveEnded!: () => void;
-		const entry: Entry = { info, child, buffer: "", dropped: 0, read: 0, ended: new Promise((r) => (resolveEnded = r)) };
+		const entry: Entry = { info, kill: () => {}, buffer: "", dropped: 0, read: 0, ended: new Promise((r) => (resolveEnded = r)) };
 		this.entries.set(id, entry);
-		if (child.pid) {
-			live.add(child.pid);
-			watchExit();
-		}
+		const plain = { FORCE_COLOR: "0", NO_COLOR: "1" };
 		const take = (data: Buffer) => this.append(entry, data.toString("utf8"));
-		child.stdout?.on("data", take);
-		child.stderr?.on("data", take);
-		child.on("error", (error) => this.append(entry, `\n${error.message}\n`));
-		child.on("close", (code) => {
-			if (child.pid) live.delete(child.pid);
+		const close = (code: number | null) => {
 			if (info.status === "running") info.status = "exited";
 			info.exitCode = code;
 			info.endedAt = new Date().toISOString();
 			resolveEnded();
 			this.changed();
+		};
+		if (this.launch) {
+			// Nothing of this machine's environment goes along.
+			const there = this.launch(commandLine, cwd, plain, { output: take, end: close });
+			entry.kill = (signal) => there.kill(signal === "SIGKILL" ? "SIGKILL" : "SIGTERM");
+			this.changed();
+			return { ...info };
+		}
+		const child = spawn(options.shell, ["-c", commandLine], { cwd, env: { ...(options.env ?? process.env), ...plain }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+		entry.child = child;
+		entry.kill = (signal) => {
+			try {
+				if (child.pid) process.kill(-child.pid, signal);
+			} catch {
+				child.kill(signal);
+			}
+		};
+		if (child.pid) {
+			live.add(child.pid);
+			watchExit();
+		}
+		child.stdout?.on("data", take);
+		child.stderr?.on("data", take);
+		child.on("error", (error) => this.append(entry, `\n${error.message}\n`));
+		child.on("close", (code) => {
+			if (child.pid) live.delete(child.pid);
+			close(code);
 		});
 		this.changed();
 		return { ...info };
@@ -151,15 +177,8 @@ export class ProcessManager {
 		const e = this.entry(id);
 		if (e.info.status === "running") {
 			e.info.status = "stopped";
-			const kill = (signal: NodeJS.Signals) => {
-				try {
-					if (e.child.pid) process.kill(-e.child.pid, signal);
-				} catch {
-					e.child.kill(signal);
-				}
-			};
-			kill("SIGTERM");
-			const timer = setTimeout(() => kill("SIGKILL"), graceMs);
+			e.kill("SIGTERM");
+			const timer = setTimeout(() => e.kill("SIGKILL"), graceMs);
 			await e.ended;
 			clearTimeout(timer);
 		}
@@ -203,13 +222,15 @@ export class ProcessManager {
 	 * listen on (`lsof`), for the project preview (docs/spec/22 §6).
 	 */
 	async ports(): Promise<number[]> {
+		// Elsewhere, "localhost" isn't this machine's: nothing here to preview.
+		if (this.launch) return [];
 		const running = [...this.entries.values()].filter((e) => e.info.status === "running");
 		const ports = new Set<number>();
 		for (const e of running) for (const u of e.info.urls) {
 			const port = Number(new URL(u).port || (u.startsWith("https") ? 443 : 80));
 			if (port) ports.add(port);
 		}
-		const groups = running.flatMap((e) => (e.child.pid ? [String(e.child.pid)] : []));
+		const groups = running.flatMap((e) => (e.child?.pid ? [String(e.child.pid)] : []));
 		if (groups.length) {
 			const out = await new Promise<string>((resolve) => execFile("lsof", ["-a", "-nP", "-iTCP", "-sTCP:LISTEN", "-g", groups.join(",")], { timeout: 3000 }, (_e, stdout) => resolve(stdout ?? "")));
 			for (const m of out.matchAll(/:(\d+) \(LISTEN\)/g)) ports.add(Number(m[1]));
@@ -223,6 +244,18 @@ export class ProcessManager {
 
 	private changed(): void {
 		this.onChange?.(this.list());
+	}
+}
+
+/** bash with `background: true`: started, with its first output, or why it didn't. */
+export async function startInBackground(manager: ProcessManager, command: string, commandLine: string, cwd: string, options: { shell: string; description?: string }) {
+	try {
+		const started = manager.start(command, commandLine, cwd, options);
+		await manager.settle(started.id, 2500);
+		const first = manager.output(started.id);
+		return { content: [{ type: "text" as const, text: startedText(first.process, first.text) }], details: { background: first.process } };
+	} catch (error) {
+		return { content: [{ type: "text" as const, text: (error as Error).message }], details: {}, isError: true };
 	}
 }
 

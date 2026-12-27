@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { CheckpointStore } from "../src/checkpoints.js";
+import { listDir, readProjectFile, searchFiles, writeProjectFile } from "../src/files.js";
 import { git, gitThrough, status } from "../src/git.js";
 import { Workshop } from "../src/workshop/client.js";
 import { WorkshopProjects } from "../src/workshop/projects.js";
@@ -172,4 +173,27 @@ test("checkpoints of a project there are kept beside it, and put its files back"
 	expect(readdirSync(join(dir, "projects/shop/checkpoints"))).toHaveLength(1);
 	await store.forget(cwd);
 	expect(readdirSync(join(dir, "projects/shop/checkpoints"))).toEqual([]);
+});
+
+test("its files in the viewer: listed, read and saved there, never through a link that leaves the project", async () => {
+	const { dir, origin, commit, projects } = await made();
+	commit("notes.md", "one\n");
+	const { path: cwd } = await projects.clone("shop", origin);
+	gitThrough(projects);
+	mkdirSync(join(cwd, "src"));
+	writeFileSync(join(cwd, "src/b.bin"), Buffer.from([1, 0, 2]));
+	symlinkSync(join(dir, "origin/notes.md"), join(cwd, "out.md"));
+	symlinkSync("notes.md", join(cwd, "in.md"));
+	expect((await listDir(cwd, "")).map((e) => e.name)).toEqual(["src", "in.md", "notes.md", "out.md"]);
+	expect((await searchFiles(cwd, "bin")).map((m) => m.path)).toEqual(["src/b.bin"]);
+	expect(await readProjectFile(cwd, "in.md")).toEqual({ content: "one\n", size: 4, truncated: false, binary: false });
+	expect(await readProjectFile(cwd, "src/b.bin")).toMatchObject({ binary: true, size: 3 });
+	await writeProjectFile(cwd, "it's new.md", "two\n");
+	expect(readFileSync(join(cwd, "it's new.md"), "utf8")).toBe("two\n");
+	await expect(readProjectFile(cwd, "out.md")).rejects.toThrow(/link to somewhere outside/);
+	await expect(writeProjectFile(cwd, "out.md", "x")).rejects.toThrow(/link to somewhere outside/);
+	await expect(readProjectFile(cwd, "../../x")).rejects.toThrow(/outside the project/);
+	await expect(readProjectFile(cwd, "gone.md")).rejects.toThrow(/No file/);
+	await expect(readProjectFile(cwd, "src")).rejects.toThrow(/isn't a file/);
+	expect(readFileSync(join(origin, "notes.md"), "utf8")).toBe("one\n");
 });

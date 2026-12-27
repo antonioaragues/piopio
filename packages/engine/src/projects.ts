@@ -271,14 +271,17 @@ export class Projects {
 	 * is trusted: not in one whose network is still filtered (docs/spec/39: from elsewhere, not trusted yet), nor in a
 	 * folder that isn't a project unless pi or Claude Code trust it (re-audit 2026-11-25 V2).
 	 */
-	checkFor(cwd: string): string | undefined {
+	checkFor(cwd: string): string | undefined;
+	/** `detect`: for a project whose folder isn't here (a server's workshop). */
+	checkFor<T>(cwd: string, detect: (path: string) => T): T | string | undefined;
+	checkFor(cwd: string, detect: (path: string) => unknown = detectCheck): unknown {
 		const entry = this.entryFor(cwd);
-		if (!entry) return this.trustedElsewhere(cwd) ? detectCheck(cwd) : undefined;
+		if (!entry) return this.trustedElsewhere(cwd) ? detect(cwd) : undefined;
 		if (entry.check !== undefined) return entry.check || undefined;
 		// Filtered (from elsewhere, not trusted yet), or turned off without trusting it: not trusted. The network setting
 		// alone isn't trust: turning a filtered project's network off used to make its scripts run (audit 2026-12-11, M-12).
 		if (entry.network !== undefined && !this.trustedElsewhere(entry.path)) return undefined;
-		return detectCheck(entry.path);
+		return detect(entry.path);
 	}
 
 	rulesFor(cwd: string): ApprovalRule[] {

@@ -2,6 +2,8 @@
  * Session catalog + open runtimes. Phase 0 keeps the catalog in a JSON index;
  * it moves to catalog.db (SQLite + FTS) with the Phase 1 sidebar.
  */
+import { NetworkFilter } from "./network-filter.js";
+import { workshopCheck, workshopLaunch } from "./workshop/build.js";
 import type { WorkshopProjects } from "./workshop/projects.js";
 import { browserCaller, type BrowserCall, type BrowserSites } from "./tools/browser-tools.js";
 import { agentComputerCaller, computerCaller, type AgentComputerCall, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
@@ -136,7 +138,7 @@ export type ApprovalPolicy = {
 	/** What a conversation hears about its pull request (docs/spec/17 §5). */
 	prEventsFor?(cwd: string): "off" | "tell" | "act";
 	/** The check after the agent's edits (05-build "Diagnostics"). */
-	checkFor?(cwd: string): string | undefined;
+	checkFor?<T = string | undefined>(cwd: string, detect?: (path: string) => T): T | string | undefined;
 	/** Its Setup and Archive scripts, and whether it's trusted enough to run them (docs/spec/52 PJ1, PJ3). */
 	scriptsFor?(cwd: string): ProjectScripts & { trusted: boolean };
 };
@@ -1579,8 +1581,7 @@ export class Sessions {
 				await oneAtATime(gitKey(params.cwd!), () => addWorktree(params.cwd!, cwd!, branch, params.startAt ?? base));
 				worktree = { branch: params.workOn.branch, base };
 				// Its clones and Setup script run once, when it opens: in its background commands (docs/spec/52 PJ7).
-				// Not in the workshop yet (docs/spec/56 §17.3): it would run here, beside the keys.
-				setupPending = !there;
+				setupPending = true;
 			}
 		}
 		const now = new Date().toISOString();
@@ -2549,7 +2550,7 @@ export class Sessions {
 			},
 			folders: () => this.policy.foldersFor?.(entry.projectPath ?? entry.cwd!) ?? [],
 			// The project's check after the agent's edits (05-build "Diagnostics"); not for a review or a chat lens.
-			...(entry.reviewFor || entry.profile === "chat" ? {} : { checkCommand: () => this.policy.checkFor?.(entry.projectPath ?? entry.cwd!) }),
+			...(entry.reviewFor || entry.profile === "chat" ? {} : { checkCommand: () => (inWorkshop(entry.cwd!) && this.workshop ? this.policy.checkFor?.(entry.projectPath ?? entry.cwd!, (path) => workshopCheck(this.workshop!, path)) : this.policy.checkFor?.(entry.projectPath ?? entry.cwd!)) }),
 			checkpoints: this.checkpoints,
 			webOptions: this.webOptions,
 			keepImages: toolImageKeeper(attachmentsDir(this.paths.home, entry.ref.id)),
@@ -2638,9 +2639,11 @@ export class Sessions {
 		const shell = process.env.SHELL || "/bin/zsh";
 		return {
 			scripts: (repo) => this.policy.scriptsFor?.(repo) ?? { trusted: false },
+			// In the workshop it's the command itself, and it runs only there, with nobody to ask about a site.
+			launch: (repo) => (inWorkshop(repo) && this.workshop ? workshopLaunch(this.workshop, () => new NetworkFilter({ off: () => (this.policy.networkFor?.(repo) ?? "open") !== "open", rules: () => [], addRule: () => {}, ask: async () => "once" })) : undefined),
 			commandLine: commandLine
 				? (command, cwd) => commandLine(command, cwd)
-				: (command, cwd, repo) => projectCommandLine(command, cwd, { sandbox: this.chat?.settings.get().build?.sandbox !== false, mode: this.modeAt(repo, this.policy.modeFor(repo)), network: this.policy.networkFor?.(repo) ?? "open", shell }),
+				: (command, cwd, repo) => inWorkshop(repo) ? command : projectCommandLine(command, cwd, { sandbox: this.chat?.settings.get().build?.sandbox !== false, mode: this.modeAt(repo, this.policy.modeFor(repo)), network: this.policy.networkFor?.(repo) ?? "open", shell }),
 			shell,
 		};
 	}

@@ -109,6 +109,19 @@ test("a conversation started on a server from a repository: its project, its wor
 	const again = join(work, "projects/shop/worktrees/ses_again");
 	expect([readFileSync(join(again, ".env"), "utf8"), readFileSync(join(again, "b.txt"), "utf8")]).toEqual(["KEY=1\n", "new\n"]);
 
+	// The project's scripts, once you trust it: Setup when a worktree is made, Archive before it goes, both there.
+	const [shop] = ((await client.call("projects.list", {})) as { projects: { id: string }[] }).projects;
+	await client.call("projects.configure", { id: shop!.id, setup: "pwd > setup.txt; echo ran", archive: "pwd > ../archived.txt", trust: true });
+	const three = (await client.call("sessions.startFromRepo", { repo: "o/Shop", title: "Third" })) as Started;
+	const third = engine.sessions.cwdOf(three.ref)!;
+	await client.call("sessions.open", { ref: three.ref });
+	await expect.poll(() => existsSync(join(third, "setup.txt")), { timeout: 10_000 }).toBe(true);
+	expect(readFileSync(join(third, "setup.txt"), "utf8").trim()).toBe(third);
+	await expect.poll(async () => ((await client.call("sessions.open", { ref: three.ref })) as { state: { processes?: { script?: string; status: string }[] } }).state.processes).toMatchObject([{ script: "setup", status: "exited" }]);
+	await client.call("sessions.finish", { ref: three.ref, action: "discard" });
+	expect(readFileSync(join(work, "projects/shop/worktrees/archived.txt"), "utf8").trim()).toBe(third);
+	expect(existsSync(third)).toBe(false);
+
 	// Deleted: a clean worktree goes; one with work not committed stays, with no Trash to put it in.
 	await client.call("sessions.delete", { ref: two!.ref });
 	await client.call("sessions.delete", { ref: one!.ref });

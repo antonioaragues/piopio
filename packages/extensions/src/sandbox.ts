@@ -38,7 +38,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { startedText, type ProcessManager } from "./background.js";
+import { startInBackground, type ProcessManager } from "./background.js";
 import { bwrapUnavailable, linuxArgv, linuxProfile, makeRoots } from "./sandbox-linux.js";
 import { credentials, expandToolPath, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under, underIgnoringCase } from "./paths.js";
 
@@ -669,6 +669,11 @@ export function networkHint(hosts: readonly string[], off = false, trial = false
 
 type Content = { type: string; text?: string }[];
 
+/** bash's parameters that are Piopio's, wherever it runs (also in a server's workshop). */
+export const ACTIVITY_LABEL = Type.Optional(Type.String({ description: "A short activity label in the user's language, 3–8 words, e.g. 'Checking the project tests'. Describe the task, not the shell syntax." }));
+export const IN_BACKGROUND = Type.Optional(Type.Boolean({ description: "Keep it running and return at once (a dev server, a watcher, a long test run): you get its id and first output; read more or wait for a line with process_output, stop it with process_stop. Use this, not `&`, `nohup` or `sleep` in a plain command: those aren't tracked, and stopping them with `pkill -f` can hit the user's own processes." }));
+export const LABEL_GUIDELINE = "Include a short description of the task in each bash call, in the user's language. Piopio uses it as the activity label.";
+
 export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: () => string | undefined; processes?: () => ProcessManager } = {}): ExtensionFactory {
 	return (pi) => {
 		let cwd = process.cwd();
@@ -687,10 +692,10 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 		});
 		const parameters = Type.Object({
 			...(plain.parameters as unknown as { properties: Record<string, never> }).properties,
-			description: Type.Optional(Type.String({ description: "A short activity label in the user's language, 3–8 words, e.g. 'Checking the project tests'. Describe the task, not the shell syntax." })),
+			description: ACTIVITY_LABEL,
 			[OUTSIDE_PROJECT]: Type.Optional(Type.Boolean({ description: "Run without the sandbox, to write outside the project. The user is asked first. Only when a sandboxed run failed for that reason." })),
 			...(options.processes
-				? { background: Type.Optional(Type.Boolean({ description: "Keep it running and return at once (a dev server, a watcher, a long test run): you get its id and first output; read more or wait for a line with process_output, stop it with process_stop. Use this, not `&`, `nohup` or `sleep` in a plain command: those aren't tracked, and stopping them with `pkill -f` can hit the user's own processes." })) }
+				? { background: IN_BACKGROUND }
 				: {}),
 		});
 		pi.on("session_start", (_event, ctx) => {
@@ -699,7 +704,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 		pi.registerTool({
 			...plain,
 			parameters: parameters as never,
-			promptGuidelines: [...(plain.promptGuidelines ?? []), SANDBOX_GUIDELINE, "Include a short description of the task in each bash call, in the user's language. Piopio uses it as the activity label."],
+			promptGuidelines: [...(plain.promptGuidelines ?? []), SANDBOX_GUIDELINE, LABEL_GUIDELINE],
 			async execute(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: never, ctx: never) {
 				const { [OUTSIDE_PROJECT]: outside, description, background, ...input } = params as { command: string; timeout?: number; outside_project?: boolean; description?: string; background?: boolean };
 				// Signed out means confined, always: not outside the project on anyone's yes, not where there's no sandbox.
@@ -710,15 +715,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 					if (confineIt && sandboxUnavailable()) return { content: [{ type: "text", text: `Nothing ran: Piopio's sandbox can't start on this Mac (${sandboxUnavailable()}).` }], details: {}, isError: true } as never;
 					if (confineIt) await readNetwork();
 					const commandLine = confineIt ? line(input.command, cwd) : input.command;
-					try {
-						const manager = options.processes();
-						const started = manager.start(input.command, commandLine, cwd, { shell: shell(), ...(description ? { description } : {}) });
-						await manager.settle(started.id, 2500);
-						const first = manager.output(started.id);
-						return { content: [{ type: "text", text: startedText(first.process, first.text) }], details: { background: first.process } } as never;
-					} catch (error) {
-						return { content: [{ type: "text", text: (error as Error).message }], details: {}, isError: true } as never;
-					}
+					return (await startInBackground(options.processes(), input.command, commandLine, cwd, { shell: shell(), ...(description ? { description } : {}) })) as never;
 				}
 				if (outside || !bridge.enabled()) return plain.execute(toolCallId, input as never, signal, onUpdate, ctx);
 				const unavailable = sandboxUnavailable();

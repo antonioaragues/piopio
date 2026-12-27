@@ -15,16 +15,23 @@ export const DIAGNOSTICS_ENTRY = "piopio.diagnostics";
 export const MAX_CHECK_ROUNDS = 2;
 /** A check slower than this (its last run) gets no baseline before the first edit: only the edited files count. */
 export const BASELINE_MAX_MS = 20_000;
-const TIMEOUT_MS = 120_000;
+export const TIMEOUT_MS = 120_000;
 const MAX_LINES = 60;
 
 /** The project's check, guessed from its files; undefined when there's no obvious one. */
 export function detectCheck(cwd: string): string | undefined {
-	const has = (file: string) => existsSync(join(cwd, file));
+	return checkFrom((file) => existsSync(join(cwd, file)), () => readFileSync(join(cwd, "package.json"), "utf8"));
+}
+
+/** The files `checkFrom` asks about, for a folder that can't be looked at from here. */
+export const CHECK_FILES = ["package.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock", "tsconfig.json", "node_modules/.bin/tsc", "Cargo.toml", "go.mod", "pyrightconfig.json", "mypy.ini"] as const;
+
+/** The same guess, from which files there are and what package.json says. */
+export function checkFrom(has: (file: (typeof CHECK_FILES)[number]) => boolean, packageJson: () => string): string | undefined {
 	if (has("package.json")) {
 		let scripts: Record<string, string> = {};
 		try {
-			scripts = (JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as { scripts?: Record<string, string> }).scripts ?? {};
+			scripts = (JSON.parse(packageJson()) as { scripts?: Record<string, string> }).scripts ?? {};
 		} catch {
 			/* not JSON */
 		}
@@ -131,7 +138,9 @@ export function runCheck(commandLine: string, cwd: string, shell: string, signal
 
 export interface DiagnosticsBridge {
 	/** The command to run for this folder now (the project's setting or what was detected), or undefined: off. */
-	command(cwd: string): string | undefined;
+	command(cwd: string): string | undefined | Promise<string | undefined>;
+	/** Runs it somewhere else than on this machine (a server's workshop), instead of `wrap` and `shell`. */
+	run?(command: string, cwd: string, signal?: AbortSignal): Promise<CheckRun>;
 	/** The command line to run, confined when the sandbox is on. */
 	wrap?(command: string, cwd: string): string;
 	shell?(): string;
@@ -149,7 +158,7 @@ export function diagnosticsExtension(bridge: DiagnosticsBridge): ExtensionFactor
 		let lastMs = 0;
 		const check = async (command: string, signal?: AbortSignal) => {
 			const started = Date.now();
-			const run = await runCheck(bridge.wrap ? bridge.wrap(command, cwd) : command, cwd, bridge.shell?.() ?? process.env.SHELL ?? "/bin/sh", signal);
+			const run = bridge.run ? await bridge.run(command, cwd, signal) : await runCheck(bridge.wrap ? bridge.wrap(command, cwd) : command, cwd, bridge.shell?.() ?? process.env.SHELL ?? "/bin/sh", signal);
 			lastMs = Date.now() - started;
 			return run;
 		};
@@ -159,7 +168,7 @@ export function diagnosticsExtension(bridge: DiagnosticsBridge): ExtensionFactor
 		pi.on("tool_call", async (event, ctx) => {
 			const e = event as unknown as { toolName: string };
 			if (!EDIT_TOOLS.has(e.toolName) || baseline !== undefined) return undefined;
-			const command = bridge.command(cwd);
+			const command = await bridge.command(cwd);
 			if (!command || lastMs > BASELINE_MAX_MS) {
 				baseline = null;
 				return undefined;
@@ -183,7 +192,7 @@ export function diagnosticsExtension(bridge: DiagnosticsBridge): ExtensionFactor
 			const e = event as unknown as { outcome?: string; entries?: unknown[] };
 			if (e.outcome && e.outcome !== "completed") return undefined;
 			if (!edited.size) return undefined;
-			const command = bridge.command(cwd);
+			const command = await bridge.command(cwd);
 			const files = [...edited];
 			edited.clear();
 			if (!command) return undefined;
