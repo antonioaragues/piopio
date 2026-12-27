@@ -208,7 +208,7 @@ export class PullRequests {
 		const { cwd, head } = await this.branches(entry);
 		const ahead = Number((await runGit(cwd, ["rev-list", "--count", "--end-of-options", `origin/${head}..${head}`]).catch(() => "0")).trim()) || 0;
 		if (!ahead) return;
-		await this.gh().git(cwd, ["push", "--quiet", "--", "origin", `${head}:${head}`]);
+		await this.gh().push(cwd, `refs/heads/${head}`, head);
 		this.host.notify(entry, `Pushed ${ahead} commit${ahead === 1 ? "" : "s"} to #${entry.pr.number}`);
 	}
 

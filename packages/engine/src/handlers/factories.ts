@@ -14,10 +14,10 @@ import type { Handlers } from "./types.js";
 
 export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 	const f = () => engine.factories;
-	return {
+	return whileOn(engine, {
 		"factories.list": async (params, _call) => {
 			const p = params as Params<"factories.list">;
-			return { factories: f().list(p.project).map((x) => factoryView(engine, x)), playbooks: f().playbooks.list().map((pb) => playbookView(pb, [])) } satisfies Result<"factories.list">;
+			return { factories: (engine.factoriesOn() ? f().list(p.project) : []).map((x) => factoryView(engine, x)), playbooks: f().playbooks.list().map((pb) => playbookView(pb, [])) } satisfies Result<"factories.list">;
 		},
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
@@ -152,7 +152,21 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			const p = params as Params<"factories.requeue">;
 			return { item: await engine.factoryIntake.requeue(p.job, { ...(p.cancel ? { cancel: true } : {}) }) } satisfies Result<"factories.requeue">;
 		},
-	};
+	});
+}
+
+/** With factories off (SF43) the list is empty and nothing else answers: what there is stays as it was. */
+function whileOn(engine: Engine, handlers: Handlers<"factories">): Handlers<"factories"> {
+	const guarded = Object.entries(handlers).map(([method, handle]) => [
+		method,
+		method === "factories.list"
+			? handle
+			: async (...args: unknown[]) => {
+					if (!engine.factoriesOn()) throw new EngineError("INVALID", "Factories are off. Turn them on in Settings › General, under Experimental.");
+					return (handle as (...a: unknown[]) => unknown)(...args);
+				},
+	]);
+	return Object.fromEntries(guarded) as Handlers<"factories">;
 }
 
 function playbookView(p: Playbook, bind: readonly Binding[]): FactoryPlaybook {

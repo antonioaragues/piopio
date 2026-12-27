@@ -1,4 +1,5 @@
 /** Local Engine: Engine Protocol over a Unix domain socket. */
+import type { WorkshopProjects } from "./workshop/projects.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { join, resolve } from "node:path";
 import { existsSync, unlinkSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
@@ -67,6 +68,7 @@ import { Watchdog, type WatchdogOptions } from "./watchdog.js";
 import { WakeWatch } from "./wake.js";
 import { NetworkSense } from "./network-sense.js";
 import { cutModelRequests } from "./stall.js";
+import { gitThrough } from "./git.js";
 import { GitHub, type GitHubOptions } from "./github.js";
 
 /** Set by the release bundle (scripts/bundle.mjs); "dev" when running from tsc output. */
@@ -373,7 +375,8 @@ export class Engine {
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
 		this.factoryReservations = factoryReservations(this);
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
-		this.decisions.add(factoryDecisions(this.factories, this.factoryRunner));
+		const gates = factoryDecisions(this.factories, this.factoryRunner);
+		this.decisions.add({ ...gates, list: () => (this.factoriesOn() ? gates.list() : []) });
 		// What conversations, agents and side offers wait on you for, in the same list (docs/spec/57 PP6).
 		this.decisions.add(conversationDecisions({ waiting: () => this.sessions.waiting.list(), respond: (ref, id, response) => this.sessions.respond(ref, id, response), decide: (ref, id, decision) => this.sessions.decide(ref, id, decision), apply: applyRevision(() => connectorTools(this.connectors, "chat")) }));
 		this.decisions.add(
@@ -650,7 +653,26 @@ export class Engine {
 			heldChanged: () => this.hub.budget.heldChanged(),
 		});
 		this.sessions.automations = this.automations;
-		if (!this.hosting) this.sessions.factoryMaker = { factories: this.factories, intake: this.factoryIntake, projects: () => this.projects.list().filter((p) => !p.missing).map((p) => ({ id: p.id, name: p.name })) };
+		const factoryMaker = { factories: this.factories, intake: this.factoryIntake, projects: () => this.projects.list().filter((p) => !p.missing).map((p) => ({ id: p.id, name: p.name })) };
+		// Who had a factory before factories were a choice keeps them on (docs/spec/56 SF43).
+		if (!this.hosting && this.settings.get().experimental?.factories === undefined && this.factories.list().length) this.settings.set({ experimental: { factories: true } });
+		const offerFactories = () => {
+			if (!this.hosting && this.factoriesOn()) this.sessions.factoryMaker = factoryMaker;
+			else delete this.sessions.factoryMaker;
+		};
+		offerFactories();
+		this.settings.onChange((value, previous) => {
+			const on = value.experimental?.factories === true;
+			if (this.hosting || on === (previous.experimental?.factories === true)) return;
+			offerFactories();
+			if (on) {
+				this.factoryRunner.turnedOn();
+				void this.factoryIntake.scanAll().then(() => this.factoryRunner.kickAll());
+			} else void this.factoryRunner.turnedOff();
+			// The app reads the list again: with factories off it's empty.
+			for (const conn of this.authed) conn.notify("factory.changed", { factory: "" });
+			void this.decisions.refresh("factory");
+		});
 		// Piopio this month (docs/spec/34 OV3): it holds automations past 100%, and says each level once.
 		this.hub.budget.heldRuns = () => this.automations.heldRuns();
 		this.hub.budget.releaseAll = () => void this.automations.release().catch((error) => this.log(`Held runs: ${(error as Error).message}`));
@@ -812,8 +834,9 @@ export class Engine {
 		if (!this.hosting) {
 			this.factoryRunner.recover();
 			this.factoryRunner.kickAll();
-			void this.factoryIntake.scanAll();
+			if (this.factoriesOn()) void this.factoryIntake.scanAll();
 			this.factoryTimer = setInterval(() => {
+				if (!this.factoriesOn()) return;
 				void this.factoryIntake.scanAll().then(() => this.factoryRunner.kickAll());
 				this.factoryRunner.kickAll();
 				void this.factoryRunner.watchPullRequests().catch((error: unknown) => this.log(`Factories: ${(error as Error).message}`));
@@ -914,6 +937,19 @@ export class Engine {
 	async skillsChanged(): Promise<void> {
 		await this.chatResources.reload();
 		await this.sessions.reloadResources();
+	}
+
+	/** On a server: its projects are in the workshop from now on (docs/spec/56 SF38). */
+	workshop?: WorkshopProjects;
+	useWorkshop(projects: WorkshopProjects): void {
+		this.workshop = projects;
+		this.sessions.workshop = projects;
+		gitThrough(projects);
+	}
+
+	/** Factories are an experiment you turn on in Settings › General (docs/spec/56 SF43). */
+	factoriesOn(): boolean {
+		return this.settings.get().experimental?.factories === true;
 	}
 
 	inChat(name: string, server: RawServer): boolean {

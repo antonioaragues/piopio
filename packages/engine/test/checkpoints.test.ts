@@ -109,3 +109,13 @@ test("uncommittedAt names the files you had changed and not committed when the s
 	writeFileSync(join(plain, "a.txt"), "b\n");
 	expect(await store.uncommittedAt(plain, plainBase, ["a.txt"])).toEqual([]);
 });
+
+test("a file over the cap stays out, also in a folder whose name reads as a pattern", async () => {
+	const dir = folder();
+	const store = new CheckpointStore(mkdtempSync(join(tmpdir(), "piopio-cp-store-")));
+	const first = await store.snapshot(dir, "Session start");
+	mkdirSync(join(dir, "[id]"));
+	writeFileSync(join(dir, "[id]", "big.bin"), Buffer.alloc(20 * 1024 * 1024 + 1));
+	expect((await store.snapshot(dir, "Before turn 2")).files).toBe(0);
+	expect(await store.changes(dir, first.id)).toEqual([]);
+});

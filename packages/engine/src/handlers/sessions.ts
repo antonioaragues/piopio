@@ -348,6 +348,15 @@ async function findOrClone(engine: Engine, repo: string): Promise<string> {
 	}
 	if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new EngineError("INVALID", `“${repo}” isn't a GitHub repository.`);
 	const name = repo.split("/")[1]!;
+	const workshop = engine.workshop;
+	if (workshop) {
+		const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "project";
+		const taken = new Set(engine.projects.list().map((p) => workshop.projectAt(p.path)));
+		let id = slug;
+		for (let n = 2; taken.has(id); n++) id = `${slug}-${n}`;
+		const made = await workshop.clone(id, `https://github.com/${repo}.git`);
+		return engine.projects.addFromWorkshop(made.path, name, made.branch).path;
+	}
 	const root = engine.options.paths.projectsRoot;
 	mkdirSync(root, { recursive: true });
 	let dest = join(root, name);

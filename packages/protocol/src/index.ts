@@ -724,6 +724,13 @@ export const EngineSettings = named("EngineSettings", Type.Object({
 			autoReview: Type.Optional(Type.Boolean()),
 		}),
 	),
+	/** What's still changing, each off until you turn it on (Settings › General). */
+	experimental: Type.Optional(
+		Type.Object({
+			/** Factories (docs/spec/56 SF43). Off: nothing of them runs or shows, and what there is stays. */
+			factories: Type.Optional(Type.Boolean()),
+		}),
+	),
 	aboutMe: Type.Object({
 		/** Shown to the agents. */
 		enabled: Type.Boolean(),
@@ -2634,7 +2641,7 @@ export const methods = {
 	},
 	"settings.get": { params: Type.Object({}), result: EngineSettings },
 	"settings.set": {
-		params: Type.Object({ afterRestart: Type.Optional(AfterRestart), models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice), images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])), next: Type.Optional(Type.Array(ModelRef)), askBeforeCredits: Type.Optional(Type.Boolean()), automations: Type.Optional(ModelRef) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
+		params: Type.Object({ experimental: Type.Optional(Type.Object({ factories: Type.Optional(Type.Boolean()) })), afterRestart: Type.Optional(AfterRestart), models: Type.Optional(Type.Object({ utility: Type.Optional(UtilityChoice), images: Type.Optional(Type.Union([Type.Literal("off"), ModelRef])), next: Type.Optional(Type.Array(ModelRef)), askBeforeCredits: Type.Optional(Type.Boolean()), automations: Type.Optional(ModelRef) })), build: EngineSettings.properties.build, chat: Type.Optional(Type.Partial(EngineSettings.properties.chat)), aboutMe: Type.Optional(Type.Partial(EngineSettings.properties.aboutMe)), memory: Type.Optional(Type.Partial(EngineSettings.properties.memory)) }),
 		result: EngineSettings,
 	},
 	/** The "About me" memory and its history, newest first. */

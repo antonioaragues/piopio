@@ -22,7 +22,7 @@ type Lens = "build" | "chat";
  * `network`: "filtered", its commands reach only the hosts allowed, until it's trusted; "off", only this Mac, until you
  * turn it on (docs/spec/39); absent, open.
  */
-type StoredProject = { id: string; path: string; name: string; addedAt: string; approvalMode?: ApprovalMode; rules?: ApprovalRule[]; folders?: LinkedFolder[]; prEvents?: PrEvents; check?: string; network?: "filtered" | "off"; scripts?: ProjectScripts };
+type StoredProject = { /** On a server, a project of the workshop: the engine has no folder for it (docs/spec/56 SF38). Its main branch. */ workshop?: { branch: string }; id: string; path: string; name: string; addedAt: string; approvalMode?: ApprovalMode; rules?: ApprovalRule[]; folders?: LinkedFolder[]; prEvents?: PrEvents; check?: string; network?: "filtered" | "off"; scripts?: ProjectScripts };
 /** A project's commands' network (docs/spec/39). */
 export type NetworkMode = "open" | "filtered" | "off";
 /** What a conversation hears about its pull request (docs/spec/17 §5): nothing, a notification, or a follow-up it works on. */
@@ -85,10 +85,10 @@ export class Projects {
 
 	private describe(p: StoredProject): ProjectInfo {
 		const coordinator = this.coordinatorOf?.(p.id);
-		const exists = existsSync(p.path);
+		const exists = Boolean(p.workshop) || existsSync(p.path);
 		const decision = exists ? this.trust.get(p.path) : null;
 		// Its own pi setup, or a coding agent's hooks and MCP servers that the agent itself wasn't told to trust.
-		const needsTrust = exists && (hasTrustRequiringProjectResources(p.path) || CODING_AGENTS.some((agent) => agentSetupIn(p.path, agent).length > 0 && !agentTrusted(agent, p.path)));
+		const needsTrust = exists && !p.workshop && (hasTrustRequiringProjectResources(p.path) || CODING_AGENTS.some((agent) => agentSetupIn(p.path, agent).length > 0 && !agentTrusted(agent, p.path)));
 		const scriptsWait = Boolean(p.scripts) && !(exists && this.trustedElsewhere(p.path));
 		return { ...describe(p), trust: decision === true ? "trusted" : decision === false ? "untrusted" : "undecided", needsTrust, network: p.network ?? "open", ...(scriptsWait ? { scriptsWaitForTrust: true } : {}), ...(coordinator ? { coordinator } : {}) };
 	}
@@ -162,6 +162,14 @@ export class Projects {
 		// A folder from elsewhere (one you open, a clone) has a filtered network until you trust it (docs/spec/39).
 		const filtered = !this.trustedElsewhere(real);
 		const entry: StoredProject = { id: newId("prj"), path: real, name: basename(real), addedAt: new Date().toISOString(), ...(readOnly ? { approvalMode: "read_only" as const } : {}), ...(filtered ? { network: "filtered" as const } : {}) };
+		this.entries.push(entry);
+		this.save();
+		return this.describe(entry);
+	}
+
+	/** On a server: a project of the workshop, cloned there. Its network is filtered until you trust it, as a clone's is. */
+	addFromWorkshop(path: string, name: string, branch: string): ProjectInfo {
+		const entry: StoredProject = { id: newId("prj"), path, name, addedAt: new Date().toISOString(), workshop: { branch }, ...(this.trustedElsewhere(path) ? {} : { network: "filtered" as const }) };
 		this.entries.push(entry);
 		this.save();
 		return this.describe(entry);
@@ -355,7 +363,7 @@ export class Projects {
 
 function describe(stored: StoredProject): Omit<ProjectInfo, "trust" | "needsTrust"> {
 	// `lenses` stays in the protocol for older apps: every project now does both (the permissions decide).
-	const { folders, ...rest } = stored;
+	const { folders, workshop, ...rest } = stored;
 	const p = {
 		...rest,
 		approvalMode: stored.approvalMode ?? "auto_edit",
@@ -368,6 +376,7 @@ function describe(stored: StoredProject): Omit<ProjectInfo, "trust" | "needsTrus
 		lenses: ["build", "chat"] as Lens[],
 		...(folders?.length ? { folders: folders.map((f) => (existsSync(f.path) ? f : { ...f, missing: true })) } : {}),
 	};
+	if (workshop) return { ...p, branch: workshop.branch, piConfig: false };
 	if (!existsSync(p.path)) return { ...p, piConfig: false, missing: true };
 	const branch = gitBranch(p.path);
 	const contextFile = ["AGENTS.md", "CLAUDE.md"].find((name) => existsSync(join(p.path, name)));

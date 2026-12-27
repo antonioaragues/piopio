@@ -269,8 +269,10 @@ struct CommandPalette: View {
         if areas.contains(.agents) {
             rows.append(Row(id: "c:agent", icon: "bird", title: "New Agent", trailing: nil) { close(); NotificationCenter.default.post(name: .newAgent, object: nil) })
         }
+        if engine.factoriesOn {
+            rows.append(Row(id: "c:factory", icon: "shippingbox", title: "New Factory", trailing: nil) { close(); NewFactoryRequest.open() })
+        }
         rows += [
-            Row(id: "c:factory", icon: "shippingbox", title: "New Factory", trailing: nil) { close(); NewFactoryRequest.open() },
             Row(id: "c:library", icon: "books.vertical", title: "Library", trailing: nil) { close(); NotificationCenter.default.post(name: .selectItem, object: SidebarItem.library.raw) },
             // Overview (docs/spec/34 §4): no sidebar row; your name in the footer, ⇧⌘O and these open it.
             Row(id: "c:overview", icon: "chart.bar", title: "Overview", trailing: nil) { close(); NotificationCenter.default.post(name: .selectItem, object: SidebarItem.overview(nil).raw) },

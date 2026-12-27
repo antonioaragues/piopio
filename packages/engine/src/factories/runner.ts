@@ -108,6 +108,8 @@ export type RunnerHost = {
 	keepAwake?(on: boolean): void;
 	/** Why background work waits now (Piopio's monthly budget, 34 OV3), or nothing. */
 	hold?(): string | undefined;
+	/** Factories are turned off in Settings (SF43): nothing starts. */
+	off?(): boolean;
 	/**
 	 * What jobs spent in a run of Piopio that ended and their records don't show (reservations.ts): the jobs that have
 	 * some, and each one's, once.
@@ -182,7 +184,7 @@ export class FactoryRunner {
 	 */
 	recover(): void {
 		for (const id of this.host.leftoverJobs?.() ?? []) this.countLeftover(id);
-		for (const f of this.factories.list()) if (!f.baseCheck && f.state !== "draft") void this.checkBase(f.id);
+		if (!this.host.off?.()) this.checkBases();
 		for (const f of this.factories.list()) {
 			for (const job of [...this.factories.jobs(f.id), ...this.factories.trials(f.id)]) {
 				if (job.status !== "working") continue;
@@ -190,6 +192,27 @@ export class FactoryRunner {
 				this.factories.saveJob({ ...job, status: "queued", steps });
 			}
 		}
+	}
+
+	/** Lines whose base hasn't been checked yet: a quit, or turning factories off, came first. */
+	private checkBases(): void {
+		for (const f of this.factories.list()) if (!f.baseCheck && f.state !== "draft") void this.checkBase(f.id);
+	}
+
+	/**
+	 * Factories turned off (SF43): what works stops as it does with Stop, back at its station. The lines keep their
+	 * state, so turning factories on again goes on with them.
+	 */
+	async turnedOff(): Promise<void> {
+		await Promise.all(this.factories.list().map((f) => this.stopFactory(f.id)));
+	}
+
+	/** Factories turned on again: jobs that waited for you start their days again (SF22), since you couldn't see them. */
+	turnedOn(): void {
+		for (const f of this.factories.list())
+			for (const job of [...this.factories.jobs(f.id), ...this.factories.trials(f.id)]) if (job.status === "waiting_you" && job.gate) this.factories.saveJob({ ...job, gate: { ...job.gate, at: this.iso() } });
+		this.checkBases();
+		this.kickAll();
 	}
 
 	/**
@@ -253,7 +276,7 @@ export class FactoryRunner {
 	 * when none was.
 	 */
 	kick(factoryId: string): Promise<void> | undefined {
-		if (this.stopped) return undefined;
+		if (this.stopped || this.host.off?.()) return undefined;
 		const started: Promise<void>[] = [];
 		const trial = this.factories.trials(factoryId).find((j) => j.status === "queued" && !this.working.has(j.id));
 		if (trial && !this.host.hold?.() && this.factories.get(factoryId).state !== "stopped") started.push(this.runJob(trial.id));

@@ -819,6 +819,19 @@ doesn't run on a server. How it will is in §17.
   address of its own could still be pushed to where no sign-in was needed. It has no program to receive it now
   (`remote.origin.receivepack`).
 
+### Experimental (SF43, confirmed by the user 2026-12-27)
+
+Factories are an experiment you turn on: Settings › General, a last card **Experimental** with a switch, off by default
+(`settings.experimental.factories`). Settings from before the switch with a factory in them start with it on.
+
+- **Off, nothing of them shows:** no page in the sidebar, no rows in projects, no New Factory (New, ⌘K, a project's
+  settings), no gates on Home, no `make_factory`. `factories.list` answers with none, and the rest refuse.
+- **Off, nothing of them runs:** jobs under way stop as with Stop, back at their station; GitHub isn't read. A line
+  keeps its state (on, stopped, draft), so turning factories on goes on with the lines that were on.
+- **Turning it off with a line that's been on asks first,** because it stops work. With drafts only, it doesn't.
+- **Turned on again,** the days a job has waited for you start again (SF22): you couldn't see it.
+- **On, the page says Experimental** in a quiet tag beside its title.
+
 ## 17. A factory on your server (FA-5)
 
 The experience was agreed with the user on 2026-12-25; the first version moves only factories with no job under way.
@@ -876,7 +889,30 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
 2. The workshop in the server's image and its install by the three paths, with the check that ends the setup. *Built
    2026-12-26 (§16) but for its screens: Ready for factories on the card, and a server that needs an update.*
 3. The engine's files, git and commands through it (SF38), first for Build conversations on a server, which run
-   unconfined today.
+   unconfined today. In this order:
+   - *Written 2026-12-27, not used yet:* Build's own tools as commands there (`workshop/tools.ts`: read, write, edit, ls,
+     find, grep and bash), with pi's words and limits. ripgrep comes in the server's image for find and grep.
+   - *Written 2026-12-27, not used yet:* a server's project in the workshop (`workshop/projects.ts`). The engine clones
+     and fetches into a repository of its own, which has the sign-in and nothing the project's commands can write, and
+     hands the commits over as a bundle (SF39, the way in). `git()` runs there for a path of the workshop's.
+   - *Written 2026-12-27, not used yet:* a Build conversation there (`workshop/build.ts`, `BuildOpenOptions.workshop`): its
+     tools are the workshop's, and its instructions, notes and, once you trust the project, skills are read through it.
+     The project's own extensions, pi settings and MCP servers don't load on a server, trusted or not: they'd run beside
+     the keys. It has no check after edits or commands left running yet.
+   - *Written 2026-12-27, not used yet (`Engine.useWorkshop`):* a server's projects and conversations there. A session
+     started from a repository or moved from the Mac has its clone and worktree in the workshop, and goes back to the Mac
+     from it.
+     - **Publishing** (SF39, the way out, `WorkshopProjects.push`): the commit comes out as a bundle, its objects are
+       checked, it must be the one asked for, and it's pushed from the engine's own copy, never with force. Which
+       repository that is comes from that copy too: the project's commands can change what its own `origin` says.
+     - Files that look like secrets travel with the conversation, read and written there.
+     - Deleted with work not committed, a worktree stays where it is: there's no Trash there.
+     - Two conversations of one project share its way out: a site is asked about in the one whose command ran last.
+   - *Written 2026-12-27, not used yet:* its checkpoints (their repository is in the project's own folder there, so its
+     commands could change it, and reach nothing else), Changes, and Push, Pull and Fetch by the engine's copy.
+   - **`serve.ts` turns it on once what's below works there.** Servers already start with a workshop, and would lose these.
+     A session already on a server keeps its folder in `/data`, beside the keys: what happens to it is to decide then.
+   - Setup and the project's own commands, and commands that keep running.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
 

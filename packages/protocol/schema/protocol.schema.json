@@ -68121,6 +68121,14 @@
 						}
 					}
 				},
+				"experimental": {
+					"type": "object",
+					"properties": {
+						"factories": {
+							"type": "boolean"
+						}
+					}
+				},
 				"aboutMe": {
 					"type": "object",
 					"required": [
@@ -68321,6 +68329,14 @@
 		"settings.set.params": {
 			"type": "object",
 			"properties": {
+				"experimental": {
+					"type": "object",
+					"properties": {
+						"factories": {
+							"type": "boolean"
+						}
+					}
+				},
 				"afterRestart": {
 					"anyOf": [
 						{
@@ -68843,6 +68859,14 @@
 							"type": "boolean"
 						},
 						"autoReview": {
+							"type": "boolean"
+						}
+					}
+				},
+				"experimental": {
+					"type": "object",
+					"properties": {
+						"factories": {
 							"type": "boolean"
 						}
 					}
