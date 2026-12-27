@@ -37,7 +37,7 @@ type Platform = {
 	paste: string;
 	secret: RegExp;
 	/** The definition's entry once connected. */
-	entry: Record<string, string>;
+	entry: Record<string, unknown>;
 };
 
 /** Where a person and their conversation are the same number. */
@@ -110,7 +110,7 @@ const slack = (): Platform => {
 		keys: SLACK_KEYS,
 		paste: `${SLACK_KEYS.bot} and ${SLACK_KEYS.app}`,
 		secret: /xox[a-z]-|xapp-/,
-		entry: { bot: "secret:BOT", app: "secret:APP", team: "T1" },
+		entry: { bot: "secret:BOT", app: "secret:APP", team: "T1", places: [] },
 		message,
 		open: message,
 		press: (person: string, to: Sent, index: number, eventId: number) =>

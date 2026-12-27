@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · The channels an agent answers in</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --card:#fff; --chip:rgba(0,0,0,.06); --bubble:#ededec; --track:rgba(0,0,0,.05); --seg:#fff;
+  --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#85857f; --line:rgba(0,0,0,.08); --edge:rgba(0,0,0,.22); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --green:#3a8a55; --gtint:#eef5ef; --red:#c2493f; --rtint:#faeeec;
+  --pop:0 0 0 .5px rgba(0,0,0,.12), 0 16px 44px rgba(0,0,0,.2); --back:#cfcfcb;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --card:#252524; --chip:rgba(255,255,255,.07); --bubble:#2b2b29; --track:rgba(255,255,255,.06); --seg:#3a3a38;
+  --fg:#ececea; --fg2:#a6a6a1; --fg3:#8b8b84; --line:rgba(255,255,255,.09); --edge:rgba(255,255,255,.26); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211;
+  --green:#6cc28a; --gtint:#233026; --red:#ef7d72; --rtint:#3a2624;
+  --pop:0 0 0 .5px rgba(255,255,255,.14), 0 16px 44px rgba(0,0,0,.55); --back:#0e0e0d;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+svg { flex:none; display:block; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+p { margin:0; } b { font-weight:600; }
+main { max-width:1240px; margin:0 auto; padding:20px 20px 60px; }
+
+.doc { display:flex; flex-wrap:wrap; gap:8px 22px; align-items:center; position:sticky; top:0; z-index:5; background:var(--page); padding:10px 0; }
+.doc div { display:flex; align-items:center; gap:3px; } .doc span { color:var(--fg2); margin-right:5px; }
+.doc button { padding:5px 10px; border-radius:7px; color:var(--fg2); } .doc button[aria-pressed=true] { background:var(--inv); color:var(--invfg); }
+.doc .theme { margin-left:auto; }
+section { margin-top:26px; } section > h2 { font-size:17px; margin:0; } section > p { color:var(--fg2); font-size:13.5px; max-width:86ch; margin:2px 0 12px; }
+.pair { display:grid; grid-template-columns:minmax(0,1.32fr) minmax(0,1fr); gap:16px; }
+@media (max-width:980px) { .pair { grid-template-columns:minmax(0,1fr); } }
+.pane { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:20px 22px 22px; }
+.behind { background:var(--back); border-radius:12px; padding:26px 20px; display:grid; place-items:center; }
+
+.gh { font-size:13.5px; font-weight:600; margin:0 0 8px 2px; } .gh ~ .gh { margin-top:20px; } .gh small { display:inline; font-weight:400; font-size:12px; color:var(--fg2); margin-left:6px; }
+.list { background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); overflow:hidden; }
+.row { display:flex; align-items:center; gap:10px; min-height:48px; padding:8px 14px; position:relative; }
+.row + .row::before { content:""; position:absolute; top:0; right:0; left:14px; height:1px; background:var(--line); } .row.sub + .row.sub::before, .row + .row.sub::before { left:54px; }
+.row > .t { flex:1; } small { display:block; color:var(--fg2); font-size:12px; } .row small b { color:var(--fg); font-weight:500; }
+.sub { padding-left:54px; }
+.end { display:flex; align-items:center; gap:12px; white-space:nowrap; font-size:12px; color:var(--fg2); }
+.link { color:var(--accent); font-size:12px; white-space:nowrap; } .quiet { color:var(--fg2); font-size:12px; white-space:nowrap; } .link:hover, .quiet:hover { text-decoration:underline; }
+.pill { border-radius:8px; height:26px; padding:0 10px; font-size:12.5px; font-weight:500; background:var(--seg); box-shadow:0 0 0 1px var(--line); white-space:nowrap; color:var(--fg); }
+.main { border-radius:8px; height:28px; padding:0 13px; font-weight:500; background:var(--inv); color:var(--invfg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:260px; }
+.tile { width:30px; height:30px; border-radius:8px; background:var(--chip); color:var(--fg2); display:grid; place-items:center; flex:none; }
+.tile.on { background:var(--gtint); color:var(--green); } .tile.ink { background:var(--inv); color:var(--invfg); } .tile.hollow { background:none; box-shadow:inset 0 0 0 1px var(--edge); } .tile.warn { background:var(--rtint); color:var(--red); }
+.good { color:var(--green); display:flex; align-items:center; gap:5px; font-weight:500; } .yes { color:var(--fg); display:flex; align-items:center; gap:5px; font-weight:500; } .bad { color:var(--red); }
+.sw { width:32px; height:19px; border-radius:99px; background:var(--chip); box-shadow:inset 0 0 0 .5px var(--edge); position:relative; flex:none; } .sw::after { content:""; position:absolute; width:15px; height:15px; left:2px; top:2px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); }
+.sw[aria-checked=true] { background:var(--accent); } .sw[aria-checked=true]::after { left:15px; }
+.pop { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--fg); background:var(--chip); border-radius:7px; padding:4px 9px; white-space:nowrap; max-width:100%; }
+
+.sheet { width:100%; max-width:540px; background:var(--win); border-radius:14px; box-shadow:var(--pop); }
+.sheet header { display:flex; gap:12px; align-items:center; padding:20px 22px 0; } .sheet h1 { font-size:16px; margin:0; line-height:1.3; } .sheet header p { color:var(--fg2); font-size:12.5px; }
+.sheet footer { display:flex; align-items:center; justify-content:flex-end; gap:14px; padding:14px 22px; margin-top:18px; border-top:1px solid var(--line); } .sheet footer .link { margin-right:auto; font-size:13px; } .sheet footer .quiet { font-size:13px; }
+.mono { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:9px; background:var(--inv); color:var(--invfg); font-weight:700; font-size:16px; }
+.where { display:flex; align-items:center; gap:12px; margin:16px 22px 0; padding:12px 14px; border-radius:11px; background:var(--card); box-shadow:0 0 0 1px var(--line); } .where > div { flex:1; } .where b { font-size:15px; display:block; }
+.path { display:grid; grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr); align-items:start; text-align:center; margin:20px 22px 2px; }
+.path .big { width:52px; height:52px; border-radius:15px; font-size:23px; margin:0 auto 9px; } .path .face { background:#d9d2f3; color:#54468a; display:grid; place-items:center; font-weight:600; } .path b { font-size:14px; display:block; overflow-wrap:anywhere; }
+.path i { display:flex; align-items:center; justify-content:center; height:52px; color:var(--fg3); }
+.pick { padding:14px 22px 0; } .pick > p { font-weight:500; margin-bottom:8px; }
+.opt { display:flex; align-items:center; gap:11px; width:100%; padding:9px 12px; } .opt + .opt { border-top:1px solid var(--line); } .opt > span:nth-last-child(1) { flex:1; } .opt b { display:block; font-size:14px; } .opt .mono, .opt .plus { width:30px; height:30px; border-radius:8px; font-size:14px; } .opt .plus { display:grid; place-items:center; flex:none; color:var(--fg2); box-shadow:inset 0 0 0 1px var(--edge); }
+.radio { width:16px; height:16px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--fg3); flex:none; } [aria-checked=true] > .radio { box-shadow:inset 0 0 0 5px var(--accent); }
+
+.two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:start; } @media (max-width:980px) { .two { grid-template-columns:minmax(0,1fr); } }
+.tag { display:block; color:var(--fg2); font-size:12.5px; margin:0 0 7px 2px; }
+.ask { background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:16px 18px; max-width:560px; } .ask h3 { font-size:15px; margin:0; } .ask > p { color:var(--fg2); font-size:12.5px; }
+.well { background:var(--track); border-radius:9px; padding:10px 12px; margin:11px 0; } .kv { display:grid; grid-template-columns:78px minmax(0,1fr); gap:6px 12px; font-size:12.5px; } .kv span { color:var(--fg2); }
+.btns { display:flex; gap:9px; margin-top:14px; align-items:center; } .btns .pill { height:28px; }
+.slack { background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); overflow:hidden; } .slack h4 { margin:0; padding:10px 16px; font-size:13.5px; border-bottom:1px solid var(--line); } .slack h4 span { color:var(--fg2); font-weight:400; }
+.msg { display:flex; gap:10px; padding:10px 16px; } .msg .av { width:30px; height:30px; border-radius:8px; background:var(--chip); display:grid; place-items:center; font-weight:600; flex:none; } .msg.bot .av { background:#d9d2f3; color:#54468a; } .msg em { font-style:normal; color:var(--fg2); font-size:12px; margin-left:6px; } .at { color:var(--accent); }
+.note { display:flex; gap:12px; align-items:center; background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:12px 14px; margin-bottom:14px; } .note > div { flex:1; }
+
+</style>
+</head>
+<body>
+<main>
+  <div class="doc" id="doc"></div>
+  <div id="out"></div>
+</main>
+<script>
+const S = { theme:'light', st:'some', approve:false };
+const paths = { hash:'<path d="M9 4L7 20M17 4l-2 16M4 9h16M3.500 15h16"/>', plane:'<path d="M21 4L3 11l6 2.500L12 20l3-5 4 2z"/>', bird:'<path d="M4 13a7 7 0 0114-2l3 1-3 1.500A7 7 0 014 13z"/><path d="M14 9.500v.01"/>', warn:'<path d="M12 4l9 16H3zM12 10v4M12 17v.01"/>', check:'<path d="M5 12.500l4.500 4.500L19 7.500" stroke-width="2.600"/>', updown:'<path d="M8 10l4-4 4 4M8 14l4 4 4-4" stroke-width="2.200"/>', lock:'<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3"/>', plus:'<path d="M12 5v14M5 12h14"/>', arrow:'<path d="M3 12h17M14 6l6 6-6 6"/>' };
+const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${paths[n]}</svg>`;
+const full = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="stroke:none"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.500l3.500 3.500L17 9" style="stroke:var(--card);stroke-width:2.600"/></svg>';
+const tile = (n, k = '') => `<span class="tile ${k}">${ic(n)}</span>`;
+const row = (t, name, small, end = '', cls = '') => `<div class="row ${cls}">${t}<div class="t">${name}<small>${small}</small></div><div class="end">${end}</div></div>`;
+const btn = (t, k, act = '') => `<button class="${k}"${act ? ` data-act="${act}"` : ''}>${t}</button>`;
+
+const gh = t => `<h3 class="gh">${t}</h3>`;
+const good = t => `<span class="good">${full}${t}</span>`;
+const slackRow = () => S.st === 'update'
+  ? row(tile('hash', 'on'), 'Slack', 'Pinpin in <b>PiopioTest</b>', good('Connected') + btn('Disconnect…', 'quiet'))
+  : row(tile('hash', 'on'), 'Slack', 'Pinpin in <b>PiopioTest</b>', good('Connected') + btn('Disconnect…', 'quiet'));
+const HOW = 'Mention Pinpin in one and Piopio asks you first.';
+const update = () => row('', 'Channels it answers in', 'Slack has to give Pinpin one more permission: to see the names of the channels it’s in. It still can’t read them.', btn('Update in Slack', 'pill'), 'sub');
+const approve = () => row('', 'Approve from Slack', 'Allow or deny there what Pinpin asks you. Anyone who gets into your Slack account could too.', `<button class="sw" role="switch" aria-label="Approve from Slack" aria-checked="${S.approve}" data-act="approve"></button>`, 'sub');
+const account = () => row('', 'Signed in as antonioaragues', 'So your next agent connects in one click. It can make apps in your name.', btn('Sign Out', 'quiet'), 'sub');
+const first = () => row('', 'Writes to you first on', 'For what it does on its own. Answers go back to where you wrote.', `<span class="pop">Slack ${ic('updown', 12)}</span>`);
+const telegram = () => row(tile('plane'), 'Telegram', "Make a bot with @BotFather, then paste its token in this agent's chat", btn('Connect…', 'pill'));
+const wrap = inner => gh('Where you reach it') + `<div class="list">${row(tile('bird', 'on'), 'Piopio', 'Its chat here, and notifications', good('Always'))}${telegram()}${slackRow()}${inner}${approve()}${account()}${first()}</div>`;
+const each = () => row('', '#pricing', 'Since 27 Dec. Last mention: Dani, today at 12:20', btn('Read It', 'link') + btn('Stop…', 'quiet'), 'sub') + row('', '#design-team', 'Private channel. Since 28 Dec', btn('Read It', 'link') + btn('Stop…', 'quiet'), 'sub') + row('', '<span style="color:var(--fg2)">#random</span>', 'You said no', btn('Answer There', 'quiet'), 'sub');
+const A = () => wrap(S.st === 'update' ? update() : row('', 'Channels it answers in', HOW, S.st === 'none' ? 'None yet' : '', 'sub') + (S.st === 'some' ? each() : ''));
+const B = () => wrap(S.st === 'update' ? update() : row('', 'Channels it answers in', S.st === 'none' ? HOW : '<b>#pricing</b>, <b>#design-team</b>. ' + HOW, S.st === 'none' ? 'None yet' : btn('Manage…', 'pill'), 'sub'));
+const sheetB = () => `<div class="behind"><div class="sheet"><header>${tile('hash', 'on')}<div><h1>Channels Pinpin answers in</h1><p>PiopioTest. ${HOW}</p></div></header><div class="pick"><div class="list">${each().replaceAll('row sub', 'row')}</div></div><footer>${btn('Done', 'main')}</footer></div></div>`;
+const card = () => `<div class="ask"><h3>Answer in #pricing?</h3><p>Dani mentioned Pinpin there, in PiopioTest</p><div class="well">@Pinpin what does Brightly’s Pro plan cost now?</div><div class="kv"><span>Who reads it</span><div>Everyone in #pricing, guests included.</div><span>Can hear</span><div>What’s in Pinpin’s shared memory, 3 things now, and what it remembers from this channel.</div><span>Can’t use</span><div>Your apps, your files or your other agents, even if you ask it there.</div></div><div class="btns">${btn('Allow in #pricing', 'main')}${btn('Not There', 'pill')}</div></div>`;
+const m = (n, t, x, bot) => `<div class="msg ${bot ? 'bot' : ''}"><span class="av">${n[0]}</span><div><b>${n}</b><em>${t}</em><p>${x}</p></div></div>`;
+const at = '<span class="at">@Pinpin</span>';
+const thread = () => `<div class="slack"><h4>Thread <span>#pricing</span></h4>${m('Toño', '12:30', at + ' what did my notes say about our margin?')}${m('Pinpin', '12:30', 'That’s yours, and others read this channel. I’ll answer you in private.', 1)}</div>`;
+const dm = () => `<div class="slack"><h4>Pinpin <span>private messages</span></h4>${m('Pinpin', '12:31', 'You asked in #pricing: “what did my notes say about our margin?”<br><br>Your note of 12 December puts it at 61% on Pro.', 1)}</div>`;
+const sec = (h, p, b) => `<section><h2>${h}</h2><p>${p}</p>${b}</section>`;
+function draw() {
+  document.documentElement.dataset.theme = S.theme;
+  const seg = (label, key, opts, cls = '') => `<div class="${cls}">${label ? `<span>${label}</span>` : ''}${opts.map(([v, t]) => `<button aria-pressed="${S[key] === v}" data-key="${key}" data-v="${v}">${t}</button>`).join('')}</div>`;
+  document.getElementById('doc').innerHTML = seg('Setup', 'st', [['none', 'No channels yet'], ['some', 'Some channels'], ['update', 'Connected before this']]) + seg('', 'theme', [['light', 'Light'], ['dark', 'Dark']], 'theme');
+  document.getElementById('out').innerHTML =
+    sec('A · Each channel in the list', 'Every channel is a row under Slack: read what was said there, or stop. The ones you refused stay, in grey, to change your mind.', `<div class="pane">${A()}</div>`)
+    + sec('B · One line, and a sheet (chosen)', 'Setup stays the same length with any number of channels. Managing them is one click away.', `<div class="two"><div class="pane">${B()}</div>${S.st === 'some' ? sheetB() : ''}</div>`)
+    + sec('The question', 'The first mention in a channel. It shows who reads it, what they can hear and what Pinpin can’t use there. Until you say yes, Pinpin doesn’t answer.', card())
+    + sec('You ask there for something of yours', 'It says so in the thread, and the answer comes in private, with what you asked.', `<div class="two">${thread()}${dm()}</div>`);
+}
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.key) S[b.dataset.key] = b.dataset.v; else if (b.dataset.act === 'approve') S.approve = !S.approve; else return; draw(); });
+const q = new URLSearchParams(location.search); for (const k of ['st', 'theme']) if (q.get(k)) S[k] = q.get(k);
+draw();
+</script>
+</body>
+</html>

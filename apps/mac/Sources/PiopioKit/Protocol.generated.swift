@@ -380,14 +380,14 @@ public struct AgentPauseParams: Codable, Sendable, Hashable {
 /// The result of `agents.conversations`.
 /// Everyone the agent talks with: the owner and contacts, with the last message.
 public struct AgentPeopleResult: Codable, Sendable, Hashable {
-    /// People, then other agents it has talked with (`agent:<id>`, read-only).
+    /// People, the channels it answers in (`person:place:…`, read-only), then other agents it has talked with (`agent:<id>`, read-only).
     public var people: [AgentPerson]
     public init(people: [AgentPerson]) { self.people = people }
 }
 
 public struct AgentPerson: Codable, Sendable, Hashable {
     public enum Role: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case owner, contact, agent
+        case owner, contact, place, agent
         public var description: String { rawValue }
     }
     public var contactId: String
@@ -697,6 +697,14 @@ public struct AgentsTriggersResult: Codable, Sendable, Hashable {
     }
     public var triggers: [Trigger]
     public init(triggers: [Trigger]) { self.triggers = triggers }
+}
+
+public struct AnswerPlace: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public var `private`: Bool?
+    public var since: String
+    public init(id: String, name: String, private: Bool? = nil, since: String) { self.id = id; self.name = name; self.`private` = `private`; self.since = since }
 }
 
 /// The params of `app.consent`.
@@ -1666,10 +1674,23 @@ public struct ChannelStatus: Codable, Sendable, Hashable, Identifiable {
     public var connected: Bool
     public var paired: Bool
     public var place: String?
+    public var team: String?
     public var approve: Bool
     public var broken: Broken?
     public var refused: [RefusedPerson]
-    public init(id: ChannelKind, name: String, connected: Bool, paired: Bool, place: String? = nil, approve: Bool, broken: Broken? = nil, refused: [RefusedPerson]) { self.id = id; self.name = name; self.connected = connected; self.paired = paired; self.place = place; self.approve = approve; self.broken = broken; self.refused = refused }
+    public var places: [AnswerPlace]?
+    public var refusedPlaces: [RefusedPlace]?
+    public init(id: ChannelKind, name: String, connected: Bool, paired: Bool, place: String? = nil, team: String? = nil, approve: Bool, broken: Broken? = nil, refused: [RefusedPerson], places: [AnswerPlace]? = nil, refusedPlaces: [RefusedPlace]? = nil) { self.id = id; self.name = name; self.connected = connected; self.paired = paired; self.place = place; self.team = team; self.approve = approve; self.broken = broken; self.refused = refused; self.places = places; self.refusedPlaces = refusedPlaces }
+}
+
+/// The params of `channels.answerIn`.
+public struct ChannelsAnswerInParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public var channel: ChannelKind
+    public var place: String
+    public var on: Bool
+    public init(agent: String, channel: ChannelKind, place: String, on: Bool) { self.agent = agent; self.channel = channel; self.place = place; self.on = on }
 }
 
 /// The params of `channels.approve`.
@@ -6553,6 +6574,12 @@ public struct RefusedPerson: Codable, Sendable, Hashable {
     public init(person: String, name: String) { self.person = person; self.name = name }
 }
 
+public struct RefusedPlace: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
+}
+
 /// The params of `sessions.rename`.
 public struct RenameParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
@@ -8569,6 +8596,7 @@ public enum ProtocolTypes {
         "browser.setSite": SetSiteParams.self,
         "browser.sites": Empty.self,
         "catalog.search": SearchParams.self,
+        "channels.answerIn": ChannelsAnswerInParams.self,
         "channels.approve": ChannelsApproveParams.self,
         "channels.disconnect": ChannelsDisconnectParams.self,
         "channels.letIn": ChannelsLetInParams.self,
@@ -8899,6 +8927,7 @@ public enum ProtocolTypes {
         "browser.setSite": Empty.self,
         "browser.sites": BrowserSitesResult.self,
         "catalog.search": SearchResults.self,
+        "channels.answerIn": Empty.self,
         "channels.approve": Empty.self,
         "channels.disconnect": Empty.self,
         "channels.letIn": Empty.self,

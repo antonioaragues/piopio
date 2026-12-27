@@ -139,9 +139,11 @@ group("what a contact can't make the agent do (06 §9 AS2)", () => {
 		expect(toolAccess("read_file")).toEqual({ contact: false, peer: false });
 	});
 	test("the owner, the agent's own runs and other agents of the owner still browse", async () => {
-		for (const who of [{ contact: { id: "owner", name: "Antonio", role: "owner" } }, {}, { contact: { id: "maria", name: "María", role: "contact" }, peerId: "scout" }]) {
+		for (const who of [{ contact: { id: "owner", name: "Antonio", role: "owner" } }, { runId: "run_1" }, { contact: { id: "maria", name: "María", role: "contact" }, peerId: "scout" }]) {
 			expect(await before(safetyFor(who), "browser_read"), JSON.stringify(who)).toBeUndefined();
 		}
+		// Nobody known: someone taken out while it worked, a channel it no longer answers in (63 CN15). Never the owner's rights.
+		expect(await before(safetyFor({}), "browser_read")).toEqual({ block: expect.any(String) });
 	});
 });
 

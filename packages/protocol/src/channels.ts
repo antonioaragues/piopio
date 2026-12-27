@@ -16,6 +16,14 @@ export type ChannelKind = Static<typeof ChannelKind>;
 export const RefusedPerson = named("RefusedPerson", Type.Object({ person: Type.String(), name: Type.String() }));
 export type RefusedPerson = Static<typeof RefusedPerson>;
 
+/** A channel of Slack's where the agent answers whoever mentions it (docs/spec/63 CN15). */
+export const AnswerPlace = named("AnswerPlace", Type.Object({ id: Type.String(), name: Type.String(), private: Type.Optional(Type.Boolean()), since: Type.String() }));
+export type AnswerPlace = Static<typeof AnswerPlace>;
+
+/** One the user said no to, or took back. */
+export const RefusedPlace = named("RefusedPlace", Type.Object({ id: Type.String(), name: Type.String() }));
+export type RefusedPlace = Static<typeof RefusedPlace>;
+
 export const ChannelStatus = named("ChannelStatus", Type.Object({
 	id: ChannelKind,
 	name: Type.String(),
@@ -24,11 +32,16 @@ export const ChannelStatus = named("ChannelStatus", Type.Object({
 	paired: Type.Boolean(),
 	/** Slack's workspace: "Kiosko". */
 	place: Type.Optional(Type.String()),
+	/** That workspace's id, as in `workspaces`. */
+	team: Type.Optional(Type.String()),
 	/** What the agent asks can be allowed and denied from there. */
 	approve: Type.Boolean(),
 	/** It stopped working, since when and why. */
 	broken: Type.Optional(Type.Object({ at: Type.String(), why: Type.String() })),
 	refused: Type.Array(RefusedPerson),
+	/** The channels it answers in. Unset on Slack: its app was made before it could, and has to be updated (`channels.slackMake` again). */
+	places: Type.Optional(Type.Array(AnswerPlace)),
+	refusedPlaces: Type.Optional(Type.Array(RefusedPlace)),
 }));
 export type ChannelStatus = Static<typeof ChannelStatus>;
 
@@ -78,6 +91,8 @@ export const channelMethods = {
 	"channels.prefer": { params: Type.Object({ agent: AgentId, channel: literals("inapp", "telegram", "slack") }), result: Type.Object({}) },
 	/** Someone who was told no, let in after all. */
 	"channels.letIn": { params: Type.Object({ agent: AgentId, channel: ChannelKind, person: Type.String() }), result: Type.Object({}) },
+	/** It stops answering in a channel (`on` false), or answers in one the user had said no to. */
+	"channels.answerIn": { params: Type.Object({ agent: AgentId, channel: ChannelKind, place: Type.String(), on: Type.Boolean() }), result: Type.Object({}) },
 } satisfies Record<string, { params: TSchema; result: TSchema }>;
 
 export const channelNotifications = {

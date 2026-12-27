@@ -49,6 +49,11 @@ export function channelsHandlers(engine: Engine): Handlers<"channels"> {
 			await service().prefer(p.agent, p.channel);
 			return {} satisfies Result<"channels.prefer">;
 		},
+		"channels.answerIn": async (params, _call) => {
+			const p = params as Params<"channels.answerIn">;
+			await service().answerIn(p.agent, p.channel, p.place, p.on);
+			return {} satisfies Result<"channels.answerIn">;
+		},
 		"channels.letIn": async (params, _call) => {
 			const p = params as Params<"channels.letIn">;
 			await service().letIn(p.agent, p.channel, p.person);

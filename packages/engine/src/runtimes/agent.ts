@@ -19,7 +19,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AgentConversationView, AgentCore, type CallWords, CannotShow, CHANNEL_NAMES, DELETES, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type ChannelsHost, type MemoryProvider, type RunRecord } from "@piopio/runtime";
+import { AgentConversationView, AgentCore, type CallWords, CannotShow, CHANNEL_NAMES, DELETES, EVENT_CHANGES, GUESTS, placeKey, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type ChannelsHost, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
 import { toUsage, type PiMessage } from "@piopio/runtime";
@@ -423,7 +423,8 @@ export class AgentRuntime implements Runtime {
 	async people(): Promise<{ contactId: string; started: boolean; lastAt?: string; preview?: string }[]> {
 		const started = await this.core.people();
 		const out = [];
-		for (const c of this.options.definition().contacts) {
+		const def = this.options.definition();
+		for (const c of [...def.contacts, ...(def.channels?.slack?.places ?? []).map((p) => ({ id: placeKey("slack", p.id) }))]) {
 			if (!started[c.id]) {
 				out.push({ contactId: c.id, started: false });
 				continue;

@@ -57,6 +57,8 @@ export const AGENT_TOOL_ACCESS: Readonly<Record<string, ToolAccess>> = {
 	// Only the owner's runs: a contact's message can't fill the owner's Inbox with "problems".
 	report_problem: OWNER,
 	ask_owner: BOTH,
+	// In a channel: passes what someone wrote there on to their own private conversation, with their own rights there.
+	answer_in_private: { contact: true, peer: false },
 	set_up: OWNER,
 	offer_channel: OWNER,
 	read_file: OWNER,
@@ -369,7 +371,8 @@ export class Safety {
 		const who = await this.host.whose(conversationId);
 		const owner = this.owner;
 		// AS2: what the person or agent this conversation is with may make the agent do (`refusalFor`).
-		const caller: Caller = who.peerId ? "peer" : who.contact && who.contact.role !== "owner" ? "contact" : "owner";
+		// Nobody known (someone taken out while it worked, a channel it no longer answers in) has a contact's rights at most.
+		const caller: Caller = who.peerId ? "peer" : who.contact ? (who.contact.role === "owner" ? "owner" : "contact") : who.runId ? "owner" : "contact";
 		const refused = refusalFor(caller, call.name, args, { name: who.contact?.name ?? "this person", self: who.contact?.id, owner: owner?.id });
 		if (refused) return { block: refused };
 		const rule = (this.def.policies?.requireApproval ?? []).find((r) => matches(r, call.name, args, owner?.id ?? "owner"));
@@ -712,7 +715,7 @@ function hostOf(url: unknown): string | undefined {
 }
 
 /** Sending an email (Outlook's tool, and Gmail's as agents know them) or deleting an event asks every time (docs/spec/12 §1); so does someone new (63 CN6). */
-const EVERY_TIME: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward", "calendar_delete_event", "let_in"]);
+const EVERY_TIME: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward", "calendar_delete_event", "let_in", "answer_in"]);
 
 /** Creating or changing an event: with guests it's an invitation, which counts as sending (docs/spec/12 §1). */
 export const EVENT_CHANGES: ReadonlySet<string> = new Set(["calendar_create_event", "calendar_update_event"]);

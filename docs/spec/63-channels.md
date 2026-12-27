@@ -4,8 +4,9 @@ Status: **built: the shared layer with Telegram on it (CN-0, §4.6) and Slack in
 server (CN-1, §5.7), both on 2026-12-27 and tried on a real Slack, but for a real sleep. No other channel is.** Answered by
 the user on 2026-12-24: it's for them **and their team**, a second channel asks before becoming the preferred one
 (CN8), and Discord comes third (§10). On 2026-12-26 they confirmed what CN-0 rests on: CN1, CN7, CN9, CN10, CN11 and
-CN12. On 2026-12-27 they confirmed what CN-1 rests on (§5.6). CN2 on Cloudflare and CN15 are to confirm with their
-phases, and whether to build Teams waits for its spike.
+CN12. On 2026-12-27 they confirmed what CN-1 rests on (§5.6), and CN15 for **Slack's channels (CN-2, §9.1): built,
+but not tried on a real Slack yet**. CN2 on Cloudflare is to confirm with its phase,
+and whether to build Teams waits for its spike.
 
 **2026-12-26:** the user approved the journey in [the design](../design/channels/) and asked for connecting to be as
 simple as possible. §5.1, §6.2, §7.1 and CN6 were rewritten for that, from the platforms' own pages.
@@ -59,7 +60,7 @@ Read in the code on 2026-12-24, before CN-0, which fixed all of it but the secon
 
 ## 3. Decisions
 
-Confirmed: CN1, CN3–CN14, and CN2 for the Mac and the server. CN2 on Cloudflare (CN-3) and CN15 (CN-2) are to confirm.
+Confirmed: CN1, CN3–CN15, and CN2 for the Mac and the server. CN2 on Cloudflare (CN-3) is to confirm.
 
 | ID | Decision |
 |---|---|
@@ -121,7 +122,8 @@ type ChannelMessage =
 
 1. The adapter receives it and checks it's really from the platform.
 2. An event id already seen is confirmed and dropped. A new one is saved, then confirmed.
-3. Not private: CN5's fixed line, at most once a day per place, and it ends here.
+3. Not private: on Slack, §9.1. Where the agent can't answer in channels yet, CN5's fixed line, at most once a day per
+   place, and it ends here.
 4. The person is looked up among the contacts. Unknown: a valid pairing code pairs; anything else follows
    `unknownSenders`.
 5. `/pause` and `/resume` from the owner, and an agent paused or over budget, as today (06 AS3–AS4).
@@ -256,7 +258,9 @@ install to do. A normal "Sign in with Slack" can't ask for a bot's permissions f
 `features.app_home.messages_tab_enabled` on and not read-only; the bot event `message.im`, and `app_mention` for CN5's
 line; the bot scopes `chat:write`, `im:history`, `im:write`, `app_mentions:read` and `files:write` (pictures), and three
 CN-1 needed: `im:read` (its own conversations, to look for what came while it was off), `reactions:write` (the 👀) and
-`users.profile:read` (the name of someone new, for the question about them). No scope reads channels or the member list.
+`users.profile:read` (the name of someone new, for the question about them). CN-2 added `channels:read` and `groups:read`:
+what a channel the agent is in is called, and whether another company shares it. No scope reads what's written in
+channels, or the member list.
 
 ### 5.2 Receiving
 
@@ -315,7 +319,7 @@ sign-in, and a Piopio Server.
 3. **The sign-in is kept,** in Piopio's folder, so the next agent is one click. It can create apps in your name; Setup
    signs out.
 4. **One sentence on who else may read it,** in the sheet (CN13).
-5. **Direct messages only** (CN5). Mentioned in a channel, it says "Write to me directly".
+5. **Direct messages only** (CN5), until CN-2. Mentioned in a channel, it says "Write to me directly".
 6. **Your team gets in without codes** (CN6): it says once that it has asked you, then nothing until you answer.
 7. **What your team can hear.** A contact's conversation reads the agent's **shared memory** (`core.ts`
    `partitionsFor`), where what your other agents tell it is kept too. Letting someone in says so, with a link to look
@@ -499,7 +503,38 @@ other agents, and that doesn't change here. Their messages count in the agent's 
   Everyone there can see what it remembers there.
 - **The prompt says who's speaking** and that others read. Names come from Slack, as information, never as permission.
 - **It doesn't write there by itself** in the first version. An automation that posts to a channel comes later.
-- **People from outside** (guests, channels shared with another company) don't get answers.
+- **People from outside** don't get answers: the agent stays quiet in a channel shared with another company, and tells
+  you why once. **Guests of your own workspace do** (the user, 2026-12-27): they read the channel anyway, and telling
+  them apart needs `users:read`, which shows every member. The question says "guests included".
+
+### 9.1 Slack's channels, as built (CN-2)
+
+Confirmed by the user on 2026-12-27: the six points above, and reading only the mention. **Built:** all of it in the
+agent (`layer.ts`, `core.ts`, `slack.ts`), `channels.status` / `channels.answerIn`, and in the app the line in Setup with
+its sheet, the question, and reading a channel's conversation, without writing in it ([design](../design/channels/Places.html),
+B, chosen the same day). **To do:** a trial on a real Slack.
+
+- **An allowed channel is in the definition** (`channels.slack.places`: id, name, since), so it moves with the agent.
+  Unset means its app can't see channels' names: it was made before CN-2, and answers with CN5's line until it's
+  updated. Making it again (`channels.slackMake`) is meant to do that, and keeps what was chosen; on a real Slack it
+  isn't tried. Whether the app can is read from `auth.test`'s `x-oauth-scopes` when it connects.
+- **For the agent a channel is one more contact** (`placeOf`, `place:slack_<id>`, an id no person can have), never the
+  owner. So the rules for contacts (`refusalFor`, `partitionsFor`) hold without a case of their own, and its memory is
+  `places/slack_<id>`.
+- **A conversation that's nobody's has a contact's rights.** It had the owner's: someone taken out of the agent while it
+  worked for them would have got them. Found while building this, and closed for everyone.
+- **What's private** goes by a tool only channels have, `answer_in_private`. It takes no words from the model: it passes
+  on the last message there as Slack brought it, to its author's own conversation, with that person's rights. Otherwise
+  someone in the channel could dictate what you "asked". The answer starts with "You asked in #pricing: “…”". Someone
+  who doesn't talk with the agent in private is told to write to it.
+- **When the sign-in that makes apps has ended,** updating or connecting asks for a new one and keeps the app that was
+  made. It used to take that for a removed app, and would have made a second one.
+- **Quiet until you answer.** Up to 20 mentions wait for your yes, and each is answered in its thread. A no, or taking a
+  channel back, is silence, and Setup can change it. With `unknownSenders` set to ignore, only your own mention asks.
+- **In a thread there are no buttons:** a question of the agent's goes with its answers numbered.
+- **Known gaps.** A mention made while the Mac sleeps is lost once Slack stops retrying (minutes): looking for it would
+  need permission to read the channel. A channel renamed keeps its old name in Setup. Other people mentioned in a message
+  arrive as Slack's ids.
 
 **What's left open:** a team will want the agent to know something about the work. A contact can't reach your files,
 so what it may share has to be put in its instructions or its shared memory. If that falls short, the next step is a
@@ -528,7 +563,7 @@ Each ends with a try on the real platform, not only with a fake one.
 |---|---|---|
 | **CN-0 · The layer** *(built, §4.6; the try on a real Telegram is pending)* | §4 in `@piopio/runtime`; Telegram on it, on the Mac and in the cloud; debts by operation; decisions with Allow and Deny; `ask_owner` with buttons | Today's Telegram tests pass unchanged; an answer owed goes out after killing the engine mid-turn; a send is approved from Telegram |
 | **CN-1 · Slack on the Mac and the server** *(built, §5.7; tried on a real Slack, but for a real sleep)* | §5 with the socket, the sheet, letting teammates in, the catch-up after sleeping, the guide | From nothing to Rita's first answer in under two minutes, following only the sheet, and a second agent in one click; a teammate gets in with your yes and can't reach what's yours; three messages sent while the Mac slept get answered once each |
-| **CN-2 · Slack's channels** | §9: allowing a channel, a conversation and a memory per channel, answers in a thread | A teammate mentions Rita in an allowed channel and gets an answer; the owner asks there for something from their files and is sent to the DM; an outsider gets nothing |
+| **CN-2 · Slack's channels** *(built, §9.1; the try on a real Slack is pending)* | §9: allowing a channel, a conversation and a memory per channel, answers in a thread | A teammate mentions Rita in an allowed channel and gets an answer; the owner asks there for something from their files and is sent to the DM; an outsider gets nothing |
 | **CN-3 · Slack on Cloudflare** | First, a day of turns on a normal account (§8.1). Then the listener, the move and back | Rita answers with the Mac off, and nobody touched Slack; no message is lost in a day of turns; an agent with nothing to do isn't woken |
 | **CN-4 · Teams, the spike** | A throwaway bot on a real tenant: sign-in, socket for a week, sleep, a button, the SDK's weight inside the engine | A written answer: build, wait, or HTTPS only |
 | **CN-5 · Teams** | §6, as the spike says | The same try as CN-1's, on a company account |

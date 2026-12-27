@@ -111,6 +111,7 @@ public final class ApprovalCardModel: @unchecked Sendable {
         if t == "make_app" { return "square.grid.2x2" }
         if t == "send_message" { return "paperplane" }
         if t == "let_in" { return "person" }
+        if t == "answer_in" { return "number" }
         return "hand.raised"
     }
 
@@ -290,14 +291,14 @@ struct ApprovalCardView: View {
                             .frame(width: 460).frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true)
                     }
             }
-            if item.tool == "let_in" {
+            if item.tool == "let_in" || item.tool == "answer_in" {
                 TextButton(title: "Shared memory ›", help: "What it could tell them: look through it, and take out what you'd rather keep") { act(.offer(kind: "shared-memory", callId: item.approvalId)) }
             }
             Spacer(minLength: 8)
-            TextButton(title: "Not now", help: "Says no. To say why, or what to do instead, type it in the box below and press Return") {
+            TextButton(title: item.tool == "answer_in" ? "Not There" : "Not now", help: "Says no. To say why, or what to do instead, type it in the box below and press Return") {
                 act(.decideApproval(approvalId: item.approvalId, approve: false))
             }
-            .accessibilityLabel("Not now")
+            .accessibilityLabel(item.tool == "answer_in" ? "Not There" : "Not now")
             SplitButton(title: words.verb, shortcut: answersReturn ? "⌘↩" : nil, help: words.plainQuestion) {
                 act(.decideApproval(approvalId: item.approvalId, approve: true))
             } menu: { menuItems }
@@ -308,8 +309,8 @@ struct ApprovalCardView: View {
     /// The arrow's choices: all the alike ones at once, don't ask again, change it first.
     private var menuItems: [SplitButton.Item] {
         var out: [SplitButton.Item] = []
-        // About a person: answered one by one, and there's nothing to change first.
-        if item.tool == "let_in" { return out }
+        // About a person or a channel: answered one by one, and there's nothing to change first.
+        if item.tool == "let_in" || item.tool == "answer_in" { return out }
         let together = alike
         if together.count > 1 {
             out.append(.init(title: "\(words.verb) all \(together.count)", subtitle: nil) { [model] in

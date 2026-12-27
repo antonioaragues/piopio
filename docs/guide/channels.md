@@ -36,7 +36,7 @@ Each agent can have its own Telegram bot.
 
 It works with text messages. When the agent asks you something with a few possible answers, they come as buttons: press one, or write your own.
 
-On Slack, write to it directly. If you mention it in a channel, it asks you to write to it in private.
+On Slack, write to it directly, or mention it in a channel where you let it answer.
 
 When it needs your permission it tells you there, and you answer in Piopio. You can also choose to answer from there:
 
@@ -53,9 +53,29 @@ If you do, they get a conversation of their own, which you can read. They can’
 
 If you don’t, they get no answer. You can change your mind with **Let In**, under **Where you reach it**.
 
+## In a Slack channel
+
+Your team can ask the agent things in a channel you share.
+
+1. Add the agent to the channel in Slack and mention it.
+2. The first time, Piopio asks you whether it may answer there, and shows you the message. Until you say yes, it says nothing in the channel.
+3. If you allow it, it answers in a thread. From then on it answers there whoever mentions it, guests of your workspace included.
+
+In a channel nobody has your permissions, not even you. The agent can’t use your apps, your files or your other agents there, and nothing is approved there. If you ask for something of yours, it can answer you in your private messages instead.
+
+Keep in mind:
+
+- It reads only the messages that mention it. If it needs what was said before, tell it.
+- Everyone in the channel can hear what’s in its **shared memory**, and what it remembers from that channel. Each channel has a memory of its own.
+- It doesn’t answer in channels shared with another company. It tells you once in its chat.
+
+Under **Where you reach it** you see the channels it answers in. Press **Manage…** to read what was said in one, stop it with **Stop…**, or let it answer where you had said no with **Answer There**.
+
+If you connected the agent before this existed, press **Update in Slack** there first. Its app needs one more permission, to see what its channels are called.
+
 ## While your Mac sleeps
 
-An agent on your Mac answers while the Mac is awake. When it wakes up, it answers what you wrote in the last 24 hours, one message at a time. On Slack, older ones become one note in its chat, and replies you wrote inside a thread meanwhile aren’t picked up. Telegram doesn’t keep older ones.
+An agent on your Mac answers while the Mac is awake. When it wakes up, it answers what you wrote in the last 24 hours, one message at a time. On Slack, older ones become one note in its chat, and replies you wrote inside a thread meanwhile aren’t picked up. Mentions in a channel can be lost too: mention it again. Telegram doesn’t keep older ones.
 
 To get answers with your Mac off, [move the agent](server.md) to a server of yours. In a Cloudflare account it answers on Telegram, but not on Slack yet.
 

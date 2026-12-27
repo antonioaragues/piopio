@@ -44,6 +44,9 @@ export const clean = (text: string): string =>
 		.replace(/\bx(?:ox[a-z]|app)[-.][\w.-]+/g, "…")
 		.replace(/(\/slackauthticket)\s+\S+/g, "$1 …");
 
+/** How Slack says the sign-in that makes apps has ended. */
+const SIGNED_OUT = /\b(invalid_auth|not_authed|token_expired|token_revoked|account_inactive)\b/;
+
 /** The line that says what went wrong. */
 function reason(out: string): string {
 	const lines = clean(out).split("\n").map((l) => l.replace(/^[^\p{L}\p{N}]+/u, "").trim()).filter(Boolean);
@@ -96,6 +99,10 @@ export class SlackTool {
 		if (!this.credentials()[team]) return;
 		const { code, out } = await this.run(["logout", "--team", team]);
 		if (code !== 0) this.host.log(`Slack's tool couldn't sign out: ${reason(out)}`);
+		this.dropSignIn(team);
+	}
+
+	private dropSignIn(team: string): void {
 		const { [team]: _gone, ...rest } = this.credentials();
 		writeFileAtomic(this.credentialsFile, JSON.stringify(rest), { mode: 0o600 });
 	}
@@ -110,6 +117,11 @@ export class SlackTool {
 		const known = existsSync(join(project, ".slack", "apps.json"));
 		const first = await this.deploy(project, team, agent);
 		if (first.state !== "failed") return first;
+		if (SIGNED_OUT.test(first.why)) {
+			// Its sign-in ended, which says nothing of the app: it stays as it is, to be made again after the next one.
+			this.dropSignIn(team);
+			throw new Error("Slack no longer accepts your sign-in there. Sign in again.");
+		}
 		if (known) {
 			// The one it made was removed since: a new one.
 			rmSync(project, { recursive: true, force: true });

@@ -8,7 +8,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import { Type } from "typebox";
 import { defineTask, defineTool, type ConversationId, type Harness, type JsonObject, type TaskId, UsageDoc } from "@earendil-works/pi-durable";
-import { contactFor, cronError, type AgentDefinition, type ChannelId } from "./definition.js";
+import { contactFor, cronError, isPlace, type AgentDefinition, type ChannelId } from "./definition.js";
 import type { ResultCard, UndoKind } from "./safety.js";
 import { passedText } from "../context/clock.js";
 import { budgetIntro, budgetNote } from "../context/budget.js";
@@ -239,7 +239,7 @@ export class Proactivity {
 	 */
 	private byContact(by: string): boolean {
 		const contact = this.def.contacts.find((c) => c.id === by);
-		return contact !== undefined && contact.role !== "owner";
+		return contact !== undefined ? contact.role !== "owner" : isPlace(by);
 	}
 
 	/** What a schedule key stands for now (the definition or the reminders may have changed since). */

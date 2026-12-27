@@ -3,7 +3,7 @@
 The design for [spec 63](../../spec/63-channels.md). Of 2026-12-26: the user approved the journey and asked
 for connecting to be as simple as possible, which is what step 2 shows now. Connecting by hand, what a contact can
 hear, and signing out were added on 2026-12-27 and approved the same day. Built: Slack in private messages, and
-questions and approvals with buttons on Telegram and Slack. Channels, Discord and Teams aren't.
+questions and approvals with buttons on Telegram and Slack. Slack's channels came on 2026-12-27. Discord and Teams aren't built.
 Open [Channels.html](Channels.html) in a browser: a working mockup, light and dark, with invented data. Slack is drawn
 from memory, only to show where things land.
 
@@ -25,14 +25,18 @@ same day, and built: the list of A and the sheet of C.** In Setup, green (tile, 
 Settings) says a channel answers, red that it stopped; connecting is a button, and undoing it is grey. In the sheet, the
 workspace is always a list, even with only one, and the button names it.
 
+[Places.html](Places.html) (2026-12-27) is what CN-2 adds to Setup: the channels it answers in, as rows under Slack (A) or
+in a sheet (B), an app made before this that has to be updated, and the question with what the channel can hear and
+can't use. **The user chose B the same day, and it's built,** with the question on the app's own card.
+
 ## Where it goes beyond the spec, or needs it to change
 
 - **Reach it on** in the details isn't in §4.4, which only has Setup.
 - **By hand** names Slack's buttons from memory and its documentation: to check on its site when it's built.
-- **Channels it answers in** (Setup) comes with CN-2, so CN-1 leaves that row out.
+- **Channels it answers in** (Setup) came with CN-2: [Places.html](Places.html), B.
 - **As built,** with small differences: the workspaces are offered as a list, and **Another workspace…** in it signs in
   to one more; **Signed in as…** shows for every agent while the sign-in is kept, so there's always a way out;
   **Stop Waiting** instead of "Cancel the request", since Slack keeps it; and the question about someone new uses the
   app's card, with **Shared memory** at its foot.
-- The question about a channel shows its name and the person's (§9), and §5.1's scopes may not give either: to check
-  in CN-1, before the manifest is fixed. Without them it would show ids.
+- The question about a channel shows its name, which needed two more permissions of Slack's (§9.1): an app made before
+  has to be updated once.
