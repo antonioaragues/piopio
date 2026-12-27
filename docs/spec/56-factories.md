@@ -876,7 +876,12 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
 2. The workshop in the server's image and its install by the three paths, with the check that ends the setup. *Built
    2026-12-26 (§16) but for its screens: Ready for factories on the card, and a server that needs an update.*
 3. The engine's files, git and commands through it (SF38), first for Build conversations on a server, which run
-   unconfined today.
+   unconfined today. In this order:
+   - *Written 2026-12-27, not used yet:* Build's own tools as commands there (`workshop/tools.ts`: read, write, edit, ls,
+     find, grep and bash), with pi's words and limits. ripgrep comes in the server's image for find and grep.
+   - A server's project in the workshop: cloned there, and what the engine reads of it (its instructions, its settings,
+     its skills) read through it.
+   - git, Changes, checkpoints, Setup and the project's own commands, and commands that keep running.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
 

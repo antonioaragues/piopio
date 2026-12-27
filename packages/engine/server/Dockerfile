@@ -14,11 +14,11 @@ LABEL org.opencontainers.image.source="https://github.com/antonioaragues/piopio"
 	org.opencontainers.image.description="Piopio Server: your Piopio agents and chats on a machine you have, with your Mac off" \
 	org.opencontainers.image.licenses="MIT"
 
-# git and Python for Build (PS3), openssl for the server's own certificate, tini to reap what agents start, Chromium
+# git, Python and ripgrep for Build (PS3, and its search in the workshop), openssl for the server's own certificate, tini to reap what agents start, Chromium
 # for the server's own browser (PS3, its browser_* tools), and Tailscale for Private only (33 §5; userspace mode, so
 # no TUN device is needed).
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends ca-certificates curl git openssl python3 tini chromium fonts-liberation \
+	&& apt-get install -y --no-install-recommends ca-certificates curl git openssl python3 ripgrep tini chromium fonts-liberation \
 	&& curl -fsSL https://pkgs.tailscale.com/stable/debian/bookworm.noarmor.gpg -o /usr/share/keyrings/tailscale-archive-keyring.gpg \
 	&& curl -fsSL https://pkgs.tailscale.com/stable/debian/bookworm.tailscale-keyring.list -o /etc/apt/sources.list.d/tailscale.list \
 	&& apt-get update && apt-get install -y --no-install-recommends tailscale \
