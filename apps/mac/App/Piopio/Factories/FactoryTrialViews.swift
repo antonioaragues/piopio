@@ -37,7 +37,7 @@ struct FactoryTrialSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Try one issue").font(.system(size: 15, weight: .semibold))
-                Text("A real run on this Mac, with this draft's line and limits. It stops at the brief for you, and ends with the changes, the evidence and the review to look at. Nothing is pushed or posted, and the issue isn't used up.")
+                Text("A real run on \(factory.place == .server ? "your server" : "this Mac"), with this draft's line and limits. It stops at the brief for you, and ends with the changes, the evidence and the review to look at. Nothing is pushed or posted, and the issue isn't used up.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             if let label {

@@ -55,21 +55,25 @@ test("a command stops at its time, when it's told to, and with its children; it 
 	expect(JSON.parse(readFileSync(join(dir, "users.json"), "utf8"))).toEqual({ shop: 20_000, blog: 20_001 });
 });
 
-test("each project goes out by its own filter; never to this machine or its network, and never without a token (SF40)", async () => {
+test("each command goes out by its own filter; never to this machine or its network, and never without a token (SF40)", async () => {
 	const web = createServer((q, r) => r.end(`web ${q.headers.host}`));
 	await new Promise<void>((d) => web.listen(0, "127.0.0.1", () => d()));
 	closing.push(web);
 	const { port } = web.address() as { port: number };
 	const { workshop } = await made();
-	workshop.allow("shop", filter(["shop.test", "169.254.169.254", "localhost"], port));
-	workshop.allow("blog", filter([], port));
-	const get = async (project: string, url: string) => (await workshop.run(project, `curl -s -o /dev/null -w '%{http_code}' --noproxy '' ${url}`)).out.toString();
+	const networks: Record<string, NetworkFilter> = { shop: filter(["shop.test", "169.254.169.254", "localhost"], port), blog: filter([], port), nobody: filter([], port) };
+	const get = async (network: string | undefined, url: string) => (await workshop.run("shop", `curl -s -o /dev/null -w '%{http_code}' --noproxy '' ${url}`, network ? { network: networks[network]! } : {})).out.toString();
 	expect(await get("shop", "http://shop.test/")).toBe("200");
 	expect(await get("blog", "http://shop.test/")).toBe("403");
 	// Even where a rule names them: they'd be the engine's own container and the machine's boot script.
 	for (const url of ["http://169.254.169.254/", "http://localhost/", "http://10.0.0.1/", "http://[::1]/"]) expect(await get("shop", `'${url}'`)).toBe("403");
 	expect(await get("shop", "-p http://169.254.169.254/")).toBe("000");
-	expect(await get("nobody", "http://shop.test/")).toBe("407");
+	expect(await get(undefined, "http://shop.test/")).toBe("407");
+	// As git does it: first without the token, then with it.
+	const asGit = await workshop.run("shop", "curl -s -o /dev/null -w '%{http_connect}' --proxy-anyauth https://denied.test/", { network: networks.blog! });
+	expect(asGit.out.toString()).toBe("403");
+	// Two at once in one project: each its own way out (a trial beside a job).
+	expect(await Promise.all([get("shop", "http://shop.test/"), get("blog", "http://shop.test/")])).toEqual(["200", "403"]);
 });
 
 test("the check names what isn't kept apart, and says when there's no workshop (SF41)", async () => {

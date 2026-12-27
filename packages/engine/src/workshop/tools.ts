@@ -20,6 +20,7 @@ import {
 	truncateHead,
 	truncateLine,
 } from "@earendil-works/pi-coding-agent";
+import type { NetworkFilter } from "../network-filter.js";
 import type { Workshop, WorkshopRun, WorkshopRunOptions } from "./client.js";
 
 /** A shell word. */
@@ -29,7 +30,7 @@ export const quote = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
 const MISSING = 44;
 const GREP_LIMIT = 100;
 
-export function workshopTools(workshop: Workshop, project: string, cwd: string): ToolDefinition[] {
+export function workshopTools(workshop: Workshop, project: string, cwd: string, network?: NetworkFilter): ToolDefinition[] {
 	const files = workshopFiles(workshop, project);
 	const grep = createGrepToolDefinition(cwd);
 	const tools = [
@@ -44,7 +45,7 @@ export function workshopTools(workshop: Workshop, project: string, cwd: string):
 			operations: {
 				// Its environment is the workshop's: the engine's (`env`) has the keys.
 				exec: async (command, at, { onData, signal, timeout }) => {
-					const r = await workshop.run(project, `exec bash -c ${quote(command)}`, { cwd: at, onOutput: onData, ...(signal ? { signal } : {}), ...(timeout ? { timeoutMs: timeout * 1000 } : {}) });
+					const r = await workshop.run(project, `exec bash -c ${quote(command)}`, { cwd: at, ...(network ? { network } : {}), onOutput: onData, ...(signal ? { signal } : {}), ...(timeout ? { timeoutMs: timeout * 1000 } : {}) });
 					// The words pi's bash tool reads.
 					if (signal?.aborted) throw new Error("aborted");
 					if (r.timedOut) throw new Error(`timeout:${timeout}`);

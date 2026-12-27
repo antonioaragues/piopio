@@ -83,7 +83,9 @@ export function setup(script: Script = {}) {
 		async stopStation(c) {
 			calls.push(`stop:${c}`);
 		},
-		project: () => ({ path: repo, branch: "main", ...(script.check ? { check: script.check } : {}) }),
+		project: () => ({ path: repo, branch: "main" }),
+		checkOf: async () => script.check,
+		tip: async (r, branch) => git(r, "rev-parse", branch).trim(),
 		async run(command, cwd) {
 			const r = spawnSync("/bin/sh", ["-c", command], { cwd, encoding: "utf8" });
 			return { exit: r.status, output: `${r.stdout}${r.stderr}`, ms: 5, timedOut: false };

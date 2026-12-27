@@ -55,6 +55,10 @@ On a server you set up in Docker with this version or a later one, the project�
 
 **Any other conversation** can go to either place. On Cloudflare it can search and read the web, but its files stay on your Mac until it returns.
 
+## Move a factory
+
+A [factory](factories.md#move-it-to-your-server) can go to your own server too, and turn issues into pull requests with your Mac closed.
+
 ## Keep it up to date
 
 When you update Piopio on your Mac, go to **Settings** › **Cloud** and press **Update**. On Cloudflare the button is there only when your cloud runs another version.
@@ -69,7 +73,7 @@ Piopio uses one cloud at a time. After you bring everything back to your Mac, op
 
 ## Stop using it
 
-**First bring back every agent and every conversation.** While any is still there, Piopio won’t disconnect or delete the server, and it tells you which ones are left. To return a conversation, open its **…** menu and choose **Bring Back to This Mac**.
+**First bring back every agent, conversation and factory.** While any is still there, Piopio won’t disconnect or delete the server, and it tells you which ones are left. To return a conversation, open its **…** menu and choose **Bring Back to This Mac**. For a factory, it’s in its **Setup**.
 
 **If the server or account no longer answers,** you can’t bring anything back. Choose **Disconnect**: Piopio tells you what you’ll lose and asks before it goes on. If the server answers again later, connect to it before you set up another one, and what was there is back. A server you rented costs money until you delete it, so if Piopio can’t, delete it in Hetzner’s console.
 

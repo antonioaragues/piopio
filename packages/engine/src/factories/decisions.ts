@@ -105,7 +105,7 @@ function line(job: Job, gate: Gate): string {
 
 export function decisionOf(factories: Factories, job: Job, gate: Gate): Decision {
 	const factory = factories.get(job.factory);
-	const source: Decision["source"] = { kind: "factory", ref: job.id, title: factory.name, place: "mac" };
+	const source: Decision["source"] = { kind: "factory", ref: job.id, title: factory.name, place: factory.place === "mac" ? "mac" : "cloud" };
 	const body = content(factories, job, gate);
 	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }), ...(WORDS[`${gate.kind}:${id}`] ? { label: WORDS[`${gate.kind}:${id}`]! } : {}), ...(job.trial && id === "cancel" ? { label: "Discard Trial" } : {}) }));
 	const hash = createHash("sha256").update(JSON.stringify([gate.kind, source, body, answers.map((a) => a.id), gate.hash, gate.head ?? ""])).digest("hex").slice(0, 24);

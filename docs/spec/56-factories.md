@@ -834,7 +834,7 @@ Factories are an experiment you turn on: Settings › General, a last card **Exp
 ## 17. A factory on your server (FA-5)
 
 The experience was agreed with the user on 2026-12-25; the first version moves only factories with no job under way.
-**Not built.** It says how SF18's "later on a Piopio Server" works.
+*Built 2026-12-28.* It says how SF18's "later on a Piopio Server" works.
 
 ### 17.1 What you see
 
@@ -906,7 +906,6 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
        repository that is comes from that copy too: the project's commands can change what its own `origin` says.
      - Files that look like secrets travel with the conversation, read and written there.
      - Deleted with work not committed, a worktree stays where it is: there's no Trash there.
-     - Two conversations of one project share its way out: a site is asked about in the one whose command ran last.
    - *Written 2026-12-27:* its checkpoints (their repository is in the project's own folder there, so its
      commands could change it, and reach nothing else), Changes, and Push, Pull and Fetch by the engine's copy.
    - *Written 2026-12-27:* commands that keep running (they end with the engine's connection, and the
@@ -922,8 +921,48 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
      - **Back Up and Restore take the workshop's files** (`host/workshop-files.ts`): each project packs its own folder and
        unpacks it there, as its own user; what a restore replaces is set aside there.
      - The workshop's protocol is 2 (it has ripgrep). One that speaks 1 isn't used for sessions, nor for factories.
-4. The line on the server: SF39 to SF41, with a factory made there by a test.
-5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
+4. The line on the server: SF39 to SF41, with a factory made there by a test. *Written 2026-12-27, not reachable by
+   people until step 5 (`factories/engine-host.ts`, `test/workshop-factory.test.ts`):*
+   - Stations, the checks, the worktrees for new tests on the base, Setup and Archive all run in the workshop. If it goes
+     away in the middle of a command, that's never evidence: the station fails and says so.
+   - **The base is origin's**, fetched each time: nobody pulls `main` on a server. The folder Triage and Specify read
+     moves up with it. When GitHub can't be read, the last known one is used, and Ship says if it moved (SF13).
+   - **Ship names the commit** that was checked, and that one or none is published (SF39).
+   - **No workshop, or a hole in it: no factory** (SF41). `factories.*` answers with why, and nothing is started.
+     A project from before the workshop, beside the keys, can't have one.
+   - **Each conversation has its own way out** (SF40), with a token of its own, no longer one per project: a trial's
+     network stays filtered beside a job of the same project.
+   - A trial runs there too: the workshop has none of the sign-ins, so what confines it is its network and its tools.
+   - Checked on the real containers: a job from its issue to its merge, and one whose repository tries to read the keys,
+     another project's files, the machine's own addresses and to push. It managed none.
+5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens. *Written 2026-12-28
+   (`factories/moves.ts` on the Mac, `factories/arrivals.ts` on the server, `test/factory-move.test.ts`; the screens in
+   `Factories/FactoryMoveViews.swift`):*
+   - **The number is the factory's `turn`.** Going up: the Mac holds it, the server takes it, clones the project and runs
+     its check, holding it too; the Mac writes that it's the server's, and only then sends the start. Coming back: the
+     server stops it and gives it whole, the Mac writes it as its own, and the server forgets it. A call asked twice
+     for a turn does the same once.
+   - **A lost answer** leaves it `unanswered`: the Mac starts nothing, and asks again when the server is back, at Piopio's
+     next start, or when you ask. Until the Mac has handed it over, the move can be taken back.
+   - **Two records that disagree** (a server or a Mac restored from a backup): the one with the later turn is right, and
+     the other goes, once they're connected.
+   - **Jobs under way** end first or are cancelled, on either side. While it waits it takes nothing new, and what comes
+     into its queue goes with it. A stopped line can't wait: its jobs wouldn't end.
+   - **What goes:** the queue, the intake, the limits, the stations with a copy of a playbook of yours, and the records
+     of its ended jobs, so today's spend and "taken already" hold there. The files of a job stay where it was made and come
+     back with it, with its conversations, which only read here. The project's check, Setup, Archive, network and
+     allowed sites go too, where the server has none of its own.
+   - **A model the server doesn't have** is picked before moving; its own comes back with it, unless you changed it there.
+   - **While it's there**, `factories.*` calls go to the server, its gates are on this Mac's Home, and its jobs'
+     conversations open. When it doesn't answer, what it last said is shown and nothing changes.
+   - **Start Again on This Mac** starts from what the Mac last knew. The jobs under way there are lost, and what matches
+     its source is the backlog, for you to pick from.
+   - Disconnecting the server, or turning factories off (SF43), is refused while one is there.
+   - **On the page:** a strip above the tabs says that it waits, moves, wasn't answered or stayed, with what you can do;
+     another one that its server doesn't answer. Settings › Cloud says on your server's card whether it's ready for
+     factories, or needs an update (`cloud.status`).
+   - Checked on the real containers: moved, the Mac closed, the issue taken, its brief approved from Home, its pull
+     request opened and merged, and brought back.
 
 **Done when** a factory moved from the Mac takes an issue with the Mac closed, waits at its brief, and after your yes on
 Home opens its pull request; and a job told to read Piopio's key, reach a site that isn't allowed and touch another

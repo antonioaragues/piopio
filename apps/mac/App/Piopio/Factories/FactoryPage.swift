@@ -30,6 +30,7 @@ struct FactoryPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
                         if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
+                        if f.move != nil || f.away != nil { FactoryPlaceStrip(engine: engine, factory: f, underWay: detail!.jobs.filter { !FactoryWords.finished($0) }.count) }
                         switch tab {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
@@ -76,7 +77,8 @@ struct FactoryPage: View {
     }
 
     private func load() async {
-        guard let got = await engine.factory(id) else { missing = true; detail = nil; return }
+        guard var got = await engine.factory(id) else { missing = true; detail = nil; return }
+        got.factory = FactoryMoveDemo.shown(got.factory)
         // A draft opens on Setup: there's nothing on its line.
         if detail == nil, got.factory.state == .draft { tab = .setup }
         detail = got

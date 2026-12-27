@@ -1,5 +1,5 @@
 /**
- * What the conversations on your server wait on you for (docs/spec/33 PS3, 57 PP6). The server's engine asks and keeps
+ * What the conversations and factories on your server wait on you for (docs/spec/33 PS3, 56 SF42, 57 PP6). The server's engine asks and keeps
  * its decisions, with the same ids they'd have here; this Mac shows them with its own (Home, the conversation's card,
  * the phone) and hands each answer to the server, which checks it as it would one given there.
  *
@@ -12,6 +12,10 @@ import type { DecisionRelay } from "../decisions.js";
 export type AwayHost = {
 	/** Whether a conversation lives on the server now. */
 	isThere(id: string): boolean;
+	/** Whether a job is of a factory on the server (docs/spec/56 SF42). */
+	isJobThere(job: string): boolean;
+	/** Still waiting after `days` days: say it again here. */
+	reminded(decisions: Decision[], days: number): void;
 	call<T>(method: string, params: unknown): Promise<T>;
 	/** The list changed. */
 	changed(): void;
@@ -31,10 +35,11 @@ export class AwayDecisions implements DecisionRelay {
 
 	constructor(private readonly host: AwayHost) {}
 
-	/** Only a conversation's own: an agent up there says what it asks through its Inbox (agent-decisions.ts). */
+	/** A conversation's own, and the gates of the factories there: an agent up there says what it asks through its Inbox (agent-decisions.ts). */
 	holds(id: string): boolean {
 		const [kind, ref] = id.split(":");
-		return kind === "conversation" && ref !== undefined && this.host.isThere(ref);
+		if (ref === undefined) return false;
+		return kind === "factory" ? this.host.isJobThere(ref) : kind === "conversation" && this.host.isThere(ref);
 	}
 
 	list(): Decision[] {
@@ -58,7 +63,12 @@ export class AwayDecisions implements DecisionRelay {
 
 	/** A notification of the server's. */
 	heard(method: string, params: unknown): void {
-		if (method === "decisions.changed") void this.read();
+		if (method === "decisions.changed") {
+			void this.read();
+			const { reminded } = params as { reminded?: { decisions: Decision[]; days: number } };
+			const mine = reminded?.decisions.filter((d) => this.holds(d.id)).map(there) ?? [];
+			if (mine.length) this.host.reminded(mine, reminded!.days);
+		}
 		if (method !== "decisions.finished") return;
 		const event = params as { id: string; progress: DecisionProgress };
 		if (this.holds(event.id)) this.host.finished(event);

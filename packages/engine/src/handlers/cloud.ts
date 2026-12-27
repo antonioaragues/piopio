@@ -23,7 +23,8 @@ async function checkNothingLeft(engine: Engine, leaving: "remove" | "disconnect"
 	const { sessions } = engine;
 	const agentsThere = () => sessions.agents.agentList().filter((a) => sessions.agents.isCloud(a.id));
 	sessions.noneMoving();
-	if (!agentsThere().length && !sessions.remoteTitles().length) return;
+	const factoriesThere = () => engine.factoryMoves.names();
+	if (!agentsThere().length && !sessions.remoteTitles().length && !factoriesThere().length) return;
 
 	// Asked there now: what was deleted there, or belongs to a cloud left behind earlier, doesn't hold this one.
 	const status = await engine.cloud.status();
@@ -32,7 +33,8 @@ async function checkNothingLeft(engine: Engine, leaving: "remove" | "disconnect"
 	const up = new Set(status.agents.map((a) => a.id));
 	const agents = agentsThere().filter((a) => problem || up.has(a.id)).map((a) => a.name);
 	const chats = sessions.remoteTitles().map((t) => `“${t}”`);
-	const count = agents.length + chats.length;
+	const factories = factoriesThere();
+	const count = agents.length + chats.length + factories.length;
 	if (!count) return;
 
 	const server = engine.cloud.kind === "server";
@@ -41,9 +43,10 @@ async function checkNothingLeft(engine: Engine, leaving: "remove" | "disconnect"
 		const lines: string[] = [];
 		if (agents.length) lines.push(`${listed(agents)} ${agents.length === 1 ? "runs" : "run"} ${server ? "on" : "in"} ${place}. Move ${agents.length === 1 ? "it" : "them"} to this Mac first.`);
 		if (chats.length) lines.push(`${listed(chats)} ${chats.length === 1 ? "is" : "are"} ${server ? "on" : "in"} ${place}. Choose Bring Back to This Mac in ${chats.length === 1 ? "its" : "each one's"} … menu first, or delete ${chats.length === 1 ? "it" : "them"}.`);
+		if (factories.length) lines.push(`${listed(factories)} ${factories.length === 1 ? "runs" : "run"} on your server. Bring ${factories.length === 1 ? "it" : "them"} back from ${factories.length === 1 ? "its" : "each one's"} Setup first.`);
 		throw new EngineError("INVALID", lines.join(" "));
 	}
-	const still = `${place[0]!.toUpperCase()}${place.slice(1)} doesn't answer (${problem.replace(/\.$/, "")}), and ${listed([...agents, ...chats])} ${count === 1 ? "is" : "are"} still there.`;
+	const still = `${place[0]!.toUpperCase()}${place.slice(1)} doesn't answer (${problem.replace(/\.$/, "")}), and ${listed([...agents, ...chats, ...factories])} ${count === 1 ? "is" : "are"} still there.`;
 	const them = count === 1 ? "it" : "them";
 	if (leaving === "remove") throw new EngineError("INVALID", `${still} Removing the server would delete ${them} for good. Try again when it answers. If it won't, Disconnect leaves it as it is.`);
 	if (leaveBehind) return;

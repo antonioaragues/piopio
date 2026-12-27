@@ -81,7 +81,7 @@ export class FactoryIntake {
 	/** Every active factory with a GitHub source. A stopped line takes no new work (SF16). */
 	async scanAll(): Promise<void> {
 		for (const f of this.factories.list()) {
-			if (f.sources?.github && f.state === "active") await this.scan(f.id).catch((error: unknown) => this.host.log(`Factory ${f.id}: reading GitHub issues: ${(error as Error).message}`));
+			if (f.sources?.github && f.state === "active" && this.factories.runsHere(f.id)) await this.scan(f.id).catch((error: unknown) => this.host.log(`Factory ${f.id}: reading GitHub issues: ${(error as Error).message}`));
 		}
 	}
 
@@ -92,6 +92,16 @@ export class FactoryIntake {
 		const run = this.read(factoryId).finally(() => this.scanning.delete(factoryId));
 		this.scanning.set(factoryId, run);
 		return run;
+	}
+
+	/** Once nothing here reads or changes its intake: a move packs it then (SF42). */
+	async settled(factoryId: string): Promise<void> {
+		await this.scanning.get(factoryId)?.catch(() => undefined);
+	}
+
+	/** Whether it's being turned on now, which a move waits out. */
+	activatingNow(factoryId: string): boolean {
+		return this.activating.has(factoryId);
 	}
 
 	/** What the intake shows: each issue it saw, and when it last looked. */
@@ -274,7 +284,7 @@ export class FactoryIntake {
 
 	/** Reads the source now, for Look Again. A look that fails is kept in `error`. A stopped line isn't read (SF16). */
 	async lookNow(factoryId: string): Promise<Intake | undefined> {
-		if (this.factories.get(factoryId).state === "active") await this.scan(factoryId).catch(() => undefined);
+		if (this.factories.get(factoryId).state === "active" && this.factories.runsHere(factoryId)) await this.scan(factoryId).catch(() => undefined);
 		return this.intake(factoryId);
 	}
 

@@ -852,7 +852,8 @@ export class CloudLink {
 			socket.notifications.add(listener);
 			const stopReconnect = socket.onReconnect(onUp);
 			stopSocket = () => (socket.notifications.delete(listener), stopReconnect());
-			void socket.hello().then(onUp, () => undefined);
+			// Not there yet (this Mac started offline, or before the app gave its keys): it goes on trying, as after a drop.
+			void socket.hello().then(onUp, () => socket.scheduleReconnect());
 		};
 		attach();
 		const stopReset = this.onReset(() => (stopSocket(), attach()));
@@ -1092,10 +1093,21 @@ export class CloudLink {
 		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config), ...(bridge ? { bridge } : {}) };
 		try {
 			const { version, agents } = await this.check(config.url, await this.token());
-			return { ...base, reachable: true, ...(version ? { version } : {}), ...this.updateFor(config, version), ...(config.modelKey ? { error: config.modelKey } : {}), agents };
+			return { ...base, reachable: true, ...(version ? { version } : {}), ...this.updateFor(config, version), ...(config.modelKey ? { error: config.modelKey } : {}), ...(await this.factoriesThere(config)), agents };
 		} catch (error) {
 			return { ...base, reachable: false, error: (error as Error).message, agents: [] };
 		}
+	}
+
+	/** Whether factories can run on your server, as it said when this Mac connected; nothing when it doesn't say in time. */
+	private async factoriesThere(config: CloudConfig): Promise<Pick<CloudStatus, "factories">> {
+		if (config.kind !== "server") return {};
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const hello = await Promise.race([this.serverHello(), new Promise<undefined>((done) => (timer = setTimeout(() => done(undefined), 5_000)))]).catch(() => undefined);
+		clearTimeout(timer);
+		if (!hello) return {};
+		const said = hello.capabilities.factories;
+		return { factories: said ? { state: said.ready ? "ready" : "no", ...(said.why ? { why: said.why } : {}) } : { state: "update" } };
 	}
 
 	async disconnect(): Promise<void> {
@@ -1331,7 +1343,7 @@ export class AgentSocket {
 	}
 
 	/** While someone is watching, the socket comes back by itself, and they subscribe again. */
-	private scheduleReconnect(): void {
+	scheduleReconnect(): void {
 		if (this.closed || this.reconnectors.size === 0 || this.retry) return;
 		const delay = RECONNECT_MS[Math.min(this.attempt++, RECONNECT_MS.length - 1)]!;
 		this.retry = setTimeout(() => {

@@ -1,0 +1,278 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Decision, Factory, FactoryJob, FactoryMoveReview } from "@piopio/protocol";
+import { afterEach, expect, test } from "vitest";
+import { gitThrough } from "../src/git.js";
+import { FrontDoor } from "../src/host/front-door.js";
+import { ServerState } from "../src/host/server-state.js";
+import { serverTls } from "../src/host/tls.js";
+import { EngineError } from "../src/models.js";
+import { enginePaths } from "../src/paths.js";
+import { Engine } from "../src/server.js";
+import { TestClient } from "./client.js";
+import { scripted, serverWithWorkshop, until } from "./server-factory.js";
+
+// A factory between a Mac and its server (docs/spec/56 SF42): two real engines, paired through the server's own door.
+const closing: (() => unknown)[] = [];
+afterEach(async () => {
+	for (const c of closing.splice(0).reverse()) await c();
+	gitThrough(undefined);
+});
+
+/** Both engines paired, and a line of the Mac's with an item in its queue, stopped so nothing starts by itself. */
+async function both(o: { problems?: string[]; state?: "draft" } = {}) {
+	const stateHome = realpathSync(mkdtempSync(join(tmpdir(), "ps-")));
+	const state = new ServerState(stateHome);
+	const there = await serverWithWorkshop(closing, o.problems ?? [], state);
+	const tls = serverTls(stateHome, { host: "127.0.0.1" });
+	const open = (port: number) => {
+		const door = new FrontDoor({ engine: { acceptStream: (s) => there.engine.acceptStream(s), hostedAgents: () => [] }, version: "test", ownerToken: () => state.ownerToken(), pair: (code) => state.pair(code), tls });
+		return door.listen(port, "127.0.0.1").then((at) => ({ door, at }));
+	};
+	let front = await open(0);
+	closing.push(() => front.door.close());
+
+	const home = realpathSync(mkdtempSync(join(tmpdir(), "pm-")));
+	const paths = enginePaths(home);
+	const project = join(home, "Shop");
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: home, encoding: "utf8" }).trim();
+	git("clone", "-q", there.origin, project);
+	git("-C", project, "remote", "set-url", "origin", "https://github.com/o/Shop.git");
+	const lines: string[] = [];
+	const start = async (secrets: Record<string, string> = {}) => {
+		const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: (l) => void lines.push(l), github: { api: there.github.api, token: "t0ken", gh: false } });
+		await engine.listen();
+		const client = await TestClient.connect(paths.socket);
+		client.secrets = secrets;
+		await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: ["secrets.set"] });
+		let on = true;
+		const stop = async () => {
+			if (!on) return;
+			on = false;
+			client.close();
+			await engine.stop();
+		};
+		closing.push(stop);
+		return { engine, client, stop };
+	};
+	const mac = await start();
+	await mac.client.call("settings.set", { experimental: { factories: true } });
+	const { project: added } = await mac.client.call<{ project: { id: string } }>("projects.add", { path: project });
+	await mac.client.call("projects.configure", { id: added.id, trust: true, check: "true" });
+	await mac.client.call("cloud.pair", { url: `https://127.0.0.1:${front.at}`, code: state.newCode().code });
+	const { factory } = await mac.client.call<{ factory: Factory }>("factories.create", { project: added.id });
+	const id = factory.id;
+	if (o.state !== "draft") {
+		mac.engine.factories.activate(id);
+		mac.engine.factories.stop(id);
+		mac.engine.factories.addItem(id, { title: "Add the feature" });
+	}
+	const get = async () => (await mac.client.call<{ factory: Factory; jobs: FactoryJob[]; queue: { title: string }[] }>("factories.get", { id }));
+	const settled = (ok: (f: Factory) => boolean) => expect.poll(async () => ok((await get()).factory), { timeout: 8_000, interval: 50 }).toBe(true);
+	/** Loses the answers of a call, or the call itself, until told otherwise. */
+	const losing = new Map<string, "answer" | "call">();
+	const call = mac.engine.cloud.serverCall.bind(mac.engine.cloud);
+	mac.engine.cloud.serverCall = (async (method: string, params: unknown) => {
+		const how = losing.get(method);
+		if (how === "answer") await call(method, params).catch(() => undefined);
+		if (how) throw new EngineError("ENGINE_UNAVAILABLE", "The connection to your cloud dropped.");
+		return call(method, params);
+	}) as typeof mac.engine.cloud.serverCall;
+	return {
+		there, mac, start, id, get, settled, losing, lines, project: added.id,
+		/** Whether each side would run it now. */
+		runs: () => [mac.engine, there.engine].map((e) => Boolean(e.factories.store.find(id)) && e.factories.runsHere(id)),
+		down: () => front.door.close(),
+		up: async () => void (front = await open(front.at)),
+	};
+}
+
+test("a factory moves to the server with its queue, works there with its gates on the Mac, and comes back with what it did", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	const { review } = await c.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" });
+	expect(review.needs.map((n) => n.what)).toEqual(["trust"]);
+	expect(review.goes[0]).toBe("The item in its queue");
+	expect(await c.call("cloud.status")).toMatchObject({ factories: { state: "ready" } });
+	await expect(c.call("factories.move", { id: s.id, to: "server" })).rejects.toThrow(/isn't trusted on your server/);
+	expect(s.runs()).toEqual([true, false]);
+
+	expect((await c.call<{ factory: Factory }>("factories.move", { id: s.id, to: "server", trust: true })).factory.move).toMatchObject({ to: "server", state: "moving" });
+	await s.settled((f) => f.place === "server" && !f.move);
+	expect(s.runs()).toEqual([false, true]);
+	const moved = await s.get();
+	expect(moved.factory).toMatchObject({ project: s.project, projectName: "Shop", state: "stopped", turn: 1, baseCheck: { result: "passed", command: "true" } });
+	expect(moved.queue.map((i) => i.title)).toEqual(["Add the feature"]);
+	// Nothing of it runs or changes on the Mac.
+	expect(() => s.mac.engine.factories.addItem(s.id, { title: "x" })).toThrow(/on your server/);
+	expect(s.mac.engine.factories.next(s.id)).toBeUndefined();
+
+	await scripted(s.there.engine);
+	writeFileSync(join(s.there.origin, "later.txt"), "later\n");
+	s.there.github.there("add", "-A");
+	s.there.github.there("commit", "-qm", "later");
+	await c.call("factories.resume", { id: s.id });
+	let job = await until(s.there.engine, (j) => j.gate?.kind === "brief", s.id);
+	await expect.poll(async () => (await c.call<{ decisions: Decision[] }>("decisions.list")).decisions.find((d) => d.source.kind === "factory"), { timeout: 10_000 }).toMatchObject({ id: `factory:${job.id}:${job.gate!.id}`, source: { place: "cloud" } });
+	const [d] = (await c.call<{ decisions: Decision[] }>("decisions.list")).decisions;
+	expect(await c.call("decisions.answer", { decision: d!.id, answer: "approve", hash: d!.hash })).toMatchObject({ result: "taken" });
+	job = await until(s.there.engine, (j) => j.gate?.kind === "ship", s.id);
+	// Its page, its files and its conversations, from the Mac.
+	expect((await c.call<{ job: FactoryJob }>("factories.job", { id: job.id })).job.evidence.length).toBeGreaterThan(0);
+	expect((await c.call<{ text?: string }>("factories.file", { job: job.id, name: "job.md" })).text).toContain("Done when");
+	expect((await c.call<{ diff: string }>("factories.diff", { job: job.id })).diff).toContain("feature.txt");
+	const conversation = job.steps.find((x) => x.conversation)!.conversation!;
+	await expect.poll(() => c.call("sessions.open", { ref: { kind: "build", id: conversation } }).then((x: { items: unknown[] }) => x.items.length, () => 0), { timeout: 10_000 }).toBeGreaterThan(0);
+
+	// Back: a job at a gate counts as under way.
+	await expect(c.call("factories.move", { id: s.id, to: "mac" })).rejects.toThrow(/a job under way/);
+	await c.call("factories.move", { id: s.id, to: "mac", jobs: "wait" });
+	await s.settled((f) => f.move?.state === "waiting");
+	// What comes in now waits, and goes with it.
+	await c.call("factories.items.add", { factory: s.id, title: "Later" });
+	expect(s.there.engine.factories.next(s.id)).toBeUndefined();
+	expect((await s.get()).factory.whyNotStart).toBe("Moving to your Mac when 1 job finishes.");
+	await expect(c.call("cloud.disconnect")).rejects.toThrow(/on your server\. Bring it back/);
+	await c.call("factories.gate", { job: job.id, gate: job.gate!.id, answer: "merge", head: job.gate!.head });
+	await s.settled((f) => f.place === "mac" && !f.move);
+	expect(s.mac.engine.factories.store.jobsOf(s.id).find((j) => j.id === job.id)?.item.title).toBe("Add the feature");
+	expect([...s.mac.engine.factories.store.queue(s.id), ...s.mac.engine.factories.jobs(s.id).map((j) => j.item)].map((i) => i.title)).toContain("Later");
+	await expect.poll(() => s.there.engine.factories.list().length, { timeout: 10_000 }).toBe(0);
+	const back = await s.get();
+	expect(back.factory).toMatchObject({ place: "mac", turn: 2, project: s.project });
+	expect(back.jobs.map((j) => j.id)).toContain(job.id);
+	expect(back.jobs.find((j) => j.id === job.id)).toMatchObject({ status: "shipped" });
+	expect((await c.call<{ text?: string }>("factories.file", { job: job.id, name: "job.md" })).text).toContain("Done when");
+	// Its conversation is here to read, and the server keeps none.
+	expect((await c.call<{ items: unknown[] }>("sessions.open", { ref: { kind: "build", id: conversation } })).items.length).toBeGreaterThan(0);
+	expect(s.there.engine.sessions.list().filter((x) => x.factory)).toEqual([]);
+	await c.call("factories.stop", { id: s.id });
+}, 90_000);
+
+test("whichever answer is lost, it runs on one side at most, and asking again finishes the move", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	for (const [to, method, how] of [
+		["server", "factories.adopt", "call"],
+		["mac", "factories.release", "call"],
+		["server", "factories.adopt", "answer"],
+		["mac", "factories.release", "answer"],
+		["server", "factories.start", "answer"],
+		["mac", "factories.retire", "answer"],
+		["server", "factories.start", "call"],
+	] as const) {
+		s.losing.set(method, how);
+		await c.call("factories.move", { id: s.id, to, trust: true });
+		if (method !== "factories.retire") {
+			await s.settled((f) => f.move?.state === "unanswered");
+			// Not on this Mac in any case; on the server only if it's what lost the answer to its start.
+			expect(s.runs(), `${method} ${how}`).toEqual([false, method === "factories.release" ? how === "call" : method === "factories.start" && how === "answer"]);
+		}
+		s.losing.clear();
+		if (method !== "factories.retire") await c.call("factories.move", { id: s.id, to });
+		await s.settled((f) => f.place === to && !f.move);
+		if (method === "factories.retire") await s.mac.engine.factoryMoves.sync();
+		await expect.poll(() => s.runs(), { timeout: 5_000 }).toEqual([to === "mac", to === "server"]);
+	}
+	expect((await s.get()).queue.map((i) => i.title)).toEqual(["Add the feature"]);
+}, 90_000);
+
+test("a move taken back leaves it where it was, on both sides", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	s.losing.set("factories.adopt", "answer");
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.move?.state === "unanswered");
+	s.losing.clear();
+	await c.call("factories.move.cancel", { id: s.id });
+	expect(s.runs()).toEqual([true, false]);
+	await expect.poll(() => s.there.engine.factories.list().length, { timeout: 5_000 }).toBe(0);
+
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	s.losing.set("factories.release", "answer");
+	await c.call("factories.move", { id: s.id, to: "mac" });
+	await s.settled((f) => f.move?.state === "unanswered");
+	expect(s.runs()).toEqual([false, false]);
+	s.losing.clear();
+	await c.call("factories.move.cancel", { id: s.id });
+	await s.settled((f) => f.place === "server" && !f.move);
+	expect(s.runs()).toEqual([false, true]);
+}, 60_000);
+
+test("what the server can't run stays on this Mac, and says why", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	await c.call("factories.update", { id: s.id, bind: [{ station: "implement", runtime: "ollama/none" }] });
+	const { review } = await c.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" });
+	expect(review.models).toEqual([{ station: "implement", name: "Implement", model: "ollama/none", there: false }]);
+	await expect(c.call("factories.move", { id: s.id, to: "server", trust: true })).rejects.toThrow(/Pick another model for Implement/);
+	// A check that says nothing useful there.
+	await c.call("projects.configure", { id: s.project, check: "exit 3" });
+	const bind = [{ station: "implement", runtime: review.offered[0]! }];
+	await c.call("factories.move", { id: s.id, to: "server", trust: true, bind });
+	await s.settled((f) => f.move?.state === "failed");
+	const { factory } = await s.get();
+	expect(factory).toMatchObject({ place: "mac", move: { problem: expect.stringMatching(/check gives no useful result: it exited 3/) } });
+	expect(s.runs()).toEqual([true, false]);
+	await expect.poll(() => s.there.engine.factories.list().length, { timeout: 5_000 }).toBe(0);
+	// Its own model comes back with it.
+	const [project] = s.there.engine.projects.list();
+	s.there.engine.projects.configure(project!.id, { check: "true" });
+	await c.call("factories.move", { id: s.id, to: "server", bind });
+	await s.settled((f) => f.place === "server" && !f.move);
+	expect(s.there.engine.factories.get(s.id).bind).toEqual(bind);
+	await c.call("factories.move", { id: s.id, to: "mac" });
+	await s.settled((f) => f.place === "mac" && !f.move);
+	expect(s.mac.engine.factories.get(s.id).bind).toEqual([{ station: "implement", runtime: "ollama/none" }]);
+}, 60_000);
+
+test("a server that doesn't answer: what it last said, nothing started here, and Start Again when you say so", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	await c.call("factories.update", { id: s.id, name: "Renamed there" });
+	await expect(c.call("factories.startHere", { id: s.id })).rejects.toThrow(/bring it back instead/);
+	await s.down();
+	await s.settled((f) => f.away?.why === "unreachable");
+	const known = await s.get();
+	expect(known.factory.name).toBe("Renamed there");
+	expect(known.queue).toHaveLength(1);
+	await expect(c.call("factories.resume", { id: s.id })).rejects.toThrow(/doesn't answer, so nothing changed/);
+	expect(s.runs()[0]).toBe(false);
+
+	const { factory } = await c.call<{ factory: Factory }>("factories.startHere", { id: s.id });
+	expect(factory).toMatchObject({ place: "mac", name: "Renamed there", state: "stopped", turn: 2 });
+	expect((await s.get()).queue.map((i) => i.title)).toEqual(["Add the feature"]);
+	// It comes back: this Mac's is the later turn, so the server's goes.
+	await s.up();
+	await s.mac.engine.factoryMoves.sync();
+	await expect.poll(async () => (await s.mac.engine.factoryMoves.sync(), s.there.engine.factories.list().length), { timeout: 10_000 }).toBe(0);
+	expect(s.runs()).toEqual([true, false]);
+}, 60_000);
+
+test("a server without a workshop takes no factory", async () => {
+	const s = await both({ problems: ["Commands there can read Piopio's keys."] });
+	const { review } = await s.mac.client.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" });
+	expect(review.needs).toEqual([{ what: "workshop", text: "Commands there can read Piopio's keys." }]);
+	expect(await s.mac.client.call("cloud.status")).toMatchObject({ factories: { state: "no", why: "Commands there can read Piopio's keys." } });
+	await expect(s.mac.client.call("factories.move", { id: s.id, to: "server" })).rejects.toThrow("Commands there can read");
+	expect(s.runs()).toEqual([true, false]);
+}, 60_000);
+
+test("Piopio quits halfway through a move: it finishes when it starts again", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	s.losing.set("factories.start", "call");
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.move?.state === "unanswered");
+	expect(s.runs()).toEqual([false, false]);
+	await s.mac.stop();
+	const again = await s.start(c.secrets);
+	await expect.poll(() => s.there.engine.factories.runsHere(s.id), { timeout: 10_000 }).toBe(true);
+	await expect.poll(async () => (await again.client.call<{ factory: Factory }>("factories.get", { id: s.id })).factory.move, { timeout: 5_000 }).toBeUndefined();
+	expect(again.engine.factories.runsHere(s.id)).toBe(false);
+}, 60_000);

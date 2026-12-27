@@ -219,6 +219,26 @@ export class Playbooks {
 		return this.get(folder);
 	}
 
+	/**
+	 * A playbook of the other side's library, with a factory that came from there (SF42). The same one here is used as it
+	 * is; one here with its name and other instructions is replaced, unless another factory uses it (`inUse`): then it
+	 * comes beside it, under another name.
+	 */
+	bring(from: unknown, inUse: (ref: string) => boolean): string {
+		const p = from as Playbook;
+		if (typeof p?.ref !== "string" || skillName(p.ref) !== p.ref || typeof p.name !== "string" || !Array.isArray(p.stations)) throw new EngineError("INVALID", "That isn't a playbook.");
+		const same = (x: Playbook | undefined) => x && JSON.stringify([x.name, x.stations]) === JSON.stringify([p.name, p.stations]);
+		if (same(this.read(p.ref))) return p.ref;
+		let ref = p.ref;
+		// A folder of that name that isn't a playbook is a skill of yours: never written over.
+		for (let n = 2; existsSync(join(this.root, ref)) && (!this.read(ref) || inUse(ref)); n++) {
+			ref = `${p.ref}-${n}`;
+			if (same(this.read(ref))) return ref;
+		}
+		this.write(ref, { ...p, ref, description: p.description ?? "", builtIn: false });
+		return ref;
+	}
+
 	/** Changes one station's instructions in a copy of yours; a built-in one can't change. */
 	setInstructions(ref: string, station: string, instructions: string): Playbook {
 		const p = this.get(ref);

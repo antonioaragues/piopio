@@ -12,7 +12,7 @@ Open **Settings › General** and turn on **Factories**, under **Experimental**.
 
 The project needs Git, a repository on GitHub and your GitHub sign-in. It also has to be trusted, because a factory runs its scripts and checks without asking each time.
 
-Jobs run on your Mac, and only while it’s awake.
+Jobs run on your Mac, and only while it’s awake. To have it work with your Mac closed, [move it to your server](#move-it-to-your-server).
 
 ## Choose what kind of factory
 
@@ -68,8 +68,25 @@ The path at the top of the conversation takes you back to the job or the factory
 
 If a step finds something wrong with the job itself, such as a check that can’t pass, **Home** says so in red. **Open Job** takes you to the job. The notice goes when you dismiss it, or when the job is merged, declined or cancelled.
 
+## Move it to your server
+
+On [your own server](server.md) a factory takes issues and works with your Mac closed. It can’t go to Cloudflare. In **Settings › Cloud**, your server says **Ready for factories**, or what it needs.
+
+1. Open the factory, then **Setup**. Beside **This Mac, while it’s awake**, press **Move…**.
+2. Read what goes, and solve what’s missing there: signing your server in to GitHub, trusting the project, or another model for a step whose own is only on your Mac.
+3. If jobs are under way, wait for them to finish or cancel them. While it waits, the factory takes nothing new.
+4. Press **Move to Your Server**.
+
+Your server gets the project and runs its check first. If the check can’t work there, because it needs Xcode for example, the factory stays on your Mac and says why. Until your server has taken over, **Don’t Move** leaves everything as it was.
+
+From then on you use the same page. What waits for you is on **Home** when you open your Mac. A factory never runs in both places.
+
+To return it, press **Bring Back to This Mac…** in the same place. Its jobs and their conversations come with it.
+
+**If your server doesn’t answer,** the page says since when and shows how the factory was. It may still be working, so your Mac doesn’t start it. If the server is gone for good, press **Start Again on This Mac…**. You lose the jobs that were under way there, and the issues that match wait for you to pick them.
+
 ## Stop it
 
 **Stop the Line** stops new jobs, the work under way and anything on its way to GitHub. What was done is kept, and **Resume** goes on from there.
 
-To put factories away altogether, turn off **Factories** in **Settings › General**. Every line stops, with the work under way, and they leave the sidebar and Home. Your factories, their jobs and their pull requests are kept. When you turn it on again, the lines that were on go on by themselves.
+To put factories away altogether, turn off **Factories** in **Settings › General**. If one is on your server, bring it back first. Every line stops, with the work under way, and they leave the sidebar and Home. Your factories, their jobs and their pull requests are kept. When you turn it on again, the lines that were on go on by themselves.

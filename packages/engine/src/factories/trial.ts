@@ -20,7 +20,9 @@ import { NetworkFilter } from "../network-filter.js";
 import { projectCommandLine } from "../project-commands.js";
 import type { Engine } from "../server.js";
 import type { WorktreeHost } from "../worktree-setup.js";
-import { modelOf, pricingOf } from "./engine-host.js";
+import { inWorkshop } from "../git.js";
+import { workshopLaunch } from "../workshop/build.js";
+import { modelOf, pricingOf, projectCheck } from "./engine-host.js";
 import type { FactoryIntake } from "./intake.js";
 import { KIND_IS_CODE, type TrialPlan } from "./model.js";
 
@@ -51,6 +53,8 @@ export function trialHost(engine: Engine): TrialHost {
 				});
 				filters.set(repo, filter);
 			}
+			// On a server it runs in the workshop, which has none of the sign-ins, and its way out is the trial's.
+			if (inWorkshop(repo)) return { ...engine.sessions.worktreeHost(), launch: () => workshopLaunch(engine.workshop!, () => filter), network: () => filter };
 			// With no proxy, a filtered command reaches only this Mac: less than it should, never more.
 			const filterPort = await filter.start().catch(() => undefined);
 			const plain = engine.sessions.worktreeHost();
@@ -69,7 +73,7 @@ export async function trialPlan(engine: Engine, intake: FactoryIntake, factoryId
 	const needs: TrialPlan["needs"] = (await intake.missing(factoryId)).filter((m) => m.what !== "github" && m.what !== "origin");
 	const notes: string[] = [];
 	const project = engine.projects.list().find((p) => p.id === factory.project);
-	const unavailable = sandboxUnavailable();
+	const unavailable = project && inWorkshop(project.path) ? undefined : sandboxUnavailable();
 	if (unavailable) needs.push({ what: "sandbox", text: `A trial runs only in Piopio's sandbox, and it can't start on this Mac (${unavailable}).` });
 	const models: TrialPlan["models"] = [];
 	for (const s of playbook.stations.filter((x) => !KIND_IS_CODE[x.kind])) {
@@ -83,7 +87,7 @@ export async function trialPlan(engine: Engine, intake: FactoryIntake, factoryId
 	if (left <= 0) needs.push({ what: "budget", text: "Today's budget is spent. It starts again at midnight." });
 	const held = engine.hub.budget.holdReason();
 	if (held) needs.push({ what: "budget", text: held });
-	const check = project && engine.projects.checkFor(project.path);
+	const check = project && (await projectCheck(engine, project.path));
 	const setup = project && engine.projects.scriptsFor(project.path).setup;
 	if (project && !check) notes.push("The project has no check command, so only the brief's own commands show whether it works.");
 	return { needs, notes, ...(check ? { check } : {}), ...(setup ? { setup } : {}), mostUsd: Math.min(factory.limits.perJobUsd, left), minutes: factory.limits.jobMinutes, models };

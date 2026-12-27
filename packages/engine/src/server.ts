@@ -52,6 +52,9 @@ import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
 import { FactoryIntake } from "./factories/intake.js";
+import { FactoryArrivals } from "./factories/arrivals.js";
+import { FactoryMoves } from "./factories/moves.js";
+import { arrivalsHost, movesHost } from "./factories/move-host.js";
 import type { Reservations } from "./factories/reservations.js";
 import { AWAY, Decisions } from "./decisions.js";
 import { factoryDecisions } from "./factories/decisions.js";
@@ -182,6 +185,9 @@ export class Engine {
 	readonly factoryTrials: TrialHost;
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
+	/** Factories between this Mac and your server (docs/spec/56 SF42): this Mac's half, and a server's. */
+	readonly factoryMoves: FactoryMoves;
+	readonly factoryArrivals: FactoryArrivals;
 	private factoryTimer?: ReturnType<typeof setInterval>;
 	/** What a factory's model requests have reserved (docs/spec/56 SF17). */
 	readonly factoryReservations: Reservations;
@@ -323,6 +329,7 @@ export class Engine {
 		this.factories = new Factories({
 			home: options.paths.home,
 			skillsRoot: join(agentDir, "skills"),
+			place: options.host ? "server" : "mac",
 			project: (id) => {
 				try {
 					const p = this.projects.get(id);
@@ -341,6 +348,7 @@ export class Engine {
 			ended: (job) => void factoryHost.endWorktree(job).catch((error: unknown) => this.log(`Factory job ${job.id}: ${(error as Error).message}`)),
 			// What its conversations reported goes with it. A failed job's stays: it may say why.
 			finished: (job) => {
+				this.factoryMoves.jobEnded(job.factory);
 				if (job.status !== "failed") this.watchdog?.settled(this.sessions.list().filter((s) => s.factory?.job === job.id).map((s) => s.ref.id));
 			},
 		});
@@ -372,6 +380,10 @@ export class Engine {
 			carry: (job, item) => this.factoryRunner.carry(job, item),
 			log: (line) => this.log(line),
 		});
+		this.factoryArrivals = new FactoryArrivals(this.factories, this.factoryRunner, this.factoryIntake, arrivalsHost(this, (line) => this.log(line)));
+		this.factoryMoves = new FactoryMoves(this.factories, this.factoryRunner, this.factoryIntake, movesHost(this, (line) => this.log(line)));
+		this.sessions.factoriesThere = this.factoryMoves;
+		this.sessions.onAwayReminded = (decisions, days) => this.decisions.remind(decisions, days);
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
 		this.factoryReservations = factoryReservations(this);
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
@@ -831,7 +843,7 @@ export class Engine {
 		this.log(`Startup: listening at ${Math.round(performance.now())} ms (models ${Math.round(modelsMs)} ms)`);
 		// Factories (docs/spec/56): a job that was working when Piopio quit starts again at its station; the line goes on,
 		// and pull requests at Ship are read for their merge every two minutes.
-		if (!this.hosting) {
+		if (!this.factoriesNotHere()) {
 			this.factoryRunner.recover();
 			this.factoryRunner.kickAll();
 			if (this.factoriesOn()) void this.factoryIntake.scanAll();
@@ -941,14 +953,25 @@ export class Engine {
 
 	/** On a server: its projects are in the workshop from now on (docs/spec/56 SF38). */
 	workshop?: WorkshopProjects;
-	useWorkshop(projects: WorkshopProjects): void {
+	private workshopProblems: readonly string[] = [];
+	/** `problems`: what the check of its walls found (host/workshop.ts). Sessions still run there; factories don't. Before `listen()`. */
+	useWorkshop(projects: WorkshopProjects, problems: readonly string[] = []): void {
 		this.workshop = projects;
+		this.workshopProblems = problems;
 		this.sessions.workshop = projects;
 		gitThrough(projects);
 	}
 
-	/** Factories are an experiment you turn on in Settings › General (docs/spec/56 SF43). */
+	/** On a server, why no factory runs on it (docs/spec/56 SF41); nothing when it can, or on a Mac. */
+	factoriesNotHere(): string | undefined {
+		if (!this.hosting) return undefined;
+		if (!this.workshop) return "This server has nowhere apart to run commands, so factories can't run on it.";
+		return this.workshopProblems.length ? this.workshopProblems.join(" ") : undefined;
+	}
+
+	/** On a Mac, an experiment you turn on in Settings › General (docs/spec/56 SF43). On a server, those you moved there, where they can run. */
 	factoriesOn(): boolean {
+		if (this.hosting) return !this.factoriesNotHere();
 		return this.settings.get().experimental?.factories === true;
 	}
 
@@ -1032,6 +1055,7 @@ export class Engine {
 		this.watchdog?.stop();
 		clearInterval(this.prTimer);
 		clearInterval(this.factoryTimer);
+		this.factoryMoves.close();
 		await this.factoryRunner.close();
 		this.factoryTrials.close();
 		for (const conn of this.authed) conn.close();
@@ -1164,7 +1188,7 @@ export class Engine {
 			// A server hosts agents (33 PS0), and chats and Build sessions a Mac moves there (PS3).
 			// Tools say where they run (30 §8, K4): a server has the web, apps it connects itself and, with Chromium, a
 			// browser; a Mac has everything of its own.
-			capabilities: { tools: this.hosting ? ["web", "apps", "slack", ...(this.app.browser ? (["browser"] as const) : []), ...(this.serverBridge?.connected ? (["mac-apps"] as const) : [])] : ["web", "apps", "browser", "files", "mac-apps", "computer"], runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
+			capabilities: { tools: this.hosting ? ["web", "apps", "slack", ...(this.app.browser ? (["browser"] as const) : []), ...(this.serverBridge?.connected ? (["mac-apps"] as const) : [])] : ["web", "apps", "browser", "files", "mac-apps", "computer"], runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`], ...(this.hosting ? { factories: { ready: this.factoriesOn(), ...(this.factoriesNotHere() ? { why: this.factoriesNotHere()! } : {}) } } : {}) },
 		};
 	}
 
@@ -1233,7 +1257,7 @@ export class Engine {
 
 	private async handle(method: MethodName, params: unknown, conn: RpcConnection, owned: Set<string>): Promise<unknown> {
 		// A chat on your server: the call goes there as it is (docs/spec/33 PS3).
-		const relayed = this.sessions.forwardsTo(method, params);
+		const relayed = this.sessions.forwardsTo(method, params) ?? (!this.hosting && this.factoriesOn() ? this.factoryMoves.forwardsTo(method, params) : undefined);
 		if (relayed) return relayed;
 		const handler = this.handlers[method as keyof AllHandlers] as Handler<MethodName> | undefined;
 		if (!handler) throw new MethodNotFound(`Unknown method ${method}`);
