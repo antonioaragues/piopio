@@ -1521,15 +1521,17 @@ const MAX_NOTES = 6_000;
  */
 export function notesExtension(cwd: string, workshop?: WorkshopProjects): ExtensionFactory {
 	return (pi) => {
-		pi.on("before_agent_start", async (event) => {
-			// Only the project's own file: not one a symlink takes elsewhere, nor a credential (readProjectFile). In the
-			// workshop, what its user may read.
-			const notes = (workshop ? await readWorkshopNotes(workshop, cwd, NOTES_FILE) : readProjectFile(cwd, NOTES_FILE, 64 * 1024))?.trim();
+		const show = (event: unknown, text: string | undefined): undefined => {
+			const notes = text?.trim();
 			if (notes === undefined) return undefined;
 			const shown = notes.length > MAX_NOTES ? `${notes.slice(0, MAX_NOTES)}\n\n[… the rest is in ${NOTES_FILE}]` : notes;
-			promptSection(event as unknown as PromptEvent, "project-notes", `This project keeps shared notes in ${NOTES_FILE}, read by every conversation here. When something comes up that later conversations will need (a decision, a number, a date, a preference), add it to ${NOTES_FILE} as one short line, if you can edit files. The notes now:\n\n${shown}`);
+			promptSection(event as PromptEvent, "project-notes", `This project keeps shared notes in ${NOTES_FILE}, read by every conversation here. When something comes up that later conversations will need (a decision, a number, a date, a preference), add it to ${NOTES_FILE} as one short line, if you can edit files. The notes now:\n\n${shown}`);
 			return undefined;
-		});
+		};
+		// Only the project's own file: not one a symlink takes elsewhere, nor a credential (readProjectFile). In the
+		// workshop, what its user may read.
+		if (workshop) pi.on("before_agent_start", async (event) => show(event, await readWorkshopNotes(workshop, cwd, NOTES_FILE)));
+		else pi.on("before_agent_start", (event) => show(event, readProjectFile(cwd, NOTES_FILE, 64 * 1024)));
 	};
 }
 
