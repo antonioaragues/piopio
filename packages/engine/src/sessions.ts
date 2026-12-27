@@ -2,6 +2,7 @@
  * Session catalog + open runtimes. Phase 0 keeps the catalog in a JSON index;
  * it moves to catalog.db (SQLite + FTS) with the Phase 1 sidebar.
  */
+import type { WorkshopProjects } from "./workshop/projects.js";
 import { browserCaller, type BrowserCall, type BrowserSites } from "./tools/browser-tools.js";
 import { agentComputerCaller, computerCaller, type AgentComputerCall, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
 import { gitKey, oneAtATime } from "./sessions/one-at-a-time.js";
@@ -19,7 +20,7 @@ import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
 import { attachmentsDir, copyAttachments, deleteAttachments, toolImageKeeper, type KeptAttachment } from "./attachment-files.js";
 import { draftAgent, type AgentDraft } from "./agent-draft.js";
-import { addWorktree, checkout, commitRest, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
+import { inWorkshop, addWorktree, checkout, commitRest, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
 import { BuildRuntime, NOTES_FILE } from "./runtimes/build.js";
 import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
 import { CodingAgentRuntime } from "./runtimes/coding-agent-runtime.js";
@@ -1560,7 +1561,7 @@ export class Sessions {
 		if (params.temporary && (params.kind !== "thread" || params.app)) throw new EngineError("INVALID", "Only a chat with no project can be temporary.");
 		if (params.kind === "build" && !params.cwd) throw new EngineError("INVALID", "Build sessions need a cwd.");
 		if (params.planMode && params.kind !== "build") throw new EngineError("INVALID", "Only folder conversations support Plan mode.");
-		if (params.kind === "build" && !existsSync(params.cwd!)) throw new EngineError("INVALID", `No such folder: ${params.cwd}`);
+		if (params.kind === "build" && !inWorkshop(params.cwd!) && !existsSync(params.cwd!)) throw new EngineError("INVALID", `No such folder: ${params.cwd}`);
 		const ref: ContainerRef = { kind: params.kind, id: newId(params.kind === "thread" ? "thr" : "ses") };
 		// Build: a new branch in the project, or a worktree of its own (BP5) under <data>/worktrees/<project>/<session>.
 		let cwd = params.cwd;
@@ -1572,12 +1573,14 @@ export class Sessions {
 				await checkout(params.cwd!, params.workOn.branch, true, params.workOn.base);
 			} else {
 				const project = this.policy.projectFor(params.cwd!);
-				cwd = join(this.paths.home, "worktrees", project?.id ?? "other", ref.id);
+				const there = this.workshop?.projectAt(params.cwd!);
+				cwd = there ? this.workshop!.worktree(there, ref.id) : join(this.paths.home, "worktrees", project?.id ?? "other", ref.id);
 				const branch = params.workOn.branch;
 				await oneAtATime(gitKey(params.cwd!), () => addWorktree(params.cwd!, cwd!, branch, params.startAt ?? base));
 				worktree = { branch: params.workOn.branch, base };
 				// Its clones and Setup script run once, when it opens: in its background commands (docs/spec/52 PJ7).
-				setupPending = true;
+				// Not in the workshop yet (docs/spec/56 §17.3): it would run here, beside the keys.
+				setupPending = !there;
 			}
 		}
 		const now = new Date().toISOString();
@@ -2306,7 +2309,10 @@ export class Sessions {
 		const repo = entry.projectPath;
 		const path = entry.cwd;
 		try {
-			if (!existsSync(path)) await runGit(repo, ["worktree", "prune"]);
+			// In the workshop there's no Trash: what isn't committed stays where it is, in its worktree.
+			if (inWorkshop(path)) {
+				if (!(await gitStatus(path)).files.length) await runGit(repo, ["worktree", "remove", "--force", path]);
+			} else if (!existsSync(path)) await runGit(repo, ["worktree", "prune"]);
 			else if ((await gitStatus(path)).files.length) {
 				moveToTrash(path, this.piOverrides.trashDir ?? join(homedir(), ".Trash"));
 				await runGit(repo, ["worktree", "prune"]);
@@ -2554,6 +2560,7 @@ export class Sessions {
 			...this.visualsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
+			...(inWorkshop(entry.cwd!) && this.workshop ? { workshop: this.workshop } : {}),
 			sandbox: () => trial || this.chat?.settings.get().build?.sandbox !== false,
 			// A factory's station (docs/spec/56): nobody watches it, so nothing it asks waits for a person.
 			...(entry.factory
@@ -3050,7 +3057,9 @@ export class Sessions {
 		if (ref.kind !== "build") return { pack: packSession(entry, { ...(folder ? { folder } : {}), home: this.paths.home }) };
 		const pushed = await this.pushForServer(entry, () => pushCommitted);
 		// What GitHub doesn't get goes straight to the Mac: here it's deleted once it's back.
-		const pack = packSession(entry, { home: this.paths.home, kept: { from: pushed.top, files: pushed.kept } });
+		const there = this.workshop?.projectAt(pushed.top) ? this.workshop : undefined;
+		const pack = packSession(entry, { home: this.paths.home, ...(there ? {} : { kept: { from: pushed.top, files: pushed.kept } }) });
+		if (there) for (const f of await there.readFiles(pushed.top, pushed.kept)) pack.files.push({ role: "kept", name: f.name, data: f.data.toString("base64") });
 		return { pack, git: { repo: pushed.repo, branch: pushed.branch, base: pushed.base } };
 	}
 
@@ -3066,7 +3075,7 @@ export class Sessions {
 		if (refused.length) throw new EngineError("SECRETS", `${refused.slice(0, 5).join(", ")}${refused.length > 5 ? ` and ${refused.length - 5} more` : ""} ${refused.length === 1 ? "looks like a secret and is" : "look like secrets and are"} in a commit GitHub doesn't have yet. Moving “${entry.title}” would put ${refused.length === 1 ? "it" : "them"} in ${repo}.`);
 		const base = entry.worktree?.base ?? (await gitStatus(project)).branch ?? "main";
 		const { commit, kept } = await snapshotCommit(cwd, `Work in progress from “${entry.title}”, moved by Piopio`, this.paths.home);
-		await this.github!.git(cwd, ["push", "--quiet", "--", "origin", `${commit}:refs/heads/${branch}`]).catch((error: unknown) => {
+		await this.github!.push(cwd, commit, branch).catch((error: unknown) => {
 			throw new EngineError("CONFLICT", `Piopio couldn't push the work to ${branch} on GitHub (${String((error as Error).message).split("\n")[0]}).`);
 		});
 		return { repo, branch, base, project, kept, top: (await runGit(cwd, ["rev-parse", "--show-toplevel"])).trim() };
@@ -3076,7 +3085,7 @@ export class Sessions {
 	private async pushTarget(entry: CatalogEntry): Promise<{ cwd: string; project: string; repo: string; branch: string }> {
 		const github = this.github;
 		const cwd = entry.cwd;
-		if (!github || !cwd || !existsSync(cwd)) throw new EngineError("INVALID", `“${entry.title}” has no folder here to move.`);
+		if (!github || !cwd || (!inWorkshop(cwd) && !existsSync(cwd))) throw new EngineError("INVALID", `“${entry.title}” has no folder here to move.`);
 		const project = entry.projectPath ?? cwd;
 		const repo = await github.repoOf(project);
 		return { cwd, project, repo: `${repo.owner}/${repo.name}`, branch: workBranch(entry) };
@@ -3095,19 +3104,32 @@ export class Sessions {
 		const ref = packRef(pack);
 		const github = this.github;
 		if (!github) throw new EngineError("INTERNAL", "GitHub isn't set up in this engine.");
-		const cwd = join(this.paths.home, "worktrees", this.policy.projectFor(project)?.id ?? "other", ref.id);
-		if (existsSync(cwd)) throw new EngineError("CONFLICT", `${cwd} is in the way.`);
+		const there = this.workshop?.projectAt(project);
+		const cwd = there ? this.workshop!.worktree(there, ref.id) : join(this.paths.home, "worktrees", this.policy.projectFor(project)?.id ?? "other", ref.id);
+		if (!there && existsSync(cwd)) throw new EngineError("CONFLICT", `${cwd} is in the way.`);
 		// One at a time in a repository: several sessions arriving together share its clone (PAR10).
 		await oneAtATime(gitKey(project), async () => {
-			await github.git(project, ["fetch", "--quiet", "--", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
+			await this.fetchOrigin(github, project, ["--", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`]);
 			// A branch of that name left from an earlier visit goes: its work is on origin.
 			await runGit(project, ["branch", "-D", "--", branch]).catch(() => undefined);
 			await addWorktree(project, cwd, branch, `origin/${branch}`);
 		});
-		const entry = unpackSession(pack, { sessionsDir: this.piSessionDir(cwd), folder: cwd, home: this.paths.home });
+		const kept: { name: string; data: Buffer }[] = [];
+		const entry = unpackSession(pack, { sessionsDir: this.piSessionDir(cwd), folder: cwd, home: this.paths.home, ...(there ? { kept } : {}) });
+		if (there) await this.workshop!.writeFiles(cwd, kept);
 		entry.projectPath = project;
 		entry.worktree = { branch, base };
 		return entry;
+	}
+
+	/** On a server: where projects' files and commands are (docs/spec/56 SF37), set by the engine. Without it, on its own disk. */
+	workshop?: WorkshopProjects;
+
+	/** What's new at origin, with your sign-in; a project of the workshop gets it from the engine's own copy (SF39). */
+	private async fetchOrigin(github: GitHub, project: string, args: string[]): Promise<void> {
+		const there = this.workshop?.projectAt(project);
+		if (there) await this.workshop!.fetch(there);
+		else await github.git(project, ["fetch", "--quiet", ...args]);
 	}
 
 	/** On a server: a Build session a Mac moved here, its branch in a worktree of `project` (a clone of its repository). */
@@ -3163,7 +3185,7 @@ export class Sessions {
 		const github = this.github;
 		if (!github) throw new EngineError("INTERNAL", "GitHub isn't set up in this engine.");
 		const base = await oneAtATime(gitKey(project), async () => {
-			await github.git(project, ["fetch", "--quiet", "--prune", "origin"]);
+			await this.fetchOrigin(github, project, ["--prune", "origin"]);
 			const wanted = params.base?.trim() || (await runGit(project, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).catch(() => "origin/main")).trim().replace(/^origin\//, "");
 			await runGit(project, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${wanted}`]).catch(() => {
 				throw new EngineError("INVALID", `There's no branch “${wanted}” on GitHub.`);

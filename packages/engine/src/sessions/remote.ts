@@ -114,7 +114,7 @@ export function packRef(pack: SessionPack): ContainerRef {
  * Writes a moved conversation's files here and returns its catalog entry, with this machine's paths. `sessionsDir`:
  * where its pi session files go; `folder`: where it works here (a chat's own folder, a Build session's worktree).
  */
-export function unpackSession(pack: SessionPack, where: { sessionsDir: string; folder: string; home: string }): CatalogEntry {
+export function unpackSession(pack: SessionPack, where: { sessionsDir: string; folder: string; home: string; /** The folder is in the workshop: what git doesn't bring is handed over instead of written. */ kept?: { name: string; data: Buffer }[] }): CatalogEntry {
 	const ref = packRef(pack);
 	mkdirSync(where.sessionsDir, { recursive: true, mode: 0o700 });
 	const attachments = attachmentsDir(where.home, ref.id);
@@ -131,6 +131,10 @@ export function unpackSession(pack: SessionPack, where: { sessionsDir: string; f
 		} else if (file.role === "kept") {
 			if (ref.kind !== "build") continue;
 			const path = inside(where.folder, file.name);
+			if (where.kept) {
+				where.kept.push({ name: relative(where.folder, path), data });
+				continue;
+			}
 			if (existsSync(path)) continue;
 			mkdirSync(dirname(path), { recursive: true });
 			// A folder of the branch may be a link to somewhere else.

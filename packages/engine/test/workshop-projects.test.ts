@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -44,7 +44,7 @@ test("a repository is brought in through one of the engine's own, and what's new
 	commit("a.txt", "one\n");
 	there("tag", "v1");
 	there("branch", "old");
-	const cwd = await projects.clone("shop", origin);
+	const { path: cwd } = await projects.clone("shop", origin);
 	expect(cwd).toBe(projects.folder("shop"));
 	expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("one\n");
 	const said = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -57,7 +57,7 @@ test("a repository is brought in through one of the engine's own, and what's new
 	there("branch", "-D", "old");
 	await projects.fetch("shop");
 	expect([said("rev-parse", "origin/trunk"), said("rev-parse", "origin/feature/x")]).toEqual([second, x]);
-	expect(said("for-each-ref", "--format=%(refname:short)", "refs/remotes")).toBe("origin/feature/x\norigin/trunk");
+	expect(said("for-each-ref", "--format=%(refname:short)", "refs/remotes")).toBe("origin\norigin/feature/x\norigin/trunk");
 	there("reset", "-q", "--hard", second);
 	await projects.fetch("shop");
 	expect(said("rev-parse", "origin/feature/x")).toBe(second);
@@ -69,7 +69,7 @@ test("a repository is brought in through one of the engine's own, and what's new
 
 test("an empty repository comes in with its branch's name; one that isn't there leaves nothing", async () => {
 	const { origin, projects, dir, mirrors } = await made();
-	const cwd = await projects.clone("fresh", origin);
+	const { path: cwd } = await projects.clone("fresh", origin);
 	expect(execFileSync("git", ["symbolic-ref", "--short", "HEAD"], { cwd, encoding: "utf8" }).trim()).toBe("trunk");
 	await expect(projects.clone("none", join(dir, "nowhere"))).rejects.toThrow();
 	expect(readdirSync(mirrors)).toEqual(["fresh.git"]);
@@ -78,7 +78,7 @@ test("an empty repository comes in with its branch's name; one that isn't there 
 test("the engine's git on a project of the workshop runs there, and elsewhere as before", async () => {
 	const { origin, commit, projects, signed } = await made();
 	commit("a.txt", "one\n");
-	const cwd = await projects.clone("shop", origin);
+	const { path: cwd } = await projects.clone("shop", origin);
 	gitThrough(projects);
 	const before = signed.length;
 	writeFileSync(join(cwd, "a.txt"), "two\nit's ñ\n");
@@ -94,4 +94,53 @@ test("the engine's git on a project of the workshop runs there, and elsewhere as
 	expect(projects.projectAt(origin)).toBeUndefined();
 	expect((await git(origin, ["log", "--format=%s"])).trim()).toBe("a.txt one");
 	expect(signed.length).toBe(before);
+});
+
+test("what's committed there goes out through the engine's own copy, to the repository it came from", async () => {
+	const { dir, origin, there, commit, projects, mirrors } = await made();
+	commit("a.txt", "one\n");
+	const { path: cwd } = await projects.clone("shop", origin);
+	gitThrough(projects);
+	const said = (...args: string[]) => execFileSync("git", ["-c", "user.name=w", "-c", "user.email=w@w", ...args], { cwd, encoding: "utf8" }).trim();
+	const work = (text: string) => (writeFileSync(join(cwd, "b.txt"), text), said("add", "-A"), said("commit", "-qm", text.trim()), said("rev-parse", "HEAD"));
+	said("checkout", "-qb", "fix");
+	const one = work("one\n");
+	// Where it goes isn't the project's to say: a command there may have changed its origin.
+	const other = join(dir, "other");
+	execFileSync("git", ["init", "-q", "--bare", other]);
+	said("remote", "set-url", "origin", other);
+	expect(await projects.push(cwd, "refs/heads/fix", "fix")).toBe(one);
+	expect(there("rev-parse", "fix")).toBe(one);
+	expect(execFileSync("git", ["for-each-ref"], { cwd: other, encoding: "utf8" })).toBe("");
+	expect(said("rev-parse", "origin/fix")).toBe(one);
+
+	// Again with more; and a commit origin has already, under another name.
+	const two = work("two\n");
+	await projects.push(cwd, two, "fix");
+	await projects.push(cwd, two, "copy");
+	expect([there("rev-parse", "fix"), there("rev-parse", "copy")]).toEqual([two, two]);
+
+	// Never with force: history rewritten there isn't taken.
+	said("reset", "-q", "--hard", "HEAD~2");
+	work("else\n");
+	await expect(projects.push(cwd, "HEAD", "fix")).rejects.toThrow();
+	expect(there("rev-parse", "fix")).toBe(two);
+	// Nothing of the way out is left, on either side.
+	expect(said("for-each-ref", "refs/piopio")).toBe("");
+	expect(execFileSync("git", ["for-each-ref", "refs/piopio"], { cwd: join(mirrors, "shop.git"), encoding: "utf8" })).toBe("");
+	expect(readdirSync(mirrors)).toEqual(["shop.git"]);
+	await expect(projects.push(cwd, "--output=x", "fix")).rejects.toThrow();
+});
+
+test("files that travel apart from git: read and written there, never through a link nor over one that's there", async () => {
+	const { origin, dir, commit, projects } = await made();
+	commit("a.txt", "one\n");
+	const { path: cwd } = await projects.clone("shop", origin);
+	writeFileSync(join(cwd, ".env"), Buffer.from([0, 255, 10]));
+	symlinkSync(join(dir, "origin/a.txt"), join(cwd, "link.pem"));
+	expect(await projects.readFiles(cwd, [".env", "link.pem", "gone.key"])).toEqual([{ name: ".env", data: Buffer.from([0, 255, 10]) }]);
+	await projects.writeFiles(cwd, [{ name: ".env", data: Buffer.from("no") }, { name: "link.pem", data: Buffer.from("no") }, { name: "it's/new.pem", data: Buffer.from("yes") }]);
+	expect(readFileSync(join(cwd, ".env"))).toEqual(Buffer.from([0, 255, 10]));
+	expect(readFileSync(join(origin, "a.txt"), "utf8")).toBe("one\n");
+	expect(readFileSync(join(cwd, "it's/new.pem"), "utf8")).toBe("yes");
 });

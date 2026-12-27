@@ -7,10 +7,12 @@
  * The work in progress travels as one commit made beside the checkout (`snapshotCommit`): your folder, its index and
  * its branch stay exactly as they were.
  */
+import { randomBytes } from "node:crypto";
 import { closeSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { quote } from "../workshop/tools.js";
 import type { CatalogEntry } from "./catalog-entry.js";
-import { git, validBranch } from "../git.js";
+import { git, validBranch, workshopOf } from "../git.js";
 
 /** The branch a session's work travels on: its worktree's own, or one named after it. */
 export function workBranch(entry: CatalogEntry): string {
@@ -71,9 +73,11 @@ export type Snapshot = { commit: string; files: string[]; kept: string[] };
  */
 export async function snapshotCommit(cwd: string, message: string, home: string): Promise<Snapshot> {
 	const head = (await git(cwd, ["rev-parse", "HEAD"])).trim();
-	const dir = mkdtempSync(join(home, "snapshot-"));
+	// In the workshop the index is there too, in the repository's own folder: git there can't reach the engine's.
+	const there = workshopOf(cwd);
+	const dir = there ? `${(await git(cwd, ["rev-parse", "--absolute-git-dir"])).trim()}/piopio-snapshot-${randomBytes(6).toString("hex")}` : mkdtempSync(join(home, "snapshot-"));
 	try {
-		const env = { GIT_INDEX_FILE: join(dir, "index"), ...(await identity(cwd)) };
+		const env = { GIT_INDEX_FILE: there ? dir : join(dir, "index"), ...(await identity(cwd)) };
 		// From the top: `add -A` takes the whole repository, and paths are read as relative to it.
 		const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).trim();
 		await git(top, ["read-tree", "HEAD"], { env });
@@ -88,7 +92,8 @@ export async function snapshotCommit(cwd: string, message: string, home: string)
 		const tree = (await git(top, ["write-tree"], { env })).trim();
 		return { commit: (await git(top, ["commit-tree", tree, "-p", head, "-m", message], { env })).trim(), files, kept };
 	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		if (there) await there.workshop.run(there.projectAt(cwd)!, `rm -f -- ${quote(dir)} ${quote(`${dir}.lock`)}`, { cwd }).catch(() => undefined);
+		else rmSync(dir, { recursive: true, force: true });
 	}
 }
 

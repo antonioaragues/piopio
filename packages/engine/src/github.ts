@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ProviderAuthEvent } from "@piopio/protocol";
 import { EngineError } from "./models.js";
-import { git, validBranch } from "./git.js";
+import { git, validBranch, workshopOf } from "./git.js";
 import { enginePaths } from "./paths.js";
 
 export const SECRET_GITHUB = "github.token";
@@ -250,6 +250,8 @@ export class GitHub {
 	 * command line, or in its environment, `ps` would show it to every process of yours, sandboxed commands too.
 	 */
 	async git(cwd: string, args: string[], timeoutMs = 120_000, o: { noHooks?: boolean } = {}): Promise<string> {
+		// Your sign-in never goes where a project's commands run: what crosses is a bundle (docs/spec/56 SF39).
+		if (workshopOf(cwd)) throw new EngineError("INVALID", "This project is in the workshop: its commits come and go through the server's own copy.");
 		const auth = await this.token();
 		// Added after any config already passed this way, which stays.
 		const config = (add: [string, string][]): Record<string, string> => {
@@ -290,7 +292,8 @@ export class GitHub {
 
 	/** The GitHub repository a folder's `origin` points to. */
 	async repoOf(cwd: string): Promise<Repo> {
-		const url = (await git(cwd, ["config", "--get", "remote.origin.url"]).catch(() => "")).trim();
+		// In the workshop the project's own commands could change what it says: the engine's own copy is asked.
+		const url = (await git(workshopOf(cwd)?.mirrorOf(cwd) ?? cwd, ["config", "--get", "remote.origin.url"]).catch(() => "")).trim();
 		const repo = parseRepo(url);
 		if (!repo) {
 			const host = /^(?:[a-z+]+:\/\/)?(?:[^@/]*@)?([^:/]+\.[^:/]+)[:/]/i.exec(url)?.[1];
@@ -312,13 +315,24 @@ export class GitHub {
 	async pushBranch(cwd: string, branch: string, o: { noHooks?: boolean } = {}): Promise<void> {
 		validBranch(branch);
 		await this.repoOf(cwd);
-		await this.git(cwd, ["push", "--quiet", "-u", "--", "origin", `${branch}:${branch}`], undefined, o);
+		if (workshopOf(cwd)) {
+			await this.push(cwd, `refs/heads/${branch}`, branch);
+			await git(cwd, ["branch", "--quiet", `--set-upstream-to=origin/${branch}`, "--", branch]).catch(() => undefined);
+		} else await this.git(cwd, ["push", "--quiet", "-u", "--", "origin", `${branch}:${branch}`], undefined, o);
+	}
+
+	/** `source` (a commit or a branch) to origin's `branch`, never with force; from the workshop, through the engine's own copy (56 SF39). */
+	async push(cwd: string, source: string, branch: string): Promise<void> {
+		validBranch(branch);
+		const there = workshopOf(cwd);
+		if (there) await there.push(cwd, source, branch);
+		else await this.git(cwd, ["push", "--quiet", "--", "origin", `${source}:refs/heads/${branch}`]);
 	}
 
 	/** What origin's `branch` points to, or nothing when origin has no such branch. */
 	async remoteHead(cwd: string, branch: string): Promise<string | undefined> {
 		validBranch(branch);
-		const out = await this.git(cwd, ["ls-remote", "--heads", "--", "origin", `refs/heads/${branch}`]);
+		const out = await this.git(workshopOf(cwd)?.mirrorOf(cwd) ?? cwd, ["ls-remote", "--heads", "--", "origin", `refs/heads/${branch}`]);
 		return out.trim().split(/\s+/)[0] || undefined;
 	}
 

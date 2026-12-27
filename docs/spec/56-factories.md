@@ -899,8 +899,17 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
      tools are the workshop's, and its instructions, notes and, once you trust the project, skills are read through it.
      The project's own extensions, pi settings and MCP servers don't load on a server, trusted or not: they'd run beside
      the keys. It has no checkpoints, check after edits or commands left running yet.
-   - The rest of the engine for a project it has no folder for: adding it, its worktrees, a conversation moved or started
-     there. Two conversations of one project share its way out: a site is asked about in the one whose command ran last.
+   - *Written 2026-12-27, not used yet (`Engine.useWorkshop`):* a server's projects and conversations there. A session
+     started from a repository or moved from the Mac has its clone and worktree in the workshop, and goes back to the Mac
+     from it.
+     - **Publishing** (SF39, the way out, `WorkshopProjects.push`): the commit comes out as a bundle, its objects are
+       checked, it must be the one asked for, and it's pushed from the engine's own copy, never with force. Which
+       repository that is comes from that copy too: the project's commands can change what its own `origin` says.
+     - Files that look like secrets travel with the conversation, read and written there.
+     - Deleted with work not committed, a worktree stays where it is: there's no Trash there.
+     - Two conversations of one project share its way out: a site is asked about in the one whose command ran last.
+   - **`serve.ts` turns it on once what's below works there.** Servers already start with a workshop, and would lose these.
+     A session already on a server keeps its folder in `/data`, beside the keys: what happens to it is to decide then.
    - Changes, checkpoints, Setup and the project's own commands, and commands that keep running.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.

@@ -67,6 +67,12 @@ export function gitThrough(projects: WorkshopProjects | undefined): void {
 	workshopProjects = projects;
 }
 
+/** The workshop's projects, when `path` is in one of them. */
+export const workshopOf = (path: string): WorkshopProjects | undefined => (workshopProjects?.projectAt(path) ? workshopProjects : undefined);
+
+/** Whether `path` is in a project of the workshop: the engine has no such folder, and looks at nothing of it by itself. */
+export const inWorkshop = (path: string): boolean => workshopProjects?.projectAt(path) !== undefined;
+
 export async function git(cwd: string, args: string[], options: { stdin?: string; timeoutMs?: number; env?: Record<string, string>; /** An exit code that's an answer, not a failure (`merge-tree`'s 1: conflicts). */ allow?: number } = {}): Promise<string> {
 	if (workshopProjects?.projectAt(cwd)) {
 		// No sandbox of its own there: the workshop is what confines it, and it has nothing of the engine's.
@@ -336,7 +342,7 @@ export const fetchAll = (cwd: string) => git(cwd, ["fetch", "--all", "--prune"],
 export async function addWorktree(repo: string, path: string, branch: string, base: string): Promise<void> {
 	validBranch(branch);
 	validStart(base);
-	mkdirSync(dirname(path), { recursive: true });
+	if (!inWorkshop(path)) mkdirSync(dirname(path), { recursive: true });
 	await git(repo, ["worktree", "add", "-q", "-b", branch, "--", path, base]);
 }
 
@@ -383,9 +389,12 @@ export async function commitRest(cwd: string, message: string): Promise<void> {
 /** Removes the worktree and its branch (`force`: even with unmerged or uncommitted work). */
 export async function removeWorktree(repo: string, path: string, branch: string, force: boolean): Promise<void> {
 	validBranch(branch);
-	if (existsSync(path)) await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), "--", path]);
+	const there = inWorkshop(path);
+	// Gone already there: git says so, and prune clears what's left of it.
+	if (there) await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), "--", path]).catch((error: unknown) => git(repo, ["worktree", "prune"]).then(() => (force ? undefined : Promise.reject(error))));
+	else if (existsSync(path)) await git(repo, ["worktree", "remove", ...(force ? ["--force"] : []), "--", path]);
 	else await git(repo, ["worktree", "prune"]);
-	rmSync(path, { recursive: true, force: true });
+	if (!there) rmSync(path, { recursive: true, force: true });
 	await git(repo, ["branch", force ? "-D" : "-d", "--", branch]).catch(() => undefined);
 }
 

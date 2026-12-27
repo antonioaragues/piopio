@@ -1,4 +1,5 @@
 /** Local Engine: Engine Protocol over a Unix domain socket. */
+import type { WorkshopProjects } from "./workshop/projects.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { join, resolve } from "node:path";
 import { existsSync, unlinkSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
@@ -67,6 +68,7 @@ import { Watchdog, type WatchdogOptions } from "./watchdog.js";
 import { WakeWatch } from "./wake.js";
 import { NetworkSense } from "./network-sense.js";
 import { cutModelRequests } from "./stall.js";
+import { gitThrough } from "./git.js";
 import { GitHub, type GitHubOptions } from "./github.js";
 
 /** Set by the release bundle (scripts/bundle.mjs); "dev" when running from tsc output. */
@@ -935,6 +937,14 @@ export class Engine {
 	async skillsChanged(): Promise<void> {
 		await this.chatResources.reload();
 		await this.sessions.reloadResources();
+	}
+
+	/** On a server: its projects are in the workshop from now on (docs/spec/56 SF38). */
+	workshop?: WorkshopProjects;
+	useWorkshop(projects: WorkshopProjects): void {
+		this.workshop = projects;
+		this.sessions.workshop = projects;
+		gitThrough(projects);
 	}
 
 	/** Factories are an experiment you turn on in Settings › General (docs/spec/56 SF43). */
