@@ -19,12 +19,18 @@ from memory, only to show where things land.
 6. **In a channel.** The first mention asks you; answers go in a thread; what's yours comes to you in private.
 7. **When it stops.** What happened and what to do, in the chat and in Setup; an answer that didn't arrive.
 
+[Connected.html](Connected.html) (2026-12-27) is a second round, on two things the user missed when trying it: which
+workspace you're about to connect to, and that Slack is connected. It shows how it was and three proposals. **Chosen the
+same day, and built: the list of A and the sheet of C.** In Setup, green (tile, check and word, the green of "Allowed" in
+Settings) says a channel answers, red that it stopped; connecting is a button, and undoing it is grey. In the sheet, the
+workspace is always a list, even with only one, and the button names it.
+
 ## Where it goes beyond the spec, or needs it to change
 
 - **Reach it on** in the details isn't in §4.4, which only has Setup.
 - **By hand** names Slack's buttons from memory and its documentation: to check on its site when it's built.
 - **Channels it answers in** (Setup) comes with CN-2, so CN-1 leaves that row out.
-- **As built,** with small differences: several workspaces are offered as a list, and **Use Another Workspace** signs in
+- **As built,** with small differences: the workspaces are offered as a list, and **Another workspace…** in it signs in
   to one more; **Signed in as…** shows for every agent while the sign-in is kept, so there's always a way out;
   **Stop Waiting** instead of "Cancel the request", since Slack keeps it; and the question about someone new uses the
   app's card, with **Shared memory** at its foot.

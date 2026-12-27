@@ -38,6 +38,8 @@ Teams are a layer on top. What you get without asking for any of it stays as sim
   agent's page has no board; a board of tasks is a project's. S5's "once an agent leads a team" goes with it.
 - **S2 You set it up by talking.** A new agent interviews you with two or three question cards and drafts itself
   (AD5). The definition and forms are for later edits, never the first step.
+  **Since 2026-12-27 you name it when you create it,** the one thing the page requires, and the interview keeps that
+  name: Slack's app takes the name the agent has when it's connected (63 §5), and one called "New agent" was no use.
 - **S3 Proactive by asking.** "Every weekday at 8, …", "When an email from my bank arrives, …", "If nothing happened
   by Friday, remind me". Each one becomes a **routine** the agent creates itself. The trigger is a time, an event (a
   webhook, a new email or calendar event from a connected app, a file in a folder) or a check (the heartbeat). The

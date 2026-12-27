@@ -28,17 +28,36 @@ private func words(_ error: any Error) -> String { (error as? EngineError)?.mess
 
 /// A channel's icon in its tile. Generic symbols: the services' own logos aren't ours to draw.
 struct ChannelTile: View {
+    /// In Setup, green says it answers there and red that it stopped (docs/design/channels/Connected.html, A).
+    enum Look { case plain, on, stopped, warns }
     let symbol: String
-    var warns = false
+    let look: Look
 
-    init(_ symbol: String, warns: Bool = false) { self.symbol = symbol; self.warns = warns }
-    init(_ kind: ChannelKind, warns: Bool = false) { self.init(kind == .slack ? "number" : "paperplane", warns: warns) }
+    init(_ symbol: String, _ look: Look = .plain) { self.symbol = symbol; self.look = look }
+    init(_ kind: ChannelKind, _ look: Look = .plain) { self.init(kind == .slack ? "number" : "paperplane", look) }
+
+    private var ink: Color {
+        switch look {
+        case .plain: .dsFg2
+        case .on: .dsGreen
+        case .stopped: .dsRed
+        case .warns: .dsWarn
+        }
+    }
+
+    private var fill: Color {
+        switch look {
+        case .plain, .warns: .dsChip
+        case .on: Color(nsColor: DS.addbg)
+        case .stopped: Color(nsColor: DS.delbg)
+        }
+    }
 
     var body: some View {
-        Image(systemName: warns ? "exclamationmark.triangle" : symbol)
-            .font(.system(size: 13, weight: .medium)).foregroundStyle(warns ? Color.dsWarn : Color.dsFg2)
+        Image(systemName: look == .warns || look == .stopped ? "exclamationmark.triangle" : symbol)
+            .font(.system(size: 13, weight: .medium)).foregroundStyle(ink)
             .frame(width: 30, height: 30)
-            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -60,7 +79,7 @@ struct AgentChannelsGroup: View {
 
     var body: some View {
         SetupGroup("Where you reach it", card: true) {
-            row(ChannelTile("bird"), "Piopio", "Its chat here, and notifications") { value("Always") }
+            row(ChannelTile("bird", .on), "Piopio", "Its chat here, and notifications") { works("Always") }
             telegram
             slack
             if let info, info.channels.contains(where: { $0.connected && $0.paired }) { preferred(info) }
@@ -84,13 +103,13 @@ struct AgentChannelsGroup: View {
     @ViewBuilder private var telegram: some View {
         let c = info?.channel(.telegram)
         if let c, c.connected {
-            row(ChannelTile(.telegram, warns: c.broken != nil), "Telegram", c.broken.map(Self.stopped) ?? (c.paired ? "Messages reach you there too" : "Open the link in its chat to finish"), warns: c.broken != nil) {
-                if c.broken == nil, c.paired { value("Connected") }
-                link("Disconnect…") { disconnecting = c }
+            row(ChannelTile(.telegram, look(c)), "Telegram", c.broken.map(Self.stopped) ?? (c.paired ? "Messages reach you there too" : "Open the link in its chat to finish"), warns: c.broken != nil) {
+                if c.broken == nil, c.paired { works("Connected") }
+                quiet("Disconnect…") { disconnecting = c }
             }
             refused(c)
         } else {
-            row(ChannelTile(.telegram), "Telegram", "Make a bot with @BotFather, then paste its token in this agent's chat") { link("Connect…", openChat) }
+            row(ChannelTile(.telegram), "Telegram", "Make a bot with @BotFather, then paste its token in this agent's chat") { connect(openChat) }
         }
     }
 
@@ -100,12 +119,12 @@ struct AgentChannelsGroup: View {
         if info?.noSlack == true {
             row(ChannelTile(.slack), "Slack", "Not in Cloudflare yet. It works on this Mac and on your own server.") { value("Not here") }
         } else if let c, c.connected {
-            let place = c.place.map { "\(summary.title) in \($0)" } ?? "In your workspace"
-            row(ChannelTile(.slack, warns: c.broken != nil), "Slack", c.broken.map(Self.stopped) ?? (c.paired ? place : "It doesn't know which account is yours yet"), warns: c.broken != nil) {
+            let there = c.paired && c.broken == nil
+            row(ChannelTile(.slack, look(c)), "Slack", c.broken.map(Self.stopped) ?? (!c.paired ? "It doesn't know which account is yours yet" : c.place == nil ? "In your workspace" : "\(summary.title) in"), place: there ? c.place : nil, warns: c.broken != nil) {
                 if c.broken != nil {
                     Button("Reconnect") { connecting = true }.buttonStyle(PillStyle(kind: .outline, compact: true))
-                } else if c.paired { value("Connected") } else { link("Finish…") { connecting = true } }
-                link("Disconnect…") { disconnecting = c }
+                } else if c.paired { works("Connected") } else { link("Finish…") { connecting = true } }
+                quiet("Disconnect…") { disconnecting = c }
             }
             if c.paired, c.broken == nil {
                 sub("Approve from Slack", "Allow or deny there what \(summary.title) asks you. Anyone who gets into your Slack account could too.") {
@@ -117,14 +136,14 @@ struct AgentChannelsGroup: View {
         } else if let waiting = info?.waiting {
             row(ChannelTile(.slack), "Slack", "Waiting for an administrator of \(waiting)") { link("Show…") { connecting = true } }
         } else {
-            row(ChannelTile(.slack), "Slack", workspaces.count == 1 ? "In \(workspaces[0].workspace)" : "In your workspace") {
-                link("Connect…") { connecting = true }.disabled(info == nil)
+            row(ChannelTile(.slack), "Slack", workspaces.count == 1 ? "In" : "In your workspace", place: workspaces.count == 1 ? workspaces[0].workspace : nil) {
+                connect { connecting = true }.disabled(info == nil)
             }
         }
         ForEach(workspaces, id: \.team) { w in
             sub(w.as.isEmpty ? "Signed in to \(w.workspace)" : "Signed in as \(w.as)\(workspaces.count > 1 ? " in \(w.workspace)" : "")",
                 "So your next agent connects in one click. It can make apps in your name.") {
-                link("Sign Out") { change("channels.slackSignOut", ChannelsSlackSignOutParams(team: w.team)) }
+                quiet("Sign Out") { change("channels.slackSignOut", ChannelsSlackSignOutParams(team: w.team)) }
             }
         }
     }
@@ -170,14 +189,34 @@ struct AgentChannelsGroup: View {
 
     private func value(_ text: String) -> some View { Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize() }
 
+    private func look(_ c: ChannelStatus) -> ChannelTile.Look { c.broken != nil ? .stopped : c.paired ? .on : .plain }
+
+    /// It answers there: the one green thing of its row, as "Allowed" is in Settings.
+    private func works(_ text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).accessibilityHidden(true)
+            Text(text).font(.system(size: 12, weight: .medium))
+        }
+        .foregroundStyle(Color.dsGreen).fixedSize()
+    }
+
+    private func connect(_ action: @escaping () -> Void) -> some View {
+        Button("Connect…", action: action).buttonStyle(PillStyle(kind: .outline, compact: true))
+    }
+
+    /// Undoing it, which mustn't stand out more than how it is.
+    private func quiet(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(title, action: action).buttonStyle(PillStyle(compact: true)).padding(.horizontal, -4)
+    }
+
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).fixedSize()
     }
 
-    private func row<Control: View>(_ tile: ChannelTile, _ title: String, _ subtitle: String, warns: Bool = false, @ViewBuilder control: () -> Control) -> some View {
+    private func row<Control: View>(_ tile: ChannelTile, _ title: String, _ subtitle: String, place: String? = nil, warns: Bool = false, @ViewBuilder control: () -> Control) -> some View {
         HStack(spacing: 10) {
             tile
-            titles(title, subtitle, warns: warns)
+            titles(title, subtitle, place: place, warns: warns)
             Spacer(minLength: 8)
             HStack(spacing: 12) { control() }
         }
@@ -194,10 +233,12 @@ struct AgentChannelsGroup: View {
         .padding(.leading, 54).padding(.trailing, 14).padding(.vertical, 8).frame(minHeight: 48)
     }
 
-    private func titles(_ title: String, _ subtitle: String, warns: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+    /// `place` ends the subtitle and stands out from it: which workspace.
+    private func titles(_ title: String, _ subtitle: String, place: String? = nil, warns: Bool = false) -> some View {
+        let there = Text(verbatim: place.map { " \($0)" } ?? "").fontWeight(.medium).foregroundStyle(Color.dsFg)
+        return VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 13))
-            Text(subtitle).font(.system(size: 12)).foregroundStyle(warns ? Color.dsRed : Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Text("\(Text(verbatim: subtitle))\(there)").font(.system(size: 12)).foregroundStyle(warns ? Color.dsRed : Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -237,11 +278,11 @@ struct ConnectSlackSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: subtitle == nil ? .center : .top, spacing: 12) {
                 ChannelTile(.slack)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 16, weight: .semibold))
-                    Text(subtitle).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    if let subtitle { Text(subtitle).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
             }
@@ -276,8 +317,10 @@ struct ConnectSlackSheet: View {
         }
     }
 
-    private var subtitle: String {
+    /// None over the list of workspaces, which says it itself.
+    private var subtitle: String? {
         switch page {
+        case .next where choosing: nil
         case .paste: "Paste one line in Slack and bring back the code it gives you."
         case .hand: "Make its app on Slack's site and paste its two keys."
         case .next: workspace.map { "In \($0.workspace)\($0.as.isEmpty ? "" : ", as \($0.as)")" } ?? "In your workspace"
@@ -355,15 +398,63 @@ struct ConnectSlackSheet: View {
         }
     }
 
-    /// Already signed in: which workspace, when there are several, and one button.
+    /// Already signed in: which workspace, and one button that names it.
     @ViewBuilder private var next: some View {
-        if working || error != nil {
-            steps { if working { making }; problem }
-        } else if let all = info?.workspaces, all.count > 1 {
-            options("Which workspace?", all.map(\.team), picked: workspace?.team, title: { team in all.first { $0.team == team }?.workspace ?? team }, detail: { team in all.first { $0.team == team }?.as ?? "" }) { team in
-                workspace = all.first { $0.team == team }
+        if choosing { places } else { steps { if working { making }; problem } }
+    }
+
+    private var choosing: Bool { !working && error == nil }
+
+    /// The workspaces you're signed in to, and one more. The list is there with only one too, so you see where it goes
+    /// before connecting (docs/design/channels/Connected.html, C).
+    private var places: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Which workspace?").font(.system(size: 13, weight: .medium))
+            VStack(spacing: 0) {
+                ForEach(info?.workspaces ?? [], id: \.team) { w in
+                    let picked = w.team == workspace?.team
+                    place(w.workspace, w.as.isEmpty ? "You're signed in" : "You're \(w.as) there") {
+                        Image(systemName: picked ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(picked ? Color.accentColor : Color.dsFg3).accessibilityHidden(true)
+                    } tile: {
+                        Text(w.workspace.prefix(1).uppercased()).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.dsInvFg)
+                            .frame(width: 30, height: 30).background(Color.dsInv, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).accessibilityHidden(true)
+                    } action: { workspace = w }
+                    .accessibilityAddTraits(picked ? .isSelected : [])
+                    Rectangle().fill(Color.dsLine).frame(height: 0.5)
+                }
+                place("Another workspace…", "Sign in to one more", weight: .regular) { Color.clear } tile: {
+                    Image(systemName: "plus").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                        .frame(width: 30, height: 30).overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1)).accessibilityHidden(true)
+                } action: { another() }
             }
+            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
         }
+        .padding(.horizontal, 22).padding(.top, 16)
+    }
+
+    private func place<Mark: View, Tile: View>(_ title: String, _ detail: String, weight: Font.Weight = .semibold, @ViewBuilder mark: () -> Mark, @ViewBuilder tile: () -> Tile, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                mark().frame(width: 16, height: 16)
+                tile()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: title).font(.system(size: 14, weight: weight)).lineLimit(1)
+                    Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func another() { workspace = nil; turn(to: .paste); askLine() }
+
+    /// The button says where. A very long name would push Cancel out: the list above has it whole.
+    private var connectTitle: String {
+        guard let there = workspace?.workspace, there.count <= 32 else { return "Connect" }
+        return "Connect to \(there)"
     }
 
     private var choices: some View {
@@ -389,7 +480,7 @@ struct ConnectSlackSheet: View {
             switch page {
             case .paste: link("Set It Up by Hand") { turn(to: .hand) }.disabled(working)
             case .hand where step < 3: link("Use the Short Way") { turn(to: .paste); if line == nil { askLine() } }.disabled(working)
-            case .next: link("Use Another Workspace") { workspace = nil; turn(to: .paste); askLine() }.disabled(working)
+            case .next where error != nil: link("Use Another Workspace") { another() }.disabled(working)
             // Slack keeps the request: Piopio can only stop waiting for it.
             case .waiting: link("Stop Waiting") { Task { try? await engine.spaceCall("channels.slackCancel", ChannelsSlackCancelParams(agent: agent)); await engine.loadChannels(agent); dismiss() } }
             default: EmptyView()
@@ -400,7 +491,7 @@ struct ConnectSlackSheet: View {
             case .waiting: Button("Close") { dismiss() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
             case .next:
                 Button("Cancel") { dismiss() }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                if !working { Button(error == nil ? "Connect" : "Try Again") { make() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction) }
+                if !working { Button(error == nil ? connectTitle : "Try Again") { make() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction) }
             default: Button("Cancel") { dismiss() }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
             }
         }
@@ -677,7 +768,7 @@ struct ChannelBrokenCard: View {
     var body: some View {
         if let broken = channel.broken {
             HStack(spacing: 12) {
-                ChannelTile(channel.id, warns: true)
+                ChannelTile(channel.id, .warns)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(channel.name) stopped working at \(AgentChannelsGroup.since(broken.at))").font(.system(size: 13, weight: .semibold))
                     Text("\(broken.why.capitalizedFirst). Until you reconnect it, \(agent) writes to you here.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)

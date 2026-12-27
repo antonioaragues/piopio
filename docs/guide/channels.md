@@ -2,7 +2,7 @@
 
 Write to your agents from your phone or from your company’s Slack. It’s the same conversation as in Piopio: what you start in one place goes on in the other, and each answer goes back to where you wrote.
 
-To connect one, open the agent’s chat, press **Details** and then **Reach it on**. Under **Where you reach it** you see where it answers now, and you connect or disconnect each place.
+To connect one, open the agent’s chat, press **Details** and then **Reach it on**. Under **Where you reach it** you see where it answers now, in green, and you connect or disconnect each place.
 
 ## Slack
 
@@ -14,7 +14,7 @@ Each agent is an app of its own in your Slack, with its name. You need a Slack w
 
 Piopio makes the agent’s app, and the agent writes to you in Slack. Then you choose where it writes when it has something for you.
 
-Piopio stays signed in, so your next agent takes one click. That sign-in can make apps in your name. It’s kept in Piopio’s own folder on your Mac, and **Sign Out**, in the same place, removes it.
+Piopio stays signed in, so for your next agent there’s nothing to paste: choose the workspace and press the button that names it. **Another workspace…** signs you in to one more. That sign-in can make apps in your name. It’s kept in Piopio’s own folder on your Mac, and **Sign Out**, in the same place, removes it.
 
 Before you connect it, keep in mind:
 
