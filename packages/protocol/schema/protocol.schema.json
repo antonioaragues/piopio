@@ -81932,6 +81932,33 @@
 						}
 					]
 				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -82091,6 +82118,33 @@
 									"const": "off"
 								}
 							]
+						},
+						"factories": {
+							"type": "object",
+							"required": [
+								"state"
+							],
+							"properties": {
+								"state": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "ready"
+										},
+										{
+											"type": "string",
+											"const": "update"
+										},
+										{
+											"type": "string",
+											"const": "no"
+										}
+									]
+								},
+								"why": {
+									"type": "string"
+								}
+							}
 						},
 						"private": {
 							"type": "object",
@@ -82261,6 +82315,33 @@
 							"const": "off"
 						}
 					]
+				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
 				},
 				"private": {
 					"type": "object",
@@ -82452,6 +82533,33 @@
 							"const": "off"
 						}
 					]
+				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
 				},
 				"private": {
 					"type": "object",
@@ -82861,6 +82969,33 @@
 						}
 					]
 				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -83243,6 +83378,33 @@
 						}
 					]
 				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -83519,6 +83681,33 @@
 						}
 					]
 				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -83760,6 +83949,33 @@
 						}
 					]
 				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
+				},
 				"private": {
 					"type": "object",
 					"required": [
@@ -83927,6 +84143,33 @@
 							"const": "off"
 						}
 					]
+				},
+				"factories": {
+					"type": "object",
+					"required": [
+						"state"
+					],
+					"properties": {
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "ready"
+								},
+								{
+									"type": "string",
+									"const": "update"
+								},
+								{
+									"type": "string",
+									"const": "no"
+								}
+							]
+						},
+						"why": {
+							"type": "string"
+						}
+					}
 				},
 				"private": {
 					"type": "object",

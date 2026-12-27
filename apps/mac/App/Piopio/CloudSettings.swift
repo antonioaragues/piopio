@@ -230,6 +230,10 @@ struct CloudPane: View {
             CardTitle("Your server").padding(.top, 22)
             ListCard {
                 ServerPrivateRow(engine: engine, address: cloud.private?.address).padding(.horizontal, 14).padding(.vertical, 10)
+                if engine.factoriesOn, let factories = cloud.factories {
+                    RowDivider(inset: 14)
+                    factoriesRow(factories)
+                }
                 RowDivider(inset: 14)
                 ServerBackupRow(engine: engine).padding(.horizontal, 14).padding(.vertical, 10)
                 // Its own certificate, pinned when it paired: what to compare with the one it prints.
@@ -357,6 +361,23 @@ struct CloudPane: View {
                 SettingRow(title: "No agents there yet", subtitle: here.isEmpty ? "Make an agent first; then keep it on from here or its page" : "Add one above, or choose Move… in an agent's details", last: true) { EmptyView() }
             }
         }
+    }
+
+    /// Whether factories can run on your server (docs/spec/56 §17.1).
+    private func factoriesRow(_ factories: CloudStatus.Factories) -> some View {
+        let ready = factories.state == .ready
+        return HStack(spacing: 8) {
+            Image(systemName: ready ? "shippingbox" : "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(ready ? Color.dsFg2 : Color.dsWarn).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(ready ? "Ready for factories" : factories.state == .update ? "Your server needs an update to run factories" : "Factories can't run on your server").font(.system(size: 13))
+                if ready || factories.why != nil {
+                    Text(ready ? "Projects' commands run apart from your keys" : factories.why ?? "").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer()
+            if factories.state == .update { Button("Update") { update() }.buttonStyle(PillStyle(compact: true)).disabled(busy) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     private func bridgeRow(_ bridge: CloudStatus.Bridge, server: Bool) -> some View {
@@ -663,10 +684,13 @@ private struct ServerPrivateRow: View {
 
 /// Your server's own GitHub sign-in (docs/spec/33 PS3): Build sessions there fetch, push and open pull requests with
 /// it. By device code, as on this Mac; nothing is copied from this Mac's Keychain.
-private struct ServerGitHubRow: View {
+struct ServerGitHubRow: View {
     let engine: EngineController
     /// Whose sign-in it is: "your server", or a Worker's "your build machine" (K7).
     var place = "your server"
+    /// Another title and reason while it isn't signed in: a factory that's moving there says its own.
+    var title: String?
+    var note: String?
     /// Reads the status when shown. Not for the build machine: asking starts its container, which is billed.
     var asksOnShow = true
     @Binding var status: GitHubStatus?
@@ -679,8 +703,8 @@ private struct ServerGitHubRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.triangle.branch").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(status?.connected == true ? "GitHub on \(place): \(status?.login ?? "signed in")" : "GitHub on \(place)").font(.system(size: 13))
-                    Text(status?.connected == true ? "Build sessions there push and open pull requests with it." : "Sign it in so Build sessions can continue there.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Text(status?.connected == true ? "GitHub on \(place): \(status?.login ?? "signed in")" : title ?? "GitHub on \(place)").font(.system(size: 13))
+                    Text(status?.connected == true ? "Build sessions there push and open pull requests with it." : note ?? "Sign it in so Build sessions can continue there.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 Spacer()
                 if status?.connected == true, status?.via == .token {

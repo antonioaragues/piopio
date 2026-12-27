@@ -95,6 +95,7 @@ test("a factory moves to the server with its queue, works there with its gates o
 	const { review } = await c.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" });
 	expect(review.needs.map((n) => n.what)).toEqual(["trust"]);
 	expect(review.goes[0]).toBe("The item in its queue");
+	expect(await c.call("cloud.status")).toMatchObject({ factories: { state: "ready" } });
 	await expect(c.call("factories.move", { id: s.id, to: "server" })).rejects.toThrow(/isn't trusted on your server/);
 	expect(s.runs()).toEqual([true, false]);
 
@@ -257,6 +258,7 @@ test("a server without a workshop takes no factory", async () => {
 	const s = await both({ problems: ["Commands there can read Piopio's keys."] });
 	const { review } = await s.mac.client.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" });
 	expect(review.needs).toEqual([{ what: "workshop", text: "Commands there can read Piopio's keys." }]);
+	expect(await s.mac.client.call("cloud.status")).toMatchObject({ factories: { state: "no", why: "Commands there can read Piopio's keys." } });
 	await expect(s.mac.client.call("factories.move", { id: s.id, to: "server" })).rejects.toThrow("Commands there can read");
 	expect(s.runs()).toEqual([true, false]);
 }, 60_000);

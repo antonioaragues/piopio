@@ -2211,6 +2211,15 @@ public struct CloudStatus: Codable, Sendable, Hashable {
         case connected, connecting, off
         public var description: String { rawValue }
     }
+    public struct Factories: Codable, Sendable, Hashable {
+        public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case ready, update, no
+            public var description: String { rawValue }
+        }
+        public var state: State
+        public var why: String?
+        public init(state: State, why: String? = nil) { self.state = state; self.why = why }
+    }
     public struct Private: Codable, Sendable, Hashable {
         public var address: String
         public init(address: String) { self.address = address }
@@ -2245,11 +2254,13 @@ public struct CloudStatus: Codable, Sendable, Hashable {
     /// The Mac Bridge (docs/spec/30 §5, K5), with a Cloudflare cloud: whether this Mac is reachable from it now, so cloud
     /// agents can use its Apple apps.
     public var bridge: Bridge?
+    /// Whether factories can run on your server (docs/spec/56 §17): `update` when it's older than them, `no` with why. Absent: a Worker, or not known.
+    public var factories: Factories?
     /// Private only (docs/spec/33 §5): your server is reachable on your tailnet only, at this address.
     public var `private`: Private?
     /// The agents the Worker's registry lists.
     public var agents: [Agent]
-    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, updateAvailable: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, machine: Machine? = nil, bridge: Bridge? = nil, private: Private? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.updateAvailable = updateAvailable; self.kind = kind; self.fingerprint = fingerprint; self.machine = machine; self.bridge = bridge; self.`private` = `private`; self.agents = agents }
+    public init(connected: Bool, url: String? = nil, reachable: Bool? = nil, version: String? = nil, error: String? = nil, connectedAt: String? = nil, managed: Bool? = nil, updateAvailable: Bool? = nil, kind: Kind? = nil, fingerprint: String? = nil, machine: Machine? = nil, bridge: Bridge? = nil, factories: Factories? = nil, private: Private? = nil, agents: [Agent]) { self.connected = connected; self.url = url; self.reachable = reachable; self.version = version; self.error = error; self.connectedAt = connectedAt; self.managed = managed; self.updateAvailable = updateAvailable; self.kind = kind; self.fingerprint = fingerprint; self.machine = machine; self.bridge = bridge; self.factories = factories; self.`private` = `private`; self.agents = agents }
 }
 
 /// The result of `sessions.commands`.

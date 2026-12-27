@@ -834,7 +834,7 @@ Factories are an experiment you turn on: Settings › General, a last card **Exp
 ## 17. A factory on your server (FA-5)
 
 The experience was agreed with the user on 2026-12-25; the first version moves only factories with no job under way.
-**Not built.** It says how SF18's "later on a Piopio Server" works.
+*Built 2026-12-28.* It says how SF18's "later on a Piopio Server" works.
 
 ### 17.1 What you see
 
@@ -935,9 +935,9 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    - A trial runs there too: the workshop has none of the sign-ins, so what confines it is its network and its tools.
    - Checked on the real containers: a job from its issue to its merge, and one whose repository tries to read the keys,
      another project's files, the machine's own addresses and to push. It managed none.
-5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens. *The engines' part written
-   2026-12-27 (`factories/moves.ts` on the Mac, `factories/arrivals.ts` on the server, `test/factory-move.test.ts`);
-   the screens are next, so nobody can move one yet:*
+5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens. *Written 2026-12-28
+   (`factories/moves.ts` on the Mac, `factories/arrivals.ts` on the server, `test/factory-move.test.ts`; the screens in
+   `Factories/FactoryMoveViews.swift`):*
    - **The number is the factory's `turn`.** Going up: the Mac holds it, the server takes it, clones the project and runs
      its check, holding it too; the Mac writes that it's the server's, and only then sends the start. Coming back: the
      server stops it and gives it whole, the Mac writes it as its own, and the server forgets it. A call asked twice
@@ -958,6 +958,9 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    - **Start Again on This Mac** starts from what the Mac last knew. The jobs under way there are lost, and what matches
      its source is the backlog, for you to pick from.
    - Disconnecting the server, or turning factories off (SF43), is refused while one is there.
+   - **On the page:** a strip above the tabs says that it waits, moves, wasn't answered or stayed, with what you can do;
+     another one that its server doesn't answer. Settings › Cloud says on your server's card whether it's ready for
+     factories, or needs an update (`cloud.status`).
    - Checked on the real containers: moved, the Mac closed, the issue taken, its brief approved from Home, its pull
      request opened and merged, and brought back.
 

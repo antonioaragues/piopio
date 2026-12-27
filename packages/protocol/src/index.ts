@@ -938,6 +938,8 @@ export const CloudStatus = named("CloudStatus", Type.Object({
 	 * agents can use its Apple apps.
 	 */
 	bridge: Type.Optional(literals("connected", "connecting", "off")),
+	/** Whether factories can run on your server (docs/spec/56 §17): `update` when it's older than them, `no` with why. Absent: a Worker, or not known. */
+	factories: Type.Optional(Type.Object({ state: literals("ready", "update", "no"), why: Type.Optional(Type.String()) })),
 	/** Private only (docs/spec/33 §5): your server is reachable on your tailnet only, at this address. */
 	private: Type.Optional(Type.Object({ address: Type.String() })),
 	/** The agents the Worker's registry lists. */

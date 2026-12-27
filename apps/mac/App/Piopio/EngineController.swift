@@ -1035,6 +1035,7 @@ final class EngineController {
 
     @discardableResult
     func loadCloud() async -> CloudStatus? {
+        if let demo = FactoryMoveDemo.cloud { cloud = demo; return demo }
         guard let client else { return cloud }
         if let status = try? await client.call("cloud.status", Empty(), as: CloudStatus.self) { cloud = status }
         if let result = try? await client.call("cloud.operation", Empty(), as: CloudOperationResult.self) { cloudOperation = result.operation }

@@ -28,6 +28,8 @@ struct FactorySetupView: View {
     @State private var saving = false
     @State private var error: String?
     @State private var editing: FactoryStation?
+    /// Move…, or Bring Back to This Mac… (SF42).
+    @State private var moving = false
     /// The row a word of the sentence opened, lit for a moment.
     @State private var lit: String?
     /// A test you're about to mark as can't run in the sandbox.
@@ -78,7 +80,7 @@ struct FactorySetupView: View {
                             .keyboardShortcut("s", modifiers: .command)
                         Button("Try One Issue…") { if changed { save { trying = true } } else { trying = true } }
                             .buttonStyle(PillStyle(kind: .toolbar)).disabled(saving || factory.trial.map(FactoryWords.ongoing) == true)
-                            .help(factory.trial.map(FactoryWords.ongoing) == true ? "It has a trial already: finish it, or discard it first" : "A real run of one issue on this Mac, which publishes nothing")
+                            .help(factory.trial.map(FactoryWords.ongoing) == true ? "It has a trial already: finish it, or discard it first" : "A real run of one issue on \(factory.place == .server ? "your server" : "this Mac"), which publishes nothing")
                         Button("Activate…") { if changed { save { activating = true } } else { activating = true } }
                             .buttonStyle(PillStyle(kind: .primary)).disabled(saving || !missing.isEmpty)
                             .help(missing.isEmpty ? "See what it will do and what it may cost, then turn it on" : missing.map(\.text).joined(separator: "\n"))
@@ -132,6 +134,8 @@ struct FactorySetupView: View {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
             if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true }
         }
+        .sheet(isPresented: $moving) { FactoryMoveSheet(engine: engine, factory: factory, to: factory.place == .server ? .mac : .server) { moving = false } }
+        .onAppear { if FactoryMoveDemo.kind == "sheet" || FactoryMoveDemo.kind == "back" { moving = true } }
         .sheet(item: $editing) { station in
             FactoryInstructionsSheet(engine: engine, factory: factory, station: station) { editing = nil }
         }
@@ -177,7 +181,7 @@ struct FactorySetupView: View {
     private func sentence(open: @escaping (String) -> Void) -> some View {
         let l = factory.limits
         let words: [(String, String?)] = [
-            ("Takes work from", nil), (factory.sources?.github.map { "your queue and issues labeled \($0.label)" } ?? "your queue", "sources"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), ("this Mac.", "place"),
+            ("Takes work from", nil), (factory.sources?.github.map { "your queue and issues labeled \($0.label)" } ?? "your queue", "sources"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), (factory.place == .server ? "your server." : "this Mac.", "place"),
             ("A job may spend", nil), (FactoryWords.usd(l.perJobUsd), "limits"), ("and", nil), ("\(l.jobMinutes) min · \(l.jobTurns) turns;", "limits"),
             ("the line spends at most", nil), ("\(FactoryWords.usd(l.perDayUsd)) a day", "limits"), ("and waits once", nil), ("\(l.waitingForYou) decisions", "limits"), ("wait for you.", nil),
         ]
@@ -263,7 +267,7 @@ struct FactorySetupView: View {
             Menu {
                 Button("The project's Build model") { runtimes[s.id] = nil }
                 Divider()
-                ForEach(engine.models.filter { !$0.isAgent }, id: \.self) { m in
+                ForEach(engine.models.filter { factory.place == .server ? FactoryWords.onServer($0) : !$0.isAgent }, id: \.self) { m in
                     Button(m.name) { runtimes[s.id] = "\(m.provider)/\(m.id)" }
                 }
             } label: {
@@ -276,7 +280,9 @@ struct FactorySetupView: View {
     }
 
     private var projectCheck: String? {
-        engine.projects.first { $0.id == factory.project }?.check?.command
+        // There, it's the one your server ran on the base: its project has settings of its own.
+        if factory.place == .server, let command = factory.baseCheck?.command, !command.isEmpty { return command }
+        return engine.projects.first { $0.id == factory.project }?.check?.command
     }
 
     // MARK: The check on the base (SF30)
@@ -476,15 +482,26 @@ struct FactorySetupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Where it runs").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
-                limitRow("This Mac, while it's awake") { Text("Your cloud comes later").font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize() }
-                Divider()
-                limitRow("Keep this Mac awake while jobs run", note: "Only while a job is working") { Toggle("", isOn: $keepAwake).toggleStyle(.switch).controlSize(.small).labelsHidden() }
+                if factory.place == .server {
+                    limitRow("On your server", note: "It works with this Mac closed. Its decisions wait on Home.") {
+                        if canMove { Button("Bring Back to This Mac…") { moving = true }.buttonStyle(PillStyle(kind: .toolbar)).fixedSize() }
+                    }
+                } else {
+                    limitRow("This Mac, while it's awake") {
+                        if canMove { Button("Move…") { moving = true }.buttonStyle(PillStyle(kind: .toolbar)).fixedSize().help("Move it to your server, where it works with this Mac closed") }
+                    }
+                    Divider()
+                    limitRow("Keep this Mac awake while jobs run", note: "Only while a job is working") { Toggle("", isOn: $keepAwake).toggleStyle(.switch).controlSize(.small).labelsHidden() }
+                }
             }
             .settingsRows()
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "place" ? Color.accentColor : .clear, lineWidth: 1.5))
             .id("place")
         }
     }
+
+    /// Not while it's moving, or while its server doesn't answer: the strip above says what can be done.
+    private var canMove: Bool { (factory.move == nil || factory.move?.state == .failed) && factory.away == nil }
 
     private var asksBox: some View {
         VStack(alignment: .leading, spacing: 8) {

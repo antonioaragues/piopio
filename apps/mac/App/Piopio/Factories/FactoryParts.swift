@@ -36,8 +36,8 @@ enum FactoryWords {
         return nil
     }
 
-    /// "This Mac, while it's awake" (SF18).
-    static func place(_ f: Factory) -> String { "This Mac, while it's awake" }
+    /// "This Mac, while it's awake" (SF18), or "On your server" (SF42).
+    static func place(_ f: Factory) -> String { f.place == .server ? "On your server" : "This Mac, while it's awake" }
 
     /// "piopio · This Mac, while it's awake · Supervised".
     static func subtitle(_ f: Factory) -> String {
@@ -147,7 +147,7 @@ enum FactoryWords {
 
     /// "GitHub issues labeled bug and its queue · Supervised · This Mac".
     static func takes(_ f: Factory) -> String {
-        "\(f.sources?.github.map { "GitHub issues labeled \($0.label), and its queue" } ?? "Its queue") · \(preset(f.preset)) · This Mac"
+        "\(f.sources?.github.map { "GitHub issues labeled \($0.label), and its queue" } ?? "Its queue") · \(preset(f.preset)) · \(f.place == .server ? "Your server" : "This Mac")"
     }
 
     /// The last thing it did, or why it stopped.

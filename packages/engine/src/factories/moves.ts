@@ -164,7 +164,7 @@ export class FactoryMoves {
 		const jobs = this.isThere(f.id) ? (this.lastKnown(f.id)?.jobs.length ?? 0) : this.factories.jobs(f.id).length;
 		return [
 			queue === 1 ? "The item in its queue" : queue ? `The ${queue} items in its queue` : "Its queue, empty now",
-			...(f.sources?.github ? [`The issues it takes: ${f.sources.github.label}`] : []),
+			...(f.sources?.github ? [`The issues labeled ${f.sources.github.label}`] : []),
 			"Its stations, their instructions and its limits",
 			...(jobs ? [`Its history: ${jobs === 1 ? "1 job" : `${jobs} jobs`}`] : []),
 		];

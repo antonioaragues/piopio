@@ -1093,10 +1093,21 @@ export class CloudLink {
 		const base = { connected: true, url: config.url, connectedAt: config.connectedAt, managed: Boolean(config.accountId), ...this.describe(config), ...(bridge ? { bridge } : {}) };
 		try {
 			const { version, agents } = await this.check(config.url, await this.token());
-			return { ...base, reachable: true, ...(version ? { version } : {}), ...this.updateFor(config, version), ...(config.modelKey ? { error: config.modelKey } : {}), agents };
+			return { ...base, reachable: true, ...(version ? { version } : {}), ...this.updateFor(config, version), ...(config.modelKey ? { error: config.modelKey } : {}), ...(await this.factoriesThere(config)), agents };
 		} catch (error) {
 			return { ...base, reachable: false, error: (error as Error).message, agents: [] };
 		}
+	}
+
+	/** Whether factories can run on your server, as it said when this Mac connected; nothing when it doesn't say in time. */
+	private async factoriesThere(config: CloudConfig): Promise<Pick<CloudStatus, "factories">> {
+		if (config.kind !== "server") return {};
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const hello = await Promise.race([this.serverHello(), new Promise<undefined>((done) => (timer = setTimeout(() => done(undefined), 5_000)))]).catch(() => undefined);
+		clearTimeout(timer);
+		if (!hello) return {};
+		const said = hello.capabilities.factories;
+		return { factories: said ? { state: said.ready ? "ready" : "no", ...(said.why ? { why: said.why } : {}) } : { state: "update" } };
 	}
 
 	async disconnect(): Promise<void> {
