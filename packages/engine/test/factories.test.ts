@@ -111,6 +111,11 @@ test("the line starts nothing while stopped, while a job works, or once three wa
 	expect(factories.whyNotStart(f.id)).toBeUndefined();
 	for (const item of items.slice(1, 3)) factories.saveJob({ ...factories.take(f.id, item.id), status: "waiting_you" });
 	expect(factories.whyNotStart(f.id)).toBe("Waiting for you: 3 decisions before the next job.");
+	expect(factories.next(f.id)).toBeUndefined();
+	// They hold back only new jobs: one already begun goes on (SF27).
+	const begun = factories.saveJob({ ...factories.job(second.id), status: "queued", brief: { path: "job.md", approvedAt: new Date().toISOString(), requirements: 3 } });
+	expect(factories.next(f.id)).toEqual({ job: begun });
+	factories.saveJob({ ...begun, status: "cancelled" });
 
 	factories.saveJob({ ...factories.job(first.id), status: "queued", brief: { path: "job.md", approvedAt: new Date().toISOString(), requirements: 3 } });
 	// A job past its brief goes before a new item.

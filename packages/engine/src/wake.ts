@@ -55,3 +55,44 @@ export class WakeWatch {
 		this.timer = undefined;
 	}
 }
+
+/** How often awake time is counted. A longer gap than three of these was a sleep, or a Mac too busy to say. */
+const AWAKE_STEP_MS = 5_000;
+
+/**
+ * Time the Mac was awake, for a limit on work: asleep, nothing runs, so it isn't work and mustn't use the limit up.
+ * `onLimit` is called once, after `limitMs` awake. Stop it when the work ends.
+ */
+export function awakeTimer(o: { limitMs?: number; onLimit?: () => void; now?: () => number; stepMs?: number } = {}): { ms(): number; stop(): void } {
+	const now = o.now ?? Date.now;
+	const step = o.stepMs ?? AWAKE_STEP_MS;
+	const limit = o.limitMs ?? Number.POSITIVE_INFINITY;
+	let last = now();
+	let total = 0;
+	let timer: NodeJS.Timeout | undefined;
+	const count = (): number => {
+		const at = now();
+		total += Math.min(Math.max(at - last, 0), step * 3);
+		last = at;
+		return total;
+	};
+	const arm = (): void => {
+		timer = setTimeout(
+			() => {
+				if (count() >= limit) o.onLimit?.();
+				else arm();
+			},
+			Math.max(1, Math.min(step, limit - total)),
+		);
+	};
+	arm();
+	return {
+		ms: () => (timer ? count() : total),
+		stop: () => {
+			if (!timer) return;
+			count();
+			clearTimeout(timer);
+			timer = undefined;
+		},
+	};
+}

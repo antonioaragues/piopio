@@ -1,5 +1,6 @@
 /** Runs a job's command (Check's, the base's): its output's end, its exit and whether its time ran out. */
 import { spawn } from "node:child_process";
+import { awakeTimer } from "../wake.js";
 import type { CommandRun } from "./runner.js";
 
 const MAX_OUTPUT = 1_000_000;
@@ -8,10 +9,9 @@ const GRACE_MS = 5_000;
 
 /**
  * Its time, or a stop, ends everything it started: ending only the shell left a hung test runner going, and the job
- * waited for it for as long as it held the output open.
+ * waited for it for as long as it held the output open. Its time counts only while the Mac is awake.
  */
 export function runCommand(shell: string, line: string, cwd: string, o: { timeoutMs: number; signal: AbortSignal; graceMs?: number }): Promise<CommandRun> {
-	const started = Date.now();
 	return new Promise((resolve) => {
 		const child = spawn(shell, ["-c", line], { cwd, env: { ...process.env, CI: "1" }, detached: true });
 		let output = "";
@@ -43,15 +43,18 @@ export function runCommand(shell: string, line: string, cwd: string, o: { timeou
 				child.stderr.destroy();
 			}, o.graceMs ?? GRACE_MS);
 		};
-		const timer = setTimeout(() => {
-			timedOut = true;
-			end();
-		}, o.timeoutMs);
+		const time = awakeTimer({
+			limitMs: o.timeoutMs,
+			onLimit: () => {
+				timedOut = true;
+				end();
+			},
+		});
 		const done = (exit: number | null, more = "") => {
-			clearTimeout(timer);
+			time.stop();
 			clearTimeout(forced);
 			o.signal.removeEventListener("abort", end);
-			resolve({ exit, output: output + more, ms: Date.now() - started, timedOut });
+			resolve({ exit, output: output + more, ms: time.ms(), timedOut });
 		};
 		o.signal.addEventListener("abort", end, { once: true });
 		if (o.signal.aborted) end();

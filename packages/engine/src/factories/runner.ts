@@ -30,6 +30,7 @@
  * - Before every step: the line isn't stopped, and the job is within its dollars, turns and minutes (SF17, SF28);
  *   a spent day stops the line (SF17).
  */
+import { stripVTControlCharacters } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,6 +76,8 @@ export type RunnerHost = {
 	prStatus(cwd: string, number: number): Promise<{ state: "open" | "closed" | "merged"; draft: boolean; headSha: string; mergedBy?: string; summary: CiState["summary"]; checks: CiState["checks"]; comments: PrComment[] }>;
 	/** The end of each failing check's log, for Implement (SF10). */
 	failingLogs(cwd: string, number: number): Promise<{ name: string; log: string }[]>;
+	/** Runs its failed CI jobs again; false when one of them can't be. */
+	rerunFailed(cwd: string, number: number): Promise<boolean>;
 	/** Fetches origin's `branch` into `cwd`'s repository and returns its head (SF13). */
 	fetchBase(cwd: string, branch: string): Promise<string>;
 	/** Marks a draft pull request ready for review (SF12). */
@@ -118,6 +121,8 @@ export type RunnerHost = {
 /** How long a command of Check may take, and Implement's own check after a round. */
 const CHECK_TIMEOUT_MS = 20 * 60_000;
 /** With no check at all on a pushed head, CI counts as none after this long (a workflow may take a moment to appear). */
+/** After its failed jobs are run again, GitHub can go on showing the old result for a moment: that isn't a new failure. */
+const CI_AGAIN_MS = 10 * 60_000;
 const CI_GRACE_MS = 5 * 60_000;
 /** The output of a command kept for the next round or a return (the full output is in the job's folder). */
 const FAILED_TAIL = 4_000;
@@ -586,7 +591,7 @@ export class FactoryRunner {
 		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
 		const head = job.ci?.head ?? job.pr!.head;
-		const ci: CiState = { head, summary: pr.summary, checks: pr.checks, since: job.ci?.since ?? this.iso(), at: this.iso() };
+		const ci: CiState = { head, summary: pr.summary, checks: pr.checks, since: job.ci?.since ?? this.iso(), at: this.iso(), ...(job.ci?.again && job.ci.head === head ? { again: job.ci.again } : {}) };
 		job = this.factories.saveJob({ ...this.factories.job(job.id), ci, prComments: pr.comments });
 		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
 		if (pr.headSha !== head) {
@@ -596,6 +601,7 @@ export class FactoryRunner {
 		if (pr.summary === "pending") return;
 		if (pr.summary === "none" && this.now() - Date.parse(ci.since) < CI_GRACE_MS) return;
 		if (pr.summary === "failing") {
+			if (await this.runCiAgain(job, ci, ship)) return;
 			const logs = await this.host.failingLogs(this.cwdOf(job), job.pr!.number).catch(() => []);
 			const failed = pr.checks.filter((c) => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
 			job = this.begin(job, ship);
@@ -606,6 +612,31 @@ export class FactoryRunner {
 			return;
 		}
 		await this.shipGate(job);
+	}
+
+	/**
+	 * A failed CI is run again once per commit before it counts as a return (SF10): a test that fails now and then has
+	 * nothing to fix. True while that second run is what the job waits for. When it can't be run again, it counts.
+	 */
+	private async runCiAgain(job: Job, ci: CiState, ship: Station): Promise<boolean> {
+		const failed = ci.checks.filter((c) => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
+		if (ci.again) {
+			// The new run's jobs have links of their own: the same ones are the old result, not a second failure.
+			const old = new Set(ci.again.failed);
+			return this.now() - Date.parse(ci.again.at) < CI_AGAIN_MS && failed.every((c) => c.url && old.has(c.url));
+		}
+		// GitHub runs a run's failed jobs again only once all of it has ended.
+		if (ci.checks.some((c) => !c.conclusion)) return true;
+		// Written down first: Piopio quitting here mustn't run it a third time.
+		this.factories.saveJob({ ...this.factories.job(job.id), ci: { ...ci, again: { at: this.iso(), failed: failed.flatMap((c) => (c.url ? [c.url] : [])) } } });
+		const asked = await this.host.rerunFailed(this.cwdOf(job), job.pr!.number).catch((error: unknown) => {
+			this.host.log(`Factory job ${job.id}: running CI again on #${job.pr!.number}: ${(error as Error).message}`);
+			return false;
+		});
+		if (!asked) return false;
+		this.begin(this.factories.job(job.id), ship);
+		this.end(job.id, { status: "done", summary: `CI failed · ${failed.map((c) => c.name).join(", ") || "a check"} · running it again once` });
+		return true;
 	}
 
 	private async watchShip(job: Job): Promise<void> {
@@ -1084,7 +1115,8 @@ export class FactoryRunner {
 		if (job.brief?.approvedAt) return "next";
 		const repo = this.repoOf(job);
 		job = this.begin(job, station);
-		const text = `${station.instructions}\n\nThe item:\n\n${this.itemText(job)}\n\nYou're reading commit ${(await this.host.git(repo, ["rev-parse", "HEAD"])).trim()}.\n\nAnswer with job.md's text only: Piopio saves it and asks the person to approve it.`;
+		const commit = (await this.host.git(repo, ["rev-parse", "HEAD"])).trim();
+		const text = `${station.instructions}\n\nThe item:\n\n${this.itemText(job)}\n\nYou're reading commit ${commit}.\n\nAnswer with job.md's text only: Piopio saves it and asks the person to approve it.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: repo, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
@@ -1096,7 +1128,7 @@ export class FactoryRunner {
 		const unshown = job.config.playbook.stations.some((s) => s.reproduces) && !reproductionOf(brief);
 		const summary = `Wrote the brief · ${brief.requirements.length} requirement${brief.requirements.length === 1 ? "" : "s"}${unshown ? " · no test will reproduce the bug" : ""}`;
 		job = this.end(job.id, { status: "done", summary });
-		job = this.factories.saveJob({ ...job, brief: { path: "job.md", requirements: brief.requirements.length } });
+		job = this.factories.saveJob({ ...job, brief: { path: "job.md", requirements: brief.requirements.length, commit } });
 		return this.wait(job, { kind: "brief", station: station.id, title: summary, content: brief.text, answers: ["approve", "edit", "decline"] });
 	}
 
@@ -1331,6 +1363,7 @@ export class FactoryRunner {
 		job = this.begin(job, station);
 		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
 		const brief = this.brief(job);
+		for (const r of brief.requirements) if (r.command) r.command = onBase(r.command, job.brief?.commit, from.commit);
 		const evidence: Evidence[] = [];
 		const notCovered = new Set(this.factories.get(job.factory).baseCheck?.notCovered.map((n) => n.test) ?? []);
 		if (project.check) evidence.push(excuse(await this.runRecorded(job, "project", "The project's check", project.check, worktree, project.path, head, signal, "project"), notCovered));
@@ -1538,7 +1571,8 @@ export function excuse(e: Evidence, notCovered: ReadonlySet<string>): Evidence {
 /** Test names and results from a runner's output, where it reports them (vitest, jest, XCTest, Swift Testing, pytest, go test). */
 export function parseTests(output: string): { name: string; result: "passed" | "failed" | "skipped" }[] {
 	const out: { name: string; result: "passed" | "failed" | "skipped" }[] = [];
-	for (const line of output.split(/\r?\n/)) {
+	// In colour when the tool wants it: Vitest colours its output wherever `CI` is set, as it is here.
+	for (const line of stripVTControlCharacters(output).split(/\r?\n/)) {
 		// Swift Testing: "✘ Test parses() failed after 0.01 seconds with 1 issue." (the time isn't part of its name).
 		const testing = /^\S*\s*Test (?:"(.+?)"|([^\s(]+\(.*?\))) (passed|failed|skipped)\b/.exec(line);
 		if (testing) {
@@ -1566,6 +1600,14 @@ export function parseTests(output: string): { name: string; result: "passed" | "
 		if (go) out.push({ name: go[2]!, result: go[1] === "PASS" ? "passed" : go[1] === "SKIP" ? "skipped" : "failed" });
 	}
 	return out.slice(0, 500);
+}
+
+/**
+ * A requirement's command with the commit the brief was written on, when it names it, as the job's base now: main may
+ * have moved before the work began, or Update and merge brought it in, and what others changed isn't the job's.
+ */
+function onBase(command: string, written: string | undefined, base: string): string {
+	return written ? command.replace(/\b[0-9a-f]{7,40}\b/g, (hash) => (written.startsWith(hash) ? base : hash)) : command;
 }
 
 /**

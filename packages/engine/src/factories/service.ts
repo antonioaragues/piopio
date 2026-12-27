@@ -351,6 +351,11 @@ export class Factories {
 
 	/** Why the line can't start another job now, or nothing (SF16, SF17, SF27, SF30). */
 	whyNotStart(id: string): string | undefined {
+		return this.held(id) ?? this.full(id);
+	}
+
+	/** Why the line is held, or nothing. The decisions waiting for you hold back only what hasn't begun (SF27). */
+	private held(id: string, begun = false): string | undefined {
 		const f = this.get(id);
 		if (f.state === "stopped") return f.stoppedWhy ?? "The line is stopped.";
 		if (f.state === "draft") return "It's a draft: nothing runs until you activate it.";
@@ -359,22 +364,29 @@ export class Factories {
 		if (f.baseCheck.result === "unavailable") return `The project's check gives no useful result on the base${f.baseCheck.why ? `: ${f.baseCheck.why}` : ""}. Fix it, then Run Again in Setup.`;
 		const jobs = this.jobs(id);
 		const waiting = jobs.filter((j) => j.status === "waiting_you").length;
-		if (waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;
-		const working = jobs.filter((j) => HOLDS_A_PLACE.has(j.status)).length;
+		if (!begun && waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;
+		return undefined;
+	}
+
+	/** Why there's no place for another job now, or nothing (SF17). */
+	private full(id: string): string | undefined {
+		const f = this.get(id);
+		const working = this.jobs(id).filter((j) => HOLDS_A_PLACE.has(j.status)).length;
 		if (working >= f.limits.atOnce) return f.limits.atOnce === 1 ? "One job at a time: one is working." : `${working} jobs at once: both are working.`;
 		return undefined;
 	}
 
 	/**
 	 * What the line starts next, or nothing: a job past its brief that's queued again goes first (SF27, finishing
-	 * what's begun), then the first item of the queue.
+	 * what's begun), then the first item of the queue. Decisions waiting for you hold back only what hasn't begun.
 	 */
 	next(id: string): { job: Job } | { item: QueueItem } | undefined {
-		if (this.whyNotStart(id)) return undefined;
-		const resumable = this.jobs(id).find((j) => j.status === "queued" && j.brief?.approvedAt);
-		if (resumable) return { job: resumable };
-		const fresh = this.jobs(id).find((j) => j.status === "queued");
-		if (fresh) return { job: fresh };
+		if (this.held(id, true) || this.full(id)) return undefined;
+		const queued = this.jobs(id).filter((j) => j.status === "queued");
+		const begun = queued.find((j) => j.brief?.approvedAt) ?? queued.find((j) => j.steps.length);
+		if (begun) return { job: begun };
+		if (this.held(id)) return undefined;
+		if (queued[0]) return { job: queued[0] };
 		const item = this.store.queue(id)[0];
 		return item ? { item } : undefined;
 	}

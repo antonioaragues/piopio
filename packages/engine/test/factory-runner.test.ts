@@ -330,8 +330,15 @@ test("the brief's requirements, their checks and the tests a runner reports", ()
 		{ n: 1, text: "**critical** The feature file exists. Check: `test -f feature.txt`", critical: true, keepsWorking: false, command: "test -f feature.txt", how: "test -f feature.txt" },
 		{ n: 2, text: "The readme is still there (**keeps working**). Check: `test -f README.md`", critical: false, keepsWorking: true, command: "test -f README.md", how: "test -f README.md" },
 	]);
+	// A file named in what to look at isn't a command: run as one, it failed a check nothing could fix.
+	expect(parseBrief("## Done when\n1. A. Check: read the diff of `src/a.test.ts` and confirm the `catch`.\n2. B. Check: run `./check.sh`\n3. C. Check: `./check.sh`\n4. D. Checked by: the test `npx vitest run a.test.ts`").requirements.map((r) => r.command)).toEqual([undefined, "./check.sh", "./check.sh", "npx vitest run a.test.ts"]);
 	expect(parseBrief("## Needs clarifying\nWhich page?").needsClarifying).toBe("Which page?");
 	expect(parseBrief("## Split\n- Sign up\n- Sign in").split).toEqual(["Sign up", "Sign in"]);
+	// As Vitest writes it where CI is set, which is how a factory runs it.
+	expect(parseTests("\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m test/outside.test.ts\x1b[2m > \x1b[22mover stdio\n   \x1b[31m\x1b[31m×\x1b[31m over stdio\x1b[39m\x1b[32m 263\x1b[2mms\x1b[22m\x1b[39m")).toEqual([
+		{ name: "test/outside.test.ts > over stdio", result: "failed" },
+		{ name: "over stdio", result: "failed" },
+	]);
 	expect(parseTests(" ✓ receipts > dark 12ms\n × receipts > light\n ↓ receipts > print\n--- PASS: TestX\nTest Case '-[A.B testY]' failed")).toEqual([
 		{ name: "receipts > dark", result: "passed" },
 		{ name: "receipts > light", result: "failed" },
@@ -530,6 +537,47 @@ test("a failing check goes back to Implement with its log, as one of the two sha
 	expect(job.steps.filter((st) => st.status === "sent_back").map((st) => st.summary)).toEqual(["CI failed · test", "CI failed · test", "CI failed · test"]);
 });
 
+test("a failed CI is run again once before it counts: a pass uses no return, and the old result isn't a second failure (SF10)", async () => {
+	const s = setup();
+	s.ci.summary = "failing";
+	s.ci.running = true;
+	s.ci.again = () => {};
+	let job = await s.start();
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "approve" });
+	for (let i = 0; i < 200 && s.factories.job(job.id).status !== "waiting_ci"; i++) await new Promise((r) => setTimeout(r, 25));
+	const reruns = () => s.calls.filter((c) => c.startsWith("rerun:"));
+	// Another check still runs: GitHub wouldn't run it again yet.
+	await s.runner.watchPullRequests();
+	expect(reruns()).toEqual([]);
+	s.ci.running = false;
+	await s.runner.watchPullRequests();
+	// GitHub still shows the old result: nothing more is asked, and nothing goes back.
+	await s.runner.watchPullRequests();
+	expect(reruns()).toEqual(["rerun:1"]);
+	job = s.factories.job(job.id);
+	expect(job).toMatchObject({ status: "waiting_ci", returns: 0 });
+	expect(job.steps.at(-1)!.summary).toBe("CI failed · test · running it again once");
+	s.ci.summary = "passing";
+	s.ci.attempt = 2;
+	await s.runner.watchPullRequests();
+	expect(s.factories.job(job.id)).toMatchObject({ status: "waiting_you", returns: 0, gate: { kind: "ship", title: "Ready to merge · PR #1 · CI passed" } });
+});
+
+test("a CI that fails again on the same commit goes back to Implement, and isn't run a third time (SF10)", async () => {
+	const s = setup();
+	s.ci.summary = "failing";
+	s.ci.again = () => void s.ci.attempt++;
+	let job = await s.start();
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "approve" });
+	for (let i = 0; i < 200 && s.factories.job(job.id).status !== "waiting_ci"; i++) await new Promise((r) => setTimeout(r, 25));
+	await s.runner.watchPullRequests();
+	expect(s.factories.job(job.id)).toMatchObject({ status: "waiting_ci", returns: 0 });
+	await s.runner.watchPullRequests();
+	job = s.factories.job(job.id);
+	expect(job.returns).toBe(1);
+	expect(s.calls.filter((c) => c.startsWith("rerun:"))).toEqual(["rerun:1"]);
+});
+
 test("Merge marks the draft ready and merges the verified commit by name, each write recorded (SF12, SF14)", async () => {
 	const s = setup();
 	let job = await s.start();
@@ -556,6 +604,31 @@ test("Merge marks the draft ready and merges the verified commit by name, each w
 	expect(other).toMatchObject({ status: "waiting_you", gate: { kind: "ship", answers: ["merge", "send_back", "close_pr"] } });
 	expect(other.gate!.title).toMatch(/^GitHub didn't merge it/);
 	expect(other.ops.find((o) => o.what === "merge")?.result).toBe("not made");
+});
+
+test("a requirement that compares with the commit the brief was written on follows the job's base when main is merged in", async () => {
+	const script: Parameters<typeof setup>[0] = { check: "true" };
+	const s = setup(script);
+	const written = git(s.repo, "rev-parse", "main").trim();
+	script.brief = `## What changes\nA feature.\n\n## Done when\n1. **critical** The feature is there. Check: \`test -f feature.txt\`\n2. Nothing else changes (**keeps working**). Check: \`git diff --quiet ${written.slice(0, 8)} HEAD -- other.txt\``;
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	expect(job.gate?.kind).toBe("ship");
+	// Someone else's change, on main: it isn't this job's.
+	onMain(s.repo, "other.txt", "elsewhere\n");
+	await expect(s.runner.answer(job.id, { gate: job.gate!.id, answer: "merge", head: job.gate!.head! })).rejects.toThrow(/base moved/);
+	job = s.factories.job(job.id);
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "update_merge", head: job.gate!.head! });
+	for (let i = 0; i < 400; i++) {
+		job = s.factories.job(job.id);
+		if (job.status === "waiting_ci") await s.runner.watchPullRequests();
+		else if (job.status === "waiting_you") break;
+		await new Promise((r) => setTimeout(r, 25));
+	}
+	expect(job.gate?.kind).toBe("ship");
+	const e = job.evidence.find((x) => x.requirement === "2")!;
+	expect(e).toMatchObject({ result: "passed", command: expect.stringContaining(git(s.repo, "rev-parse", "main").trim()) });
+	expect(job.returns).toBe(0);
 });
 
 test("when main moves, Merge becomes Update and merge: main merged in, Check again, the review stands if the diff didn't change (SF13)", async () => {

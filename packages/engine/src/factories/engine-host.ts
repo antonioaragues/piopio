@@ -14,6 +14,7 @@ import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Engine } from "../server.js";
 import { setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
+import { awakeTimer } from "../wake.js";
 import { runCommand } from "./command.js";
 import type { Job } from "./model.js";
 import type { CommandRun, RunnerHost, Turn } from "./runner.js";
@@ -24,8 +25,6 @@ import { decisionOf } from "./decisions.js";
 import { Reservations, type Pricing } from "./reservations.js";
 import type { CatalogEntry } from "../sessions/catalog-entry.js";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
-
-/** Output a command keeps (its tail): enough for evidence, not a log file in memory. */
 
 /** "openrouter/anthropic/claude-x" → { provider: "openrouter", id: "anthropic/claude-x" }. */
 export function modelOf(runtime: string): ModelRef {
@@ -45,35 +44,40 @@ async function turnOf(runtime: Runtime, conversation: string, text: string, sign
 	const before = runtime.snapshot();
 	const assistants = before.items.filter((i) => i.kind === "assistant").length;
 	const costBefore = before.state.usage.costUsd;
-	const started = Date.now();
-	await runtime.submit(text, { whenBusy: "followUp", ...(attachment ? { attachments: [{ kind: "text", name: attachment.name, mimeType: "text/x-diff", text: attachment.text }] } : {}) });
-	await new Promise<void>((resolve, reject) => {
-		let off = () => {};
-		const onAbort = () => {
-			off();
-			reject(new Error("Stopped."));
-		};
-		const check = () => {
-			const snap = runtime.snapshot();
-			const answered = snap.items.filter((i) => i.kind === "assistant").length > assistants;
-			const last = snap.items.findLast((i) => i.kind === "assistant");
-			if (snap.state.status !== "running" && snap.state.queue.length === 0 && answered && last?.kind === "assistant" && last.status !== "streaming") {
+	// Asleep isn't work (SF28).
+	const time = awakeTimer();
+	try {
+		await runtime.submit(text, { whenBusy: "followUp", ...(attachment ? { attachments: [{ kind: "text", name: attachment.name, mimeType: "text/x-diff", text: attachment.text }] } : {}) });
+		await new Promise<void>((resolve, reject) => {
+			let off = () => {};
+			const onAbort = () => {
 				off();
-				signal.removeEventListener("abort", onAbort);
-				resolve();
-			}
-		};
-		if (signal.aborted) return onAbort();
-		signal.addEventListener("abort", onAbort, { once: true });
-		off = runtime.onEvents(check);
-		check();
-	});
+				reject(new Error("Stopped."));
+			};
+			const check = () => {
+				const snap = runtime.snapshot();
+				const answered = snap.items.filter((i) => i.kind === "assistant").length > assistants;
+				const last = snap.items.findLast((i) => i.kind === "assistant");
+				if (snap.state.status !== "running" && snap.state.queue.length === 0 && answered && last?.kind === "assistant" && last.status !== "streaming") {
+					off();
+					signal.removeEventListener("abort", onAbort);
+					resolve();
+				}
+			};
+			if (signal.aborted) return onAbort();
+			signal.addEventListener("abort", onAbort, { once: true });
+			off = runtime.onEvents(check);
+			check();
+		});
+	} finally {
+		time.stop();
+	}
 	const snap = runtime.snapshot();
 	const mine = snap.items.filter((i) => i.kind === "assistant").slice(assistants);
 	const last = mine.at(-1);
 	const textOf = last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n") : "";
 	const error = last?.kind === "assistant" && (last.status === "error" || last.status === "aborted") ? (last.error ?? last.status) : undefined;
-	return { conversation, text: textOf, usd: Math.max(0, snap.state.usage.costUsd - costBefore), turns: mine.length, ms: Date.now() - started, ...(error ? { error } : {}) };
+	return { conversation, text: textOf, usd: Math.max(0, snap.state.usage.costUsd - costBefore), turns: mine.length, ms: time.ms(), ...(error ? { error } : {}) };
 }
 
 export function factoryRunnerHost(engine: Engine, log: (line: string) => void): RunnerHost {
@@ -166,6 +170,10 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		async failingLogs(cwd, number) {
 			const repo = await engine.github.repoOf(cwd);
 			return engine.github.failingLogs(await engine.github.pullRequest(`${repo.owner}/${repo.name}`, number));
+		},
+		async rerunFailed(cwd, number) {
+			const repo = await engine.github.repoOf(cwd);
+			return engine.github.rerunFailed(await engine.github.pullRequest(`${repo.owner}/${repo.name}`, number));
 		},
 		async fetchBase(cwd, branch) {
 			validBranch(branch);

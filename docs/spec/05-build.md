@@ -93,9 +93,9 @@ session you can open, the parent's approval mode, its cost on the parent, at mos
   LS (ls), Bash, Edit and MultiEdit (edit), Write, WebSearch, WebFetch, TodoWrite. A tool with no equivalent (Task,
   NotebookEdit, MCP tools) or limited to some uses (`Bash(git diff:*)`) is left out, never replaced by a wider one; a
   subagent whose listed tools all lack an equivalent isn't offered. `disallowedTools` are taken away, also without a
-  tools line (then it keeps the parent's other tools). Without a tools line, a subagent isn't offered when a forbidden
-  tool is limited to some uses (`Bash(rm:*)`) or has no Piopio name (an MCP tool, an unknown name): it couldn't be taken
-  away. Only Task and NotebookEdit, which a subagent here never has, are ignored. With a tools line, a forbidden tool
+  tools line (then it keeps the parent's other tools). A forbidden tool limited to some uses
+  (`Bash(rm:*)`) can't be taken away in part, so that subagent is never offered. Without a tools line, neither is one
+  whose forbidden tool has no Piopio name (an MCP tool, an unknown name). Only Task and NotebookEdit, which a subagent here never has, are ignored. With a tools line, a forbidden tool
   that isn't among the listed ones changes nothing. A `model`
   matches as above (`sonnet`, `opus`, `inherit` run on the conversation's model). Piopio never writes, renames or
   deletes these files, and they're not listed in Settings. User-level `~/.claude/agents` isn't read.

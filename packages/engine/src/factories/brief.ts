@@ -46,6 +46,14 @@ function part(text: string, heading: RegExp): string | undefined {
 	return lines.slice(at + 1, end < 0 ? undefined : end).join("\n").trim();
 }
 
+/** The command a check names. A file named in a sentence ("read the diff of `src/cart.ts`") is something to look at. */
+function commandIn(how: string): string | undefined {
+	const m = /^([^`]*)`([^`]+)`/.exec(how);
+	const command = m?.[2]!.trim();
+	if (!command || (/\w/.test(m![1]!) && !/\b(run|runs|running|with)[\s:]*$/i.test(m![1]!) && /^[^\s]+\.\w+$/.test(command))) return undefined;
+	return command;
+}
+
 export function parseBrief(raw: string): Brief {
 	const text = raw.trim();
 	const requirements: Requirement[] = [];
@@ -66,7 +74,7 @@ export function parseBrief(raw: string): Brief {
 			r.keepsWorking = /keeps working/i.test(r.text);
 			if (/\*\*reproduces\*\*/i.test(r.text)) r.reproduces = true;
 			const check = /\bcheck(?:ed)?(?: by| with)?:\s*(.*)$/i.exec(r.text);
-			const command = check ? /`([^`]+)`/.exec(check[1]!)?.[1]?.trim() : undefined;
+			const command = check ? commandIn(check[1]!) : undefined;
 			if (command) r.command = command;
 			r.how = command ?? check?.[1]?.trim() ?? "not said";
 		}

@@ -46,7 +46,7 @@ export function setup(script: Script = {}) {
 	const calls: string[] = [];
 	const prs: { number: number; head: string; state: "open" | "closed" | "merged"; draft: boolean; mergedBy?: string }[] = [];
 	/** What GitHub's checks say on the pushed head, and each failing check's log. */
-	const ci = { summary: "passing" as "pending" | "passing" | "failing" | "none", log: "Error: expected 1 to be 2" };
+	const ci = { summary: "passing" as "pending" | "passing" | "failing" | "none", log: "Error: expected 1 to be 2", running: false, attempt: 1, again: undefined as (() => void) | undefined };
 	const remote = new Map<string, string>();
 	let implementTurn = 0;
 	let reviewTurn = 0;
@@ -116,8 +116,14 @@ export function setup(script: Script = {}) {
 		},
 		async prStatus(_cwd, n) {
 			const pr = prs[n - 1]!;
-			const checks = ci.summary === "none" ? [] : [{ name: "test", ...(ci.summary === "pending" ? {} : { conclusion: ci.summary === "passing" ? "success" : "failure" }) }];
+			const checks = ci.summary === "none" ? [] : [{ name: "test", ...(ci.summary === "pending" ? {} : { conclusion: ci.summary === "passing" ? "success" : "failure", url: `https://github.com/o/shop/actions/runs/7/job/${ci.attempt}` }) }, ...(ci.running ? [{ name: "lint" }] : [])];
 			return { state: pr.state, draft: pr.draft, headSha: remote.get(pr.head) ?? "", ...(pr.mergedBy ? { mergedBy: pr.mergedBy } : {}), summary: ci.summary, checks, comments: [] };
+		},
+		async rerunFailed(_cwd, n) {
+			if (!ci.again) return false;
+			calls.push(`rerun:${n}`);
+			ci.again();
+			return true;
 		},
 		failingLogs: async () => [{ name: "test", log: ci.log }],
 		fetchBase: async (_cwd, branch) => git(repo, "rev-parse", branch).trim(),

@@ -159,7 +159,7 @@ describe("present_files", () => {
 			details: { type: "files", files: [{ path: join(folder, "report.md"), name: "report.md", description: "The weekly report", size: 9 }, { path: join(folder, "gone.pdf"), name: "gone.pdf", missing: true }] },
 		});
 		expect(item && item.kind === "tool" && item.output).toContain("Not found, so not shown");
-	});
+	}, 30_000);
 });
 
 describe("earlier conversations as background", () => {

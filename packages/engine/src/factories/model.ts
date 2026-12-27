@@ -228,6 +228,8 @@ export type CiState = {
 	/** When the head was pushed: with no checks at all, CI counts as none only after a grace period. */
 	since: string;
 	at: string;
+	/** Its failed jobs were run again on this head, once (SF10): when, and the links of the ones that had failed. */
+	again?: { at: string; failed: string[] };
 };
 
 /** A comment on the pull request from one of the repository's people (SF12): it reaches the Ship card, not the agent. */
@@ -334,7 +336,8 @@ export type Job = {
 	worktree?: string;
 	branch?: string;
 	/** `job.md` in the job's folder, and when you approved it (SF7). */
-	brief?: { path: string; approvedAt?: string; requirements: number };
+	/** `commit`: the one it was written on, which its commands may name. */
+	brief?: { path: string; approvedAt?: string; requirements: number; commit?: string };
 	evidence: Evidence[];
 	/** What the job changed against its base, per file, as Check last saw it (the Ship card's "3 files +86 −12"). */
 	diff?: { path: string; added: number; removed: number }[];

@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { AgentSocket } from "../src/cloud.js";
 import { ConnectorHub, NeedsSignIn } from "../src/connectors/hub.js";
 import { SecretBroker } from "../src/secrets.js";
-import { WakeWatch } from "../src/wake.js";
+import { awakeTimer, WakeWatch } from "../src/wake.js";
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -22,6 +22,27 @@ test("a wake is noticed when much more wall time passed than the timer waited, w
 	clock += 15_000 + 3 * 3600_000;
 	watch.check(); // three hours asleep
 	expect(slept).toEqual([3 * 3600_000]);
+});
+
+test("a limit on work counts only the time awake", () => {
+	vi.useFakeTimers();
+	let slept = 0;
+	const limit = vi.fn();
+	const time = awakeTimer({ limitMs: 60_000, onLimit: limit, now: () => Date.now() + slept });
+	vi.advanceTimersByTime(30_000);
+	slept = 2 * 3600_000;
+	vi.advanceTimersByTime(10_000);
+	expect(limit).not.toHaveBeenCalled();
+	// What the timer couldn't tell from being awake is at most one short gap.
+	expect(time.ms()).toBeGreaterThanOrEqual(40_000);
+	expect(time.ms()).toBeLessThanOrEqual(55_000);
+	vi.advanceTimersByTime(20_000);
+	expect(limit).toHaveBeenCalledTimes(1);
+	time.stop();
+	const ended = time.ms();
+	vi.advanceTimersByTime(60_000);
+	expect(time.ms()).toBe(ended);
+	expect(limit).toHaveBeenCalledTimes(1);
 });
 
 test("Telegram gives up on a request that never answers, instead of waiting forever", async () => {

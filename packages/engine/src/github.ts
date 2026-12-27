@@ -139,6 +139,18 @@ export class GitHub {
 		return (init.text ? await res.text() : await res.json()) as T;
 	}
 
+	/**
+	 * Runs a pull request's failed GitHub Actions jobs again. False, with nothing asked, when a failed check isn't one of
+	 * them: it would stay failed. Throws when GitHub refuses (a sign-in that may not, a run that hasn't ended).
+	 */
+	async rerunFailed(status: PrStatus): Promise<boolean> {
+		const failed = status.checks.filter((c) => c.status === "completed" && c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
+		const runs = failed.map((c) => (c.jobId ? /\/actions\/runs\/(\d+)\//.exec(c.url ?? "")?.[1] : undefined));
+		if (!runs.length || runs.some((r) => !r)) return false;
+		for (const run of new Set(runs)) await this.request(`/repos/${status.repo}/actions/runs/${run}/rerun-failed-jobs`, { method: "POST" });
+		return true;
+	}
+
 	// ── G4 ──
 
 	/** Signed in or not, how, and as whom. */
