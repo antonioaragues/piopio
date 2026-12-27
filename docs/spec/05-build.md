@@ -88,8 +88,19 @@ session you can open, the parent's approval mode, its cost on the parent, at mos
   its instructions (four bullets with file paths), and the answer came back right. With `claude-haiku-4.5`, which
   OpenRouter doesn't offer here, it ran on the conversation's model, as designed. Captures of the card and both sheets
   (`PIOPIO_DEMO_SUBAGENT=<name>|new` opens one) found the "Others" placeholder losing its asterisks to Markdown; fixed.
-- **Not yet:** `/learn` proposing a subagent; the subagent's name on the task card and its row; a project's subagents in
-  its settings; Claude Code's `.claude/agents` (its tool names differ). Sending a named task to Claude Code or Codex.
+- **Claude Code's agents:** a trusted project's `.claude/agents/*.md` are offered to `task` by name too, as the
+  project's (`where: project`), and Piopio's own of the same name win. Their tools translate: Read, Grep, Glob (find),
+  LS (ls), Bash, Edit and MultiEdit (edit), Write, WebSearch, WebFetch, TodoWrite. A tool with no equivalent (Task,
+  NotebookEdit, MCP tools) or limited to some uses (`Bash(git diff:*)`) is left out, never replaced by a wider one; a
+  subagent whose listed tools all lack an equivalent isn't offered. `disallowedTools` are taken away, also without a
+  tools line (then it keeps the parent's other tools). Without a tools line, a subagent isn't offered when a forbidden
+  tool is limited to some uses (`Bash(rm:*)`) or has no Piopio name (an MCP tool, an unknown name): it couldn't be taken
+  away. Only Task and NotebookEdit, which a subagent here never has, are ignored. With a tools line, a forbidden tool
+  that isn't among the listed ones changes nothing. A `model`
+  matches as above (`sonnet`, `opus`, `inherit` run on the conversation's model). Piopio never writes, renames or
+  deletes these files, and they're not listed in Settings. User-level `~/.claude/agents` isn't read.
+- **Not yet:** `/learn` proposing a subagent; the subagent's name on the task card and its row. Sending a named task to
+  Claude Code or Codex.
 
 ### Diagnostics (roadmap PAR5, 2026-11-21)
 - **DG1 When.** A run that edited files (`edit`, `write`) is about to end: Piopio runs the project's check before the

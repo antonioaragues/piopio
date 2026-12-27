@@ -18,11 +18,11 @@ export function subagentsHandlers(engine: Engine): Handlers<"subagents"> {
 	return {
 		"subagents.list": async (params, _call) => {
 			const p = params as Params<"subagents.list">;
-			return { subagents: listSubagents(agentDir(), p.project).map(info) } satisfies Result<"subagents.list">;
+			return { subagents: listSubagents(agentDir(), p.project, undefined, false).map(info) } satisfies Result<"subagents.list">;
 		},
 		"subagents.get": async (params, _call) => {
 			const p = params as Params<"subagents.get">;
-			const found = listSubagents(agentDir(), engine.projectOf(p.path)).find((a) => a.path === p.path);
+			const found = listSubagents(agentDir(), engine.projectOf(p.path), undefined, false).find((a) => a.path === p.path);
 			if (!found) throw new EngineError("NOT_FOUND", "That subagent isn't there any more.");
 			return { info: info(found), instructions: parseSubagent(readFileSync(p.path, "utf8"))?.instructions ?? "" } satisfies Result<"subagents.get">;
 		},

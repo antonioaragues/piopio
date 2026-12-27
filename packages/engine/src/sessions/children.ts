@@ -177,7 +177,7 @@ export class Children {
 		const ref = await this.host.create({ kind: "build", cwd: change ? place : parent.cwd!, ...(model ? { model } : {}), approvalMode: other && !change ? "read_only" : mode, title: task.description, ...(change ?? {}) });
 		const child = this.host.entry(ref);
 		if (change) child.taskWork = { start: change.startAt, gitDir: await gitDirOf(child.cwd!) };
-		if (named) child.subagent = { name: named.name, instructions: named.instructions, ...(named.tools ? { tools: named.tools } : {}) };
+		if (named) child.subagent = { name: named.name, instructions: named.instructions, ...(named.tools ? { tools: named.tools } : {}), ...(named.denied ? { denied: named.denied } : {}) };
 		// Counted here, after the await and right before the child takes its place: tasks the model starts in one
 		// message run in parallel, and counting before `create` let all of them past the limit.
 		const working = this.childrenOf(parent.ref.id).filter((c) => c !== child && c.parent && c.parent.state === "working").length;
