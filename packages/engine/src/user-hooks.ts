@@ -124,9 +124,44 @@ const ANY_COMMAND = "commandMatches(command)";
 
 /**
  * The hook's command runner, as the generated file has it: at 60 s its whole process group stops and the answer
- * comes then. RUN_OLD is the runner before that; readHook still knows those files and refreshHooks brings them up to date.
+ * comes then, and each output stream is decoded on its own, so a character cut between two writes comes out whole.
+ * RUN_TIMED is the runner 2d43071e wrote, RUN_OLD the one before the time limit; readHook still knows those files and
+ * refreshHooks brings them up to date.
  */
 const RUN = `/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
+function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
+	return new Promise((done) => {
+		const child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env }, detached: true });
+		// Each stream decodes its own bytes, so a character cut between two writes comes out whole.
+		child.stdout.setEncoding("utf8");
+		child.stderr.setEncoding("utf8");
+		let output = "";
+		const take = (b: string) => { if (output.length < 8000) output += b; };
+		child.stdout.on("data", take);
+		child.stderr.on("data", take);
+		// At 60 s the command's group stops (the shell and what it started), and the answer comes then: it doesn't wait
+		// for a child that still holds the output open.
+		const timer = setTimeout(() => {
+			if (child.pid) {
+				try {
+					process.kill(-child.pid, "SIGKILL");
+				} catch {
+					/* already gone */
+				}
+			}
+			child.stdout.destroy();
+			child.stderr.destroy();
+			output += "\\n(stopped after 60 s)";
+			done({ code: 1, output: output.trim() });
+		}, 60_000);
+		child.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
+		child.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
+${INPUT_UNREAD}		child.stdin.end(JSON.stringify(input));
+	});
+}
+`;
+/** The runner 2d43071e wrote: the same, without the per-stream decoding. */
+const RUN_TIMED = `/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
 function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
 \treturn new Promise((done) => {
 \t\tconst child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env }, detached: true });
@@ -262,7 +297,8 @@ export function readHook(source: string): HookSpec | undefined {
 		// As Piopio wrote it before each change to the code (in any mix of them), so an older file is still Piopio's. The
 		// run line changed first, the input line last: the input line is in the runner before the time limit.
 		const earlier = [
-			(s: string) => s.replace(RUN, RUN_OLD),
+			(s: string) => s.replace(RUN, RUN_TIMED),
+			(s: string) => s.replace(RUN_TIMED, RUN_OLD),
 			(s: string) => s.replace(EACH_COMMAND, "").replace(ANY_COMMAND, WHOLE_LINE),
 			(s: string) => s.replace(INPUT_UNREAD, ""),
 		];
