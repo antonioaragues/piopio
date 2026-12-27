@@ -1,4 +1,6 @@
 /** Build runtime: one pi-coding-agent SDK session, persisted as a pi CLI-compatible JSONL file. */
+import { readWorkshopFolder, readWorkshopNotes, workshopToolsExtension } from "../workshop/build.js";
+import type { WorkshopProjects } from "../workshop/projects.js";
 import { codingConnectorsExtension } from "../connectors/extension.js";
 import type { Revised } from "../connectors/revised.js";
 import { codingBrowserExtension, type BrowserCall } from "../tools/browser-tools.js";
@@ -27,7 +29,7 @@ import { NetworkFilter } from "../network-filter.js";
 import { codeReviewExtension, type ReviewBridge } from "../code-review.js";
 import { approvalsExtension, checkpointsExtension, goalExtension, type GoalBridge, notifyExtension, planExtension, presentExtension, reviewable, sandboxExtension, subagentsExtension, todosExtension, type ApprovalMode, type Question, type Rule, type SubagentBridge, type Verdict, commandSites, sandboxUnavailable } from "@piopio/pi-extensions";
 import type { ApprovalAsk, ApprovalItem, ApprovalRule, BranchInfo, CheckpointItem, ContainerRef, FileChange, ModelRef, PromptResponse, SessionState, Snapshot, Usage } from "@piopio/protocol";
-import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { CHECKPOINT_ENTRY, type CheckpointStore } from "../checkpoints.js";
 import { EngineError, type ModelHub } from "../models.js";
@@ -173,6 +175,8 @@ export type BuildOpenOptions = {
 	namedAgents?: () => readonly { name: string; description: string }[];
 	/** This session is a custom subagent (PAR12): its instructions join the system prompt; `tools`, the only ones it gets. */
 	subagent?: { name: string; instructions: string; tools?: string[]; denied?: string[] };
+	/** On a server, its project's files and commands are in the workshop (docs/spec/56 SF38): `cwd` is a folder there. */
+	workshop?: WorkshopProjects;
 	/** Runs `task` subagents as child sessions; absent for the children themselves (one level deep). */
 	runTask?: SubagentBridge["run"];
 	/** Non-blocking `task`, `task_wait`, `task_stop`, `task_send` and `task_merge` (docs/spec/17 §3). */
@@ -252,7 +256,10 @@ export class BuildRuntime implements Runtime {
 		let planHandle: PlanHandle | undefined;
 		const agentDir = o.piAgentDir ?? getAgentDir();
 		refreshHooks(join(agentDir, "extensions"));
-		const settingsManager = SettingsManager.create(o.cwd, agentDir);
+		// A project of the workshop has no folder here: pi looks in an empty one, and what it may use is read there.
+		const folder = o.workshop ? join(agentDir, "no-folder") : o.cwd;
+		if (o.workshop) mkdirSync(folder, { recursive: true });
+		const settingsManager = SettingsManager.create(folder, agentDir);
 		// A filtered network's proxy (docs/spec/39), the session's own, started the first time a command needs it. With
 		// the network off it's the same proxy refusing every site without asking, so the agent hears what was refused.
 		let filter: NetworkFilter | undefined;
@@ -261,12 +268,19 @@ export class BuildRuntime implements Runtime {
 		const network = async (): Promise<FilteredNetwork | undefined> => {
 			const mode = networkMode();
 			if (mode === "open" || !o.network) return undefined;
+			filter ??= makeFilter();
+			filterPort = await filter.start();
+			return { port: filterPort, refusedSince: (at) => filter!.refusedSince(at), ...(mode === "off" ? { off: true } : {}), ...(o.signedOut ? { trial: true } : {}) };
+		};
+		const makeFilter = () => {
 			const net = o.network;
-			filter ??= new NetworkFilter({
+			return new NetworkFilter({
 				off: () => networkMode() === "off",
-				rules: () => net.rules(),
-				addRule: (pattern) => net.addRule(pattern),
+				rules: () => net?.rules() ?? [],
+				addRule: (pattern) => net?.addRule(pattern),
 				ask: async (host) => {
+					// Only the workshop's commands come by here with the network open: any public site, nobody asked (56 SF40).
+					if (networkMode() === "open") return "once";
 					const r = await broker.ask({
 						kind: "approval",
 						title: `Let this project's commands reach ${host}`,
@@ -278,8 +292,6 @@ export class BuildRuntime implements Runtime {
 					return r?.decision === "always" ? "always" : r?.decision === "allow" ? "once" : r ? "deny" : undefined;
 				},
 			});
-			filterPort = await filter.start();
-			return { port: filterPort, refusedSince: (at) => filter!.refusedSince(at), ...(mode === "off" ? { off: true } : {}), ...(o.signedOut ? { trial: true } : {}) };
 		};
 		/**
 		 * The sites a command names that its connection would ask about (docs/spec/39 §4), for the command's own card.
@@ -295,9 +307,19 @@ export class BuildRuntime implements Runtime {
 		const projectCommand = (command: string, cwd: string) =>
 			projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), ...(o.signedOut ? { signedOut: true } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
 		// Started now when it's filtered or off, so the check after edits (which can't wait) finds it running.
-		if (networkMode() !== "open") await network().catch(() => undefined);
-		const resourceLoader = new DefaultResourceLoader({
-			cwd: o.cwd,
+		if (networkMode() !== "open" && !o.workshop) await network().catch(() => undefined);
+		if (o.workshop) filter = makeFilter();
+		const projectTrusted = () => piTrust(o.trustPath ?? o.cwd, agentDir) === true;
+		const there = o.workshop ? await readWorkshopFolder(o.workshop, o.cwd, projectTrusted()) : undefined;
+		const skillFolders = () => resourceLoader.getSkills().skills.map((x) => x.baseDir);
+		const resourceLoader: DefaultResourceLoader = new DefaultResourceLoader({
+			...(there
+				? {
+						agentsFilesOverride: (base: { agentsFiles: { path: string; content: string }[] }) => ({ agentsFiles: [...base.agentsFiles, ...there.instructions] }),
+						skillsOverride: (base: ReturnType<DefaultResourceLoader["getSkills"]>) => ({ ...base, skills: [...base.skills, ...there.skills.filter((x) => !base.skills.some((b) => b.name === x.name))] }),
+					}
+				: {}),
+			cwd: folder,
 			agentDir,
 			settingsManager,
 			// Piopio's /automation, /grill-me and /browser (docs/spec/32 CM3).
@@ -309,12 +331,13 @@ export class BuildRuntime implements Runtime {
 				// reached). Replaceable: a user extension that registers the same tools or /mcp takes over.
 				...piBuiltins(),
 				// First, so the snapshot is taken before anything else can change files.
-				checkpointsExtension({ snapshot: async (callId) => void (await runtime?.takeCheckpoint(callId)) }),
+				// Not in the workshop yet (docs/spec/56 §17.3): the store keeps its copies beside a folder of the engine's.
+				...(o.workshop ? [] : [checkpointsExtension({ snapshot: async (callId) => void (await runtime?.takeCheckpoint(callId)) })]),
 				// Piopio's preamble and guidelines in place of pi's (pi's named sections), before the others' sections.
 				buildPromptExtension(),
 				// Before approvals: a server turned off here is refused without asking.
 				...(o.toolsOff ? [mcpOffExtension(o.toolsOff)] : []),
-				notesExtension(o.cwd),
+				notesExtension(o.cwd, o.workshop),
 				...(o.folders ? [linkedFoldersExtension(o.folders)] : []),
 				...(o.browser
 					? [
@@ -337,7 +360,7 @@ export class BuildRuntime implements Runtime {
 						]
 					: []),
 				// The iOS Simulator (PAR9): xcodebuild confined like the session's commands, as the check after edits is.
-				...(o.simulator
+				...(o.simulator && !o.workshop
 					? [
 							simulatorExtension({
 								cwd: o.cwd,
@@ -351,7 +374,7 @@ export class BuildRuntime implements Runtime {
 				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from, o.consult.reserved)] : []),
 				handNoteExtension(() => runtime),
 				// Full access runs commands as before; otherwise they write only inside the project.
-				sandboxExtension(
+				...(o.workshop ? [workshopToolsExtension(o.workshop, o.cwd, { ownFolders: skillFolders, network: filter! })] : [sandboxExtension(
 					{
 						enabled: () => (o.sandbox?.() ?? true) && o.approvals.mode() !== "full_auto",
 						// Linked folders that can be edited are writable like the project's own (18 §18).
@@ -361,7 +384,7 @@ export class BuildRuntime implements Runtime {
 					},
 					{ shellPath: () => settingsManager.getShellPath(), processes: () => processes },
 				),
-				backgroundExtension(() => processes),
+				backgroundExtension(() => processes)]),
 				approvalsExtension({
 					mode: o.approvals.mode,
 					// Host rules are the network filter's (docs/spec/39), not a tool's.
@@ -457,7 +480,7 @@ export class BuildRuntime implements Runtime {
 				// approvals and plan mode: it runs the check as a baseline on the first edit's tool_call, and pi stops at
 				// the first handler that blocks, so a denied or plan-mode edit never runs the project's scripts
 				// (re-audit 2026-11-25 V2). Keep it after every extension that can block an edit.
-				...(o.checkCommand
+				...(o.checkCommand && !o.workshop
 					? [
 							diagnosticsExtension({
 								command: o.checkCommand,
@@ -482,7 +505,6 @@ export class BuildRuntime implements Runtime {
 		// project or a parent, else trusted only with defaultProjectTrust "always". Untrusted projects don't
 		// load their .pi extensions, settings, MCP servers, prompts or skills.
 		// One rule for the whole engine (project-trust.ts `piTrust`).
-		const projectTrusted = () => piTrust(o.trustPath ?? o.cwd, agentDir) === true;
 		await resourceLoader.reload({ resolveProjectTrust: async () => projectTrusted() });
 		const only = o.onlyTools ?? o.subagent?.tools;
 		const { session } = await createAgentSession({
@@ -1497,11 +1519,12 @@ const MAX_NOTES = 6_000;
  * A project's shared notes (docs/spec/18 CF4): when the folder has a NOTES.md, every turn reads it, and the model is
  * asked to add what later conversations need. A plain file: the user reads and edits it in Finder or any editor.
  */
-export function notesExtension(cwd: string): ExtensionFactory {
+export function notesExtension(cwd: string, workshop?: WorkshopProjects): ExtensionFactory {
 	return (pi) => {
-		pi.on("before_agent_start", (event) => {
-			// Only the project's own file: not one a symlink takes elsewhere, nor a credential (readProjectFile).
-			const notes = readProjectFile(cwd, NOTES_FILE, 64 * 1024)?.trim();
+		pi.on("before_agent_start", async (event) => {
+			// Only the project's own file: not one a symlink takes elsewhere, nor a credential (readProjectFile). In the
+			// workshop, what its user may read.
+			const notes = (workshop ? await readWorkshopNotes(workshop, cwd, NOTES_FILE) : readProjectFile(cwd, NOTES_FILE, 64 * 1024))?.trim();
 			if (notes === undefined) return undefined;
 			const shown = notes.length > MAX_NOTES ? `${notes.slice(0, MAX_NOTES)}\n\n[… the rest is in ${NOTES_FILE}]` : notes;
 			promptSection(event as unknown as PromptEvent, "project-notes", `This project keeps shared notes in ${NOTES_FILE}, read by every conversation here. When something comes up that later conversations will need (a decision, a number, a date, a preference), add it to ${NOTES_FILE} as one short line, if you can edit files. The notes now:\n\n${shown}`);

@@ -56,6 +56,8 @@ async function start(): Promise<Ctx> {
 	await engine.listen();
 	const client = await TestClient.connect(paths.socket);
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0" });
+	// make_factory is offered only with factories on (docs/spec/56 SF43).
+	await client.call("settings.set", { experimental: { factories: true } });
 	const requests = new Map<string, Request[]>();
 	engine.hub.faux!.setResponses(Array.from({ length: 200 }, () => reply(requests)));
 	const ctx = { engine, client, requests };
@@ -97,6 +99,15 @@ test.each(["build", "chat"] as const)("%s: the rarely used tools wait for tool_s
 	const list = first.sections["more-tools"] ?? "";
 	for (const name of DEFERRED_TOOLS) expect(list).toContain(`- ${name}: `);
 	expect(first.sections.browser).toContain("Opening one loads the other browser tools");
+});
+
+test("with factories off, a conversation isn't offered make_factory", async () => {
+	const a = await start();
+	await a.client.call("settings.set", { experimental: { factories: false } });
+	await turn(a, await chat(a), "TEST:first Hello");
+	const list = a.requests.get("first")![0]!.sections["more-tools"] ?? "";
+	expect(list).toContain("- make_app: ");
+	expect(list).not.toContain("make_factory");
 });
 
 test("a chat has no side conversations; Build keeps them", async () => {

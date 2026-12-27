@@ -895,8 +895,12 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    - *Written 2026-12-27, not used yet:* a server's project in the workshop (`workshop/projects.ts`). The engine clones
      and fetches into a repository of its own, which has the sign-in and nothing the project's commands can write, and
      hands the commits over as a bundle (SF39, the way in). `git()` runs there for a path of the workshop's.
-   - Build conversations use both: a project the engine has no folder for, with its instructions, settings and skills read
-     through the workshop.
+   - *Written 2026-12-27, not used yet:* a Build conversation there (`workshop/build.ts`, `BuildOpenOptions.workshop`): its
+     tools are the workshop's, and its instructions, notes and, once you trust the project, skills are read through it.
+     The project's own extensions, pi settings and MCP servers don't load on a server, trusted or not: they'd run beside
+     the keys. It has no checkpoints, check after edits or commands left running yet.
+   - The rest of the engine for a project it has no folder for: adding it, its worktrees, a conversation moved or started
+     there. Two conversations of one project share its way out: a site is asked about in the one whose command ran last.
    - Changes, checkpoints, Setup and the project's own commands, and commands that keep running.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
