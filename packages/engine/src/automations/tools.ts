@@ -118,7 +118,7 @@ export function automationsExtension(bridge: PiopioAutomationsBridge): Extension
 		name: Type.Optional(Type.String({ description: "A few words, e.g. “Weekly competitor brief”" })),
 		runs_as: Type.Optional(Type.String({ description: "Who runs it: piopio (default) or one of the user's agents, by name. An agent runs it in its own chat, outside any project" })),
 		in_project: Type.Optional(Type.Boolean({ description: "Piopio only: work in this conversation's project (default true when there is one)" })),
-		result: Type.Optional(Type.Union([Type.Literal("conversation"), Type.Literal("chat"), Type.Literal("telegram"), Type.Literal("quiet")], { description: "Piopio: conversation (default) or quiet (only if it needs the user). An agent: chat (default), telegram (if it's connected) or quiet" })),
+		result: Type.Optional(Type.Union([Type.Literal("conversation"), Type.Literal("chat"), Type.Literal("telegram"), Type.Literal("slack"), Type.Literal("quiet")], { description: "Piopio: conversation (default) or quiet (only if it needs the user). An agent: chat (default), telegram or slack (if it's connected there) or quiet" })),
 		approval: Type.Optional(Type.Union([Type.Literal("wait"), Type.Literal("skip")], { description: "When a run needs the user's OK: wait for it (default) or skip that run" })),
 		budget: Type.Optional(Type.Number({ description: "USD per run; default 0.50 for Piopio, 0.25 for an agent" })),
 	};

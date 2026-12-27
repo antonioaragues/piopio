@@ -61,7 +61,7 @@ export class HostedAgents {
 		if (hosted && p.baseRevision !== undefined && hosted.changedBy === "cloud" && hosted.revision > p.baseRevision) {
 			throw new EngineError("CONFLICT", `${existing!.title} changed itself in your cloud since (${hosted.message ?? "a change"}). Its definition on the Mac is being updated; make your change again.`);
 		}
-		const move = !existing || Boolean(p.memory?.length || p.reminders?.length || p.telegram);
+		const move = !existing || Boolean(p.memory?.length || p.reminders?.length || p.telegram || p.slack);
 		const deployedAt = new Date().toISOString();
 		const lines: string[] = [];
 		if (move) {
@@ -95,7 +95,7 @@ export class HostedAgents {
 		const parked = pack.parked.length ? ` (${pack.parked.length} that watch something here stay behind)` : "";
 		if (parked) this.host.agents.log(`Hosting: ${id} goes back to the Mac${parked}.`);
 		const conversations = await this.host.agents.carryOut(id);
-		return { definition: pack.definition, instructions: pack.instructions, memory: pack.memory, reminders: pack.reminders, ...(pack.telegram ? { telegram: pack.telegram } : {}), conversations };
+		return { definition: pack.definition, instructions: pack.instructions, memory: pack.memory, reminders: pack.reminders, ...(pack.telegram ? { telegram: pack.telegram } : {}), ...(pack.slack ? { slack: pack.slack } : {}), conversations };
 	}
 
 	/** It went back to the Mac: it stops here and its data is deleted. */

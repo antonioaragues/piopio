@@ -8,11 +8,13 @@ import { Type, type Static, type TSchema } from "typebox";
 import { literals, named } from "./schema-kit.js";
 import { FactoryDraft, factoryMethods, factoryNotifications } from "./factories.js";
 import { AboutWaiting, DecisionField, decisionMethods, decisionNotifications } from "./decisions.js";
+import { channelMethods, channelNotifications } from "./channels.js";
 import { phoneMethods, phoneNotifications } from "./phone.js";
 
 // Factories (docs/spec/56) keep their types in their own file.
 export * from "./factories.js";
 export * from "./decisions.js";
+export * from "./channels.js";
 export * from "./phone.js";
 
 export const PROTOCOL_VERSION = "1.0";
@@ -286,6 +288,8 @@ export const UserItem = named("UserItem", Type.Object({
 	text: Type.String(),
 	attachments: Type.Optional(Type.Array(AttachmentInfo)),
 	branch: Type.Optional(BranchInfo),
+	/** The channel it was written on ("Slack"); none in Piopio. */
+	via: Type.Optional(Type.String()),
 }));
 
 /** Why a model request failed, so clients can offer the right fix. */
@@ -1369,7 +1373,7 @@ export type PrStatus = Static<typeof PrStatus>;
 export const AutomationTrigger = named("AutomationTrigger", literals("time", "folder", "email", "webhook"));
 export type AutomationTrigger = Static<typeof AutomationTrigger>;
 /** Where an automation's result goes (docs/spec/27). */
-export const AutomationDelivery = named("AutomationDelivery", literals("chat", "telegram", "conversation", "quiet"));
+export const AutomationDelivery = named("AutomationDelivery", literals("chat", "telegram", "slack", "conversation", "quiet"));
 export type AutomationDelivery = Static<typeof AutomationDelivery>;
 /** What an automation's run does with a tool call that needs you while you're away: wait for you, or skip it. */
 export const AutomationApproval = named("AutomationApproval", literals("wait", "skip"));
@@ -1564,7 +1568,7 @@ export type CatalogChanged = Static<typeof CatalogChanged>;
  * of tools its conversations get there: `web`, `apps` (connected apps), `browser`, `files`, `mac-apps` (Calendar,
  * Notes… on the Mac), `computer`. Absent `tools`: an engine from before K4.
  */
-export const EngineCapabilities = named("EngineCapabilities", Type.Object({ runtimes: Type.Array(ContainerKind), models: Type.Array(Type.String()), tools: Type.Optional(Type.Array(literals("web", "apps", "browser", "files", "mac-apps", "computer"))) }));
+export const EngineCapabilities = named("EngineCapabilities", Type.Object({ runtimes: Type.Array(ContainerKind), models: Type.Array(Type.String()), tools: Type.Optional(Type.Array(literals("web", "apps", "browser", "files", "mac-apps", "computer", "slack"))) }));
 
 // ── Overview (docs/spec/34) ─────────────────────────────────────────────────
 
@@ -1830,6 +1834,7 @@ export const methods = {
 	...factoryMethods,
 	...decisionMethods,
 	...phoneMethods,
+	...channelMethods,
 	"engine.hello": {
 		params: Type.Object({
 			token: Type.String(),
@@ -3003,6 +3008,8 @@ export const methods = {
 			memory: Type.Optional(Type.Array(CloudMemory)),
 			reminders: Type.Optional(Type.Array(Type.Unknown())),
 			telegram: Type.Optional(Type.Object({ token: Type.String() })),
+			/** Its Slack app's two keys. */
+			slack: Type.Optional(Type.Object({ bot: Type.String(), app: Type.String() })),
 			/** The revision the Mac's copy is from: refused (CONFLICT) when the agent changed itself up there since. */
 			baseRevision: Type.Optional(Type.Integer()),
 		}),
@@ -3032,6 +3039,8 @@ export const methods = {
 			memory: Type.Array(CloudMemory),
 			reminders: Type.Array(Type.Unknown()),
 			telegram: Type.Optional(Type.Object({ token: Type.String() })),
+			/** Its Slack app's two keys. */
+			slack: Type.Optional(Type.Object({ bot: Type.String(), app: Type.String() })),
 			/** Each person's conversation there; a Worker from before 2026-12-14 sends none (the Mac keeps it as text). */
 			conversations: Type.Optional(Type.Array(CarriedConversation)),
 		}),
@@ -3272,6 +3281,11 @@ export const SLOW_METHODS = [
 	"agents.runNow",
 	"apps.refresh",
 	"automations.run",
+	"channels.slackSignIn",
+	"channels.slackCode",
+	"channels.slackSignOut",
+	"channels.slackMake",
+	"channels.slackKeys",
 	"cloud.connect",
 	"cloud.disconnect",
 	"cloud.pair",
@@ -3415,6 +3429,7 @@ export const notifications = {
 	...factoryNotifications,
 	...decisionNotifications,
 	...phoneNotifications,
+	...channelNotifications,
 	"session.events": SessionEventsNotification,
 	"catalog.changed": CatalogChanged,
 	/** A conversation started, stopped or began waiting on you (`sessions.live`'s changes). */

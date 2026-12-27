@@ -279,7 +279,7 @@ export class AgentConversationView {
 		const out: TimelineItem[] = [];
 		// A question to the owner stays on its own: the app shows it with answers to tap (docs/spec/21 D4).
 		// Files it handed over (06 §14) are cards of their own too.
-		for (const item of groupSteps(items, (tool) => tool.tool === "ask_owner" || tool.tool === "present_files")) {
+		for (const item of groupSteps(items, (tool) => tool.tool === "ask_owner" || tool.tool === "offer_channel" || tool.tool === "present_files")) {
 			out.push(item);
 			if (item.kind !== "steps") continue;
 			for (const tool of item.tools) {

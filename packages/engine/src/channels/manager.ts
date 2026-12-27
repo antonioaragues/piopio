@@ -1,6 +1,7 @@
 /**
  * Agents on their channels from the Mac or a Piopio Server (docs/spec/63 §4; 19 S4). For every agent here whose
- * definition has a channel, the engine listens to it while it runs (Telegram: long polling, so no public address). What
+ * definition has a channel, the engine listens to it while it runs (Telegram by long polling, Slack by a socket it
+ * opens, so no public address). What
  * a message goes through, and what's sent back, is the shared layer's (runtime/src/channels/layer.ts, `core.channels`);
  * this is what depends on where the agent runs: its keys in the Keychain, and how far each bot was read and its pairing
  * code in a file (`channels/<channel>/<agent>.json`).
@@ -8,7 +9,7 @@
 import { readFile } from "node:fs/promises";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type AgentChannels, type AgentDefinition, type Approval, type ChannelAdapter, type ChannelId, type ChannelSecrets, type ChannelsHost, type DecideResult, type Pairing, type ShownDecision, telegramAdapter } from "@piopio/runtime";
+import { type AgentChannels, type AgentDefinition, type Approval, type ChannelAdapter, type ChannelId, type ChannelSecrets, type ChannelsHost, type DecideResult, type Pairing, type ShownDecision, ChannelError, slackAdapter, telegramAdapter } from "@piopio/runtime";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 
 export type ChannelHost = {
@@ -27,14 +28,20 @@ export type ChannelHost = {
 	/** An approval as Home shows it, what the owner changed in it included, and answering it as there (57 PP7). */
 	decision?(agentId: string, approval: Approval): Promise<ShownDecision | undefined>;
 	decide?(agentId: string, approval: Approval, allow: boolean, hash: string): Promise<DecideResult>;
+	/** Something Setup shows about an agent's channels changed: paired, stopped working. */
+	changed?(agentId: string): void;
 	fetch?: typeof fetch;
+	/** Tests: a fake Slack. */
+	slack?: Parameters<typeof slackAdapter>[0];
 	/** Tests: shorter waits. */
 	pollSeconds?: number;
 	retryMs?: number;
 };
 
-/** `offset`: Telegram's next update, as it was kept before there were other channels. */
-type State = { offset?: number; pairing?: Pairing; username?: string };
+/** `offset`: Telegram's next update, as it was kept before there were other channels. `cursor`: how far another was read. `app`: whose. */
+type State = { offset?: number; cursor?: string; app?: string; pairing?: Pairing; username?: string };
+/** The keys each channel has, as its definition names them. */
+const KEYS: Record<ChannelId, readonly string[]> = { telegram: ["bot"], slack: ["bot", "app"] };
 type Live = { secrets: ChannelSecrets; abort: AbortController };
 
 export class Channels {
@@ -42,36 +49,50 @@ export class Channels {
 	private readonly live = new Map<string, Live>();
 	private readonly adapters: readonly ChannelAdapter[];
 	private stopped = false;
+	/** Agents on their way elsewhere: nothing listens for them here meanwhile (§5.2). */
+	private readonly held = new Set<string>();
 
 	constructor(private readonly host: ChannelHost) {
-		this.adapters = [telegramAdapter(host.fetch ? { fetch: host.fetch } : {})];
+		this.adapters = [telegramAdapter(host.fetch ? { fetch: host.fetch } : {}), slackAdapter(host.slack)];
 	}
 
-	static secretName(channel: ChannelId, agentId: string): string {
-		return `${channel.toUpperCase()}_${agentId.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`;
+	/** TELEGRAM_AGT_1, SLACK_BOT_AGT_1, SLACK_APP_AGT_1. */
+	static secretName(channel: ChannelId, agentId: string, key = "bot"): string {
+		return `${channel.toUpperCase()}_${KEYS[channel].length > 1 ? `${key.toUpperCase()}_` : ""}${agentId.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`;
 	}
 
 	/** What an agent's channels need from here; the agent's own runtime adds the rest. */
-	for(agentId: string): Pick<ChannelsHost, "adapters" | "secrets" | "keep" | "pairing" | "paired" | "save" | "picture" | "file" | "decision" | "decide" | "log" | "retryMs"> {
+	for(agentId: string): Pick<ChannelsHost, "adapters" | "secrets" | "keep" | "pairing" | "paired" | "drop" | "save" | "picture" | "file" | "decision" | "decide" | "log" | "retryMs"> {
 		const { picture, decision, decide } = this.host;
 		return {
 			adapters: this.adapters,
 			secrets: async (channel) => this.live.get(`${channel}/${agentId}`)?.secrets ?? (await this.secrets(channel, agentId)),
 			keep: async (channel, secrets, account, pairing) => {
-				const name = Channels.secretName(channel, agentId);
-				const bot = secrets.bot ?? "";
-				const same = (await this.host.secrets.get(name, `${channel} for this agent`).catch(() => null)) === bot;
-				await this.host.secrets.set(name, bot);
+				const before = await this.host.secrets.get(Channels.secretName(channel, agentId), `${channel} for this agent`).catch(() => null);
+				const entry: Record<string, string> = {};
+				for (const key of KEYS[channel]) {
+					const name = Channels.secretName(channel, agentId, key);
+					await this.host.secrets.set(name, secrets[key] ?? "");
+					entry[key] = `secret:${name}`;
+				}
+				const { offset, cursor, app: known } = this.readState(channel, agentId);
+				if (channel === "slack") {
+					// Connected again, the same app's messages go on from where they were read.
+					const app = `${account.team}/${account.id}`;
+					this.writeState(channel, agentId, { ...(known === app && cursor !== undefined ? { cursor } : {}), app, pairing });
+					return { ...entry, team: account.team ?? "", ...(account.place ? { place: account.place } : {}) } as never;
+				}
 				// Another bot numbers its updates its own way: it's read from its start.
-				const { offset } = this.readState(channel, agentId);
-				this.writeState(channel, agentId, { ...(same && offset !== undefined ? { offset } : {}), pairing, ...(account.account.startsWith("@") ? { username: account.account.slice(1) } : {}) });
-				return { bot: `secret:${name}` };
+				this.writeState(channel, agentId, { ...(before === secrets.bot && offset !== undefined ? { offset } : {}), pairing, ...(account.account.startsWith("@") ? { username: account.account.slice(1) } : {}) });
+				return entry as never;
 			},
 			pairing: async (channel) => this.readState(channel, agentId).pairing,
 			paired: async (channel) => {
 				const { pairing: _used, ...rest } = this.readState(channel, agentId);
 				this.writeState(channel, agentId, rest);
+				this.host.changed?.(agentId);
 			},
+			drop: (channel) => this.drop(channel, agentId),
 			save: (change, message) => this.host.save(agentId, change, message),
 			...(picture ? { picture } : {}),
 			file: (path) => readFile(path),
@@ -102,6 +123,7 @@ export class Channels {
 		this.missing = false;
 		const wanted = new Set<string>();
 		for (const agent of this.host.agents()) {
+			if (this.held.has(agent.id)) continue;
 			for (const adapter of this.adapters) {
 				if (!adapter.listen || !agent.definition.channels?.[adapter.id]) continue;
 				const key = `${adapter.id}/${agent.id}`;
@@ -133,12 +155,28 @@ export class Channels {
 
 	/** An agent that was deleted: its channels stop, and what's kept here for them goes, keys included. */
 	async forget(agentId: string): Promise<void> {
-		for (const { id } of this.adapters) {
-			this.live.get(`${id}/${agentId}`)?.abort.abort();
-			this.live.delete(`${id}/${agentId}`);
-			rmSync(this.file(id, agentId), { force: true });
-			await this.host.secrets.delete?.(Channels.secretName(id, agentId)).catch(() => undefined);
-		}
+		for (const { id } of this.adapters) await this.drop(id, agentId);
+	}
+
+	/** One channel of an agent: it stops, and its keys and what was kept for it go. */
+	private async drop(channel: ChannelId, agentId: string): Promise<void> {
+		this.live.get(`${channel}/${agentId}`)?.abort.abort();
+		this.live.delete(`${channel}/${agentId}`);
+		rmSync(this.file(channel, agentId), { force: true });
+		for (const key of KEYS[channel]) await this.host.secrets.delete?.(Channels.secretName(channel, agentId, key)).catch(() => undefined);
+	}
+
+	/**
+	 * Stops listening for an agent that's moving: Slack gives each message to one of those listening, so two places at
+	 * once would each get part of them. `release` listens again, if it's still here.
+	 */
+	async hold(agentId: string): Promise<void> {
+		this.held.add(agentId);
+		await this.sync();
+	}
+
+	async release(agentId: string): Promise<void> {
+		if (this.held.delete(agentId)) await this.sync();
 	}
 
 	stop(): void {
@@ -152,31 +190,49 @@ export class Channels {
 	}
 
 	private async listen(adapter: ChannelAdapter, agent: { id: string; name: string }, live: Live): Promise<void> {
+		const telegram = adapter.id === "telegram";
 		await adapter.listen!(live.secrets, async (event) => {
 			// Stopped meanwhile: it stays unconfirmed, for whoever reads it next.
 			if (live.abort.signal.aborted) throw new Error("stopped");
 			await (await this.host.channels(agent.id)).receive(adapter.id, event);
 		}, live.abort.signal, {
 			cursor: {
-				load: () => this.readState(adapter.id, agent.id).offset?.toString(),
+				load: () => (telegram ? this.readState(adapter.id, agent.id).offset?.toString() : this.readState(adapter.id, agent.id).cursor),
 				save: (at) => {
 					// One told to stop doesn't move what the next one reads from.
-					if (!live.abort.signal.aborted) this.writeState(adapter.id, agent.id, { ...this.readState(adapter.id, agent.id), offset: Number(at) });
+					if (!live.abort.signal.aborted) this.writeState(adapter.id, agent.id, { ...this.readState(adapter.id, agent.id), ...(telegram ? { offset: Number(at) } : { cursor: at }) });
 				},
 			},
 			log: (line) => this.host.log(`${agent.name}: ${line}`),
+			connected: () =>
+				void this.host.channels(agent.id).then(async (channels) => {
+					if (live.abort.signal.aborted || !(await channels.status()).some((c) => c.id === adapter.id && c.broken)) return;
+					await channels.works(adapter.id);
+					this.host.changed?.(agent.id);
+				}).catch(() => undefined),
 			...(this.host.pollSeconds !== undefined ? { pollSeconds: this.host.pollSeconds } : {}),
 			...(this.host.retryMs !== undefined ? { retryMs: this.host.retryMs } : {}),
+		}).catch(async (error: unknown) => {
+			this.host.log(`${adapter.name} for ${agent.name}: ${(error as Error).message}`);
+			if (live.abort.signal.aborted || !(error instanceof ChannelError) || !error.broken) return;
+			await (await this.host.channels(agent.id)).stopped(adapter.id, error.message);
+			this.host.changed?.(agent.id);
 		}).catch((error: unknown) => this.host.log(`${adapter.name} for ${agent.name}: ${(error as Error).message}`));
 	}
 
 	/** The keys an agent's definition names, from the Keychain. */
 	private async secrets(channel: ChannelId, agentId: string): Promise<ChannelSecrets | undefined> {
 		const agent = this.host.agents().find((a) => a.id === agentId);
-		const ref = agent?.definition.channels?.[channel]?.bot;
-		if (!agent || !ref) return undefined;
-		const bot = await this.host.secrets.get(ref.slice("secret:".length), `${this.adapters.find((a) => a.id === channel)?.name ?? channel} for ${agent.name}`).catch(() => null);
-		return bot ? { bot } : undefined;
+		const entry = agent?.definition.channels?.[channel] as Record<string, unknown> | undefined;
+		if (!agent || !entry) return undefined;
+		const secrets: Record<string, string> = typeof entry.team === "string" ? { team: entry.team } : {};
+		for (const key of KEYS[channel]) {
+			const ref = entry[key];
+			const value = typeof ref === "string" ? await this.host.secrets.get(ref.slice("secret:".length), `${this.adapters.find((a) => a.id === channel)?.name ?? channel} for ${agent.name}`).catch(() => null) : null;
+			if (!value) return undefined;
+			secrets[key] = value;
+		}
+		return secrets;
 	}
 
 	private file(channel: ChannelId, agentId: string): string {

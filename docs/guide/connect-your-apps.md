@@ -45,21 +45,9 @@ With computer use, Piopio works in an app as you would: it reads the window, pre
 
 You choose which apps it can use and how far it can go in each. It works only while your Mac is unlocked, you can stop it at any moment, and it never uses password managers.
 
-## Talk to an agent on Telegram
+## Telegram and Slack
 
-Each agent can have its own Telegram bot, so you can write to it from your phone.
-
-1. In Telegram, open a chat with **@BotFather**, send `/newbot` and follow its steps. It gives you a token, which works like a password.
-2. In Piopio, paste the token in your agent’s chat. Piopio keeps it in your Keychain, and the model never sees it.
-3. The agent answers with a link. Open it on your phone and press Start.
-
-It works with text messages. When the agent asks you something with a few possible answers, they come as buttons: press one, or write your own.
-
-When it needs your permission it tells you on Telegram, and you answer in Piopio. To answer from Telegram too, write this in the agent’s chat in Piopio:
-
-> /approve telegram on
-
-From then on you see there everything it would do, with a button to allow it and another to deny it. If it doesn’t fit in one message, or you want to change something first, you answer in Piopio. Keep in mind that anyone who can use your Telegram account could press those buttons. `/approve telegram off` turns it off.
+Each of your agents can also answer you on [Telegram or Slack](channels.md).
 
 ## Tools that use MCP
 

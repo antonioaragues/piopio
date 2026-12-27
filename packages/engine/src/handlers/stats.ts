@@ -13,6 +13,7 @@ import { setupMap, type SetupAgent } from "../setup.js";
 import type { SpendSuggestion } from "@piopio/protocol";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
+import { reachedOn } from "@piopio/runtime";
 
 export function statsHandlers(engine: Engine): Handlers<"stats"> {
 	return {
@@ -113,7 +114,7 @@ async function setup(engine: Engine): Promise<Result<"stats.setup">> {
 			...(s?.agent?.avatar ? { avatar: s.agent.avatar } : {}),
 			cloud: engine.sessions.agents.isCloud(a.id),
 			model: a.definition.models.default,
-			telegram: Boolean(a.definition.channels?.telegram),
+			channels: reachedOn(a.definition),
 			paused: status?.paused ?? false,
 			overBudget: status?.budgetUsd !== undefined && status.spendUsd >= status.budgetUsd,
 			...(status?.nextRun ? { nextRun: status.nextRun } : {}),

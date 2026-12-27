@@ -130,6 +130,7 @@ nonisolated struct ItemRenderer: Sendable {
             if !pictured.isEmpty { out.append(attachmentParagraph(UserImagesAttachment(model: UserImagesModel(images: pictured)), spacing: 6)) }
             let chips = files.filter { $0.kind != .image || $0.stored == nil || attachments == nil }
             if !chips.isEmpty { out.append(fileChips(chips)) }
+            if let via = u.via { out.append(sentFrom(via, Self.date(u.at))) }
             out.append(bubble(u.text))
             out.append(userFooter(u))
             return out
@@ -154,6 +155,11 @@ nonisolated struct ItemRenderer: Sendable {
             if case .number(let n)? = t.args["number"] { out.append(note("Question \(Int(n)) of 3")) }
             for block in MarkdownStream(text: t.args["question"]?.stringValue ?? "").blocks { out.append(render(block)) }
             return out
+        case .tool(let t) where t.tool == "offer_channel":
+            // The agent shows the button; the sheet is the app's (docs/spec/63 §4.4).
+            if compact || t.status == .error { return NSAttributedString() }
+            return actionCard(dot: false, title: "Slack", lines: [("In your workspace", DS.fg2)],
+                              primary: CardButton(title: "Connect Slack…", action: .offer(kind: "connect-slack", callId: t.callId)))
         case .tool(let t) where t.tool == "ask_agent":
             return agentAnswer(t)
         case .tool(let t) where Self.isPiopioTask(t) && !compact:
@@ -557,6 +563,14 @@ nonisolated struct ItemRenderer: Sendable {
         p.tailIndent = -9
         p.lineHeightMultiple = 1.9
         return line(m, p)
+    }
+
+    /// "Slack, 10:42" above a message you wrote on a channel, at its right edge.
+    private func sentFrom(_ channel: String, _ at: Date?) -> NSAttributedString {
+        let text = [channel, at?.formatted(date: .omitted, time: .shortened)].compactMap { $0 }.joined(separator: ", ")
+        let p = paragraph(spacing: 0, before: 10, indent: 120, tail: -4)
+        p.alignment = .right
+        return line(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: DS.fg2]), p)
     }
 
     /// Your own words, as typed (no markdown interpretation), in a bubble that hugs the text on the right.

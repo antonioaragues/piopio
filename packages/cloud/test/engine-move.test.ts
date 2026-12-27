@@ -72,6 +72,14 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	await client.call("automations.add", { runsAs: ref.id, on: "folder", folder: join(home, "Inbox"), prompt: "Sort the new file" });
 	await engine.memory.builtin.retain(`${ref.id}/owner`, { content: "Ana lives in Bilbao", kind: "fact", createdBy: "agent" });
 
+	// On Slack here, which the cloud doesn't have yet (63 §5.6): the question says so, and it waits here.
+	const slack = { bot: "secret:SLACK_BOT_X", app: "secret:SLACK_APP_X", team: "T1", place: "Acme" };
+	await engine.sessions.agents.changeAgent(ref.id, (d) => {
+		d.channels = { slack };
+		Object.assign(d.contacts.find((c) => c.role === "owner")!, { channels: { slack: "T1/U1" }, preferred: "slack" });
+	}, "Slack");
+	expect((await client.call<{ checks: { text: string }[] }>("agents.moveReview", { ref, to: "cloud" })).checks.map((c) => c.text)).toContain("Slack stays on this Mac for now, so it won't answer there while it's in the cloud. It's back when Helper is.");
+
 	// Up: its time automation becomes a schedule there; the folder one stays here, off; memory goes along.
 	const up = await client.call<{ lines: string[] }>("agents.move", { ref, to: "cloud" });
 	expect(up.lines[0]).toBe("Helper runs in your cloud now: it keeps going with your Mac off.");
@@ -86,6 +94,9 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 	const there = async () => ((await engine.sessions.cloud!.call(ref.id, "agents.definition", { ref })).definition as { timezone?: string }).timezone;
 	expect(await there()).toBe(zone);
+	expect(JSON.stringify((await engine.sessions.cloud!.call(ref.id, "agents.definition", { ref })).definition)).not.toContain("slack");
+	expect(await client.call("channels.status", { agent: ref.id })).toMatchObject({ noSlack: true, preferred: "inapp" });
+	await expect(client.call("channels.slackKeys", { agent: ref.id, keys: { bot: "xoxb-1", app: "xapp-1" } })).rejects.toThrow(/doesn't reach agents in Cloudflare yet/);
 
 	// Its conversation, through this engine: the snapshot and answers come from the cloud.
 	const people = await client.call<{ people: { contactId: string; name: string }[] }>("agents.conversations", { ref });
@@ -156,6 +167,7 @@ test("connect, move up, talk through the Mac's engine, move back", async () => {
 	const def = await client.call<{ folder: string; definition: { schedules?: unknown } }>("agents.get", { ref });
 	expect(def.definition).not.toHaveProperty("schedules");
 	expect(def.definition).not.toHaveProperty("timezone");
+	expect(def.definition).toMatchObject({ channels: { slack }, contacts: [{ channels: { slack: "T1/U1" }, preferred: "slack" }] });
 	// What was said up there, between a note that it went and one that it's back; no copy as text any more.
 	expect(existsSync(join(def.folder, "cloud-conversations"))).toBe(false);
 	const chat = (await client.call<{ items: { kind: string; text?: string; parts?: { text: string }[] }[] }>("sessions.open", { ref })).items;

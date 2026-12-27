@@ -9,7 +9,7 @@ export type PiContentBlock =
 	| { type: "image"; mimeType?: string; data?: string };
 export type PiUsage = { input: number; output: number; cacheRead: number; cacheWrite: number; cost?: { total?: number } };
 export type PiMessage =
-	| { role: "user"; content: string | PiContentBlock[]; timestamp?: number }
+	| { role: "user"; content: string | PiContentBlock[]; via?: string; timestamp?: number }
 	| { role: "assistant"; content: PiContentBlock[]; provider?: string; model?: string; usage?: PiUsage; stopReason?: string; errorMessage?: string; timestamp?: number }
 	| { role: "toolResult"; toolCallId: string; toolName: string; content: PiContentBlock[]; details?: unknown; isError?: boolean; timestamp?: number }
 	| { role: string; [key: string]: unknown };

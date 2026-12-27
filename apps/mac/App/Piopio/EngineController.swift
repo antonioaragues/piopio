@@ -521,6 +521,9 @@ final class EngineController {
                 case .cloudAuth(let event):
                     // Signing in to Cloudflare: its page, in your browser.
                     if case .authUrl(let address, _) = event, let url = URL(string: address), url.scheme == "https", ContentLink.allows(url) { NSWorkspace.shared.open(url) }
+                case .channelsChanged(let agent):
+                    // Only what something showed already.
+                    if self.channels[agent] != nil { await self.loadChannels(agent) }
                 case .phonesChanged(let change):
                     self.phones = change.phones
                     if let added = change.added { self.phoneAdded = added }
@@ -1691,6 +1694,20 @@ final class EngineController {
 
     func pause(_ agent: ContainerRef, paused: Bool) async throws {
         try await spaceCall("agents.pause", AgentPauseParams(ref: ContainerRef(kind: .agent, id: agent.id), paused: paused))
+    }
+
+    // MARK: Channels (docs/spec/63)
+
+    /// Where each agent is reached, by its id: read when something shows it, and again when it changes.
+    private(set) var channels: [String: AgentChannels] = [:]
+
+    func loadChannels(_ agent: String) async {
+        if let now = try? await client?.call("channels.status", ChannelsStatusParams(agent: agent), as: AgentChannels.self) { channels[agent] = now }
+    }
+
+    func channelCall<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P, as: R.Type) async throws -> R {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call(method, params, as: R.self)
     }
 
     func agentMemory(_ ref: ContainerRef) async -> AgentMemoryResult? {

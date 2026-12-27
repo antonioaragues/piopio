@@ -105,6 +105,8 @@ struct AgentDetails<More: View>: View {
                         .help(inCloud ? "Move it to this Mac" : "Move it to your cloud, so it keeps going with your Mac off")
                 }
             }
+            link("Reach it on", engine.channels[summary.ref.id]?.places ?? "Piopio") { edit("Where you reach it") }
+                .help("Telegram and Slack: connect them, and choose where it writes to you first")
         }
     }
 

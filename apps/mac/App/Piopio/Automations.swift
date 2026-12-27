@@ -627,6 +627,7 @@ struct EnabledSwitch: View {
         return switch a.result {
         case .quiet: "\(when) · tells you \(first)"
         case .telegram: "\(when) · tells you on Telegram"
+        case .slack: "\(when) · tells you on Slack"
         case .chat, .conversation: "\(when) · tells you in \(a.runsAs == "piopio" ? first : a.resultLabel)"
         }
     }
@@ -993,13 +994,15 @@ struct AutomationPage: View {
                 let project = a.project.flatMap { p in engine.projects.first { $0.id == p }?.name }
                 row(project.map { "Start a conversation in \($0)" } ?? "Start a conversation", line: "With what it did, in the sidebar", picked: a.result == .conversation) { save(AutomationChange(result: .conversation)) }
                 row("Stay quiet unless it needs me", line: "Every run is still recorded", picked: a.result == .quiet) { save(AutomationChange(result: .quiet)) }
-                Text("Piopio has no channels. To get results on Telegram, have one of your agents run this.")
+                Text("Piopio has no channels. To get results on Telegram or Slack, have one of your agents run this.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 6)
             } else {
                 let telegram = runnerDef?.channels?["telegram"] != nil
                 row("Post in \(runner)’s chat", line: "The usual place", picked: a.result == .chat) { save(AutomationChange(result: .chat)) }
                 row("Tell me on Telegram", line: telegram ? "One of \(runner)’s channels" : "Connect Telegram in \(runner)’s Setup first", picked: a.result == .telegram, disabled: !telegram) { save(AutomationChange(result: .telegram)) }
+                let slack = runnerDef?.channels?["slack"] != nil
+                row("Tell me on Slack", line: slack ? "One of \(runner)’s channels" : "Connect Slack in \(runner)’s Setup first", picked: a.result == .slack, disabled: !slack) { save(AutomationChange(result: .slack)) }
                 row("Stay quiet unless it needs me", line: "Every run is still recorded", picked: a.result == .quiet) { save(AutomationChange(result: .quiet)) }
             }
         }
@@ -1024,6 +1027,7 @@ struct AutomationPage: View {
         switch a.result {
         case .quiet: "stay quiet unless it needs me"
         case .telegram: "tell me on Telegram"
+        case .slack: "tell me on Slack"
         case .conversation: "start a conversation"
         default: "post in \(runner)’s chat"
         }
@@ -1600,6 +1604,7 @@ enum AutomationWords {
         switch result {
         case .quiet: "Only if it needs you"
         case .telegram: "Telegram"
+        case .slack: "Slack"
         default: piopio ? project.map { "A conversation in \($0)" } ?? "A new conversation" : "\(runner)’s chat"
         }
     }

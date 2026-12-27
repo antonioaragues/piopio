@@ -110,6 +110,7 @@ public final class ApprovalCardModel: @unchecked Sendable {
         if t.hasPrefix("browser") || item.title.lowercased().contains("site") { return "globe" }
         if t == "make_app" { return "square.grid.2x2" }
         if t == "send_message" { return "paperplane" }
+        if t == "let_in" { return "person" }
         return "hand.raised"
     }
 
@@ -289,6 +290,9 @@ struct ApprovalCardView: View {
                             .frame(width: 460).frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true)
                     }
             }
+            if item.tool == "let_in" {
+                TextButton(title: "Shared memory ›", help: "What it could tell them: look through it, and take out what you'd rather keep") { act(.offer(kind: "shared-memory", callId: item.approvalId)) }
+            }
             Spacer(minLength: 8)
             TextButton(title: "Not now", help: "Says no. To say why, or what to do instead, type it in the box below and press Return") {
                 act(.decideApproval(approvalId: item.approvalId, approve: false))
@@ -304,6 +308,8 @@ struct ApprovalCardView: View {
     /// The arrow's choices: all the alike ones at once, don't ask again, change it first.
     private var menuItems: [SplitButton.Item] {
         var out: [SplitButton.Item] = []
+        // About a person: answered one by one, and there's nothing to change first.
+        if item.tool == "let_in" { return out }
         let together = alike
         if together.count > 1 {
             out.append(.init(title: "\(words.verb) all \(together.count)", subtitle: nil) { [model] in
@@ -366,22 +372,26 @@ struct SplitButton: View {
             .help(help ?? "")
             .accessibilityLabel(title)
             .accessibilityHint(shortcut != nil ? "Command-Return" : "")
-            Rectangle().fill(Color(nsColor: DS.invfg).opacity(0.22)).frame(width: 1, height: 26)
-            Button { show() } label: {
-                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
-                    .frame(width: 24, height: 26)
-                    .background(hovering == .arrow ? Color.white.opacity(0.1) : .clear)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering = $0 ? .arrow : (hovering == .arrow ? nil : hovering) }
-            .help("More choices")
-            .accessibilityLabel("More choices")
+            if !menu().isEmpty { arrow }
         }
         .foregroundStyle(Color(nsColor: DS.invfg))
         .background(Color(nsColor: DS.inv), in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
         .fixedSize()
+    }
+
+    @ViewBuilder private var arrow: some View {
+        Rectangle().fill(Color(nsColor: DS.invfg).opacity(0.22)).frame(width: 1, height: 26)
+        Button { show() } label: {
+            Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
+                .frame(width: 24, height: 26)
+                .background(hovering == .arrow ? Color.white.opacity(0.1) : .clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 ? .arrow : (hovering == .arrow ? nil : hovering) }
+        .help("More choices")
+        .accessibilityLabel("More choices")
     }
 
     private func show() {

@@ -12,8 +12,8 @@ export const Contact = Type.Object({
 	id: Type.String({ pattern: "^[a-z0-9_-]+$" }),
 	name: Type.String({ minLength: 1 }),
 	role: Type.Union([Type.Literal("owner"), Type.Literal("contact")]),
-	channels: Type.Optional(Type.Object({ telegram: Type.Optional(Type.String()), whatsapp: Type.Optional(Type.String()) })),
-	preferred: Type.Optional(Type.Union([Type.Literal("inapp"), Type.Literal("telegram"), Type.Literal("whatsapp")])),
+	channels: Type.Optional(Type.Object({ telegram: Type.Optional(Type.String()), slack: Type.Optional(Type.String()), whatsapp: Type.Optional(Type.String()) })),
+	preferred: Type.Optional(Type.Union([Type.Literal("inapp"), Type.Literal("telegram"), Type.Literal("slack"), Type.Literal("whatsapp")])),
 	/** What the agent should know about this person, from the owner. */
 	notes: Type.Optional(Type.String()),
 });
@@ -108,6 +108,8 @@ export const AgentDefinition = Type.Object({
 		Type.Object({
 			/** `approve`: the owner may allow and deny from there (docs/spec/63 CN10); off unless they turned it on. */
 			telegram: Type.Optional(Type.Object({ bot: SecretRef, approve: Type.Optional(Type.Boolean()) })),
+			/** Its own app in the owner's workspace (63 §5): two keys, and the workspace's id. `place`: the workspace's name. */
+			slack: Type.Optional(Type.Object({ bot: SecretRef, app: SecretRef, team: Type.String(), place: Type.Optional(Type.String()), approve: Type.Optional(Type.Boolean()) })),
 			whatsapp: Type.Optional(Type.Object({ phoneNumberId: Type.String(), token: SecretRef })),
 		}),
 	),
@@ -139,7 +141,10 @@ export const AgentDefinition = Type.Object({
 });
 export type AgentDefinition = Static<typeof AgentDefinition>;
 /** The channels an agent can be reached on besides Piopio (docs/spec/63). */
-export type ChannelId = "telegram";
+export type ChannelId = "telegram" | "slack";
+export const CHANNEL_NAMES: Record<ChannelId, string> = { telegram: "Telegram", slack: "Slack" };
+/** The channels an agent has. */
+export const reachedOn = (def: Pick<AgentDefinition, "channels">): ChannelId[] => (Object.keys(CHANNEL_NAMES) as ChannelId[]).filter((id) => def.channels?.[id]);
 
 export type DefinitionError = { path: string; message: string };
 
@@ -173,6 +178,7 @@ export function validate(value: unknown, options: { knownAgents?: readonly strin
 	def.contacts.forEach((c, i) => {
 		if (c.channels?.whatsapp && !/^\+[1-9][0-9]{6,14}$/.test(c.channels.whatsapp)) errors.push({ path: `/contacts/${i}/channels/whatsapp`, message: "A WhatsApp number in international format, like +34600111222." });
 		if (c.channels?.telegram && !/^-?[0-9]{4,20}$/.test(c.channels.telegram)) errors.push({ path: `/contacts/${i}/channels/telegram`, message: "A Telegram chat id: digits only." });
+		if (c.channels?.slack && !/^[TE][A-Z0-9]+\/[UW][A-Z0-9]+$/.test(c.channels.slack)) errors.push({ path: `/contacts/${i}/channels/slack`, message: "A Slack person: the workspace's id, a slash, and theirs (T0123/U0123)." });
 	});
 	(def.schedules ?? []).forEach((s, i) => {
 		const cron = cronError(s.cron);

@@ -178,10 +178,10 @@ const LINE = '/slackauthticket ISQWLiZT0OtM…';
 
 const SCENES = [
   { id:'start', name:'1 Start', about:'You ask for it in the agent’s chat, or open “Reach it on” in its details. Both lead to the same place. The row in the details is new; today this is only in Setup.', states:[['chat','Asking for it']] },
-  { id:'connect', name:'2 Connect', about:'', states:[['setup','Setup'],['slack','Slack'],['admin','Slack, if an admin has to approve'],['pref','Connected'],['after','Setup, after'],['next','The next agent'],['tg','Telegram'],['tgnext','Telegram, the next agent'],['discord','Discord'],['teams','Teams']] },
+  { id:'connect', name:'2 Connect', about:'', states:[['setup','Setup'],['slack','Slack'],['admin','Slack, if an admin has to approve'],['hand','Slack, by hand'],['pref','Connected'],['after','Setup, after'],['next','The next agent'],['tg','Telegram'],['tgnext','Telegram, the next agent'],['discord','Discord'],['teams','Teams']] },
   { id:'talk', name:'3 Talk', about:'', states:[['same','One conversation'],['asleep','The Mac was asleep']] },
   { id:'decide', name:'4 Decide', about:'', states:[['q','A question'],['off','Permission, as it comes'],['on','Permission from Slack'],['long','Too long to show']] },
-  { id:'team', name:'5 Your team', about:'', states:[['ask','Someone new writes'],['dani','What Dani sees']] },
+  { id:'team', name:'5 Your team', about:'', states:[['ask','Someone new writes'],['shared','What Dani can hear'],['dani','What Dani sees']] },
   { id:'channel', name:'6 In a channel', about:'', states:[['first','The first mention'],['answers','Allowed'],['private','Something private']] },
   { id:'broken', name:'7 When it stops', about:'', states:[['chat','In its chat'],['setup','In Setup'],['lost','An answer that didn’t arrive']] },
 ];
@@ -189,6 +189,7 @@ const ABOUT = {
   'connect/setup':'Every channel starts from the same list, with the same kind of sheet: at most one thing to paste, and the agent writes to you when it’s ready.',
   'connect/slack':'You paste one line in Slack and bring back a short code. Piopio makes the app, installs it and keeps its keys, and it already knows which account is yours. Press the buttons to go through it.',
   'connect/admin':'Some companies review every new app. Piopio sends the request and finishes by itself when they say yes.',
+  'connect/hand':'For when the short way fails or the company doesn’t allow it. Slack opens with the app already filled in, you paste its two keys here, and a code says which account is yours.',
   'connect/pref':'Rita has already written to you in Slack. This is the only question.',
   'connect/after':'What’s left is optional, and off until you want it.',
   'connect/next':'You’re already signed in to Slack, so the next agent takes one click.',
@@ -203,6 +204,7 @@ const ABOUT = {
   'decide/on':'With it turned on, you see everything it would send, with Allow and Deny. There’s no Always Allow and no editing: those stay in Piopio. Press either one, in either window.',
   'decide/long':'If the whole content doesn’t fit in the message, there are no buttons, even with approvals turned on.',
   'team/ask':'There are no codes to hand out. Dani writes to Rita in Slack, Rita waits, and you say yes in Piopio.',
+  'team/shared':'The link in the question opens the shared part of Rita’s memory, as in its details today. Remove what Dani shouldn’t hear, then answer.',
   'team/dani':'Dani has a private conversation with Rita. Your calendar, files and connected apps stay out of it, but Dani can leave you a message.',
   'channel/first':'Rita doesn’t answer in a channel until you allow it. The first mention asks you, in Piopio.',
   'channel/answers':'It answers in a thread, and it has read only the message that mentions it.',
@@ -251,6 +253,7 @@ function setupPage(kind, sheet = '') {
     none:`<div class="row"><span class="tile">${ic('hash')}</span><div class="t">Slack<small>In your workspace</small></div>${btn('go connect slack', 'Connect…', 'link')}</div>`,
     on:`<div class="row"><span class="tile">${ic('hash')}</span><div class="t">Slack<small>Rita in Kiosko</small></div><span class="v">Connected</span>${btn('noop', 'Disconnect…', 'link')}</div>
       <div class="row sub"><div class="t">Approve from Slack<small>Allow or deny there what Rita asks you. Anyone who gets into your Slack account could too.</small></div><button class="sw" role="switch" aria-checked="${F.approve}" aria-label="Approve from Slack" data-act="approve"></button></div>
+      <div class="row sub"><div class="t">Signed in as Ana<small>So your next agent connects in one click. It can make apps in your name.</small></div>${btn('noop', 'Sign Out', 'link')}</div>
       <div class="row sub"><div class="t">Channels it answers in<small>Mention Rita in one and Piopio asks you first</small></div><span class="v">None yet</span></div>`,
     bad:`<div class="row"><span class="tile">${ic('hash')}</span><div class="t">Slack<small class="bad">Not working since 9:12: Rita was removed from Kiosko</small></div>${btn('go connect pref', 'Reconnect', 'pill')}</div>`,
   }[kind];
@@ -262,7 +265,7 @@ function setupPage(kind, sheet = '') {
     <div class="row"><div class="t">Writes to you first on<small>For what it does on its own. Answers go back to where you wrote.</small></div><span class="pop">${pref}${ic('down', 12)}</span></div></div>
     <h2>People it talks to</h2><div class="list"><div class="row"><div class="t">Ana<small>Owner</small></div><span class="v">Piopio${S.st === 'tg' ? '' : ', Telegram'}${kind === 'on' ? ', Slack' : ''}</span></div>
     <div class="row"><div class="t">Dani<small>Contact · Pricing, at Kiosko</small></div><span class="v">${kind === 'on' ? 'Slack' : 'Not connected'}</span></div></div>
-    <p class="foot">When someone new writes to Rita, Piopio asks you. Contacts only see their own conversation. They can’t use your apps, your files or your other agents.</p></div></div></div>${sheet}</section>`;
+    <p class="foot">When someone new writes to Rita, Piopio asks you. Contacts only see their own conversation, and Rita can tell them what’s in its shared memory. They can’t use your apps, your files or your other agents.</p></div></div></div>${sheet}</section>`;
 }
 function coachPage(sheet) {
   const row = (i, n, small = '') => `<div class="row"><span class="tile">${ic(i)}</span><div class="t">${n}${small ? `<small>${small}</small>` : ''}</div>${i === 'bird' ? '<span class="v">Always</span>' : btn('noop', 'Connect…', 'link')}</div>`;
@@ -286,7 +289,12 @@ function connectSheet() {
   if (st === 'slack') return sheet('hash', 'Talk to Rita on Slack', 'Paste one line in Slack and bring back the code it gives you.', steps(
     step(1, s(0), 'Paste this in any Slack conversation', `<div class="key"><code>${LINE}</code>${btn('step', 'Copy and Open Slack', 'pill main')}</div>`, 'Copied'),
     step(2, s(1), 'Bring back the code', `<p>Slack asks you to confirm, for “Slack CLI”. That’s Slack’s own tool, which Piopio uses to make Rita’s app.</p>${field('Code from Slack', 'step finish')}`, 'Signed in as Ana'),
-    i > 1 ? making('Making Rita in Kiosko…') : ''), later_, '<p class="note">A company’s Slack belongs to the company: its administrators may be able to read what you write there.</p>');
+    i > 1 ? making('Making Rita in Kiosko…') : ''), btn('go connect hand', 'Set It Up by Hand', 'link') + later_, '<p class="note">A company’s Slack belongs to the company: its administrators may be able to read what you write there. On Slack’s free plan it holds 10 apps, and each agent is one.</p>');
+  if (st === 'hand') return sheet('hash', 'Set up Rita on Slack by hand', 'Make its app on Slack’s site and paste its two keys.', steps(
+    step(1, s(0), 'Make the app', `<p>Slack’s site opens with everything filled in. Choose your workspace, then press <span class="path">Next</span> and <span class="path">Create</span>.</p><div class="btns">${btn('step', 'Open Slack’s Site', 'pill main')}</div>`, 'Opened'),
+    step(2, s(1), 'Paste its bot key', `<p>In <span class="path">Install App</span>, install it and copy the <span class="path">Bot User OAuth Token</span>.</p>${field('Starts with xoxb-', 'step')}`, 'Rita, in Kiosko'),
+    step(3, s(2), 'Paste its connection key', `<p>In <span class="path">Basic Information › App-Level Tokens</span>, generate one with <span class="path">connections:write</span>.</p>${field('Starts with xapp-', 'step')}`, 'It connects'),
+    step(4, s(3), 'Send this code to Rita in Slack', `<p>It says which account is yours. It works once, for an hour.</p><div class="code"><strong>7f3a 92c1 04be</strong>${btn('go connect pref', 'Copy and Open Slack', 'pill main')}</div>`)), btn('go connect slack', 'Use the Short Way', 'link') + later_, '<p class="note">A company’s Slack belongs to the company: its administrators may be able to read what you write there. On Slack’s free plan it holds 10 apps, and each agent is one.</p>');
   if (st === 'tg') return sheet('plane', 'Talk to Rita on Telegram', 'Make a bot for Rita and paste its key.', steps(
     step(1, s(0), 'Make the bot', `<p>Send <span class="path">/newbot</span> to BotFather, choose a name, and copy the key it gives you.</p><div class="btns">${btn('noop', 'Open BotFather')}</div>${field('Key from BotFather', 'step')}`, '@rita_kiosko_bot'),
     step(2, s(1), 'Open Rita in Telegram and press Start', `<div class="btns">${btn('step', 'Open Rita', 'pill main')}${btn('noop', 'Show a Code for My Phone')}</div>`, 'Connected')), i > 1 ? '<span>Rita has written to you in Telegram.</span>' + btn('go connect setup', 'Done', 'pill main') : later_);
@@ -341,8 +349,13 @@ const VIEW = {
       + pio(a ? done(`${a.v === 'Allow' ? 'Email sent to Dani · allowed' : 'Email not sent · denied'} by you ${a.in}, 10:51`, a.v === 'Allow' ? 'check' : 'no') + rita(a.v === 'Allow' ? 'Sent.' : 'OK, I didn’t send it.') : `<div class="ask"><h3>${title}</h3><p class="why">From your work email</p><div class="well">${text}</div><div class="btns">${btn('answer Piopio|Allow', 'Allow', 'pill main')}${btn('answer Piopio|Deny', 'Deny')}</div></div>`);
   },
   team() {
+    if (S.st === 'shared') {
+      const items = [['Kiosko’s Pro plan is $21 a month', 'You told Rita · 3 December'], ['Compare prices without tax', 'You told Rita · 9 December'], ['The new pricing page is planned for February', 'From Coach · 18 December']].filter(([t]) => !(F.forgot || []).includes(t));
+      const rows = items.length ? items.map(([t, from]) => `<div class="row"><div class="t">${t}<small>${from}</small></div>${btn(`forget ${t}`, 'Remove', 'link')}</div>`).join('') : '<div class="row"><div class="t">Nothing here yet</div></div>';
+      return `<section class="window" aria-label="Piopio">${side}${`<div class="pane">${head()}<div class="scroll"></div></div>`}${sheet('people', 'Rita’s shared memory', 'Rita can use this with everyone it talks to.', `<div class="opts"><div class="list">${rows}</div></div>`, '<span></span>' + btn('go team ask', 'Done', 'pill main'))}</section>`;
+    }
     if (S.st === 'ask') { const a = F.answer; return slack({ me:'Dani', body:m('Dani', '11:02', '<p>Hi! What does Brightly charge now?</p>') + m('Rita', '11:02', '<p>Hi Dani! I’m Rita, Ana’s agent. I’ve asked Ana whether we can talk, and I’ll answer as soon as I know.</p>') + (a?.v === 'Allow' ? m('Rita', '11:03', '<p>Ana says yes. Brightly’s Pro plan is $18 a month since today. It was $24. Ana can read what we write here.</p>') : '') })
-      + pio(a ? done(a.v === 'Allow' ? 'Dani can talk to Rita on Slack' : 'Rita won’t talk to Dani', a.v === 'Allow' ? 'check' : 'no') : `<div class="ask"><h3>Let Dani talk to Rita?</h3><p class="why">Dani (@dani) wrote to it on Slack, from Kiosko</p><div class="well">Hi! What does Brightly charge now?</div><p class="why" style="margin-top:10px">Dani gets a separate conversation that you can read, without your apps, your files or your other agents. It counts in Rita’s budget.</p><div class="btns">${btn('answer Piopio|Allow', 'Let Dani In', 'pill main')}${btn('answer Piopio|Deny', 'Don’t Allow')}</div></div>`); }
+      + pio(a ? done(a.v === 'Allow' ? 'Dani can talk to Rita on Slack' : 'Rita won’t talk to Dani', a.v === 'Allow' ? 'check' : 'no') : `<div class="ask"><h3>Let Dani talk to Rita?</h3><p class="why">Dani (@dani) wrote to it on Slack, from Kiosko</p><div class="well">Hi! What does Brightly charge now?</div><p class="why" style="margin-top:10px">Dani gets a separate conversation that you can read, without your apps, your files or your other agents. It counts in Rita’s budget.</p><p class="why" style="margin-top:6px">Rita can tell Dani what’s in its shared memory, 3 things now. ${btn('go team shared', 'See them ›', 'link')}</p><div class="btns">${btn('answer Piopio|Allow', 'Let Dani In', 'pill main')}${btn('answer Piopio|Deny', 'Don’t Allow')}</div></div>`); }
     return slack({ me:'Dani', body:m('Dani', '11:02', '<p>Hi! What does Brightly charge now?</p>') + m('Rita', '11:03', '<p>Ana says yes. Brightly’s Pro plan is $18 a month since today. It was $24. Ana can read what we write here.</p>') + m('Dani', '11:04', '<p>What’s on Ana’s calendar tomorrow?</p>') + m('Rita', '11:04', '<p>I can’t look at Ana’s calendar with you. Shall I ask Ana when you could meet?</p>') + m('Dani', '11:05', '<p>Yes, 20 minutes about Brightly</p>') + m('Rita', '11:05', '<p>I’ve left Ana the message.</p>') })
       + pio(rita('Dani would like 20 minutes with you tomorrow, about Brightly. You’re free from 11:00 to 12:30.') + `<div>${btn('noop', 'Read the conversation with Dani ›', 'link')}</div>`, composer('Message Rita', 'Tell Dani 11:00'));
   },
@@ -389,6 +402,7 @@ document.addEventListener('click', e => {
   if (act === 'approve') F.approve = !F.approve;
   if (act === 'step') { F.step = (F.step || 0) + 1; if (arg === 'finish') { const nx = S.st === 'next'; later(1700, () => nx ? go('start', 'chat') : go('connect', 'pref')); } }
   if (act === 'wake') F.answer = true;
+  if (act === 'forget') F.forgot = [...(F.forgot || []), arg];
   if (act === 'sent') F.resent = true;
   if (act === 'answer') { const [where, v] = arg.split('|'); F.answer = { v, in:where === 'Slack' ? 'from Slack' : 'in Piopio' }; }
   render();

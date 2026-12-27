@@ -8,7 +8,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import { Type } from "typebox";
 import { defineTask, defineTool, type ConversationId, type Harness, type JsonObject, type TaskId, UsageDoc } from "@earendil-works/pi-durable";
-import { contactFor, cronError, type AgentDefinition } from "./definition.js";
+import { contactFor, cronError, type AgentDefinition, type ChannelId } from "./definition.js";
 import type { ResultCard, UndoKind } from "./safety.js";
 import { passedText } from "../context/clock.js";
 import { budgetIntro, budgetNote } from "../context/budget.js";
@@ -72,7 +72,7 @@ export type AutomationToolInput = {
 	from?: string;
 	subject?: string;
 	prompt?: string;
-	result?: "chat" | "telegram" | "quiet";
+	result?: "chat" | ChannelId | "quiet";
 	to?: string;
 	approval?: "wait" | "skip";
 	budget?: number;
@@ -792,7 +792,7 @@ export class Proactivity {
 		};
 		const rest = {
 			name: Type.Optional(Type.String({ description: "A few words, e.g. “Weekly competitor brief”" })),
-			result: Type.Optional(Type.Union([Type.Literal("chat"), Type.Literal("telegram"), Type.Literal("quiet")], { description: "Where the result goes: chat (your chat with the owner, the default), telegram (only if you're connected), quiet (only message when something needs them)" })),
+			result: Type.Optional(Type.Union([Type.Literal("chat"), Type.Literal("telegram"), Type.Literal("slack"), Type.Literal("quiet")], { description: "Where the result goes: chat (your chat with the owner, the default), telegram or slack (only if you're connected there), quiet (only message when something needs them)" })),
 			approval: Type.Optional(Type.Union([Type.Literal("wait"), Type.Literal("skip")], { description: "When a run needs the owner's OK: wait for it (default) or skip that run" })),
 			budget: Type.Optional(Type.Number({ description: "USD per run; default 0.25" })),
 		};

@@ -10,14 +10,14 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { EngineError } from "../models.js";
 import { outsideText } from "@piopio/pi-extensions";
-import type { AutomationSummary } from "@piopio/runtime";
+import { type AutomationSummary, CHANNEL_NAMES, type ChannelId } from "@piopio/runtime";
 import { APP_EVERY, APP_REFRESH, DEFAULT_BUDGET, everyOf, nameOf, nextOf, parseWhen, PIOPIO, resultLabel, systemZone, whenLabel, type Automation, type AutomationRun, type ResultTo, type RunStatus, type Trigger } from "./model.js";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { AutomationClock } from "./clock.js";
 
 /** `cloud`: it runs in your cloud (docs/spec/30 K1), which keeps its own automations. */
 /** `contacts`: the ids of the agent's people other than its owner (an automation one of them made doesn't run, below). */
-export type AgentInfo = { id: string; name: string; telegram: boolean; cloud?: boolean; contacts?: string[] };
+export type AgentInfo = { id: string; name: string; channels: readonly ChannelId[]; cloud?: boolean; contacts?: string[] };
 
 export type AutomationsHost = {
 	file: string;
@@ -328,13 +328,14 @@ export class Automations {
 			a.project = project.id;
 		}
 		if (input.result !== undefined) a.result = input.result;
-		// Piopio has no channels (AU7): a conversation, or only if it needs you. An agent: its chat, Telegram, or quiet.
-		if (piopio && (a.result === "chat" || a.result === "telegram")) {
-			if (input.result === "telegram") throw new EngineError("INVALID", "Piopio has no channels. Its result opens a conversation, or stays quiet unless it needs you. To be told on Telegram, run it as an agent that has Telegram.");
+		// Piopio has no channels (AU7): a conversation, or only if it needs you. An agent: its chat, a channel it has, or quiet.
+		const channel = a.result === "telegram" || a.result === "slack" ? a.result : undefined;
+		if (piopio && (a.result === "chat" || channel)) {
+			if (channel && input.result === channel) throw new EngineError("INVALID", `Piopio has no channels. Its result opens a conversation, or stays quiet unless it needs you. To be told on ${CHANNEL_NAMES[channel]}, run it as an agent that has ${CHANNEL_NAMES[channel]}.`);
 			a.result = "conversation";
 		}
 		if (!piopio && a.result === "conversation") a.result = "chat";
-		if (!piopio && a.result === "telegram" && !agent!.telegram) throw new EngineError("INVALID", `${agent!.name} isn't connected to Telegram. Connect it first, or tell the user in ${agent!.name}'s chat.`);
+		if (!piopio && channel && !agent!.channels.includes(channel)) throw new EngineError("INVALID", `${agent!.name} isn't connected to ${CHANNEL_NAMES[channel]}. Connect it first, or tell the user in ${agent!.name}'s chat.`);
 		if (input.deliverTo !== undefined) {
 			if (input.deliverTo && !piopio) a.deliverTo = input.deliverTo;
 			else delete a.deliverTo;

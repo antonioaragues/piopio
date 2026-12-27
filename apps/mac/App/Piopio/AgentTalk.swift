@@ -93,7 +93,7 @@ struct AgentIdentityCard: View {
                         + Text(uses.asks.isEmpty ? "" : "\(uses.allowed.isEmpty ? "" : " · ")\(uses.asks.joined(separator: " · "))").foregroundStyle(Color.dsFg)
                         + Text(uses.asks.isEmpty ? "" : "  needs your OK").foregroundStyle(Color.dsAmber))
                 }
-                row("Reaches") { Text(def.channels?["telegram"] != nil ? "You, here in Piopio and on Telegram" : "You, here in Piopio").foregroundStyle(Color.dsFg) }
+                row("Reaches") { Text(reaches).foregroundStyle(Color.dsFg) }
             }
             HStack(spacing: 10) {
                 Button("Looks good", action: looksGood).buttonStyle(PillStyle(kind: .primary))
@@ -106,6 +106,11 @@ struct AgentIdentityCard: View {
         .frame(maxWidth: 680, alignment: .leading)
         .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+    }
+
+    private var reaches: String {
+        let on = [("telegram", "Telegram"), ("slack", "Slack")].filter { def.channels?[$0.0] != nil }.map(\.1)
+        return on.isEmpty ? "You, here in Piopio" : "You, here in Piopio and on \(on.joined(separator: " and "))"
     }
 
     private func row<V: View>(_ label: String, @ViewBuilder value: () -> V) -> some View {

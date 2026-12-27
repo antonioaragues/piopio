@@ -12,7 +12,7 @@ import { contentText, type PiContentBlock, type PiMessage } from "./messages.js"
 
 const USER_ENTRY = "piopio.user";
 /** `attachments`: as the host's builder takes them (the engine's attachment infos). */
-type UserData = { text: string; attachments?: unknown };
+type UserData = { text: string; attachments?: unknown; via?: string };
 
 /** What the mapper sets on the session's state. */
 export type MapperState = { status?: "running" | "idle"; queue?: { id: string; mode: "steer" | "followUp"; text?: string }[] };
@@ -30,7 +30,7 @@ export interface MapperBuilder<I extends { id: string; at: string } = { id: stri
 	insert(item: I, beforeId?: string, emit?: boolean): void;
 	/** Adds an item where its time puts it (a host's own items). */
 	place?(item: I, emit?: boolean): void;
-	user(id: string, text: string, timestamp?: number, attachments?: never): void;
+	user(id: string, text: string, timestamp?: number, attachments?: never, via?: string): void;
 	assistantStart(id: string, model?: string): void;
 	assistantDelta(index: number, kind: "text" | "thinking", text: string): void;
 	assistantEnd(message: Extract<PiMessage, { role: "assistant" }>, finalId?: string): void;
@@ -65,7 +65,7 @@ export function messagesFromEntries(entries: readonly Entry[], own: (entry: Entr
 			if ((e.kind === USER_ENTRY || (e.kind === "piopio.imported" && typeof (e.data as { text?: unknown })?.text === "string")) && m.role === "user") {
 				// Show the words and file names, not the attachment blocks the model reads.
 				const data = e.data as UserData;
-				messages.push({ role: "user", content: data.text, attachments: data.attachments, timestamp: m.timestamp } as PiMessage);
+				messages.push({ role: "user", content: data.text, attachments: data.attachments, ...(data.via ? { via: data.via } : {}), timestamp: m.timestamp } as PiMessage);
 			} else {
 				messages.push(m);
 			}
@@ -259,7 +259,7 @@ export class DurableViewMapper<I extends { id: string; at: string } = { id: stri
 		if (!message || UNSEEN.has(entry.kind)) return;
 		if (message.role === "user" && entry.kind === USER_ENTRY) {
 			const data = entry.data as UserData;
-			b.user(String(entry.id), data.text, message.timestamp as number | undefined, data.attachments as never);
+			b.user(String(entry.id), data.text, message.timestamp as number | undefined, data.attachments as never, data.via);
 		} else if (message.role === "user") b.user(String(entry.id), contentText(message.content as string | PiContentBlock[]), message.timestamp as number | undefined);
 		else if (message.role === "assistant") {
 			this.stream = undefined;

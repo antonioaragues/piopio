@@ -19,7 +19,7 @@ import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-searc
 import type { AssistantItem, ContainerRef, SessionEvent, Snapshot, UtilityChoice } from "@piopio/protocol";
 import type { AgentFileInfo, AgentFilesBridge } from "@piopio/runtime";
 import type { KeptAttachment } from "../attachment-files.js";
-import { AgentConversationView, AgentCore, type CallWords, CannotShow, DELETES, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type ChannelsHost, type MemoryProvider, type RunRecord } from "@piopio/runtime";
+import { AgentConversationView, AgentCore, type CallWords, CannotShow, CHANNEL_NAMES, DELETES, EVENT_CHANGES, GUESTS, awayBrowserSection, type AgentCoreOptions, type ConversationWho, modelOf, ownerOf, routeTo, type AgentDefinition, type Approval, type ChannelsHost, type MemoryProvider, type RunRecord } from "@piopio/runtime";
 import { buildInput } from "../input.js";
 import { EngineError, type ModelHub } from "../models.js";
 import { toUsage, type PiMessage } from "@piopio/runtime";
@@ -363,8 +363,8 @@ export class AgentRuntime implements Runtime {
 		const note =
 			automation.result === "quiet"
 				? `Only message “${to}” if something needs their attention; otherwise send nothing.`
-				: automation.result === "telegram"
-					? `Send the result to “${to}” with send_message; it goes to them on Telegram.`
+				: automation.result === "telegram" || automation.result === "slack"
+					? `Send the result to “${to}” with send_message; it goes to them on ${CHANNEL_NAMES[automation.result]}.`
 					: `Send the result to “${to}” with send_message, even when it's short.`;
 		return this.core.proactive.startRun("automation", automation.id, prompt, automation.deliverTo, key, { label: automation.name, note, ...(automation.budgetPerRunUsd ? { budgetUsd: automation.budgetPerRunUsd } : {}) });
 	}

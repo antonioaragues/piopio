@@ -42,6 +42,8 @@ import { BrowserSites } from "./tools/browser-tools.js";
 import { UndoableTrash } from "./trash.js";
 import { ComputerUse } from "./tools/computer-tools.js";
 import { Channels } from "./channels/manager.js";
+import { ChannelsService } from "./channels/service.js";
+import { SlackTool } from "./channels/slack-tool.js";
 import { AgentWatchers } from "./watchers.js";
 import { Automations } from "./automations/service.js";
 import { FINISHED } from "./factories/model.js";
@@ -108,6 +110,8 @@ export type EngineOptions = {
 	watchers?: { mailEveryMs?: number; settleMs?: number };
 	/** Telegram's API (tests: a fake one) and how long a poll waits. */
 	telegram?: { fetch?: typeof fetch; pollSeconds?: number; retryMs?: number };
+	/** Slack (tests: a fake one, and a tool of theirs instead of Slack's). */
+	slack?: { fetch?: typeof fetch; socket?: (url: string) => WebSocket; command?: readonly string[]; retryMs?: number };
 	/** Tests: how the engine reaches your cloud (a fake fetch, a WebSocket to Miniflare). */
 	cloud?: Omit<ConstructorParameters<typeof CloudLink>[0], "file" | "secrets" | "log">;
 	/**
@@ -129,7 +133,7 @@ import { MacBridge, ServerBridge, type BridgeSocket } from "./bridge.js";
 import { computerName } from "./computer-name.js";
 import { Phones } from "./phones.js";
 import { LiveViews, type LiveBrowser } from "./live-view.js";
-import type { AppToolResult } from "@piopio/runtime";
+import { type AppToolResult, reachedOn } from "@piopio/runtime";
 import { CloudLink } from "./cloud.js";
 import { HostedAgents } from "./sessions/hosted.js";
 import type { MoveApps } from "./sessions/agents.js";
@@ -163,6 +167,9 @@ export class Engine {
 	/** Outside agents (docs/spec/41): Piopio as an MCP server, off until you turn it on. */
 	readonly outside: Outside;
 	readonly channels: Channels;
+	/** Connecting an agent's channels, and Slack's own tool, which makes their apps (docs/spec/63 §5.1). */
+	readonly channelsService: ChannelsService;
+	readonly slackTool: SlackTool;
 	readonly watchers: AgentWatchers;
 	readonly automations: Automations;
 	/** Factories (docs/spec/56): lines a project keeps running, from a queue to a draft pull request. */
@@ -434,7 +441,10 @@ export class Engine {
 		this.app.onChange(() => void this.sessions.reconfigureAgents());
 		if (options.agentAskTimeoutMs) this.sessions.agentAskTimeoutMs = options.agentAskTimeoutMs;
 		if (options.agentLearn) this.sessions.agentLearn = options.agentLearn;
-		// Agents on Telegram from this Mac (docs/spec/63, 19 S4): polling, so no webhook or cloud.
+		// Agents on Telegram and Slack from this Mac (docs/spec/63, 19 S4): by polling and by a socket, so no webhook or cloud.
+		const channelsChanged = (agent: string) => {
+			for (const conn of this.authed) conn.notify("channels.changed", { agent });
+		};
 		this.channels = new Channels({
 			// A cloud agent's bot is read by the cloud, by webhook (docs/spec/30 K1).
 			agents: () => this.sessions.agents.agentList().filter((a) => !this.sessions.agents.isCloud(a.id)),
@@ -457,11 +467,26 @@ export class Engine {
 			secrets: this.secrets,
 			stateDir: join(options.paths.home, "channels"),
 			log: this.log,
+			changed: channelsChanged,
+			...(options.slack ? { slack: { ...(options.slack.fetch ? { fetch: options.slack.fetch } : {}), ...(options.slack.socket ? { socket: options.slack.socket } : {}) } } : {}),
 			...(options.telegram?.fetch ? { fetch: options.telegram.fetch } : {}),
 			...(options.telegram?.pollSeconds !== undefined ? { pollSeconds: options.telegram.pollSeconds } : {}),
 			...(options.telegram?.retryMs !== undefined ? { retryMs: options.telegram.retryMs } : {}),
 		});
 		this.sessions.channels = this.channels;
+		this.slackTool = new SlackTool({ dir: join(options.paths.home, "slack-tool"), log: this.log, ...(options.slack?.fetch ? { fetch: options.slack.fetch } : {}), ...(options.slack?.command ? { command: options.slack.command } : {}) });
+		this.channelsService = new ChannelsService({
+			definition: (id) => this.sessions.agents.agentDefinition(id).definition,
+			channels: async (id) => (await this.sessions.agent({ kind: "agent", id })).core.channels,
+			save: (id, change, message) => this.sessions.agents.changeAgent(id, change, message),
+			place: async (id) => (this.sessions.agents.isCloud(id) ? ((await this.sessions.agents.cloudTakesSlack(id)) ? "there" : "without") : "here"),
+			call: (id, method, params) => this.cloud.call(id, method, params),
+			slack: this.slackTool,
+			stateDir: join(options.paths.home, "channels"),
+			changed: channelsChanged,
+			log: this.log,
+			...(options.slack?.retryMs !== undefined ? { retryMs: options.slack.retryMs } : {}),
+		});
 		// Your cloud (docs/spec/30 K1): agents that keep going with the Mac off.
 		this.cloud = new CloudLink({
 			file: join(options.paths.home, "cloud.json"),
@@ -588,7 +613,7 @@ export class Engine {
 			log: this.log,
 			agent: (id) => {
 				const a = this.sessions.agents.agentList().find((x) => x.id === id);
-				return a ? { id: a.id, name: a.name, telegram: Boolean(a.definition.channels?.telegram), contacts: a.definition.contacts.filter((c) => c.role !== "owner").map((c) => c.id), ...(this.sessions.agents.isCloud(a.id) ? { cloud: true } : {}) } : undefined;
+				return a ? { id: a.id, name: a.name, channels: reachedOn(a.definition), contacts: a.definition.contacts.filter((c) => c.role !== "owner").map((c) => c.id), ...(this.sessions.agents.isCloud(a.id) ? { cloud: true } : {}) } : undefined;
 			},
 			project: (id) => {
 				try {
@@ -677,6 +702,7 @@ export class Engine {
 				if (ref.kind !== "agent") continue;
 				for (const a of this.automations?.list().filter((x) => x.runsAs === ref.id) ?? []) this.automations!.remove(a.id);
 				void this.channels?.forget(ref.id).catch(() => undefined);
+				this.channelsService?.forget(ref.id);
 			}
 		});
 		// GitHub (docs/spec/05-build G4–G8): pull requests linked to conversations, polled for what happens on them.
@@ -820,11 +846,14 @@ export class Engine {
 			// Offline conversations check the network now (docs/spec/58 PU10).
 			this.sessions.networkWait.woke();
 			void this.channels?.woke().catch(() => undefined);
+			void this.channelsService.check().catch(() => undefined);
 			this.cloud?.woke();
 		});
 		this.wake.start();
 		this.network.start();
 		void this.sessions.agents.startAgents(this.log);
+		// Slack apps an administrator hadn't approved yet.
+		this.channelsService.start();
 		// MCP apps (Linear): their servers' current tools, for conversations started from now on.
 		void this.connectors.refreshMcpTools().catch(() => undefined);
 		// Cloud agents' status (paused, spend, Inbox) and their approvals' notifications, every minute (docs/spec/30 K1).
@@ -960,6 +989,7 @@ export class Engine {
 		clearInterval(this.cloudTick);
 		this.cloud?.close();
 		this.channels?.stop();
+		this.channelsService?.stop();
 		this.watchers?.stop();
 		await this.automations?.stop().catch(() => undefined);
 		this.apps?.stop();
@@ -1098,7 +1128,7 @@ export class Engine {
 			// A server hosts agents (33 PS0), and chats and Build sessions a Mac moves there (PS3).
 			// Tools say where they run (30 §8, K4): a server has the web, apps it connects itself and, with Chromium, a
 			// browser; a Mac has everything of its own.
-			capabilities: { tools: this.hosting ? ["web", "apps", ...(this.app.browser ? (["browser"] as const) : []), ...(this.serverBridge?.connected ? (["mac-apps"] as const) : [])] : ["web", "apps", "browser", "files", "mac-apps", "computer"], runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
+			capabilities: { tools: this.hosting ? ["web", "apps", "slack", ...(this.app.browser ? (["browser"] as const) : []), ...(this.serverBridge?.connected ? (["mac-apps"] as const) : [])] : ["web", "apps", "browser", "files", "mac-apps", "computer"], runtimes: this.hosting ? ["agent", "thread", "build"] : ["thread", "build"], models: [`${this.hub.defaultModel.provider}/${this.hub.defaultModel.id}`] },
 		};
 	}
 

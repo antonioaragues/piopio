@@ -111,6 +111,19 @@ public enum AfterRestart: String, Codable, Sendable, Hashable, CaseIterable, Cus
     public var description: String { rawValue }
 }
 
+public struct AgentChannels: Codable, Sendable, Hashable {
+    public enum Preferred: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case inapp, telegram, slack
+        public var description: String { rawValue }
+    }
+    public var channels: [ChannelStatus]
+    public var preferred: Preferred
+    public var workspaces: [SlackWorkspace]
+    public var waiting: String?
+    public var noSlack: Bool?
+    public init(channels: [ChannelStatus], preferred: Preferred, workspaces: [SlackWorkspace], waiting: String? = nil, noSlack: Bool? = nil) { self.channels = channels; self.preferred = preferred; self.workspaces = workspaces; self.waiting = waiting; self.noSlack = noSlack }
+}
+
 /// The params of `agents.decide`.
 /// Answers an approval: approve (as asked, or with `args`), or deny; `always` stops asking for this kind of call.
 public struct AgentDecideParams: Codable, Sendable, Hashable {
@@ -575,15 +588,22 @@ public struct AgentsDeployParams: Codable, Sendable, Hashable {
         public var token: String
         public init(token: String) { self.token = token }
     }
+    public struct Slack: Codable, Sendable, Hashable {
+        public var bot: String
+        public var app: String
+        public init(bot: String, app: String) { self.bot = bot; self.app = app }
+    }
     public var ref: ContainerRef
     public var definition: JSONValue
     public var instructions: String
     public var memory: [CloudMemory]?
     public var reminders: [JSONValue]?
     public var telegram: Telegram?
+    /// Its Slack app's two keys.
+    public var slack: Slack?
     /// The revision the Mac's copy is from: refused (CONFLICT) when the agent changed itself up there since.
     public var baseRevision: Int?
-    public init(ref: ContainerRef, definition: JSONValue, instructions: String, memory: [CloudMemory]? = nil, reminders: [JSONValue]? = nil, telegram: Telegram? = nil, baseRevision: Int? = nil) { self.ref = ref; self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram; self.baseRevision = baseRevision }
+    public init(ref: ContainerRef, definition: JSONValue, instructions: String, memory: [CloudMemory]? = nil, reminders: [JSONValue]? = nil, telegram: Telegram? = nil, slack: Slack? = nil, baseRevision: Int? = nil) { self.ref = ref; self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram; self.slack = slack; self.baseRevision = baseRevision }
 }
 
 /// The result of `agents.deploy`.
@@ -609,14 +629,21 @@ public struct AgentsExportResult: Codable, Sendable, Hashable {
         public var token: String
         public init(token: String) { self.token = token }
     }
+    public struct Slack: Codable, Sendable, Hashable {
+        public var bot: String
+        public var app: String
+        public init(bot: String, app: String) { self.bot = bot; self.app = app }
+    }
     public var definition: JSONValue
     public var instructions: String
     public var memory: [CloudMemory]
     public var reminders: [JSONValue]
     public var telegram: Telegram?
+    /// Its Slack app's two keys.
+    public var slack: Slack?
     /// Each person's conversation there; a Worker from before 2026-12-14 sends none (the Mac keeps it as text).
     public var conversations: [CarriedConversation]?
-    public init(definition: JSONValue, instructions: String, memory: [CloudMemory], reminders: [JSONValue], telegram: Telegram? = nil, conversations: [CarriedConversation]? = nil) { self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram; self.conversations = conversations }
+    public init(definition: JSONValue, instructions: String, memory: [CloudMemory], reminders: [JSONValue], telegram: Telegram? = nil, slack: Slack? = nil, conversations: [CarriedConversation]? = nil) { self.definition = definition; self.instructions = instructions; self.memory = memory; self.reminders = reminders; self.telegram = telegram; self.slack = slack; self.conversations = conversations }
 }
 
 /// The params of `agents.files.delete`.
@@ -1261,7 +1288,7 @@ public struct AutomationChange: Codable, Sendable, Hashable {
 
 /// Where an automation's result goes (docs/spec/27).
 public enum AutomationDelivery: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-    case chat, telegram, conversation, quiet
+    case chat, telegram, slack, conversation, quiet
     public var description: String { rawValue }
 }
 
@@ -1621,6 +1648,159 @@ public struct ChangesResult: Codable, Sendable, Hashable {
 public enum ChangesSince: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
     case session, turn
     public var description: String { rawValue }
+}
+
+public enum ChannelKind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case telegram, slack
+    public var description: String { rawValue }
+}
+
+public struct ChannelStatus: Codable, Sendable, Hashable, Identifiable {
+    public struct Broken: Codable, Sendable, Hashable {
+        public var at: String
+        public var why: String
+        public init(at: String, why: String) { self.at = at; self.why = why }
+    }
+    public var id: ChannelKind
+    public var name: String
+    public var connected: Bool
+    public var paired: Bool
+    public var place: String?
+    public var approve: Bool
+    public var broken: Broken?
+    public var refused: [RefusedPerson]
+    public init(id: ChannelKind, name: String, connected: Bool, paired: Bool, place: String? = nil, approve: Bool, broken: Broken? = nil, refused: [RefusedPerson]) { self.id = id; self.name = name; self.connected = connected; self.paired = paired; self.place = place; self.approve = approve; self.broken = broken; self.refused = refused }
+}
+
+/// The params of `channels.approve`.
+public struct ChannelsApproveParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public var channel: ChannelKind
+    public var on: Bool
+    public init(agent: String, channel: ChannelKind, on: Bool) { self.agent = agent; self.channel = channel; self.on = on }
+}
+
+/// The notification of `channels.changed`.
+public struct ChannelsChangedNotification: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public init(agent: String) { self.agent = agent }
+}
+
+/// The params of `channels.disconnect`.
+public struct ChannelsDisconnectParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public var channel: ChannelKind
+    public init(agent: String, channel: ChannelKind) { self.agent = agent; self.channel = channel }
+}
+
+/// The params of `channels.letIn`.
+public struct ChannelsLetInParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public var channel: ChannelKind
+    public var person: String
+    public init(agent: String, channel: ChannelKind, person: String) { self.agent = agent; self.channel = channel; self.person = person }
+}
+
+/// The params of `channels.prefer`.
+public struct ChannelsPreferParams: Codable, Sendable, Hashable {
+    public enum Channel: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case inapp, telegram, slack
+        public var description: String { rawValue }
+    }
+    /// The agent's id
+    public var agent: String
+    public var channel: Channel
+    public init(agent: String, channel: Channel) { self.agent = agent; self.channel = channel }
+}
+
+/// The params of `channels.slackCancel`.
+public struct ChannelsSlackCancelParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public init(agent: String) { self.agent = agent }
+}
+
+/// The params of `channels.slackCode`.
+public struct ChannelsSlackCodeParams: Codable, Sendable, Hashable {
+    public var code: String
+    public init(code: String) { self.code = code }
+}
+
+/// The params of `channels.slackKeys`.
+public struct ChannelsSlackKeysParams: Codable, Sendable, Hashable {
+    public struct Keys: Codable, Sendable, Hashable {
+        public var bot: String
+        public var app: String
+        public init(bot: String, app: String) { self.bot = bot; self.app = app }
+    }
+    /// The agent's id
+    public var agent: String
+    public var keys: Keys?
+    public var owner: String?
+    public init(agent: String, keys: Keys? = nil, owner: String? = nil) { self.agent = agent; self.keys = keys; self.owner = owner }
+}
+
+/// The result of `channels.slackKeys`.
+public struct ChannelsSlackKeysResult: Codable, Sendable, Hashable {
+    public var workspace: String
+    public var code: String?
+    public var until: String?
+    public init(workspace: String, code: String? = nil, until: String? = nil) { self.workspace = workspace; self.code = code; self.until = until }
+}
+
+/// The params of `channels.slackMake`.
+public struct ChannelsSlackMakeParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public var team: String
+    public init(agent: String, team: String) { self.agent = agent; self.team = team }
+}
+
+/// The result of `channels.slackMake`.
+public struct ChannelsSlackMakeResult: Codable, Sendable, Hashable {
+    public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case connected, waiting
+        public var description: String { rawValue }
+    }
+    public var state: State
+    public var workspace: String
+    public init(state: State, workspace: String) { self.state = state; self.workspace = workspace }
+}
+
+/// The params of `channels.slackPage`.
+public struct ChannelsSlackPageParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public init(agent: String) { self.agent = agent }
+}
+
+/// The result of `channels.slackPage`.
+public struct ChannelsSlackPageResult: Codable, Sendable, Hashable {
+    public var url: String
+    public init(url: String) { self.url = url }
+}
+
+/// The result of `channels.slackSignIn`.
+public struct ChannelsSlackSignInResult: Codable, Sendable, Hashable {
+    public var line: String
+    public init(line: String) { self.line = line }
+}
+
+/// The params of `channels.slackSignOut`.
+public struct ChannelsSlackSignOutParams: Codable, Sendable, Hashable {
+    public var team: String
+    public init(team: String) { self.team = team }
+}
+
+/// The params of `channels.status`.
+public struct ChannelsStatusParams: Codable, Sendable, Hashable {
+    /// The agent's id
+    public var agent: String
+    public init(agent: String) { self.agent = agent }
 }
 
 /// A snapshot of the working tree before a turn changed files (Build, docs/spec/05-build §7).
@@ -2775,7 +2955,7 @@ public struct EndpointsDetectResult: Codable, Sendable, Hashable {
 /// Notes… on the Mac), `computer`. Absent `tools`: an engine from before K4.
 public struct EngineCapabilities: Codable, Sendable, Hashable {
     public enum Tool: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case web, apps, browser, files, macApps = "mac-apps", computer
+        case web, apps, browser, files, macApps = "mac-apps", computer, slack
         public var description: String { rawValue }
     }
     public var runtimes: [ContainerKind]
@@ -6367,6 +6547,12 @@ public struct RefParams: Codable, Sendable, Hashable {
     public init(ref: ContainerRef) { self.ref = ref }
 }
 
+public struct RefusedPerson: Codable, Sendable, Hashable {
+    public var person: String
+    public var name: String
+    public init(person: String, name: String) { self.person = person; self.name = name }
+}
+
 /// The params of `sessions.rename`.
 public struct RenameParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
@@ -7464,6 +7650,13 @@ public struct SkillsResult: Codable, Sendable, Hashable {
     public init(skills: [SkillInfo]) { self.skills = skills }
 }
 
+public struct SlackWorkspace: Codable, Sendable, Hashable {
+    public var team: String
+    public var workspace: String
+    public var `as`: String
+    public init(team: String, workspace: String, as: String) { self.team = team; self.workspace = workspace; self.`as` = `as` }
+}
+
 public struct Snapshot: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public var items: [TimelineItem]
@@ -8185,8 +8378,10 @@ public struct UserItem: Codable, Sendable, Hashable, Identifiable {
     public var text: String
     public var attachments: [AttachmentInfo]?
     public var branch: BranchInfo?
-    public init(id: String, at: String, text: String, attachments: [AttachmentInfo]? = nil, branch: BranchInfo? = nil) { self.id = id; self.at = at; self.text = text; self.attachments = attachments; self.branch = branch }
-    private enum CodingKeys: String, CodingKey { case id, at, text, attachments, branch, kind }
+    /// The channel it was written on ("Slack"); none in Piopio.
+    public var via: String?
+    public init(id: String, at: String, text: String, attachments: [AttachmentInfo]? = nil, branch: BranchInfo? = nil, via: String? = nil) { self.id = id; self.at = at; self.text = text; self.attachments = attachments; self.branch = branch; self.via = via }
+    private enum CodingKeys: String, CodingKey { case id, at, text, attachments, branch, via, kind }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
@@ -8194,6 +8389,7 @@ public struct UserItem: Codable, Sendable, Hashable, Identifiable {
         self.text = try c.decode(String.self, forKey: .text)
         self.attachments = try c.decodeIfPresent([AttachmentInfo].self, forKey: .attachments)
         self.branch = try c.decodeIfPresent(BranchInfo.self, forKey: .branch)
+        self.via = try c.decodeIfPresent(String.self, forKey: .via)
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -8203,6 +8399,7 @@ public struct UserItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(self.text, forKey: .text)
         try c.encodeIfPresent(self.attachments, forKey: .attachments)
         try c.encodeIfPresent(self.branch, forKey: .branch)
+        try c.encodeIfPresent(self.via, forKey: .via)
     }
 }
 
@@ -8372,6 +8569,18 @@ public enum ProtocolTypes {
         "browser.setSite": SetSiteParams.self,
         "browser.sites": Empty.self,
         "catalog.search": SearchParams.self,
+        "channels.approve": ChannelsApproveParams.self,
+        "channels.disconnect": ChannelsDisconnectParams.self,
+        "channels.letIn": ChannelsLetInParams.self,
+        "channels.prefer": ChannelsPreferParams.self,
+        "channels.slackCancel": ChannelsSlackCancelParams.self,
+        "channels.slackCode": ChannelsSlackCodeParams.self,
+        "channels.slackKeys": ChannelsSlackKeysParams.self,
+        "channels.slackMake": ChannelsSlackMakeParams.self,
+        "channels.slackPage": ChannelsSlackPageParams.self,
+        "channels.slackSignIn": Empty.self,
+        "channels.slackSignOut": ChannelsSlackSignOutParams.self,
+        "channels.status": ChannelsStatusParams.self,
         "cloud.backup": CloudBackupParams.self,
         "cloud.cancel": Empty.self,
         "cloud.cancelSignIn": Empty.self,
@@ -8690,6 +8899,18 @@ public enum ProtocolTypes {
         "browser.setSite": Empty.self,
         "browser.sites": BrowserSitesResult.self,
         "catalog.search": SearchResults.self,
+        "channels.approve": Empty.self,
+        "channels.disconnect": Empty.self,
+        "channels.letIn": Empty.self,
+        "channels.prefer": Empty.self,
+        "channels.slackCancel": Empty.self,
+        "channels.slackCode": SlackWorkspace.self,
+        "channels.slackKeys": ChannelsSlackKeysResult.self,
+        "channels.slackMake": ChannelsSlackMakeResult.self,
+        "channels.slackPage": ChannelsSlackPageResult.self,
+        "channels.slackSignIn": ChannelsSlackSignInResult.self,
+        "channels.slackSignOut": Empty.self,
+        "channels.status": AgentChannels.self,
         "cloud.backup": CloudBackupResult.self,
         "cloud.cancel": Empty.self,
         "cloud.cancelSignIn": Empty.self,
@@ -8962,6 +9183,7 @@ public enum ProtocolTypes {
         "browser.liveFrame": BrowserLiveFrameNotification.self,
         "budget.changed": BudgetChanged.self,
         "catalog.changed": CatalogChanged.self,
+        "channels.changed": ChannelsChangedNotification.self,
         "cloud.auth": CloudAuthNotification.self,
         "cloud.operation": CloudOperationNotification.self,
         "connectors.auth": ConnectorAuthNotification.self,

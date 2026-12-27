@@ -5,6 +5,7 @@
  */
 import type { TaskWork } from "../task-changes.js";
 import type { ApprovalMode, ContainerRef, ModelRef, SessionSummary } from "@piopio/protocol";
+import type { AgentDefinition } from "@piopio/runtime";
 import type { Automation } from "../automations/model.js";
 import type { Segment } from "../runtimes/segments.js";
 import type { StationKind } from "../factories/model.js";
@@ -12,6 +13,9 @@ import type { QueuedMessage } from "./turn-marks.js";
 
 /** What the usage ledger calls a temporary chat. */
 export const TEMPORARY_TITLE = "Temporary chat";
+
+/** What an agent has of Slack, kept here while it's in a cloud that doesn't have it (docs/spec/63 §5.6). */
+export type KeptSlack = { entry: NonNullable<NonNullable<AgentDefinition["channels"]>["slack"]>; people: Record<string, string>; preferred: string[] };
 
 export type CatalogEntry = SessionSummary & {
 	thinking?: string;
@@ -62,7 +66,7 @@ export type CatalogEntry = SessionSummary & {
 	 * the cloud couldn't reach its own model, so it uses another there; the Mac's comes back with it. `timezone`: it has
 	 * none of its own, so it went up with this Mac's, which its definition here doesn't keep.
 	 */
-	cloud?: { deployedAt: string; parked?: Automation[]; revision?: number; model?: { mac: string; cloud: string }; timezone?: string };
+	cloud?: { deployedAt: string; parked?: Automation[]; revision?: number; model?: { mac: string; cloud: string }; timezone?: string; slack?: KeptSlack };
 	/**
 	 * On a Piopio Server (docs/spec/33): an agent it hosts for a Mac. `revision` counts its definition's changes, and
 	 * `changedBy` says whose the last one was (the Mac's, or the agent's own here, which the Mac reads in).

@@ -58,6 +58,7 @@ export const AGENT_TOOL_ACCESS: Readonly<Record<string, ToolAccess>> = {
 	report_problem: OWNER,
 	ask_owner: BOTH,
 	set_up: OWNER,
+	offer_channel: OWNER,
 	read_file: OWNER,
 	list_files: OWNER,
 	note_file: OWNER,
@@ -425,6 +426,24 @@ export class Safety {
 		return this.settle(asked.id, "expired");
 	}
 
+	/**
+	 * Asks the owner about something no call waits on (someone who wants to talk with the agent, 63 CN6): the same
+	 * request, in their chat, on Home and in Needs you. The one still waiting under `key`, when there is one.
+	 */
+	async about(conversationId: ConversationId, asked: { key: string; tool: string; args: JsonObject; title: string; ask: ApprovalAsk }): Promise<Approval> {
+		const now = this.host.now();
+		const waiting = (await this.host.read()).approvals?.find((a) => a.key === asked.key && a.tool === asked.tool && a.status === "pending");
+		if (waiting && waiting.expiresAt > now) return waiting;
+		if (waiting) await this.settle(waiting.id, "expired");
+		const id = `apr_${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+		const from = `person:${this.owner?.id ?? "owner"}`;
+		const created: Approval = { id, conversationId: String(conversationId), callId: `${asked.tool}:${id}`, tool: asked.tool, args: asked.args, title: asked.title, ask: asked.ask, from, key: asked.key, rule: asked.tool, requestedAt: this.iso(now), expiresAt: now + 30 * DAY, status: "pending" };
+		await this.host.write((s) => void (s.approvals = [...(s.approvals ?? []), created].slice(-MAX_KEPT)));
+		await this.inbox({ kind: "approval", title: `${this.def.name} · needs your OK`, body: created.title, needsYou: true, approvalId: id, conversation: from });
+		this.host.onApproval?.(created);
+		return created;
+	}
+
 	/** Whether "Always allow" remembers this key. */
 	async allows(key: string): Promise<boolean> {
 		return remembers(await this.host.read(), key);
@@ -510,7 +529,12 @@ export class Safety {
 		const ask = decision.approve ? decision.ask : undefined;
 		// A draft's changes are in the draft: its call goes as it was, and still counts as changed.
 		const args = decision.args ?? (ask ? (current.editedArgs ?? current.args) : undefined);
-		if (!current.taskId) return this.settle(approvalId, status, args, decision.reason, undefined, ask);
+		if (!current.taskId) {
+			const settled = await this.settle(approvalId, status, args, decision.reason, undefined, ask);
+			// Nothing waits on it (`about`): it's done with the answer.
+			if (settled.status === "approved" && current.callId === `${current.tool}:${current.id}`) this.host.onEnded?.(settled, "done");
+			return settled;
+		}
 		// A parked call: the decision and the signal that wakes it go in one commit. A call that's gone (stopped
 		// meanwhile) can't be answered.
 		let gone = false;
@@ -687,8 +711,8 @@ function hostOf(url: unknown): string | undefined {
 	}
 }
 
-/** Sending an email (Outlook's tool, and Gmail's as agents know them) or deleting an event asks every time (docs/spec/12 §1). */
-const EVERY_TIME: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward", "calendar_delete_event"]);
+/** Sending an email (Outlook's tool, and Gmail's as agents know them) or deleting an event asks every time (docs/spec/12 §1); so does someone new (63 CN6). */
+const EVERY_TIME: ReadonlySet<string> = new Set(["mail_send", "gmail_send_message", "gmail_reply", "gmail_forward", "calendar_delete_event", "let_in"]);
 
 /** Creating or changing an event: with guests it's an invitation, which counts as sending (docs/spec/12 §1). */
 export const EVENT_CHANGES: ReadonlySet<string> = new Set(["calendar_create_event", "calendar_update_event"]);

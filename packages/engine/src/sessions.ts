@@ -62,7 +62,7 @@ import type { ChatResources } from "./tools/chat-resources.js";
 import { AgentRuntime, type AgentOpenOptions } from "./runtimes/agent.js";
 import { writingExtension } from "./tools/writing.js";
 import { durableVisualsExtension, visualChecker, type VisualCheck } from "./tools/visuals.js";
-import { budgetIntro, fieldsText, placeExtension } from "@piopio/runtime";
+import { budgetIntro, fieldsText, placeExtension, reachedOn } from "@piopio/runtime";
 import type { AgentFiles } from "./agent-files.js";
 import { AgentFileStore } from "./agent-file-store.js";
 import type { AppServices } from "./app-services.js";
@@ -1863,7 +1863,7 @@ export class Sessions {
 	private automationsBridge(entry: CatalogEntry) {
 		return {
 			service: this.automations!,
-			agents: () => this.agents.agentList().map((a) => ({ id: a.id, name: a.name, telegram: Boolean(a.definition.channels?.telegram) })),
+			agents: () => this.agents.agentList().map((a) => ({ id: a.id, name: a.name, channels: reachedOn(a.definition) })),
 			project: () => this.projectOf(entry),
 		};
 	}
@@ -2480,8 +2480,11 @@ export class Sessions {
 					},
 				},
 				...(this.channels ? { channels: this.channels.for(id) } : {}),
-				// An automation whose result goes to Telegram sends there even when the chat is where they usually talk.
-				resultChannel: (from) => (automations?.runOf({ agent: id, agentRun: from })?.automation?.result === "telegram" ? "telegram" : undefined),
+				// An automation whose result goes to Telegram or Slack sends there even when the chat is where they usually talk.
+				resultChannel: (from) => {
+					const result = automations?.runOf({ agent: id, agentRun: from })?.automation?.result;
+					return result === "telegram" || result === "slack" ? result : undefined;
+				},
 				...(this.hookUrl ? { watchUrl: (watchId: string) => this.hookUrl!(id, watchId) } : {}),
 				onWatches: () => void this.watchers?.sync().catch(() => undefined),
 				updateSelf: (change) => this.agents.updateAgentSelf(id, change),

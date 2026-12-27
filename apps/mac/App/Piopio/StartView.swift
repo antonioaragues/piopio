@@ -1010,7 +1010,7 @@ private struct AgentStart: View {
                     Text("Notifies you in Piopio")
                 }
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.horizontal, 6)
-                .help("It writes to you here, with a Mac notification. To talk on Telegram, paste a bot token from @BotFather in its chat.")
+                .help("It writes to you here, with a Mac notification. To talk on Telegram or Slack too, open its Setup once it's made.")
                 if engine.cloudConnected {
                     Menu {
                         Button { inCloud = false } label: { Label("This Mac", systemImage: inCloud ? "" : "checkmark") }

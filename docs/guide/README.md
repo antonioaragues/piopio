@@ -18,5 +18,6 @@ How to set Piopio up and work with it.
 
 ## Go further
 
-- [Connect your apps](connect-your-apps.md): your calendar, your mail, Telegram and other tools.
+- [Connect your apps](connect-your-apps.md): your calendar, your mail and other tools.
+- [Talk to an agent on Telegram or Slack](channels.md): write to it from your phone or your company’s Slack, and let your team write to it.
 - [Keep working with your Mac off](server.md): move agents and conversations to a server or a Cloudflare account of yours.

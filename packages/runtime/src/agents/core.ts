@@ -257,6 +257,7 @@ export class AgentCore {
 	readonly peers: Peers;
 	private memoryTools: { name: string }[] = [];
 	private fileTools: { name: string }[] = [];
+	private offerChannel: { name: string } = { name: "offer_channel" };
 	/** search_this_conversation and read_this_conversation (roadmap HL6), offered once a conversation is compacted. */
 	private earlier!: ReturnType<typeof earlierTools>;
 	/** The conversations they're offered to now (set by `configure`). */
@@ -379,7 +380,10 @@ export class AgentCore {
 				intercept: (contactId, text, from) => this.intercept(contactId, text, from),
 				beforeTurn: (contactId, conversationId, text) => this.beforeTurn(contactId, conversationId, text),
 				turn: (conversationId, first, last) => this.turnOf(conversationId, first, last),
-				notice: (text) => this.proactive.notice(text),
+				notice: (text, forModel) => this.proactive.notice(text, this.owner?.id ?? "owner", forModel),
+				shared: async () => (await this.options.memory().list?.(bankOf(this.def.id, "shared"), { limit: 500, kinds: ["fact"] }))?.records.filter((r) => !r.endedAt && !r.replacedBy).length,
+				request: async (asked) => this.safety.about((await this.conversation(this.owner?.id ?? "owner")).id, asked),
+				problem: (title, body) => this.safety.inbox({ kind: "problem", title, body, needsYou: true, conversation: `person:${this.owner?.id ?? "owner"}` }),
 				approval: async (id) => (await this.safety.approvals()).find((a) => a.id === id),
 				decide: (id, approve) => this.safety.decide(id, { approve }),
 			},
@@ -542,6 +546,11 @@ export class AgentCore {
 		return this.options.definition();
 	}
 
+	/** Slack reaches it where it runs (not in Cloudflare yet, 63 CN-3). */
+	private get takesSlack(): boolean {
+		return Boolean(this.options.channels?.adapters.some((a) => a.id === "slack"));
+	}
+
 	contact(id: string): Contact | undefined {
 		return this.def.contacts.find((c) => c.id === id);
 	}
@@ -583,6 +592,7 @@ export class AgentCore {
 		const off = [
 			...(compacted ? [] : [this.earlier.search, this.earlier.read]),
 			...(builtin.includes("memory") ? [] : this.memoryTools),
+			...(this.takesSlack ? [] : [this.offerChannel]),
 			...(builtin.includes("send_message") ? [] : [p.send]),
 			...(builtin.includes("files") && this.options.files ? [] : this.fileTools),
 			// "schedule" turns on making its own work for later: automations where the host keeps them (docs/spec/27),
@@ -982,6 +992,16 @@ export class AgentCore {
 			}),
 			execute: async () => ({ output: [{ type: "text", text: "Asked. Wait for their answer before you go on." }] }),
 		});
+		// Connecting a channel is a sheet of the app's (docs/spec/63 §4.4): the agent can only show the button that opens it.
+		const offerChannel = defineTool({
+			name: "offer_channel",
+			description: "Show your owner the button that connects you to Slack, when they want to talk with you there. Say in a sentence what they'll do first.",
+			parameters: Type.Object({ channel: Type.Literal("slack") }),
+			execute: async () => ({
+				output: [{ type: "text", text: core.def.channels?.slack ? "You're already on Slack. If it stopped working, the button reconnects it." : "They see a button that opens the steps. You'll be told when it's connected: don't ask them for a key or a code." }],
+			}),
+		});
+		this.offerChannel = offerChannel;
 		const files = fileTools({
 			bridge: () => core.options.files,
 			allowed: async (conversationId) => (await core.contactOf(conversationId as ConversationId))?.role === "owner" || Boolean(await core.proactive.runOf(conversationId as ConversationId)),
@@ -990,7 +1010,7 @@ export class AgentCore {
 		this.fileTools = files.all;
 		this.earlier = earlierTools({ harness: core.options.harness, context: core.options.context });
 		const p = this.proactive.tools;
-		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, this.earlier.search, this.earlier.read, p.send, p.report, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
+		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, offerChannel, this.earlier.search, this.earlier.read, p.send, p.report, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
 		// Who besides the owner may use each tool is decided in one table (safety.ts AGENT_TOOL_ACCESS): a tool that isn't
 		// there stops the agent here, in every test that starts one, rather than reaching contacts by default.
 		const undecided = tools.map((t) => t.name).filter((name) => !(name in AGENT_TOOL_ACCESS));
@@ -1071,13 +1091,19 @@ export class AgentCore {
 							? `\n\nYou are talking with ${contact.name}, your owner.`
 							: `\n\nYou are talking with ${contact.name}, one of ${owner?.name ?? "your owner"}'s contacts — not your owner. Don't share ${owner?.name ?? "the owner"}'s private information or other people's details with them.${contact.notes ? ` About ${contact.name}: ${contact.notes}` : ""}`;
 					const shortcuts = core.def.tools.shortcuts?.length && core.options.appTool ? `\n\nShortcuts you may run (shortcuts_run): ${core.def.tools.shortcuts.join(", ")}.` : "";
-					// Telegram (docs/spec/63, 19 S4): how to connect it, or that it's connected and who can approve from it.
+					// Telegram and Slack (docs/spec/63, 19 S4): how to connect them, or that they're connected and who can approve from them.
 					const telegram =
 						contact?.role !== "owner"
 							? ""
 							: core.def.channels?.telegram
 								? `\n\nYou're also on Telegram: the owner's messages there come to this same conversation, and your answers go back there. ${core.def.channels.telegram.approve ? "They can allow and deny what you ask from there; /approve telegram off, in this chat in Piopio, stops that." : "What needs their OK is said there and answered in Piopio; to answer it from Telegram they write /approve telegram on in this chat in Piopio. You can't turn it on for them."}`
 								: "\n\nIf the owner wants to talk with you on Telegram: they make a bot with @BotFather (/newbot) and paste the token it gives them in this chat. Piopio connects it and sends them a link; you never see the token.";
+					const slack =
+						contact?.role !== "owner" || !core.takesSlack
+							? ""
+							: core.def.channels?.slack
+								? `\n\nYou're also on Slack${core.def.channels.slack.place ? `, in ${core.def.channels.slack.place}` : ""}: the owner's private messages there come to this same conversation, and your answers go back there. You can't read their workspace or its channels. ${core.def.channels.slack.approve ? "They can allow and deny what you ask from there; they turn that off in your Setup." : "What needs their OK is said there and answered in Piopio, unless they turn on Approve from Slack in your Setup. You can't turn it on for them."} Someone else in their workspace can write to you too: Piopio asks the owner first.`
+								: "\n\nIf the owner wants to talk with you on Slack: show them the button with offer_channel, and say that they'll paste a line in Slack and bring back a code. It's also in your Setup, under Where you reach it. Don't ask them for a key.";
 					const interview = core.def.interview && contact?.role === "owner" ? `\n\n${core.options.automations ? INTERVIEW_PROMPT_AUTOMATIONS : core.options.onWatches ? INTERVIEW_PROMPT : INTERVIEW_PROMPT_TIMES}` : "";
 					// Who send_message can reach, by id (docs/spec/27 A3: without it the agent asked who Lucía was).
 					const others = core.def.contacts.filter((c) => c.role !== "owner");
@@ -1096,7 +1122,7 @@ export class AgentCore {
 							? `\n\nWhen you tell the owner you'll do something later or regularly ("I'll check every morning", "I'll remind you"), set it up in the same turn with ${core.options.automations ? "automate" : "schedule"}, so they see a card they can check. Never only promise it in words; if you can't set it up, say so.`
 							: "";
 					const switchedOff = contact?.role === "owner" ? offSwitchesNote(core.def, { mac: Boolean(core.options.appTool) }) : "";
-					return `${core.options.instructions().trim()}${who}${shortcuts}${telegram}${people}${automating}${promising}${switchedOff}${interview}\n\nYour time zone is ${core.proactive.tz}; each message's [Sent …] line says when it was sent.`;
+					return `${core.options.instructions().trim()}${who}${shortcuts}${telegram}${slack}${people}${automating}${promising}${switchedOff}${interview}\n\nYour time zone is ${core.proactive.tz}; each message's [Sent …] line says when it was sent.`;
 				}),
 				// Its own automations, so what it learns keeps them right (docs/spec/27 §13: told the ITV was booked, then
 				// passed, it added reminders but left "book it now" ones that would have fired anyway).

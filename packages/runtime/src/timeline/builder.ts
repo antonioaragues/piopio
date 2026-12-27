@@ -83,7 +83,8 @@ export class TimelineBuilder {
 			const id = idOf(i, m);
 			if (m.role === "user") {
 				const attachments = (m as { attachments?: AttachmentInfo[] }).attachments;
-				this.push({ kind: "user", id, at: iso(m.timestamp as number | undefined), text: contentText(m.content as string | PiContentBlock[]), ...(attachments?.length ? { attachments } : {}) });
+				const via = (m as { via?: string }).via;
+				this.push({ kind: "user", id, at: iso(m.timestamp as number | undefined), text: contentText(m.content as string | PiContentBlock[]), ...(attachments?.length ? { attachments } : {}), ...(via ? { via } : {}) });
 			} else if (m.role === "assistant") {
 				const a = m as Extract<PiMessage, { role: "assistant" }>;
 				this.push(this.assistantItem(id, a));
@@ -187,9 +188,9 @@ export class TimelineBuilder {
 		if (item?.kind === "assistant" && item.parts.some((p) => p.type === "thinking")) item.thinkingMs = ms;
 	}
 
-	user(id: string, text: string, at?: number, attachments?: AttachmentInfo[]): void {
+	user(id: string, text: string, at?: number, attachments?: AttachmentInfo[], via?: string): void {
 		if (this.index.has(id)) return;
-		const item: TimelineItem = { kind: "user", id, at: iso(at), text, ...(attachments?.length ? { attachments } : {}) };
+		const item: TimelineItem = { kind: "user", id, at: iso(at), text, ...(attachments?.length ? { attachments } : {}), ...(via ? { via } : {}) };
 		this.push(item);
 		this.pending.push({ type: "item.added", item: structuredClone(item) });
 	}

@@ -5,11 +5,11 @@
  * the words for them; `service.ts` keeps, fires and watches them.
  */
 import type { TimelineItem } from "@piopio/protocol";
-import { nextFire, parseLocal, passedText } from "@piopio/runtime";
+import { CHANNEL_NAMES, type ChannelId, nextFire, parseLocal, passedText } from "@piopio/runtime";
 
 export type Trigger = "time" | "folder" | "email" | "webhook";
-/** Where a run's result goes (AU7). An agent: its chat with you, Telegram, or only if it needs you. Piopio: a conversation, or only if it needs you. */
-export type ResultTo = "chat" | "telegram" | "conversation" | "quiet";
+/** Where a run's result goes (AU7). An agent: its chat with you, Telegram, Slack, or only if it needs you. Piopio: a conversation, or only if it needs you. */
+export type ResultTo = "chat" | ChannelId | "conversation" | "quiet";
 export type RunStatus = "running" | "done" | "quiet" | "waiting" | "skipped" | "failed" | "interrupted";
 
 export type Automation = {
@@ -170,7 +170,7 @@ export function nameOf(prompt: string): string {
 /** "Every Monday at 09:00, ask Rita to …, and tell me on Telegram." The sentence the app shows (27 §3). */
 export function resultLabel(result: ResultTo, runner: { piopio: boolean; name: string }, project?: string): string {
 	if (result === "quiet") return "Only if it needs you";
-	if (result === "telegram") return "Telegram";
+	if (result === "telegram" || result === "slack") return CHANNEL_NAMES[result];
 	if (runner.piopio) return project ? `A conversation in ${project}` : "A new conversation";
 	return `${runner.name}’s chat`;
 }

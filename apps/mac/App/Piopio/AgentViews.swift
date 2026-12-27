@@ -132,6 +132,9 @@ struct AgentPage: View {
     @State private var moving = false
     @State private var moved: [String]?
     @State private var noCloud = false
+    /// From its chat: connecting Slack, and what its shared memory holds.
+    @State private var connectingSlack = false
+    @State private var showingShared = false
     /// Run now failed: why.
     @State private var problem: String?
     /// Its browser's width, shared with chats' (docs/spec/22 §5); the chat beside it keeps at least 380pt.
@@ -199,6 +202,8 @@ struct AgentPage: View {
             openSearchTarget()
             // PIOPIO_DEMO_SETUP_SECTION=<section>: captures open Setup there.
             if let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_SETUP_SECTION"] { setupSection = demo; tab = .setup }
+            // PIOPIO_DEMO_SLACK=<page>[:<steps done>] (captures): the sheet that connects Slack, there; "shared": its shared memory.
+            if DebugAutomation.enabled, let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_SLACK"] { if demo == "shared" { showingShared = true } else { connectingSlack = true } }
         }
         .onChange(of: engine.searchTarget?.id) { _, _ in openSearchTarget() }
         // It comes alive (design 5a-3): its avatar and colour arrive with a soft ring, here and in the sidebar at once.
@@ -207,6 +212,16 @@ struct AgentPage: View {
             withAnimation(.spring(duration: 0.5, bounce: 0.35)) { alive = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation(.easeOut(duration: 0.6)) { alive = false } }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .transcriptOffer)) { note in
+            guard note.object as? String == summary.ref.id else { return }
+            switch note.userInfo?["kind"] as? String {
+            case "connect-slack": connectSlack()
+            case "shared-memory": showingShared = true
+            default: break
+            }
+        }
+        .sheet(isPresented: $connectingSlack) { ConnectSlackSheet(engine: engine, summary: summary) }
+        .sheet(isPresented: $showingShared) { SharedMemorySheet(engine: engine, summary: summary) }
         .onReceive(NotificationCenter.default.publisher(for: .openAgentRun)) { note in
             guard let id = note.object as? String else { return }
             conversation = id
@@ -256,6 +271,12 @@ struct AgentPage: View {
         tab = .chat
     }
 
+    /// The sheet; its Setup when there's nothing left to connect.
+    private func connectSlack() {
+        let slack = engine.channels[summary.ref.id]?.channel(.slack)
+        if let slack, slack.connected, slack.paired, slack.broken == nil { setupSection = "Where you reach it"; tab = .setup } else { connectingSlack = true }
+    }
+
     private var inCloud: Bool { summary.agent?.location == .cloud }
 
     private var watching: Bool { BrowserCenter.shared.openPanels.contains(summary.ref.id) }
@@ -303,6 +324,7 @@ struct AgentPage: View {
 
     private func load() async {
         people = await engine.agentPeople(summary.ref)
+        await engine.loadChannels(summary.ref.id)
         runs = await engine.agentRuns(summary.ref)
         if let got = await engine.agentDefinition(summary.ref) {
             def = AgentDef(got.definition)
@@ -317,8 +339,16 @@ struct AgentPage: View {
         } else if let conversation, let person, person.role != .owner {
             AgentChat(engine: engine, ref: ContainerRef(kind: .agent, id: summary.ref.id, conversationId: conversation), simulated: person.name)
         } else {
-            AgentChat(engine: engine, ref: summary.ref, simulated: nil, accessory: identityCard)
+            AgentChat(engine: engine, ref: summary.ref, simulated: nil, accessory: identityCard ?? brokenChannel)
         }
+    }
+
+    /// Slack or Telegram stopped working: Telegram's key is pasted in this chat, so its way back is in Setup.
+    private var brokenChannel: AnyView? {
+        guard let broken = engine.channels[summary.ref.id]?.broken else { return nil }
+        return AnyView(ChannelBrokenCard(agent: summary.title, channel: broken) {
+            if broken.id == .slack { connectingSlack = true } else { setupSection = "Where you reach it"; tab = .setup }
+        })
     }
 
     /// Its card once it has set itself up by talking (design 5a-3), until you answer it.
@@ -434,6 +464,7 @@ struct AgentPage: View {
     private var statusLine: String {
         if summary.agent?.draft == true { return AgentQuickReplies.question(engine.thread(summary.ref).document.items) ?? "Learning its job" }
         if running { return "Working…" }
+        if let broken = engine.channels[summary.ref.id]?.broken { return "\(broken.name) isn't working" }
         if summary.agent?.status?.paused == true { return "Paused" }
         let next = engine.automations.filter { $0.runsAs == summary.ref.id && $0.enabled }.compactMap { a in a.next.map { (a.name, $0) } }.min { $0.1 < $1.1 }
         if let next { return "Next: \(next.0), \(MainSidebar.when(Date(timeIntervalSince1970: next.1 / 1000).ISO8601Format()))" }

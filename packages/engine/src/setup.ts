@@ -5,6 +5,7 @@
  * kept because it finds what's broken (a rejected key, a signed-out connector).
  */
 import type { CloudStatus, ConnectorInfo, McpServerInfo, ProviderInfo, SetupNode, SetupResult } from "@piopio/protocol";
+import { CHANNEL_NAMES, type ChannelId } from "@piopio/runtime";
 
 export type SetupAgent = {
 	id: string;
@@ -12,8 +13,8 @@ export type SetupAgent = {
 	avatar?: string;
 	cloud: boolean;
 	model: string;
-	/** A Telegram bot is set for it. */
-	telegram: boolean;
+	/** Where it's reached besides Piopio. */
+	channels: readonly ChannelId[];
 	paused: boolean;
 	/** Out of its monthly budget. */
 	overBudget: boolean;
@@ -49,13 +50,13 @@ export function setupMap(input: SetupInput): SetupResult {
 	const nodes: SetupNode[] = [];
 	const edges: SetupResult["edges"] = [];
 	const agentState = (a: SetupAgent): { state: SetupNode["state"]; reason?: string } =>
-		a.invalid ? { state: "needs_you", reason: a.invalid } : a.overBudget ? { state: "needs_you", reason: "out of budget this month" } : a.paused ? { state: "off", reason: "paused" } : !a.automations && !a.telegram && a.monthUsd === 0 ? { state: "unused" } : { state: "ok" };
+		a.invalid ? { state: "needs_you", reason: a.invalid } : a.overBudget ? { state: "needs_you", reason: "out of budget this month" } : a.paused ? { state: "off", reason: "paused" } : !a.automations && !a.channels.length && a.monthUsd === 0 ? { state: "unused" } : { state: "ok" };
 
 	// ── You ──
 	nodes.push({ id: "you:mac", column: "you", kind: "device", name: "This Mac", line: "the app and its windows", state: "ok" });
-	for (const a of input.agents.filter((x) => x.telegram)) {
-		nodes.push({ id: `channel:telegram:${a.id}`, column: "you", kind: "channel", name: "Telegram", line: `reaches ${a.name}`, state: "ok", open: { kind: "agent", id: a.id } });
-		edges.push({ from: `channel:telegram:${a.id}`, to: `agent:${a.id}` });
+	for (const { a, channel } of input.agents.flatMap((a) => a.channels.map((channel) => ({ a, channel })))) {
+		nodes.push({ id: `channel:${channel}:${a.id}`, column: "you", kind: "channel", name: CHANNEL_NAMES[channel], line: `reaches ${a.name}`, state: "ok", open: { kind: "agent", id: a.id } });
+		edges.push({ from: `channel:${channel}:${a.id}`, to: `agent:${a.id}` });
 	}
 
 	// ── Piopio ──
@@ -169,7 +170,7 @@ export function setupMap(input: SetupInput): SetupResult {
 			name: a.name,
 			runsOn: a.cloud ? ("cloud" as const) : ("mac" as const),
 			model: a.model,
-			reachesYouIn: a.telegram ? "Telegram and its chat" : "its chat",
+			reachesYouIn: [...a.channels.map((c) => CHANNEL_NAMES[c]), "its chat"].join(" and "),
 			...(a.nextRun ? { nextRun: a.nextRun } : {}),
 			monthUsd: a.monthUsd,
 			...(a.paused ? { paused: true } : {}),
@@ -182,7 +183,7 @@ export function setupMap(input: SetupInput): SetupResult {
 				name: x.name,
 				runsOn: x.cloud ? ("cloud" as const) : ("mac" as const),
 				...(agent ? { model: agent.model } : {}),
-				reachesYouIn: x.result === "telegram" ? "Telegram" : x.result === "quiet" ? "quietly, unless it needs you" : x.result === "conversation" ? "a conversation" : agent ? `${agent.name}'s chat` : "a conversation",
+				reachesYouIn: x.result === "telegram" || x.result === "slack" ? CHANNEL_NAMES[x.result] : x.result === "quiet" ? "quietly, unless it needs you" : x.result === "conversation" ? "a conversation" : agent ? `${agent.name}'s chat` : "a conversation",
 				...(x.nextRun ? { nextRun: x.nextRun } : {}),
 				monthUsd: x.monthUsd,
 				...(!x.enabled ? { paused: true } : {}),

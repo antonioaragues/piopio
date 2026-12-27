@@ -12,6 +12,11 @@
 			"agents.runNow",
 			"apps.refresh",
 			"automations.run",
+			"channels.slackCode",
+			"channels.slackKeys",
+			"channels.slackMake",
+			"channels.slackSignIn",
+			"channels.slackSignOut",
 			"cloud.backup",
 			"cloud.connect",
 			"cloud.disconnect",
@@ -174,6 +179,9 @@
 								}
 							},
 							"title": "BranchInfo"
+						},
+						"via": {
+							"type": "string"
 						}
 					},
 					"title": "UserItem"
@@ -3151,6 +3159,9 @@
 												}
 											},
 											"title": "BranchInfo"
+										},
+										"via": {
+											"type": "string"
 										}
 									},
 									"title": "UserItem"
@@ -5644,6 +5655,9 @@
 												}
 											},
 											"title": "BranchInfo"
+										},
+										"via": {
+											"type": "string"
 										}
 									},
 									"title": "UserItem"
@@ -8117,6 +8131,9 @@
 												}
 											},
 											"title": "BranchInfo"
+										},
+										"via": {
+											"type": "string"
 										}
 									},
 									"title": "UserItem"
@@ -11150,6 +11167,9 @@
 															}
 														},
 														"title": "BranchInfo"
+													},
+													"via": {
+														"type": "string"
 													}
 												},
 												"title": "UserItem"
@@ -14166,6 +14186,9 @@
 											}
 										},
 										"title": "BranchInfo"
+									},
+									"via": {
+										"type": "string"
 									}
 								},
 								"title": "UserItem"
@@ -18074,6 +18097,9 @@
 															}
 														},
 														"title": "BranchInfo"
+													},
+													"via": {
+														"type": "string"
 													}
 												},
 												"title": "UserItem"
@@ -20567,6 +20593,9 @@
 															}
 														},
 														"title": "BranchInfo"
+													},
+													"via": {
+														"type": "string"
 													}
 												},
 												"title": "UserItem"
@@ -23040,6 +23069,9 @@
 															}
 														},
 														"title": "BranchInfo"
+													},
+													"via": {
+														"type": "string"
 													}
 												},
 												"title": "UserItem"
@@ -26073,6 +26105,9 @@
 																		}
 																	},
 																	"title": "BranchInfo"
+																},
+																"via": {
+																	"type": "string"
 																}
 															},
 															"title": "UserItem"
@@ -45471,6 +45506,471 @@
 				}
 			}
 		},
+		"channels.status.params": {
+			"type": "object",
+			"required": [
+				"agent"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				}
+			}
+		},
+		"channels.status.result": {
+			"type": "object",
+			"required": [
+				"channels",
+				"preferred",
+				"workspaces"
+			],
+			"properties": {
+				"channels": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"connected",
+							"paired",
+							"approve",
+							"refused"
+						],
+						"properties": {
+							"id": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "telegram"
+									},
+									{
+										"type": "string",
+										"const": "slack"
+									}
+								],
+								"title": "ChannelKind"
+							},
+							"name": {
+								"type": "string"
+							},
+							"connected": {
+								"type": "boolean"
+							},
+							"paired": {
+								"type": "boolean"
+							},
+							"place": {
+								"type": "string"
+							},
+							"approve": {
+								"type": "boolean"
+							},
+							"broken": {
+								"type": "object",
+								"required": [
+									"at",
+									"why"
+								],
+								"properties": {
+									"at": {
+										"type": "string"
+									},
+									"why": {
+										"type": "string"
+									}
+								}
+							},
+							"refused": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"person",
+										"name"
+									],
+									"properties": {
+										"person": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									},
+									"title": "RefusedPerson"
+								}
+							}
+						},
+						"title": "ChannelStatus"
+					}
+				},
+				"preferred": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "inapp"
+						},
+						{
+							"type": "string",
+							"const": "telegram"
+						},
+						{
+							"type": "string",
+							"const": "slack"
+						}
+					]
+				},
+				"workspaces": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"team",
+							"workspace",
+							"as"
+						],
+						"properties": {
+							"team": {
+								"type": "string"
+							},
+							"workspace": {
+								"type": "string"
+							},
+							"as": {
+								"type": "string"
+							}
+						},
+						"title": "SlackWorkspace"
+					}
+				},
+				"waiting": {
+					"type": "string"
+				},
+				"noSlack": {
+					"type": "boolean"
+				}
+			},
+			"title": "AgentChannels"
+		},
+		"channels.slackSignIn.params": {
+			"type": "object",
+			"properties": {}
+		},
+		"channels.slackSignIn.result": {
+			"type": "object",
+			"required": [
+				"line"
+			],
+			"properties": {
+				"line": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.slackCode.params": {
+			"type": "object",
+			"required": [
+				"code"
+			],
+			"properties": {
+				"code": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.slackCode.result": {
+			"type": "object",
+			"required": [
+				"team",
+				"workspace",
+				"as"
+			],
+			"properties": {
+				"team": {
+					"type": "string"
+				},
+				"workspace": {
+					"type": "string"
+				},
+				"as": {
+					"type": "string"
+				}
+			},
+			"title": "SlackWorkspace"
+		},
+		"channels.slackSignOut.params": {
+			"type": "object",
+			"required": [
+				"team"
+			],
+			"properties": {
+				"team": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.slackSignOut.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"channels.slackMake.params": {
+			"type": "object",
+			"required": [
+				"agent",
+				"team"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				},
+				"team": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.slackMake.result": {
+			"type": "object",
+			"required": [
+				"state",
+				"workspace"
+			],
+			"properties": {
+				"state": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "connected"
+						},
+						{
+							"type": "string",
+							"const": "waiting"
+						}
+					]
+				},
+				"workspace": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.slackCancel.params": {
+			"type": "object",
+			"required": [
+				"agent"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				}
+			}
+		},
+		"channels.slackCancel.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"channels.slackPage.params": {
+			"type": "object",
+			"required": [
+				"agent"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				}
+			}
+		},
+		"channels.slackPage.result": {
+			"type": "object",
+			"required": [
+				"url"
+			],
+			"properties": {
+				"url": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.slackKeys.params": {
+			"type": "object",
+			"required": [
+				"agent"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				},
+				"keys": {
+					"type": "object",
+					"required": [
+						"bot",
+						"app"
+					],
+					"properties": {
+						"bot": {
+							"type": "string"
+						},
+						"app": {
+							"type": "string"
+						}
+					}
+				},
+				"owner": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.slackKeys.result": {
+			"type": "object",
+			"required": [
+				"workspace"
+			],
+			"properties": {
+				"workspace": {
+					"type": "string"
+				},
+				"code": {
+					"type": "string"
+				},
+				"until": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.disconnect.params": {
+			"type": "object",
+			"required": [
+				"agent",
+				"channel"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				},
+				"channel": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "telegram"
+						},
+						{
+							"type": "string",
+							"const": "slack"
+						}
+					],
+					"title": "ChannelKind"
+				}
+			}
+		},
+		"channels.disconnect.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"channels.approve.params": {
+			"type": "object",
+			"required": [
+				"agent",
+				"channel",
+				"on"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				},
+				"channel": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "telegram"
+						},
+						{
+							"type": "string",
+							"const": "slack"
+						}
+					],
+					"title": "ChannelKind"
+				},
+				"on": {
+					"type": "boolean"
+				}
+			}
+		},
+		"channels.approve.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"channels.prefer.params": {
+			"type": "object",
+			"required": [
+				"agent",
+				"channel"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				},
+				"channel": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "inapp"
+						},
+						{
+							"type": "string",
+							"const": "telegram"
+						},
+						{
+							"type": "string",
+							"const": "slack"
+						}
+					]
+				}
+			}
+		},
+		"channels.prefer.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"channels.letIn.params": {
+			"type": "object",
+			"required": [
+				"agent",
+				"channel",
+				"person"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				},
+				"channel": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "telegram"
+						},
+						{
+							"type": "string",
+							"const": "slack"
+						}
+					],
+					"title": "ChannelKind"
+				},
+				"person": {
+					"type": "string"
+				}
+			}
+		},
+		"channels.letIn.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"engine.hello.params": {
 			"type": "object",
 			"required": [
@@ -45587,6 +46087,10 @@
 									{
 										"type": "string",
 										"const": "computer"
+									},
+									{
+										"type": "string",
+										"const": "slack"
 									}
 								]
 							}
@@ -48198,6 +48702,9 @@
 											}
 										},
 										"title": "BranchInfo"
+									},
+									"via": {
+										"type": "string"
 									}
 								},
 								"title": "UserItem"
@@ -51263,6 +51770,9 @@
 													}
 												},
 												"title": "BranchInfo"
+											},
+											"via": {
+												"type": "string"
 											}
 										},
 										"title": "UserItem"
@@ -71557,6 +72067,10 @@
 									},
 									{
 										"type": "string",
+										"const": "slack"
+									},
+									{
+										"type": "string",
 										"const": "conversation"
 									},
 									{
@@ -71781,6 +72295,10 @@
 								{
 									"type": "string",
 									"const": "telegram"
+								},
+								{
+									"type": "string",
+									"const": "slack"
 								},
 								{
 									"type": "string",
@@ -72110,6 +72628,10 @@
 								},
 								{
 									"type": "string",
+									"const": "slack"
+								},
+								{
+									"type": "string",
 									"const": "conversation"
 								},
 								{
@@ -72252,6 +72774,10 @@
 								{
 									"type": "string",
 									"const": "telegram"
+								},
+								{
+									"type": "string",
+									"const": "slack"
 								},
 								{
 									"type": "string",
@@ -72455,6 +72981,10 @@
 								},
 								{
 									"type": "string",
+									"const": "slack"
+								},
+								{
+									"type": "string",
 									"const": "conversation"
 								},
 								{
@@ -72586,6 +73116,10 @@
 								{
 									"type": "string",
 									"const": "telegram"
+								},
+								{
+									"type": "string",
+									"const": "slack"
 								},
 								{
 									"type": "string",
@@ -72825,6 +73359,10 @@
 								{
 									"type": "string",
 									"const": "telegram"
+								},
+								{
+									"type": "string",
+									"const": "slack"
 								},
 								{
 									"type": "string",
@@ -77278,6 +77816,21 @@
 						}
 					}
 				},
+				"slack": {
+					"type": "object",
+					"required": [
+						"bot",
+						"app"
+					],
+					"properties": {
+						"bot": {
+							"type": "string"
+						},
+						"app": {
+							"type": "string"
+						}
+					}
+				},
 				"baseRevision": {
 					"type": "integer"
 				}
@@ -77578,6 +78131,21 @@
 					],
 					"properties": {
 						"token": {
+							"type": "string"
+						}
+					}
+				},
+				"slack": {
+					"type": "object",
+					"required": [
+						"bot",
+						"app"
+					],
+					"properties": {
+						"bot": {
+							"type": "string"
+						},
+						"app": {
 							"type": "string"
 						}
 					}
@@ -82360,6 +82928,18 @@
 				}
 			}
 		},
+		"channels.changed.notification": {
+			"type": "object",
+			"required": [
+				"agent"
+			],
+			"properties": {
+				"agent": {
+					"type": "string",
+					"description": "The agent's id"
+				}
+			}
+		},
 		"session.events.notification": {
 			"type": "object",
 			"required": [
@@ -82471,6 +83051,9 @@
 															}
 														},
 														"title": "BranchInfo"
+													},
+													"via": {
+														"type": "string"
 													}
 												},
 												"title": "UserItem"
@@ -84964,6 +85547,9 @@
 															}
 														},
 														"title": "BranchInfo"
+													},
+													"via": {
+														"type": "string"
 													}
 												},
 												"title": "UserItem"
@@ -87437,6 +88023,9 @@
 															}
 														},
 														"title": "BranchInfo"
+													},
+													"via": {
+														"type": "string"
 													}
 												},
 												"title": "UserItem"
@@ -90470,6 +91059,9 @@
 																		}
 																	},
 																	"title": "BranchInfo"
+																},
+																"via": {
+																	"type": "string"
 																}
 															},
 															"title": "UserItem"

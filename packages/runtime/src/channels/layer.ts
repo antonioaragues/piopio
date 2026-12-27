@@ -11,11 +11,11 @@
  */
 import type { Context } from "@earendil-works/chord/context";
 import { defineDoc, defineTask, SubmissionSettled, type ConversationId, type Harness, type JsonObject } from "@earendil-works/pi-durable";
-import type { TimelineItem } from "@piopio/protocol";
+import type { ApprovalAsk, TimelineItem } from "@piopio/protocol";
 import { approvalText } from "../agents/approval-text.js";
 import type { AgentDefinition, ChannelId, Contact } from "../agents/definition.js";
 import type { Approval } from "../agents/safety.js";
-import { buildInput } from "../timeline/input.js";
+import { USER_ENTRY } from "../timeline/input.js";
 import { replacedVisuals, SHOW_VISUAL } from "../timeline/visuals.js";
 import { type Address, type ChannelAccount, type ChannelAdapter, ChannelError, type ChannelSecrets, type Inbound, type ChannelMessage, splitMessage } from "./adapter.js";
 
@@ -36,8 +36,10 @@ export interface ChannelsHost {
 	 * Throws, in words for the owner, when it can't.
 	 */
 	keep(channel: ChannelId, secrets: ChannelSecrets, account: ChannelAccount, pairing: Pairing): Promise<NonNullable<NonNullable<AgentDefinition["channels"]>[ChannelId]>>;
-	/** The definition has the channel now: start listening. */
+	/** The definition has the channel now, or no longer has it: start or stop listening. */
 	connected?(channel: ChannelId): Promise<void>;
+	/** Disconnected: its keys, and what's kept for it, go. */
+	drop?(channel: ChannelId): Promise<void>;
 	pairing(channel: ChannelId): Promise<Pairing | undefined>;
 	/** The code was used. */
 	paired(channel: ChannelId): Promise<void>;
@@ -70,10 +72,17 @@ export interface ChannelsAgent {
 	conversation(contactId: string): Promise<{ id: ConversationId }>;
 	/** Handles what doesn't start a turn (/pause, over budget…); true when it did. */
 	intercept(contactId: string, text: string, from: ChannelId): Promise<boolean>;
+	/** Asks the owner about something no call waits on (someone who wants to talk). The one still waiting under `key`, if there is. */
+	request(asked: { key: string; tool: string; args: JsonObject; title: string; ask: ApprovalAsk }): Promise<Approval>;
+	/** Something the owner has to put right: in their Inbox. */
+	problem(title: string, body: string): Promise<void>;
 	beforeTurn(contactId: string, conversationId: ConversationId, text: string): Promise<void>;
 	/** A turn by its entries: its items and its answer. */
 	turn(conversationId: string, first: number, last: number): Promise<{ items: TimelineItem[]; answer: string } | undefined>;
-	notice(text: string): Promise<void>;
+	/** How many things its shared memory holds: what it can use with everyone. Undefined when that memory can't say. */
+	shared(): Promise<number | undefined>;
+	/** A line in the owner's chat. `forModel`: the agent knows it too. */
+	notice(text: string, forModel?: string): Promise<void>;
 	approval(id: string): Promise<Approval | undefined>;
 	decide(id: string, approve: boolean): Promise<Approval>;
 }
@@ -96,6 +105,29 @@ type Card = {
 	closed?: string;
 };
 
+/** Someone the owner's workspace let in wants to talk with the agent, and the owner is asked (CN6). */
+type Newcomer = {
+	channel: ChannelId;
+	person: string;
+	name: string;
+	to: Address;
+	approvalId: string;
+	/** What they wrote meanwhile, to answer when the owner says yes. */
+	waiting: { eventId: string; text: string; to: Address }[];
+	/** The owner said no: they get no answer. */
+	refused?: boolean;
+};
+
+const mended = (doc: ChannelState, channel: ChannelId): void => {
+	if (doc.broken?.[channel]) doc.broken = Object.fromEntries(Object.entries(doc.broken).filter(([k]) => k !== channel));
+};
+
+/** A name someone gave themself, fit for a question and for the agent's instructions: one short line, no formatting. */
+const plainName = (name: string | undefined) => (name ?? "").replace(/[^\p{L}\p{N}\p{M} .,'’()-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Someone";
+
+/** The tool name an approval about someone new carries: no call waits on it. */
+export const LET_IN = "let_in";
+
 type ChannelState = {
 	/** Events handled, newest last (`telegram:123`). */
 	seen?: string[];
@@ -106,7 +138,13 @@ type ChannelState = {
 	/** Turns whose answer already has a task sending it there: two messages answered together get one answer. */
 	answering?: string[];
 	cards?: Card[];
+	newcomers?: Newcomer[];
+	/** Channels that stopped working, since when and why, until they're connected again. */
+	broken?: Partial<Record<ChannelId, { at: string; why: string }>>;
 };
+
+/** How a channel is, for Setup. */
+export type ChannelStatus = { id: ChannelId; name: string; broken?: { at: string; why: string }; refused: { person: string; name: string }[] };
 
 const ChannelDoc = defineDoc<ChannelState>({ kind: "piopio.channels", version: 1, scope: "session", initial: () => ({}), checkpointWhen: () => false });
 
@@ -160,11 +198,12 @@ export class AgentChannels {
 					if (!conversation) return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 					await self.host?.ready?.().catch(() => undefined);
 					await self.agent.beforeTurn(input.contactId, runtime.conversationId, input.text).catch(() => undefined);
-					const built = buildInput(input.text);
+					// The chat in Piopio says which channel it came by.
+					const entry = { kind: USER_ENTRY, data: { text: input.text, via: self.adapter(input.channel)?.name ?? input.channel } };
 					let submission: unknown;
 					// The admission and the sleep are one commit, as in settled.ts.
 					await runtime.commit(async (tx) => {
-						submission = await conversation.admit(tx, { type: "input", content: built.content, whenBusy: "followUp", notify: { taskId: runtime.taskId, key: KEY } } as never);
+						submission = await conversation.admit(tx, { type: "input", content: input.text, entry, whenBusy: "followUp", notify: { taskId: runtime.taskId, key: KEY } } as never);
 						return { status: "sleeping", signals: [SubmissionSettled.key(KEY)], checkpoint: { phase: "settled" } };
 					}, context);
 					self.host?.queued?.(input.contactId, String(submission), input.text);
@@ -214,6 +253,7 @@ export class AgentChannels {
 							return runtime.sleepUntil(now + wait, { ...at, tries: at.tries + 1, since }, context);
 						}
 						self.host!.log?.(`${adapter.name}: couldn't send: ${why}`);
+						if (refused.broken) await self.stopped(input.channel, why).catch(() => undefined);
 						if (input.what !== "close") await self.agent.notice(self.lost(adapter, input, why)).catch(() => undefined);
 						return done();
 					}
@@ -238,8 +278,9 @@ export class AgentChannels {
 		const id = `${channel}:${event.eventId}`;
 		if ((await this.state()).seen?.includes(id)) return;
 		if (event.kind === "button") return this.press(adapter, event, id);
-		if (!event.private) return this.elsewhere(adapter, event, id);
 		const contact = this.def.contacts.find((c) => c.channels?.[channel] === event.person);
+		if (event.kind === "late") return this.late(adapter, event, id, contact);
+		if (!event.private) return this.elsewhere(adapter, event, id);
 		if (!contact) return this.stranger(adapter, event, id);
 		// The link opened again.
 		if (event.opened !== undefined) return this.saw(id);
@@ -259,8 +300,23 @@ export class AgentChannels {
 		}
 		if (await this.agent.intercept(contact.id, event.text, channel)) return this.saw(id);
 		await this.turn(adapter, contact, event.to, event.text, id, (doc) => {
-			doc.addresses = { ...doc.addresses, [`${channel}:${event.person}`]: event.to };
+			doc.addresses = { ...doc.addresses, [`${channel}:${event.person}`]: adapter.home?.(event.to) ?? event.to };
 		});
+	}
+
+	/** Written more than a day ago: one note in the owner's chat instead of late answers (§5.2). */
+	private async late(adapter: ChannelAdapter, event: Extract<Inbound, { kind: "late" }>, id: string, contact: Contact | undefined): Promise<void> {
+		const seen = new Set((await this.state()).seen ?? []);
+		const messages = event.messages.filter((m) => m.text && !seen.has(`${adapter.id}:${m.eventId}`));
+		const last = messages.at(-1);
+		if (!last) return this.saw(id);
+		if (!contact) return this.stranger(adapter, { kind: "message", eventId: event.eventId, person: event.person, to: event.to, text: last.text, private: true, at: last.at }, id);
+		const quoted = messages.slice(-10).map((m) => `“${m.text.length > 300 ? `${m.text.slice(0, 299)}…` : m.text}”`).join("\n");
+		const who = contact.role === "owner" ? "You" : contact.name;
+		const text = `${who} wrote ${messages.length === 1 ? "a message" : `${messages.length} messages`} on ${adapter.name} more than a day ago, while I wasn't listening. I haven't answered:\n${quoted}`;
+		// The agent knows what its owner wrote. Another person's words stay out of the owner's conversation.
+		await this.agent.notice(text, contact.role === "owner" ? `(${text})` : undefined);
+		await this.saw(id);
 	}
 
 	/** Saves the event with the task that will answer it, then shows it's working. */
@@ -286,12 +342,12 @@ export class AgentChannels {
 			entered();
 			throw error;
 		}
-		void this.host!.secrets(adapter.id).then((secrets) => (secrets ? adapter.working?.(secrets, to) : undefined)).catch(() => undefined);
+		void this.host!.secrets(adapter.id).then((secrets) => (secrets ? adapter.working?.(secrets, to, id.slice(adapter.id.length + 1)) : undefined)).catch(() => undefined);
 	}
 
 	/** Somewhere others read: one fixed line a day (CN5). */
 	private async elsewhere(adapter: ChannelAdapter, event: Extract<Inbound, { kind: "message" }>, id: string): Promise<void> {
-		const place = `${adapter.id}:${event.to}`;
+		const place = `${adapter.id}:${adapter.home?.(event.to) ?? event.to}`;
 		const today = new Date().toISOString().slice(0, 10);
 		const told = (await this.state()).told?.[place] === today;
 		await this.change((doc) => {
@@ -308,7 +364,8 @@ export class AgentChannels {
 		const pairing = await this.host!.pairing(channel);
 		const waiting = pairing && Date.now() < pairing.until ? pairing : undefined;
 		// A chat that was already open doesn't pass the link's code on: the owner sends it by itself.
-		const code = event.opened || (CODE.test(event.text) ? event.text : undefined);
+		const typed = event.text.replaceAll(" ", "");
+		const code = event.opened || (CODE.test(typed) ? typed : undefined);
 		if (code && waiting && code.toLowerCase() === waiting.code) {
 			await this.host!.save((d) => {
 				const owner = d.contacts.find((c) => c.role === "owner");
@@ -320,13 +377,18 @@ export class AgentChannels {
 			await this.host!.paired(channel);
 			await this.change((doc) => {
 				doc.seen = keep(doc.seen, id, 500);
-				doc.addresses = { ...doc.addresses, [`${channel}:${event.person}`]: event.to };
+				doc.addresses = { ...doc.addresses, [`${channel}:${event.person}`]: adapter.home?.(event.to) ?? event.to };
 			});
-			const name = def.contacts.find((c) => c.role === "owner")?.name;
-			await this.tell(adapter, event.to, `Hi${name && name !== "owner" ? ` ${name}` : ""}! I'm ${def.name}${this.agent.place === "cloud" ? ", running in the cloud" : ""}. Write to me here whenever you like; I'll also send you what I do on my own.`);
-			await this.agent.notice(`${adapter.name} is paired: you can write to me there, and what I send on my own goes there.`);
+			await this.tell(adapter, event.to, this.hello());
+			await this.agent.notice(this.paired(adapter));
 			return;
 		}
+		if (adapter.vouches && !this.def.contacts.some((c) => c.role === "owner" && c.channels?.[channel])) {
+			// Connected by hand, and nobody has shown yet that it's theirs.
+			await this.saw(id);
+			return this.tell(adapter, event.to, `I'm ${def.name}. If I'm yours, send me the code Piopio shows, so I know it's you.`);
+		}
+		if (adapter.vouches && (def.policies?.unknownSenders ?? "ask_owner") === "ask_owner") return this.newcomer(adapter, event, id);
 		await this.saw(id);
 		const mode = def.policies?.unknownSenders ?? "ignore";
 		if (mode === "reply_canned" || event.opened !== undefined) {
@@ -337,7 +399,126 @@ export class AgentChannels {
 		}
 	}
 
+	/** Someone the owner's workspace let in: told once that the owner is asked, then nothing until they answer (CN6). */
+	private async newcomer(adapter: ChannelAdapter, event: Extract<Inbound, { kind: "message" }>, id: string): Promise<void> {
+		const mine = (n: Newcomer) => n.channel === adapter.id && n.person === event.person;
+		const known = (await this.state()).newcomers?.find(mine);
+		const asked = known && !known.refused ? await this.agent.approval(known.approvalId) : undefined;
+		if (known?.refused) return this.saw(id);
+		const wrote = { eventId: id, text: event.text, to: event.to };
+		if (known && asked?.status === "pending") {
+			return this.change((doc) => {
+				doc.seen = keep(doc.seen, id, 500);
+				const n = doc.newcomers?.find(mine);
+				if (n && event.text) n.waiting = keep(n.waiting, wrote, 20);
+			});
+		}
+		const secrets = await this.host!.secrets(adapter.id);
+		const who = secrets && (await adapter.who?.(secrets, event.person).catch(() => undefined));
+		const name = plainName(who?.name ?? known?.name ?? event.name);
+		const owner = this.def.contacts.find((c) => c.role === "owner")!;
+		const place = this.def.channels?.slack?.place;
+		const where = `${who?.handle && who.handle !== name ? `@${who.handle} wrote` : "Wrote"} to it on ${adapter.name}${place ? `, from ${place}` : ""}${who?.title ? ` · ${who.title}` : ""}`;
+		const gets = "A conversation of their own that you can read, without your apps, your files or your other agents. It counts in its budget.";
+		const things = await this.agent.shared().catch(() => undefined);
+		const hears = `What's in ${this.def.name}'s shared memory${things === undefined ? "" : things === 0 ? ", empty now" : `, ${things} thing${things === 1 ? "" : "s"} now`}.`;
+		const text = event.text || "(Something that isn't text)";
+		const approval = await this.agent.request({
+			key: `${LET_IN}:${adapter.id}:${event.person}`,
+			tool: LET_IN,
+			args: { channel: adapter.id, person: event.person, name },
+			title: `Let ${name} talk to ${this.def.name}?`,
+			ask: {
+				question: `Let **${name}** talk to **${this.def.name}**?`,
+				done: `**${name}** can talk to **${this.def.name}** on ${adapter.name}`,
+				notDone: `**${this.def.name}** won't talk to **${name}**`,
+				verb: `Let ${name.split(/\s+/)[0]} In`,
+				text: text.length > 600 ? `${text.slice(0, 599)}…` : text,
+				rows: [{ label: "They get", value: gets }, { label: "Can hear", value: hears }],
+				context: where,
+				fields: [
+					{ id: "wrote", label: "Wrote", kind: "text", value: { text } },
+					{ id: "gets", label: "They get", kind: "line", value: { text: gets } },
+					{ id: "hears", label: "Can hear", kind: "line", value: { text: hears } },
+				],
+				locked: "It's what they wrote.",
+			},
+		});
+		await this.change((doc) => {
+			doc.seen = keep(doc.seen, id, 500);
+			doc.newcomers = keep((doc.newcomers ?? []).filter((n) => !mine(n)), { channel: adapter.id, person: event.person, name, to: event.to, approvalId: approval.id, waiting: [...(known?.waiting ?? []), ...(event.text ? [wrote] : [])].slice(-20) }, 200);
+		});
+		const theirs = owner.name === "owner" ? "my owner" : owner.name;
+		await this.tell(adapter, event.to, `Hi ${name.split(/\s+/)[0]}! I'm ${this.def.name}, ${owner.name === "owner" ? "somebody's" : `${owner.name}'s`} agent. I've asked ${theirs} whether we can talk, and I'll answer as soon as I know.`);
+	}
+
+	/** The owner answered about someone new: in, with what they wrote waiting its turn, or not. Again after a stop, from where it was. */
+	private async welcomed(newcomer: Newcomer, yes: boolean): Promise<void> {
+		const { channel, person, name } = newcomer;
+		const mine = (n: Newcomer) => n.channel === channel && n.person === person;
+		if (!yes) {
+			return this.change((doc) => {
+				const n = doc.newcomers?.find(mine);
+				if (n) (n.refused = true), (n.waiting = []);
+			});
+		}
+		const adapter = this.adapter(channel);
+		if (!adapter) return;
+		if (!this.def.contacts.some((c) => c.channels?.[channel] === person)) {
+			await this.host!.save((def) => {
+				if (def.contacts.some((c) => c.channels?.[channel] === person)) return;
+				const base = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "person";
+				let id = base;
+				for (let n = 2; def.contacts.some((c) => c.id === id); n++) id = `${base}_${n}`;
+				def.contacts.push({ id, name, role: "contact", channels: { [channel]: person }, preferred: channel });
+			}, `Let ${name} talk on ${adapter.name}`);
+			const contact = this.def.contacts.find((c) => c.channels?.[channel] === person);
+			const owner = this.def.contacts.find((c) => c.role === "owner");
+			const who = owner && owner.name !== "owner" ? owner.name : "My owner";
+			if (contact) {
+				await this.enqueue({ what: "text", text: `${who} says yes. ${who} can read what we write here.`, contactId: contact.id, channel, to: newcomer.to }, (doc) => {
+					doc.addresses = { ...doc.addresses, [`${channel}:${person}`]: adapter.home?.(newcomer.to) ?? newcomer.to };
+				});
+			}
+		}
+		const contact = this.def.contacts.find((c) => c.channels?.[channel] === person);
+		if (!contact) return;
+		for (let next = (await this.state()).newcomers?.find(mine)?.waiting[0]; next; next = (await this.state()).newcomers?.find(mine)?.waiting[0]) {
+			const { eventId, text, to } = next;
+			const taken = (doc: ChannelState) => {
+				const n = doc.newcomers?.find(mine);
+				if (n) n.waiting = n.waiting.filter((w) => w.eventId !== eventId);
+			};
+			if (await this.agent.intercept(contact.id, text, channel)) await this.change(taken);
+			else await this.turn(adapter, contact, to, text, eventId, taken);
+		}
+		await this.change((doc) => void (doc.newcomers = (doc.newcomers ?? []).filter((n) => !mine(n))));
+	}
+
+	/** Someone the owner had said no to: they can talk after all. */
+	async letIn(channel: ChannelId, person: string): Promise<void> {
+		const newcomer = (await this.state()).newcomers?.find((n) => n.channel === channel && n.person === person && n.refused);
+		if (newcomer) await this.queue(() => this.welcomed(newcomer, true));
+	}
+
+	/** In line with the events: what they change isn't changed twice at once. */
+	private queue<T>(work: () => Promise<T>): Promise<T> {
+		const done = this.line.then(work);
+		this.line = done.catch(() => undefined);
+		return done;
+	}
+
 	// ── Connecting ──
+
+	private hello(): string {
+		const name = this.def.contacts.find((c) => c.role === "owner")?.name;
+		return `Hi${name && name !== "owner" ? ` ${name}` : ""}! I'm ${this.def.name}${this.agent.place === "cloud" ? ", running in the cloud" : ""}. Write to me here whenever you like; I'll also send you what I do on my own.`;
+	}
+
+	private paired(adapter: ChannelAdapter): string {
+		const first = this.def.contacts.find((c) => c.role === "owner")?.preferred === adapter.id;
+		return `${adapter.name} is paired: you can write to me there${first ? ", and what I send on my own goes there" : ""}.`;
+	}
 
 	/** What a person wrote, if it's a channel's key from the owner: it connects instead of reaching the model or the transcript (CN12). What to say. */
 	async pasted(contactId: string, text: string): Promise<string | undefined> {
@@ -353,25 +534,106 @@ export class AgentChannels {
 	async connect(channel: ChannelId, secrets: ChannelSecrets, moved = false): Promise<string> {
 		const adapter = this.adapter(channel);
 		if (!adapter) return "That channel isn't available here.";
-		const pairing: Pairing = { code: randomHex(6), until: Date.now() + HOUR };
-		let account: ChannelAccount;
-		let entry: Awaited<ReturnType<ChannelsHost["keep"]>>;
+		let attached: { account: ChannelAccount; pairing: Pairing };
 		try {
-			account = await adapter.check(secrets);
-			entry = await this.host!.keep(channel, secrets, account, pairing);
+			attached = await this.attach(channel, secrets, { moved });
 		} catch (error) {
 			return (error as Error).message;
 		}
-		// Another bot numbers its events its own way.
-		await this.change((doc) => void (doc.seen = (doc.seen ?? []).filter((s) => !s.startsWith(`${channel}:`))));
-		const approve = moved && this.def.channels?.[channel]?.approve;
-		await this.host!.save((def) => void (def.channels = { ...def.channels, [channel]: { ...entry, ...(approve ? { approve } : {}) } }), `Connect ${adapter.name}`);
-		await this.host!.connected?.(channel);
-		const { link, byHand } = adapter.pairing(account, pairing.code);
+		const { link, byHand } = adapter.pairing(attached.account, attached.pairing.code);
 		const cloud = this.agent.place === "cloud";
 		return link
-			? `Connected to ${account.account}${cloud ? ", from the cloud" : ""}. Open ${link} on your phone and tap Start: from then on I'll answer you there${cloud ? ", even with your Mac off" : " too"}. If the chat opens without pairing, send me ${pairing.code} there. The link works for an hour.`
+			? `Connected to ${attached.account.account}${cloud ? ", from the cloud" : ""}. Open ${link} on your phone and tap Start: from then on I'll answer you there${cloud ? ", even with your Mac off" : " too"}. If the chat opens without pairing, send me ${attached.pairing.code} there. The link works for an hour.`
 			: `Connected${cloud ? ", from the cloud" : ""}. ${byHand}`;
+	}
+
+	/**
+	 * Connects a channel with its keys. Throws, in words for the owner, when they don't work. `owner`: who they are there,
+	 * when signing in said so (CN6): paired at once, and the agent writes first. Otherwise the code pairs them.
+	 */
+	async attach(channel: ChannelId, secrets: ChannelSecrets, options: { moved?: boolean; owner?: string } = {}): Promise<{ account: ChannelAccount; pairing: Pairing }> {
+		const adapter = this.adapter(channel);
+		if (!adapter) throw new Error("That channel isn't available here.");
+		const { moved, owner: person } = options;
+		const pairing: Pairing = { code: randomHex(6), until: Date.now() + HOUR };
+		const account = await adapter.check(secrets);
+		const entry = await this.host!.keep(channel, secrets, account, pairing);
+		// Another bot numbers its events its own way.
+		await this.change((doc) => {
+			doc.seen = (doc.seen ?? []).filter((s) => !s.startsWith(`${channel}:`));
+			// Another app has its own conversations with each person.
+			if (adapter.open) doc.addresses = Object.fromEntries(Object.entries(doc.addresses ?? {}).filter(([k]) => !k.startsWith(`${channel}:`)));
+			mended(doc, channel);
+		});
+		const approve = moved && this.def.channels?.[channel]?.approve;
+		await this.host!.save((def) => {
+			def.channels = { ...def.channels, [channel]: { ...entry, ...(approve ? { approve } : {}) } };
+			const owner = def.contacts.find((c) => c.role === "owner");
+			if (!owner || moved) return;
+			if (person) {
+				owner.channels = { ...owner.channels, [channel]: person };
+				if (!owner.preferred || owner.preferred === "inapp") owner.preferred = channel;
+			} else if (adapter.vouches && owner.channels?.[channel]) {
+				// Whoever pasted the keys shows again who they are there: it may be another workspace.
+				const { [channel]: _before, ...rest } = owner.channels;
+				owner.channels = rest;
+			}
+		}, `Connect ${adapter.name}`);
+		await this.host!.connected?.(channel);
+		if (person && adapter.open) {
+			await this.host!.paired(channel);
+			const to = await adapter.open(secrets, person);
+			const owner = this.def.contacts.find((c) => c.role === "owner")!;
+			await this.enqueue({ what: "text", text: this.hello(), contactId: owner.id, channel, to }, (doc) => {
+				doc.addresses = { ...doc.addresses, [`${channel}:${person}`]: to };
+			});
+			await this.agent.notice(this.paired(adapter));
+		}
+		return { account, pairing };
+	}
+
+	/** A new code to show whose account it is, with the keys it already has: the last one ran out, or was lost. */
+	async again(channel: ChannelId): Promise<{ account: ChannelAccount; pairing: Pairing }> {
+		const secrets = this.def.channels?.[channel] && (await this.host!.secrets(channel));
+		if (!secrets) throw new Error("It isn't connected there.");
+		return this.attach(channel, secrets);
+	}
+
+	/** Stops being reached there, and forgets the keys. */
+	async disconnect(channel: ChannelId): Promise<void> {
+		const adapter = this.host?.adapters.find((a) => a.id === channel);
+		await this.host!.save((def) => {
+			const { [channel]: _gone, ...rest } = def.channels ?? {};
+			def.channels = rest;
+			for (const c of def.contacts) if (c.preferred === channel) c.preferred = (this.host?.adapters ?? []).find((a) => (rest as typeof def.channels)?.[a.id] && c.channels?.[a.id])?.id ?? "inapp";
+		}, `Disconnect ${adapter?.name ?? channel}`);
+		await this.change((doc) => mended(doc, channel));
+		await this.host!.connected?.(channel);
+		await this.host!.drop?.(channel);
+	}
+
+	/** Its key stopped working (revoked, the app removed): said once, in the chat and the Inbox (§4.4). */
+	async stopped(channel: ChannelId, why: string): Promise<void> {
+		const adapter = this.adapter(channel);
+		if (!adapter || !this.def.channels?.[channel] || (await this.state()).broken?.[channel]) return;
+		await this.change((doc) => void (doc.broken = { ...doc.broken, [channel]: { at: new Date().toISOString(), why } }));
+		await this.agent.notice(`${adapter.name} stopped working: ${why}. Until you connect it again in Setup, I write to you here.`);
+		await this.agent.problem(`${adapter.name} stopped working`, `${this.def.name} can't be reached there: ${why}.`);
+	}
+
+	/** It's listening again. */
+	async works(channel: ChannelId): Promise<void> {
+		if ((await this.state()).broken?.[channel]) await this.change((doc) => mended(doc, channel));
+	}
+
+	async status(): Promise<ChannelStatus[]> {
+		const state = await this.state();
+		return (this.host?.adapters ?? [])
+			.filter((a) => this.def.channels?.[a.id])
+			.map((a) => {
+				const broken = state.broken?.[a.id];
+				return { id: a.id, name: a.name, ...(broken ? { broken } : {}), refused: (state.newcomers ?? []).filter((n) => n.channel === a.id && n.refused).map((n) => ({ person: n.person, name: n.name })) };
+			});
 	}
 
 	/** `/approve telegram on` from the owner, in Piopio's own chat (CN10): what to say, or undefined when it's not that. */
@@ -382,17 +644,26 @@ export class AgentChannels {
 		if (from) return "Only from my chat in Piopio.";
 		const [name, state] = (words[1] ?? "").trim().toLowerCase().split(/\s+/);
 		const adapter = this.host?.adapters.find((a) => a.id === name);
-		if (!adapter || (state !== "on" && state !== "off")) return "Write /approve telegram on to allow and deny what I ask from Telegram, or /approve telegram off to stop.";
+		if (!adapter || (state !== "on" && state !== "off")) {
+			const one = this.host?.adapters.find((a) => this.def.channels?.[a.id]) ?? this.host?.adapters[0];
+			return `Write /approve ${one?.id ?? "telegram"} on to allow and deny what I ask from ${one?.name ?? "Telegram"}, or /approve ${one?.id ?? "telegram"} off to stop.`;
+		}
 		if (!this.def.channels?.[adapter.id]) return `${adapter.name} isn't connected.`;
-		await this.host!.save((def) => {
-			const entry = def.channels?.[adapter.id];
-			if (!entry) return;
-			if (state === "on") entry.approve = true;
-			else delete entry.approve;
-		}, `${state === "on" ? "Approve" : "Don't approve"} from ${adapter.name}`);
+		await this.approveFrom(adapter.id, state === "on");
 		return state === "on"
 			? `You can allow and deny from ${adapter.name} now. I'll show you there all of what I'd do, with its buttons, when it fits in a message. Anyone who can use your ${adapter.name} account could press them. /approve ${adapter.id} off turns it off.`
 			: `Approving from ${adapter.name} is off. I'll still tell you there when I need your OK, and you answer in Piopio.`;
+	}
+
+	/** The owner may allow and deny from there, or no longer (CN10): from Setup, or `/approve`. */
+	async approveFrom(channel: ChannelId, on: boolean): Promise<void> {
+		const name = this.adapter(channel)?.name ?? channel;
+		await this.host!.save((def) => {
+			const entry = def.channels?.[channel];
+			if (!entry) return;
+			if (on) entry.approve = true;
+			else delete entry.approve;
+		}, `${on ? "Approve" : "Don't approve"} from ${name}`);
 	}
 
 	// ── Out ──
@@ -414,9 +685,11 @@ export class AgentChannels {
 		const { adapter, to } = where;
 		const at = { channel: adapter.id, to, contactId: owner.id };
 		const shown = this.def.channels?.[adapter.id]?.approve ? await this.shown(approval) : undefined;
-		const text = shown && `I need your OK before I go on.\n\n${shown.text}`;
-		if (!shown || !text || text.length > adapter.limits.text || adapter.limits.buttons < 2) {
-			return this.enqueue({ what: "text", text: `I need your OK before I go on: ${approval.title}. Open Piopio to answer.`, ...at });
+		// Nothing of the agent's waits on letting someone in.
+		const why = approval.tool === LET_IN ? "Someone new wrote to me" : "I need your OK before I go on";
+		const text = shown && `${why}.\n\n${shown.text}`;
+		if (!shown || !text || text.length > adapter.limits.text || adapter.limits.buttons < 2 || shown.verb.length > (adapter.limits.label ?? Infinity)) {
+			return this.enqueue({ what: "text", text: `${why}: ${approval.title}${/[?!.…]$/.test(approval.title) ? "" : "."} Open Piopio to answer.`, ...at });
 		}
 		await this.offer({ id: randomHex(8), ...at, text, buttons: [shown.verb, "Deny"], approvalId: approval.id, hash: shown.hash });
 		// Answered while it was being written.
@@ -426,6 +699,13 @@ export class AgentChannels {
 
 	/** An approval was answered, wherever it was: its buttons give way to how and when. */
 	async settled(approval: Approval): Promise<void> {
+		if (approval.tool === LET_IN && approval.status !== "pending") {
+			const newcomer = (await this.state()).newcomers?.find((n) => n.approvalId === approval.id && !n.refused);
+			if (newcomer && (approval.status === "approved" || approval.status === "denied")) {
+				// Not waited for: a button pressed there is handled in this same line.
+				void this.queue(() => this.welcomed(newcomer, approval.status === "approved")).catch((error: unknown) => this.host?.log?.(`Letting ${newcomer.name} in: ${(error as Error).message}`));
+			}
+		}
 		const cards = ((await this.state()).cards ?? []).filter((c) => c.approvalId === approval.id && c.closed === undefined);
 		if (!cards.length) return;
 		const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: this.agent.tz() }).format(approval.decidedAt ? new Date(approval.decidedAt) : new Date());
@@ -437,6 +717,10 @@ export class AgentChannels {
 
 	/** After a start: cards whose approval was answered while this was stopped. */
 	async resume(): Promise<void> {
+		for (const { approvalId, refused } of (await this.state()).newcomers ?? []) {
+			const approval = refused ? undefined : await this.agent.approval(approvalId);
+			if (approval && approval.status !== "pending") await this.settled(approval);
+		}
 		for (const card of (await this.state()).cards ?? []) {
 			if (!card.approvalId || card.closed !== undefined) continue;
 			const approval = await this.agent.approval(card.approvalId);
@@ -553,7 +837,7 @@ export class AgentChannels {
 		const question = questionIn(turn.items);
 		if (question) {
 			parts.push(async () => {
-				if (adapter.limits.buttons < question.options.length) return { kind: "text", markdown: `${question.text}\n\n${question.options.map((o, i) => `${i + 1}. ${o}`).join("\n")}` };
+				if (adapter.limits.buttons < question.options.length || question.options.some((o) => o.length > (adapter.limits.label ?? Infinity))) return { kind: "text", markdown: `${question.text}\n\n${question.options.map((o, i) => `${i + 1}. ${o}`).join("\n")}` };
 				const id = `q${at.answer}-${input.channel}`;
 				await this.change((doc) => {
 					if (doc.cards?.some((c) => c.id === id)) return;
@@ -641,8 +925,21 @@ export class AgentChannels {
 		const adapter = this.adapter(channel ?? contact?.preferred);
 		const person = adapter && contact?.channels?.[adapter.id];
 		if (!adapter || !person || !this.def.channels?.[adapter.id]) return undefined;
-		const to = (await this.state()).addresses?.[`${adapter.id}:${person}`] ?? adapter.direct?.(person);
-		return to === undefined ? undefined : { adapter, to };
+		// It stopped working: they read it in Piopio, where it always is.
+		if ((await this.state()).broken?.[adapter.id]) return undefined;
+		const known = (await this.state()).addresses?.[`${adapter.id}:${person}`] ?? adapter.direct?.(person);
+		if (known !== undefined || !adapter.open) return known === undefined ? undefined : { adapter, to: known };
+		// They haven't written yet: the agent opens the conversation.
+		try {
+			const secrets = await this.host!.secrets(adapter.id);
+			if (!secrets) return undefined;
+			const to = await adapter.open(secrets, person);
+			await this.change((doc) => void (doc.addresses = { ...doc.addresses, [`${adapter.id}:${person}`]: to }));
+			return { adapter, to };
+		} catch (error) {
+			this.host!.log?.(`${adapter.name}: couldn't open a conversation: ${(error as Error).message}`);
+			return undefined;
+		}
 	}
 
 	private get def(): AgentDefinition {

@@ -19,7 +19,7 @@ import type { ConsultBridge } from "../consult.js";
 import { systemZone, type Automation } from "../automations/model.js";
 import { CloudAgentView, type CloudLink } from "../cloud.js";
 import { Channels } from "../channels/manager.js";
-import type { CatalogEntry } from "./catalog-entry.js";
+import type { CatalogEntry, KeptSlack } from "./catalog-entry.js";
 import type { Sessions } from "../sessions.js";
 
 export interface AgentsHost {
@@ -71,6 +71,35 @@ function withoutZone(definition: AgentDefinition, filled: string | undefined): A
 	return rest;
 }
 
+/** Takes Slack out of a definition that goes where it isn't: what it had, for when it's back. */
+function withoutSlack(def: AgentDefinition): KeptSlack | undefined {
+	if (!def.channels?.slack) return undefined;
+	const { slack: entry, ...channels } = def.channels;
+	const kept: KeptSlack = { entry, people: {}, preferred: [] };
+	def.channels = channels;
+	for (const c of def.contacts) {
+		if (c.preferred === "slack") {
+			kept.preferred.push(c.id);
+			c.preferred = channels.telegram && c.channels?.telegram ? "telegram" : "inapp";
+		}
+		if (!c.channels?.slack) continue;
+		const { slack, ...rest } = c.channels;
+		kept.people[c.id] = slack;
+		c.channels = rest;
+	}
+	return kept;
+}
+
+/** The other way: Slack as it was, for the people it still has. */
+function withSlack(def: AgentDefinition, kept: KeptSlack): void {
+	def.channels = { ...def.channels, slack: kept.entry };
+	for (const c of def.contacts) {
+		const person = kept.people[c.id];
+		if (person) c.channels = { ...c.channels, slack: person };
+		if (person && kept.preferred.includes(c.id)) c.preferred = "slack";
+	}
+}
+
 /** An agent packed to go elsewhere (`packAgent`): what `agents.deploy` sends, with what stays behind. */
 export type AgentPack = {
 	definition: AgentDefinition;
@@ -78,6 +107,8 @@ export type AgentPack = {
 	memory: CloudMemory[];
 	reminders: { id: string; prompt: string; at: number; tz?: string; deliverTo?: string; createdAt: string; by: string }[];
 	telegram?: { token: string };
+	/** Its Slack app's two keys. */
+	slack?: { bot: string; app: string };
 	/** Automations that can't go (they watch something here, or are off): kept to come back with it. */
 	parked: Automation[];
 	/** What it says about moving, in lines. */
@@ -362,6 +393,11 @@ export class Agents {
 		return Boolean(this.host.get(id)?.cloud);
 	}
 
+	/** Whether a cloud agent can be on Slack where it is: on your server, and not yet on Cloudflare (63 CN-3). */
+	async cloudTakesSlack(id: string): Promise<boolean> {
+		return (await this.cloudLink().agent(id).hello()).capabilities.tools?.includes("slack") ?? false;
+	}
+
 	/** Approvals already announced from the cloud, by agent (so each notifies once). */
 	private cloudApprovals = new Map<string, Set<string>>();
 
@@ -514,6 +550,10 @@ export class Agents {
 		for (const line of sorted.lines.filter((l) => !l.startsWith("Automations:"))) limited(line);
 
 		if (definition.channels?.telegram) ready("Telegram");
+		if (definition.channels?.slack) {
+			if (there.has("slack")) ready("Slack");
+			else limited(`Slack stays on this Mac for now, so it won't answer there while it's in the cloud. It's back when ${entry.title} is.`);
+		}
 		if (definition.channels?.whatsapp) limited("WhatsApp stays on this Mac: the cloud can't reach it yet.");
 
 		if (tools.builtin.some((t) => t === "web_search" || t === "web_fetch")) {
@@ -600,7 +640,10 @@ export class Agents {
 
 		const bot = def.channels?.telegram?.bot;
 		const token = bot?.startsWith("secret:") ? await this.host.secrets()?.get(bot.slice("secret:".length), `Telegram for ${entry.title}`) : undefined;
-		return { definition: def, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}), parked, lines, automations: mine.map((a) => a.id) };
+		const keys = def.channels?.slack;
+		const [slackBot, slackApp] = keys ? await Promise.all([keys.bot, keys.app].map((ref) => this.host.secrets()?.get(ref.slice("secret:".length), `Slack for ${entry.title}`))) : [];
+		const slack = slackBot && slackApp ? { bot: slackBot, app: slackApp } : undefined;
+		return { definition: def, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}), ...(slack ? { slack } : {}), parked, lines, automations: mine.map((a) => a.id) };
 	}
 
 	/** After a pack went elsewhere: its automations and memory leave this engine. */
@@ -615,7 +658,7 @@ export class Agents {
 	 * without schedules, which become automations here with its reminders (27's migration) and any `parked` ones; its
 	 * memory kept; its Telegram bot's token in this engine's secrets. The catalog entry must exist.
 	 */
-	async unpackAgent(id: string, pack: { definition: unknown; instructions: string; memory?: CloudMemory[]; reminders?: unknown[]; telegram?: { token: string } }, message: string, parked: Automation[] = []): Promise<{ definition: AgentDefinition; lines: string[] }> {
+	async unpackAgent(id: string, pack: { definition: unknown; instructions: string; memory?: CloudMemory[]; reminders?: unknown[]; telegram?: { token: string }; slack?: { bot: string; app: string } }, message: string, parked: Automation[] = []): Promise<{ definition: AgentDefinition; lines: string[] }> {
 		const entry = this.host.entry({ kind: "agent", id });
 		const arrived = pack.definition as AgentDefinition;
 		const lines: string[] = [];
@@ -630,6 +673,12 @@ export class Agents {
 			const name = Channels.secretName("telegram", id);
 			await secrets.set(name, pack.telegram.token);
 			next.channels = { ...next.channels, telegram: { ...next.channels?.telegram, bot: `secret:${name}` } };
+		}
+		if (pack.slack && next.channels?.slack && secrets) {
+			const [bot, app] = [Channels.secretName("slack", id, "bot"), Channels.secretName("slack", id, "app")];
+			await secrets.set(bot, pack.slack.bot);
+			await secrets.set(app, pack.slack.app);
+			next.channels.slack = { ...next.channels.slack, bot: `secret:${bot}`, app: `secret:${app}` };
 		}
 		await this.services.files.save(entry.agentFolder!, { definition: next, instructions: pack.instructions }, message);
 		this.definitions.set(id, { definition: next, instructions: pack.instructions });
@@ -672,25 +721,36 @@ export class Agents {
 		const { memory, reminders, parked } = pack;
 		const token = pack.telegram?.token;
 
-		const deployed = await cloud.call(id, "agents.deploy", { ref, definition: zoned.definition, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}) });
+		// Slack: a cloud that has it gets the keys; one that doesn't yet gets a definition that doesn't name it, and it waits here.
+		const takesSlack = hello.capabilities.tools?.includes("slack") ?? false;
+		const slack = takesSlack ? undefined : withoutSlack(zoned.definition);
+		// One place listens at a time (63 §5.2).
+		await this.host.channels()?.hold(id);
+		const deployed = await cloud
+			.call(id, "agents.deploy", { ref, definition: zoned.definition, instructions, memory, reminders, ...(token ? { telegram: { token } } : {}), ...(takesSlack && pack.slack ? { slack: pack.slack } : {}) })
+			.catch(async (error: unknown) => {
+				await this.host.channels()?.release(id);
+				throw error;
+			});
 		lines.push(...deployed.lines.filter((l) => !l.startsWith("Reminders:")));
 
 		// Up there now: nothing of it runs here.
 		this.clearPacked(id, pack);
 		this.host.forgetOpen(id);
 		await local.close();
-		if (def.models.default !== definition.models.default) {
+		if (def.models.default !== definition.models.default || slack) {
 			const next = { ...structuredClone(definition), models: { ...definition.models, default: def.models.default } };
-			await this.services.files.save(entry.agentFolder!, { definition: next, instructions }, "Moved to the cloud: a model it can use there");
+			withoutSlack(next);
+			await this.services.files.save(entry.agentFolder!, { definition: next, instructions }, slack ? "Moved to the cloud, without Slack" : "Moved to the cloud: a model it can use there");
 			this.definitions.set(id, { definition: next, instructions });
 		}
 		// The model it had here, to have again when it comes back (the folder says the one it uses up there).
 		const model = def.models.default !== definition.models.default ? { mac: definition.models.default, cloud: def.models.default } : undefined;
-		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}), ...(deployed.revision !== undefined ? { revision: deployed.revision } : {}), ...(model ? { model } : {}), ...(zoned.filled ? { timezone: zoned.filled } : {}) };
+		entry.cloud = { deployedAt: deployed.deployedAt, ...(parked.length ? { parked } : {}), ...(deployed.revision !== undefined ? { revision: deployed.revision } : {}), ...(model ? { model } : {}), ...(slack ? { slack } : {}), ...(zoned.filled ? { timezone: zoned.filled } : {}) };
 		this.setAgentInfo(entry, this.agentDefinition(id).definition);
 		this.host.save();
 		this.host.changed(entry);
-		await this.host.channels()?.sync();
+		await this.host.channels()?.release(id);
 		await this.refreshCloudAgent(id);
 		return [`${entry.title} runs in your cloud now: it keeps going with your Mac off.`, ...lines];
 	}
@@ -727,6 +787,7 @@ export class Agents {
 			arrived.models = { ...arrived.models, default: model.mac };
 			lines.push(`Its model is ${modelOf(model.mac).modelId} again, the one it used on this Mac.`);
 		}
+		if (entry.cloud?.slack) withSlack(arrived, entry.cloud.slack);
 		const unpacked = await this.unpackAgent(id, { ...exported, definition: arrived }, "Moved back from the cloud", entry.cloud?.parked ?? []);
 		lines.push(...unpacked.lines);
 		const next = unpacked.definition;

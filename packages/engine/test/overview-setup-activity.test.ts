@@ -108,9 +108,9 @@ test("Setup: one map with a dot where something needs you and dashes where nothi
 		memory: { semantic: false, reason: "off" },
 		cloud: { connected: true, url: "https://piopio.me.workers.dev", reachable: false, agents: [] },
 		agents: [
-			{ id: "rita", name: "Rita", cloud: false, model: "openrouter/anthropic/claude-haiku-5.5", telegram: true, paused: false, overBudget: false, monthUsd: 0.3, automations: 1 },
-			{ id: "quiet", name: "Quiet", cloud: false, model: "x/y", telegram: false, paused: false, overBudget: false, monthUsd: 0, automations: 0 },
-			{ id: "up", name: "Up", cloud: true, model: "x/y", telegram: false, paused: false, overBudget: true, monthUsd: 2, automations: 0 },
+			{ id: "rita", name: "Rita", cloud: false, model: "openrouter/anthropic/claude-haiku-5.5", channels: ["telegram"], paused: false, overBudget: false, monthUsd: 0.3, automations: 1 },
+			{ id: "quiet", name: "Quiet", cloud: false, model: "x/y", channels: [], paused: false, overBudget: false, monthUsd: 0, automations: 0 },
+			{ id: "up", name: "Up", cloud: true, model: "x/y", channels: [], paused: false, overBudget: true, monthUsd: 2, automations: 0 },
 		],
 		automations: [{ id: "brief", name: "Morning briefing", runsAs: "rita", enabled: true, result: "telegram", nextRun: at(24, 7), monthUsd: 0.2, cloud: false }],
 		projects: 2,

@@ -82,7 +82,8 @@ struct AgentDefinitionView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .onChange(of: jump) { _, target in
-                    if let target { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.group(target), anchor: .top) } }
+                    // A capture's window is behind the others, where animations don't run.
+                    if let target { withAnimation(DebugAutomation.enabled ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(Self.group(target), anchor: .top) } }
                 }
             }
         }
@@ -95,6 +96,7 @@ struct AgentDefinitionView: View {
         }
         .onChange(of: section) { _, s in if let s { jump = nil; DispatchQueue.main.async { jump = s } } }
         .onChange(of: def) { _, _ in scheduleSave() }
+        .onChange(of: engine.channels[summary.ref.id]) { before, _ in if before != nil { Task { await takeChannels() } } }
         .onChange(of: instructions) { _, _ in scheduleSave() }
         // Leaving Setup (Chat, another agent) saves what's still waiting.
         .onDisappear { if autosave != nil { autosave?.cancel(); autosave = nil; if dirty, !editingJSON { save() } } }
@@ -368,21 +370,29 @@ struct AgentDefinitionView: View {
         def = d
     }
 
-    /// Where you reach it: Piopio always; Telegram once connected (connecting is a token pasted in its chat); Slack and
-    /// WhatsApp later.
     private var channelsGroup: some View {
-        SetupGroup("Where you reach it", card: true) {
-            SetupRow("Piopio", subtitle: "Its chat here, and notifications") { Text("Always").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-            if def?.channels?["telegram"] != nil {
-                SetupRow("Telegram", subtitle: "Messages reach you there too") { Text("Connected").font(.system(size: 12)).foregroundStyle(Color.dsGreen) }
-            } else {
-                SetupRow("Telegram", subtitle: "Make a bot with @BotFather, then paste its token in this agent's chat") {
-                    Button("Connect…") { askInChat("") }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                }
+        AgentChannelsGroup(engine: engine, summary: summary) { askInChat("") }
+    }
+
+    /// Connecting a channel, or letting someone in, writes in the definition on its own: this form takes it, and what you
+    /// were changing stays. Saving without it would disconnect what was just connected.
+    private func takeChannels() async {
+        guard def != nil, let got = await engine.agentDefinition(summary.ref), let saved = AgentDef(got.definition) else { return }
+        func merge(_ form: AgentDef?) -> AgentDef? {
+            guard var form else { return nil }
+            form.channels = saved.channels
+            for c in saved.contacts {
+                if let i = form.contacts.firstIndex(where: { $0.id == c.id }) {
+                    form.contacts[i].channels = c.channels
+                    form.contacts[i].preferred = c.preferred
+                } else if original?.contacts.contains(where: { $0.id == c.id }) != true { form.contacts.append(c) }
             }
-            SetupRow("Slack, WhatsApp") { Text("Later").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                .foregroundStyle(Color.dsFg3)
+            return form
         }
+        let now = merge(def), then = merge(original)
+        original = then
+        def = now
+        loaded = got
     }
 
     // MARK: Groups
@@ -447,7 +457,7 @@ struct AgentDefinitionView: View {
     }
 
     private var peopleGroup: some View {
-        SetupGroup("People it talks to", footer: "The owner is who the agent works for; contacts only see their own memory.", card: true) {
+        SetupGroup("People it talks to", footer: "When someone new writes to \(summary.title) on Slack, Piopio asks you. Contacts only see their own conversation, and \(summary.title) can tell them what's in its shared memory. They can't use your apps, your files or your other agents.", card: true) {
             ForEach(Array((def?.contacts ?? []).enumerated()), id: \.offset) { i, _ in
                 HStack(spacing: 6) {
                     TextField("Name", text: contactBinding(i, \.name)).textFieldStyle(.roundedBorder).frame(width: 140)
@@ -521,7 +531,7 @@ struct AgentDefinitionView: View {
                     .toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
             SetupRow("Unknown senders") {
-                Picker("", selection: Binding(get: { def?.policies?.unknownSenders ?? "ignore" }, set: { v in var p = def?.policies ?? .init(); p.unknownSenders = v; def?.policies = p })) {
+                Picker("", selection: Binding(get: { def?.policies?.unknownSenders ?? unsetSenders }, set: { v in var p = def?.policies ?? .init(); p.unknownSenders = v; def?.policies = p })) {
                     Text("Ignore").tag("ignore")
                     Text("Canned reply").tag("reply_canned")
                     Text("Ask me").tag("ask_owner")
@@ -530,6 +540,9 @@ struct AgentDefinitionView: View {
             }
         }
     }
+
+    /// What happens when nobody chose: Slack says who someone is, so it asks you; the others don't, so it ignores them.
+    private var unsetSenders: String { engine.channels[summary.ref.id]?.channel(.slack)?.connected == true ? "ask_owner" : "ignore" }
 
     private var historyGroup: some View {
         SetupGroup("History", trailing: loaded?.folder, card: true) {

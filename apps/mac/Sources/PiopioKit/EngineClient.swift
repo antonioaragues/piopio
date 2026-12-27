@@ -98,6 +98,7 @@ public actor EngineClient {
     public static let slowCallTimeout: Duration = .milliseconds(1_800_000)
     public static let slowMethods: Set<String> = [
         "agents.deploy", "agents.export", "agents.retire", "agents.runNow", "apps.refresh", "automations.run",
+        "channels.slackCode", "channels.slackKeys", "channels.slackMake", "channels.slackSignIn", "channels.slackSignOut",
         "cloud.backup", "cloud.connect", "cloud.disconnect", "cloud.pair", "cloud.remove", "cloud.removeLeft", "cloud.rent", "cloud.restore", "cloud.setup", "cloud.signIn", "cloud.sshCheck", "cloud.sshInstall", "cloud.update", "endpoints.check", "endpoints.detect", "git.commit", "git.sync",
         "github.clone", "github.issues", "github.repos", "mcp.probe", "memory.export", "models.ping", "onboarding.facts", "onboarding.scan", "outside.local", "packages.install", "packages.preview",
         "packages.update", "providers.models", "providers.verifyKey", "sessions.export", "sessions.fromIssue", "stats.export",
@@ -230,6 +231,10 @@ public actor EngineClient {
                 } else if method == "phones.changed" {
                     if let n = try? decoder.decode(NotificationEnvelope<PhonesChangedNotification>.self, from: line) {
                         providersContinuation.yield(.phonesChanged(n.params))
+                    }
+                } else if method == "channels.changed" {
+                    if let n = try? decoder.decode(NotificationEnvelope<ChannelsChangedNotification>.self, from: line) {
+                        providersContinuation.yield(.channelsChanged(n.params.agent))
                     }
                 } else if method == "budget.changed" {
                     let n = try? decoder.decode(NotificationEnvelope<BudgetChanged>.self, from: line)

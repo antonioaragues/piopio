@@ -19,6 +19,11 @@ import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { modelThere } from "../src/sessions/move-review.js";
 import { TestClient } from "./client.js";
+import { fakeSlack, SLACK_KEYS } from "../../runtime/test/fake-slack.js";
+
+/** What the Mac and the server each say to Slack. */
+const hereSlack = fakeSlack();
+const thereSlack = fakeSlack();
 
 let server: Engine;
 let serverHome: string;
@@ -41,7 +46,7 @@ let bundleDir: string;
 const doorMoves: string[] = [];
 
 const engineFor = (home: string, host?: ConstructorParameters<typeof Engine>[0]["host"], cloud?: ConstructorParameters<typeof Engine>[0]["cloud"]) =>
-	new Engine({ paths: enginePaths(home), faux: true, github: { token: "github-test-not-a-real-token", gh: false, ...(githubApi ? { api: githubApi.url } : {}) }, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, ...(host ? { host } : {}), ...(cloud ? { cloud } : {}) });
+	new Engine({ paths: enginePaths(home), faux: true, github: { token: "github-test-not-a-real-token", gh: false, ...(githubApi ? { api: githubApi.url } : {}) }, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), hooksPort: 0, outsidePort: 0, log: () => {}, slack: host ? thereSlack : hereSlack, ...(host ? { host } : {}), ...(cloud ? { cloud } : {}) });
 
 /**
  * A fake Hetzner Cloud API: sizes and places, a firewall, and a "machine" that is this test's own server. Making one
@@ -994,6 +999,32 @@ test("an agent on a server that's gone can be left behind too, and comes back on
 	await door.listen(port, "127.0.0.1");
 	await client.call("cloud.pair", { url, code: state.newCode().code });
 	await client.call("agents.move", { ref, to: "local" });
+	await client.call("cloud.disconnect");
+}, 60_000);
+
+test("Slack goes to your server with its agent, one place listening at a time, and is set up there from the Mac (63 §5.2)", async () => {
+	await client.call("cloud.pair", { url, code: state.newCode().code });
+	const { ref } = await client.call<{ ref: { kind: "agent"; id: string } }>("agents.create", { name: "Rita", owner: "Ana", template: "personal-assistant", model: { provider: "anthropic", id: "claude-sonnet-5-5" } });
+	const listening = async (here: number, there: number) => {
+		for (const end = Date.now() + 5000; hereSlack.sockets.length !== here || thereSlack.sockets.length !== there; await new Promise((r) => setTimeout(r, 20))) {
+			if (Date.now() > end) throw new Error(`listening: ${hereSlack.sockets.length} here, ${thereSlack.sockets.length} there`);
+		}
+	};
+	await client.call("channels.slackKeys", { agent: ref.id, keys: SLACK_KEYS, owner: "T1/U1" });
+	await listening(1, 0);
+	expect((await client.call<{ checks: { status: string; text: string }[] }>("agents.moveReview", { ref, to: "cloud" })).checks).toContainEqual({ status: "ready", text: "Slack" });
+	await client.call("agents.move", { ref, to: "cloud" });
+	await listening(0, 1);
+	expect(await client.call("channels.status", { agent: ref.id })).toMatchObject({ preferred: "slack", channels: [{}, { connected: true, paired: true, place: "Acme" }] });
+	await client.call("channels.approve", { agent: ref.id, channel: "slack", on: true });
+	await client.call("channels.disconnect", { agent: ref.id, channel: "slack" });
+	await listening(0, 0);
+	await client.call("channels.slackKeys", { agent: ref.id, keys: SLACK_KEYS, owner: "T1/U1" });
+	await listening(0, 1);
+	await client.call("agents.move", { ref, to: "local" });
+	await listening(1, 0);
+	await client.call("channels.disconnect", { agent: ref.id, channel: "slack" });
+	await listening(0, 0);
 	await client.call("cloud.disconnect");
 }, 60_000);
 

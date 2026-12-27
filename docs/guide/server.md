@@ -32,7 +32,7 @@ Go to **Settings** › **Cloud**.
 
 Open the agent, then **Details**, and choose **Move…** beside **Runs on this Mac**. Before moving it, Piopio shows what will change.
 
-- **It keeps** its instructions, its memory, its scheduled automations and Telegram.
+- **It keeps** its instructions, its memory, its scheduled automations and Telegram. [Slack](channels.md) goes with it to a server, but not to Cloudflare yet.
 - **It may change model.** Models on your Mac and those from a subscription can’t go with it, so it uses one from OpenRouter.
 - **It uses your Mac’s apps only while your Mac is on.**
 - **Automations that wait for a file or an email stop** until it comes back.
