@@ -9,6 +9,7 @@ import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { sandboxArgv, sandboxProfile, sandboxUnavailable } from "@piopio/pi-extensions";
 import { EngineError } from "./models.js";
+import type { WorkshopProjects } from "./workshop/projects.js";
 
 export type GitFile = {
 	path: string;
@@ -60,7 +61,19 @@ export function gitCommand(cwd: string, args: readonly string[]): { command: str
 	return { command: command!, args: argv };
 }
 
+/** On a server, the projects whose files are in the workshop: their git runs there (docs/spec/56 SF38). */
+let workshopProjects: WorkshopProjects | undefined;
+export function gitThrough(projects: WorkshopProjects | undefined): void {
+	workshopProjects = projects;
+}
+
 export async function git(cwd: string, args: string[], options: { stdin?: string; timeoutMs?: number; env?: Record<string, string>; /** An exit code that's an answer, not a failure (`merge-tree`'s 1: conflicts). */ allow?: number } = {}): Promise<string> {
+	if (workshopProjects?.projectAt(cwd)) {
+		// No sandbox of its own there: the workshop is what confines it, and it has nothing of the engine's.
+		const r = await workshopProjects.git(cwd, safeGitArgs(args), { timeoutMs: options.timeoutMs ?? 60_000, ...(options.stdin ? { input: options.stdin } : {}), ...(options.env ? { env: options.env } : {}) });
+		if (r.exit === 0 || (r.exit !== null && r.exit === options.allow)) return r.out.toString();
+		throw new EngineError("INVALID", friendly(args[0] ?? "git", (r.err.toString() || r.out.toString()).trim(), r.exit));
+	}
 	return new Promise((resolve, reject) => {
 		const { command, args: argv } = gitCommand(cwd, args);
 		const child = spawn(command, argv, {
