@@ -17,7 +17,8 @@ import { createInterface } from "node:readline";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 
 /** Raised when an engine and a workshop of different versions stop understanding each other: Update replaces only the engine. */
-export const WORKSHOP_PROTOCOL = 1;
+/** 2: ripgrep is there, and `term` asks a command to end. */
+export const WORKSHOP_PROTOCOL = 2;
 export const EXEC_SOCKET = "/run/exec/exec.sock";
 export const PROXY_SOCKET = "/run/proxy/proxy.sock";
 /** Where a command finds the proxy, inside the workshop: its only way out. */

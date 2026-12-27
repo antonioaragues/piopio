@@ -49,6 +49,8 @@ Conversations that have used Claude Code, Codex or Antigravity can’t move.
 
 **A conversation in a project** needs your own server and a repository on GitHub. Sign in to GitHub on the server too, from **Settings** › **Cloud**. Piopio sends the work there as a branch. If your repository is public, anyone can see that branch.
 
+On a server you set up in Docker with this version or a later one, the project’s files and the commands your agent runs are kept apart from your keys. If you delete a conversation there with work you haven’t committed, its files stay on the server.
+
 **If it needs your permission** while it’s there, it waits for you. You’ll find the question on **Home** and in the conversation, as with any other. A conversation that’s working or waiting can’t come back yet: answer it, or press **Esc** to stop it, and then bring it back.
 
 **Any other conversation** can go to either place. On Cloudflare it can search and read the web, but its files stay on your Mac until it returns.

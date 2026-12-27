@@ -342,8 +342,9 @@ async function findOrClone(engine: Engine, repo: string): Promise<string> {
 	const wanted = repo.toLowerCase();
 	for (const project of engine.projects.list()) {
 		if (project.missing) continue;
-		const origin = (await gitRun(project.path, ["config", "--get", "remote.origin.url"]).catch(() => "")).trim();
-		const r = parseRepo(origin);
+		// With a workshop, new work goes there: a project from before stays beside the engine for the sessions it has.
+		if (engine.workshop && !engine.workshop.projectAt(project.path)) continue;
+		const r = await engine.github.repoOf(project.path).catch(() => undefined);
 		if (r && `${r.owner}/${r.name}`.toLowerCase() === wanted) return project.path;
 	}
 	if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new EngineError("INVALID", `“${repo}” isn't a GitHub repository.`);
@@ -351,9 +352,8 @@ async function findOrClone(engine: Engine, repo: string): Promise<string> {
 	const workshop = engine.workshop;
 	if (workshop) {
 		const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "project";
-		const taken = new Set(engine.projects.list().map((p) => workshop.projectAt(p.path)));
 		let id = slug;
-		for (let n = 2; taken.has(id); n++) id = `${slug}-${n}`;
+		for (let n = 2; !(await workshop.free(id)); n++) id = `${slug}-${n}`;
 		const made = await workshop.clone(id, `https://github.com/${repo}.git`);
 		return engine.projects.addFromWorkshop(made.path, name, made.branch).path;
 	}

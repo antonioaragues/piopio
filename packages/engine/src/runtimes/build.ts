@@ -374,7 +374,7 @@ export class BuildRuntime implements Runtime {
 				...(o.consult ? [consultExtension(o.consult.bridge, o.consult.from, o.consult.reserved)] : []),
 				handNoteExtension(() => runtime),
 				// Full access runs commands as before; otherwise they write only inside the project.
-				...(o.workshop ? [workshopToolsExtension(o.workshop, o.cwd, { ownFolders: skillFolders, network: filter!, processes: () => processes })] : [sandboxExtension(
+				...(o.workshop ? [workshopToolsExtension(o.workshop, o.cwd, { ownFolders: () => [...skillFolders(), ...(o.attachments ? [o.attachments] : [])], network: filter!, processes: () => processes })] : [sandboxExtension(
 					{
 						enabled: () => (o.sandbox?.() ?? true) && o.approvals.mode() !== "full_auto",
 						// Linked folders that can be edited are writable like the project's own (18 §18).

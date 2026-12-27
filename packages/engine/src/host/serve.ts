@@ -19,6 +19,9 @@ import { findChromium, ServerBrowser } from "./browser.js";
 import { serverHome } from "./home.js";
 import { backupStream, receiveRestore, restoreReceived } from "./server-data.js";
 import { startWorkshop } from "./workshop.js";
+import { packWorkshop, unpackWorkshop } from "./workshop-files.js";
+import { Workshop } from "../workshop/client.js";
+import { WorkshopProjects } from "../workshop/projects.js";
 import { bundleVersion, installUpdate, RESTART_CODE } from "./update.js";
 
 
@@ -57,6 +60,11 @@ const tailnet = new Tailnet(home);
 const wasPrivate = state.privateMode();
 if (wasPrivate) await tailnet.resume(wasPrivate).catch((error: unknown) => log(`piopio-server: Tailscale didn't start (${(error as Error).message})`));
 
+// Where projects and their commands are, apart from the keys (docs/spec/56 SF37). Without it they're here, beside them,
+// as before; with a hole in it, no factory runs. Ready before the engine opens any session.
+const workshop = process.env.PIOPIO_WORKSHOP === "1" ? await startWorkshop(home, log) : undefined;
+if (workshop?.usable) await unpackWorkshop(home, workshop.workshop, log);
+
 const engine = new Engine({
 	paths,
 	log,
@@ -74,6 +82,9 @@ const engine = new Engine({
 
 	},
 });
+const inWorkshop = new WorkshopProjects(workshop?.workshop ?? new Workshop(), { mirrors: join(home, "workshop-mirrors"), git: (cwd, args, timeoutMs) => engine.github.git(cwd, args, timeoutMs) });
+// Also when it doesn't answer and there are projects in it: what they ask fails there, and never runs here instead.
+if (workshop?.usable || engine.projects.list().some((p) => inWorkshop.projectAt(p.path))) engine.useWorkshop(inWorkshop);
 await engine.listen();
 // Its own browser (33 PS3): Chromium answers the browser_* tools the Mac app answers on a Mac.
 const chromium = findChromium();
@@ -85,9 +96,6 @@ if (browser) {
 }
 else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
-// Where commands run apart from the keys (docs/spec/56 SF37). Without it, or with a hole in it, no factory runs here.
-const workshop = process.env.PIOPIO_WORKSHOP === "1" ? await startWorkshop(home, log) : undefined;
-
 const door: FrontDoor = new FrontDoor({
 	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket), outside: engine.outside, ...(engine.serverBridge ? { phones: new PhoneHost(home, engine.serverBridge) } : {}) },
 	version,
@@ -97,6 +105,7 @@ const door: FrontDoor = new FrontDoor({
 		update: (body, v) => installUpdate(home, body, v),
 		backup: async () => {
 			await pause("a backup");
+			await packWorkshop(home, inWorkshop.workshop, engine.projects.list().flatMap((p) => inWorkshop.projectAt(p.path) ?? []));
 			return backupStream(home, version);
 		},
 		receiveRestore: (body) => receiveRestore(home, body),

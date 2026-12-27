@@ -2,6 +2,8 @@
  * The engine's side of the workshop (docs/spec/56 SF37, SF40): it asks for commands, and it's their only way to the
  * internet. The proxy here tells projects apart by the token in the proxy's address, and hands each to its own filter.
  */
+import { once } from "node:events";
+import { Readable } from "node:stream";
 import { randomBytes } from "node:crypto";
 import { chmodSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -16,7 +18,7 @@ export type WorkshopRunOptions = {
 	/** From the project's repository; it can't leave the project's folder. */
 	cwd?: string;
 	env?: Record<string, string>;
-	input?: string | Buffer;
+	input?: string | Buffer | Readable;
 	signal?: AbortSignal;
 	/** Asks it to end (SIGTERM to all it started); a workshop from before this only knows `signal`. */
 	terminate?: AbortSignal;
@@ -24,6 +26,7 @@ export type WorkshopRunOptions = {
 	onOutput?: (chunk: Buffer, from: "out" | "err") => void;
 };
 
+const IDENTITY = ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"];
 const NEEDS_TOKEN = { "proxy-authenticate": 'Basic realm="piopio"' };
 
 export class Workshop {
@@ -86,7 +89,9 @@ export class Workshop {
 	}
 
 	run(project: string, command: string, o: WorkshopRunOptions = {}): Promise<WorkshopRun> {
-		return this.ask({ project, command, ...(o.cwd ? { cwd: o.cwd } : {}), ...(o.env ? { env: o.env } : {}), token: this.projects.get(project)?.token ?? "" }, o);
+		// Who commits, where git has no identity: the server's own (serve.ts), as its commands had it beside the engine.
+		const env = { ...Object.fromEntries(IDENTITY.flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : []))), ...o.env };
+		return this.ask({ project, command, ...(o.cwd ? { cwd: o.cwd } : {}), env, token: this.projects.get(project)?.token ?? "" }, o);
 	}
 
 	/** Ends everything the project has running, detached or not. */
@@ -128,8 +133,24 @@ export class Workshop {
 			});
 			socket.write(`${JSON.stringify(request)}\n`);
 			if (request.stop) return;
-			const input = Buffer.from(o.input ?? "");
-			for (let at = 0; at < input.length; at += 48_000) socket.write(`${JSON.stringify({ in: input.subarray(at, at + 48_000).toString("base64") })}\n`);
+			const send = (input: Buffer) => {
+				let room = true;
+				for (let at = 0; at < input.length; at += 48_000) room = socket.write(`${JSON.stringify({ in: input.subarray(at, at + 48_000).toString("base64") })}\n`);
+				return room;
+			};
+			if (o.input instanceof Readable) {
+				const from = o.input;
+				void (async () => {
+					for await (const chunk of from) {
+						if (over) return;
+						// As fast as the command reads it: a project's files don't fit in memory.
+						if (!send(chunk as Buffer)) await Promise.race([once(socket, "drain"), once(socket, "close")]);
+					}
+					if (!over) socket.write('{"eof":true}\n');
+				})().catch((e: Error) => (kill(), finish(() => fail(e))));
+				return;
+			}
+			send(Buffer.from(o.input ?? ""));
 			socket.write('{"eof":true}\n');
 		});
 	}

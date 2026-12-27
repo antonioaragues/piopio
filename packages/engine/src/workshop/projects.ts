@@ -4,7 +4,7 @@
  * nothing the project's commands can write: it fetches there, and hands the commits over as a bundle.
  */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
 import type { Workshop, WorkshopRunOptions } from "./client.js";
@@ -51,7 +51,12 @@ export class WorkshopProjects {
 		return this.workshop.run(project, `exec git ${args.map(quote).join(" ")}`, { ...o, cwd, env: { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...o.env } });
 	}
 
-	/** Brings `url` into a new project: its branches as origin's, and its main branch checked out. */
+	/** Whether nothing is there under that name: a project you removed leaves its files, as on a Mac. */
+	async free(project: string): Promise<boolean> {
+		return !existsSync(this.mirror(project)) && (await this.workshop.run(project, `[ -z "$(ls -A)" ]`)).exit === 0;
+	}
+
+	/** Brings `url` into a new project (`free`): its branches as origin's, and its main branch checked out. */
 	async clone(project: string, url: string): Promise<{ path: string; branch: string }> {
 		const mirror = this.mirror(project);
 		mkdirSync(this.o.mirrors, { recursive: true });
@@ -70,6 +75,8 @@ export class WorkshopProjects {
 			return { path: cwd, branch: main };
 		} catch (error) {
 			rmSync(mirror, { recursive: true, force: true });
+			// What it had begun, in a folder that was empty.
+			await this.workshop.run(project, "find . -mindepth 1 -delete").catch(() => undefined);
 			throw error;
 		}
 	}

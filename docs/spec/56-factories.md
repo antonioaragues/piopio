@@ -792,8 +792,7 @@ doesn't run on a server. How it will is in §17.
     where a rule or a trusted project would let it: `localhost` would be the engine's container, and 169.254.169.254 a
     rented machine's boot script.
   - Engine and workshop say which protocol they speak, since Update replaces only the engine.
-  - **Nothing uses it yet:** Build conversations on a server run as before until step 3. Back Up doesn't include the
-    workshop's files; step 3 has to decide that, when there are any.
+  - Build conversations on a server use it since 2026-12-27 (§17.3 step 3).
   - `scripts/workshop-check.sh <image>` tries both containers for real.
 - **What the first jobs on Piopio itself showed** (2026-12-26):
   - *Fixed:* a check in colour named no failing test; a file named in what to look at was run as a command; a requirement
@@ -890,16 +889,16 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    2026-12-26 (§16) but for its screens: Ready for factories on the card, and a server that needs an update.*
 3. The engine's files, git and commands through it (SF38), first for Build conversations on a server, which run
    unconfined today. In this order:
-   - *Written 2026-12-27, not used yet:* Build's own tools as commands there (`workshop/tools.ts`: read, write, edit, ls,
+   - *Written 2026-12-27:* Build's own tools as commands there (`workshop/tools.ts`: read, write, edit, ls,
      find, grep and bash), with pi's words and limits. ripgrep comes in the server's image for find and grep.
-   - *Written 2026-12-27, not used yet:* a server's project in the workshop (`workshop/projects.ts`). The engine clones
+   - *Written 2026-12-27:* a server's project in the workshop (`workshop/projects.ts`). The engine clones
      and fetches into a repository of its own, which has the sign-in and nothing the project's commands can write, and
      hands the commits over as a bundle (SF39, the way in). `git()` runs there for a path of the workshop's.
-   - *Written 2026-12-27, not used yet:* a Build conversation there (`workshop/build.ts`, `BuildOpenOptions.workshop`): its
+   - *Written 2026-12-27:* a Build conversation there (`workshop/build.ts`, `BuildOpenOptions.workshop`): its
      tools are the workshop's, and its instructions, notes and, once you trust the project, skills are read through it.
      The project's own extensions, pi settings and MCP servers don't load on a server, trusted or not: they'd run beside
      the keys.
-   - *Written 2026-12-27, not used yet (`Engine.useWorkshop`):* a server's projects and conversations there. A session
+   - *Written 2026-12-27 (`Engine.useWorkshop`):* a server's projects and conversations there. A session
      started from a repository or moved from the Mac has its clone and worktree in the workshop, and goes back to the Mac
      from it.
      - **Publishing** (SF39, the way out, `WorkshopProjects.push`): the commit comes out as a bundle, its objects are
@@ -908,17 +907,21 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
      - Files that look like secrets travel with the conversation, read and written there.
      - Deleted with work not committed, a worktree stays where it is: there's no Trash there.
      - Two conversations of one project share its way out: a site is asked about in the one whose command ran last.
-   - *Written 2026-12-27, not used yet:* its checkpoints (their repository is in the project's own folder there, so its
+   - *Written 2026-12-27:* its checkpoints (their repository is in the project's own folder there, so its
      commands could change it, and reach nothing else), Changes, and Push, Pull and Fetch by the engine's copy.
-   - **`serve.ts` turns it on once what's below works there.** Servers already start with a workshop, and would lose these.
-     A session already on a server keeps its folder in `/data`, beside the keys: what happens to it is to decide then.
-   - *Written 2026-12-27, not used yet:* commands that keep running (they end with the engine's connection, and the
+   - *Written 2026-12-27:* commands that keep running (they end with the engine's connection, and the
      addresses they print are the workshop's, so there's no preview of them), the check after edits, Setup and Archive,
      and the project's files in the viewer.
-   - *Written 2026-12-27, not used yet:* a helper's own copy of the files and its way back in (60 HW6, HW7). Claude Code
+   - *Written 2026-12-27:* a helper's own copy of the files and its way back in (60 HW6, HW7). Claude Code
      and Codex aren't offered on such a server, and refuse there: they'd run beside the keys. Learn saves what's about
      you and your skills, not the project's rules, which the agent can write itself.
-   - `serve.ts` turning it on, and what happens to the sessions a server already has.
+   - *Turned on 2026-12-27 (`serve.ts`), wherever the server has a workshop that answers:* what's written above is used.
+     - **What a server already has stays where it is** (the user): its sessions go on in `/data`, beside the keys, until
+       they're finished. New ones from the same repository get a clone in the workshop.
+     - A workshop that doesn't answer when the server starts never sends its projects' commands to run beside the keys.
+     - **Back Up and Restore take the workshop's files** (`host/workshop-files.ts`): each project packs its own folder and
+       unpacks it there, as its own user; what a restore replaces is set aside there.
+     - The workshop's protocol is 2 (it has ripgrep). One that speaks 1 isn't used for sessions, nor for factories.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
 

@@ -2,7 +2,7 @@
  * A server's data, backed up to the Mac and restored from it (docs/spec/33 §6.4, as built §18). The server stops its
  * engine first, so what's copied is consistent, and its supervisor starts it again afterwards.
  *
- * What a backup holds: the data folder (agents, conversations, memory, Build worktrees, automations), as a tar.gz with
+ * What a backup holds: the data folder (agents, conversations, memory, Build worktrees, automations; the workshop's projects, `workshop-files.ts`), as a tar.gz with
  * a manifest. Not the server's identity (its owner token, pairing, certificate) or its secrets: restoring keeps the
  * server it lands on as it is, so the Mac stays paired, and the Mac gives it its keys again. The Mac encrypts the
  * backup with a password the owner chose (`sealed.ts`); it never reaches the server.
@@ -12,6 +12,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSy
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { PACKED, RESTORED } from "./workshop-files.js";
 
 /** The server's own: never in a backup, never replaced by a restore. */
 const IDENTITY = ["server.json", "tls-cert.pem", "tls-key.pem", "secrets.enc", "secrets.key"];
@@ -28,7 +29,10 @@ export function backupStream(home: string, version: string): Readable {
 	writeFileSync(join(home, MANIFEST), `${JSON.stringify({ format: 1, version, createdAt: new Date().toISOString() })}\n`, { mode: 0o600 });
 	const names = readdirSync(home).filter((n) => !left(n) && n !== MANIFEST);
 	const tar = spawn("tar", ["-czf", "-", "-C", home, MANIFEST, ...names], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, COPYFILE_DISABLE: "1" } });
-	tar.on("close", () => rmSync(join(home, MANIFEST), { force: true }));
+	tar.on("close", () => {
+		rmSync(join(home, MANIFEST), { force: true });
+		rmSync(join(home, PACKED), { recursive: true, force: true });
+	});
 	tar.stderr.resume();
 	return tar.stdout;
 }
@@ -81,7 +85,7 @@ export async function restoreReceived(home: string): Promise<string> {
 	const aside = join(home, `${ASIDE}${new Date().toISOString().replace(/[:.]/g, "-")}`);
 	mkdirSync(aside, { mode: 0o700 });
 	for (const name of readdirSync(home)) if (!left(name)) renameSync(join(home, name), join(aside, name));
-	for (const name of readdirSync(staging)) if (!left(name) && name !== MANIFEST) renameSync(join(staging, name), join(home, name));
+	for (const name of readdirSync(staging)) if (!left(name) && name !== MANIFEST) renameSync(join(staging, name), join(home, name === PACKED ? RESTORED : name));
 	rmSync(staging, { recursive: true, force: true });
 	rmSync(file, { force: true });
 	return aside;

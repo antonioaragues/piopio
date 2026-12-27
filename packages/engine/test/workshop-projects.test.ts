@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
+import { packWorkshop, unpackWorkshop } from "../src/host/workshop-files.js";
 import { CheckpointStore } from "../src/checkpoints.js";
 import { listDir, readProjectFile, searchFiles, writeProjectFile } from "../src/files.js";
 import { addWorktree, git, gitThrough, status } from "../src/git.js";
@@ -75,6 +76,7 @@ test("an empty repository comes in with its branch's name; one that isn't there 
 	const { path: cwd } = await projects.clone("fresh", origin);
 	expect(execFileSync("git", ["symbolic-ref", "--short", "HEAD"], { cwd, encoding: "utf8" }).trim()).toBe("trunk");
 	await expect(projects.clone("none", join(dir, "nowhere"))).rejects.toThrow();
+	expect([await projects.free("none"), await projects.free("fresh")]).toEqual([true, false]);
 	expect(readdirSync(mirrors)).toEqual(["fresh.git"]);
 });
 
@@ -224,4 +226,34 @@ test("a helper's work there starts from your unfinished files and comes back in,
 	expect(await landTaskWork(cwd, work, second.tip, "Change a")).toEqual({ as: "uncommitted", files: ["a.txt"] });
 	expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("theirs\n2\n3\n4\n5\n6\n7\nmine\n");
 	expect(readdirSync(join(cwd, ".git")).filter((f) => f.includes("piopio"))).toEqual([]);
+});
+
+test("a backup takes each project's own files, and a restore puts them back with what was there set aside", async () => {
+	const { dir, origin, commit, projects } = await made();
+	commit("a.txt", "one\n");
+	const { path: cwd } = await projects.clone("shop", origin);
+	const big = Buffer.alloc(3_000_000, "piopio ");
+	writeFileSync(join(cwd, "big.bin"), big);
+	const home = join(dir, "data");
+	mkdirSync(home);
+	await packWorkshop(home, projects.workshop, ["shop"]);
+	expect(readdirSync(join(home, "workshop-files"))).toEqual(["shop.tgz"]);
+	// As restoreReceived leaves it for the next start.
+	renameSync(join(home, "workshop-files"), join(home, "workshop-files.restored"));
+	writeFileSync(join(cwd, "a.txt"), "later\n");
+	writeFileSync(join(cwd, "later.txt"), "later\n");
+	unlinkSync(join(cwd, "big.bin"));
+	const said: string[] = [];
+	await unpackWorkshop(home, projects.workshop, (l) => said.push(l));
+	expect(said).toEqual([]);
+	expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("one\n");
+	expect(readFileSync(join(cwd, "big.bin")).equals(big)).toBe(true);
+	expect(existsSync(join(cwd, "later.txt"))).toBe(false);
+	const [aside] = readdirSync(join(dir, "projects/shop")).filter((f) => f.startsWith(".before-restore-"));
+	expect(readFileSync(join(dir, "projects/shop", aside!, "repo/later.txt"), "utf8")).toBe("later\n");
+	expect(readdirSync(home)).toEqual([]);
+	// One left by a backup that was cut short isn't a restore.
+	await packWorkshop(home, projects.workshop, ["shop"]);
+	await unpackWorkshop(home, projects.workshop, () => {});
+	expect([readdirSync(home), existsSync(join(cwd, "big.bin"))]).toEqual([[], true]);
 });
