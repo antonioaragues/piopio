@@ -819,6 +819,19 @@ doesn't run on a server. How it will is in §17.
   address of its own could still be pushed to where no sign-in was needed. It has no program to receive it now
   (`remote.origin.receivepack`).
 
+### Experimental (SF43, confirmed by the user 2026-12-27)
+
+Factories are an experiment you turn on: Settings › General, a last card **Experimental** with a switch, off by default
+(`settings.experimental.factories`). Settings from before the switch with a factory in them start with it on.
+
+- **Off, nothing of them shows:** no page in the sidebar, no rows in projects, no New Factory (New, ⌘K, a project's
+  settings), no gates on Home, no `make_factory`. `factories.list` answers with none, and the rest refuse.
+- **Off, nothing of them runs:** jobs under way stop as with Stop, back at their station; GitHub isn't read. A line
+  keeps its state (on, stopped, draft), so turning factories on goes on with the lines that were on.
+- **Turning it off with a line that's been on asks first,** because it stops work. With drafts only, it doesn't.
+- **Turned on again,** the days a job has waited for you start again (SF22): you couldn't see it.
+- **On, the page says Experimental** in a quiet tag beside its title.
+
 ## 17. A factory on your server (FA-5)
 
 The experience was agreed with the user on 2026-12-25; the first version moves only factories with no job under way.
@@ -879,9 +892,12 @@ server is gone for good, **Start Again on This Mac** says that first and asks.
    unconfined today. In this order:
    - *Written 2026-12-27, not used yet:* Build's own tools as commands there (`workshop/tools.ts`: read, write, edit, ls,
      find, grep and bash), with pi's words and limits. ripgrep comes in the server's image for find and grep.
-   - A server's project in the workshop: cloned there, and what the engine reads of it (its instructions, its settings,
-     its skills) read through it.
-   - git, Changes, checkpoints, Setup and the project's own commands, and commands that keep running.
+   - *Written 2026-12-27, not used yet:* a server's project in the workshop (`workshop/projects.ts`). The engine clones
+     and fetches into a repository of its own, which has the sign-in and nothing the project's commands can write, and
+     hands the commits over as a bundle (SF39, the way in). `git()` runs there for a path of the workshop's.
+   - Build conversations use both: a project the engine has no folder for, with its instructions, settings and skills read
+     through the workshop.
+   - Changes, checkpoints, Setup and the project's own commands, and commands that keep running.
 4. The line on the server: SF39 to SF41, with a factory made there by a test.
 5. Move and Bring Back (SF42), `factories.*` and the gates through the Mac, and the screens.
 

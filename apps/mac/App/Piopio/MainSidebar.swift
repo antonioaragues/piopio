@@ -106,7 +106,7 @@ struct MainSidebar: View {
     private var searchRow: some View {
         HStack(spacing: 6) {
             SearchButton()
-            ComposeButton()
+            ComposeButton(engine: engine)
         }
     }
 
@@ -838,7 +838,7 @@ struct SidebarPages: View {
 
     var body: some View {
         VStack(spacing: 1) {
-            ForEach(Page.allCases, id: \.self) { row($0) }
+            ForEach(Page.allCases.filter { $0 != .factories || engine.factoriesOn }, id: \.self) { row($0) }
         }
     }
 
@@ -914,6 +914,7 @@ private struct SearchButton: View {
 /// New: a white button with its name, so it stands out from Search without weighing more than the lists. Its menu holds what you can start, by the areas that are on
 /// (the same as File › New); with neither Agents nor Chat on, it starts a conversation straight away.
 struct ComposeButton: View {
+    let engine: EngineController
     private var areas: AreaSet { Areas.shared.set }
 
     var body: some View {
@@ -940,8 +941,10 @@ struct ComposeButton: View {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 }
                 // Factories (docs/spec/56 SF24): reachable before the first one exists.
-                Button { NewFactoryRequest.open() } label: {
-                    Label("New Factory…", systemImage: "shippingbox")
+                if engine.factoriesOn {
+                    Button { NewFactoryRequest.open() } label: {
+                        Label("New Factory…", systemImage: "shippingbox")
+                    }
                 }
             } label: {
                 Label("New", systemImage: "plus")

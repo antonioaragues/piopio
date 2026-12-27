@@ -10,6 +10,9 @@ extension EngineController {
         setFactories(list.factories, playbooks: list.playbooks)
     }
 
+    /// Factories are an experiment you turn on in Settings › General (docs/spec/56 SF43). Off: nothing of them shows.
+    var factoriesOn: Bool { settings?.experimental?.factories == true }
+
     /// Decisions waiting for you across every factory: the sidebar's count (SF24).
     var factoriesWaiting: Int { factories.reduce(0) { $0 + $1.waiting } }
 

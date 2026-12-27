@@ -151,6 +151,37 @@ private struct GeneralPane: View {
             NSApp.keyWindow?.performClose(nil)
             NotificationCenter.default.post(name: .runSetupAgain, object: nil)
         }
+        ExperimentalCard(engine: engine).padding(.top, 22)
+    }
+}
+
+/// What's still changing, off until you turn it on (docs/spec/56 SF43).
+private struct ExperimentalCard: View {
+    let engine: EngineController
+    @State private var confirming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardTitle("Experimental")
+            ListCard {
+                ToggleRow(title: "Factories", subtitle: "A project's changes and issues become pull requests on their own. Still changing: it may stop, or work differently after an update.", last: true,
+                          isOn: Binding(get: { engine.factoriesOn }, set: { on in
+                              // Nothing to stop: off at once.
+                              if on || !engine.factories.contains(where: { $0.state != .draft || $0.working > 0 }) { set(on) } else { confirming = true }
+                          }))
+                    .disabled(engine.settings == nil)
+            }
+        }
+        .alert("Turn off Factories?", isPresented: $confirming) {
+            Button("Turn Off", role: .destructive) { set(false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its line stops, and so does the job under way. Your factories, their jobs and their pull requests are kept for when you turn it on again.")
+        }
+    }
+
+    private func set(_ on: Bool) {
+        Task { await engine.updateSettings(SettingsPatch(experimental: .init(factories: on))) }
     }
 }
 

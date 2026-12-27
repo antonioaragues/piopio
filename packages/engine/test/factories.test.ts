@@ -222,6 +222,7 @@ test("factories.* through the protocol: a draft on a git project, turned on, add
 	const client = await TestClient.connect(paths.socket);
 	open.push({ engine, client });
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	await client.call("settings.set", { experimental: { factories: true } });
 
 	const repo = join(home, "shop");
 	mkdirSync(repo);
@@ -268,6 +269,7 @@ test("through the real engine: a station is a Build session nobody watches, Impl
 	const client = await TestClient.connect(paths.socket);
 	open.push({ engine, client });
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	await client.call("settings.set", { experimental: { factories: true } });
 	const repo = join(home, "shop");
 	mkdirSync(repo);
 	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
@@ -339,6 +341,7 @@ test("Bug fixer through the real engine: Fix works in the worktree Reproduce mad
 	const client = await TestClient.connect(paths.socket);
 	open.push({ engine, client });
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	await client.call("settings.set", { experimental: { factories: true } });
 	const repo = join(home, "shop");
 	mkdirSync(repo);
 	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
@@ -408,4 +411,65 @@ test("your minutes on a job: what the app reports, at most two minutes a report,
 	factories.addYouMs(job.id, 30_000);
 	expect(factories.job(job.id).youMs).toBe(150_000);
 	expect(factories.addYouMs("j-none", 1_000)).toBeUndefined();
+});
+
+test("factories are an experiment: off, nothing of them runs, shows or answers; on again, the line goes on where it was", async () => {
+	const home = mkdtempSync(join(tmpdir(), "piopio-factories-off-"));
+	const start = async () => {
+		const paths = enginePaths(home);
+		const engine = new Engine({ paths, faux: true, piSessionDir: join(home, "pi-sessions"), piAgentDir: join(home, "pi-agent"), trashDir: join(home, "trash"), agentsDir: join(home, "Agents"), teamsDir: join(home, "Teams"), hooksPort: 0, log: () => {} });
+		await engine.listen();
+		const client = await TestClient.connect(paths.socket);
+		open.push({ engine, client });
+		await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+		const turn = (factories: boolean) => client.call("settings.set", { experimental: { factories } });
+		const listed = async () => ((await client.call("factories.list", {})) as { factories: { id: string; state: string }[] }).factories;
+		return { engine, client, turn, listed };
+	};
+	const a = await start();
+	const repo = join(home, "shop");
+	mkdirSync(repo);
+	execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+	execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"], { cwd: repo });
+	const { project } = (await a.client.call("projects.add", { path: repo })) as { project: { id: string } };
+	await a.client.call("projects.configure", { id: project.id, trust: true });
+
+	// Off until you turn it on.
+	expect(a.engine.sessions.factoryMaker).toBeUndefined();
+	await expect(a.client.call("factories.create", { project: project.id })).rejects.toThrow(/Experimental/);
+	await a.turn(true);
+	expect(a.engine.sessions.factoryMaker).toBeDefined();
+	const { factory } = (await a.client.call("factories.create", { project: project.id })) as { factory: { id: string } };
+	const f = a.engine.factories;
+	f.activate(factory.id);
+
+	// Off with the line on: it leaves the list and takes nothing, and its record stays as it was.
+	await a.turn(false);
+	expect(await a.listed()).toEqual([]);
+	await expect(a.client.call("factories.get", { id: factory.id })).rejects.toThrow(/off/);
+	await a.engine.factoryRunner.checkBase(factory.id);
+	f.addItem(factory.id, { title: "Dark mode for receipts" });
+	expect(a.engine.factoryRunner.kick(factory.id)).toBeUndefined();
+	expect([f.get(factory.id).state, f.queue(factory.id).length, f.jobs(factory.id).length]).toEqual(["active", 1, 0]);
+
+	// A job that waits for you isn't on Home while it's off, and its days start again when it's back.
+	const job = f.take(factory.id, f.queue(factory.id)[0]!.id);
+	f.saveJob({ ...job, status: "waiting_you", gate: { id: "g1", kind: "brief", title: "Read it", answers: ["approve"], hash: "h", at: "2026-01-01T00:00:00Z" } as never });
+	const waits = async () => ((await a.client.call("decisions.list", {})) as { decisions: { id: string }[] }).decisions.filter((d) => d.id.startsWith("factory:")).length;
+	expect(await waits()).toBe(0);
+	await a.turn(true);
+	expect(await a.listed()).toMatchObject([{ id: factory.id, state: "active" }]);
+	expect(f.job(job.id)).toMatchObject({ status: "waiting_you" });
+	expect(Date.now() - Date.parse(f.job(job.id).gate!.at)).toBeLessThan(60_000);
+	expect(await waits()).toBe(1);
+
+	// Settings from before it was a choice: who has a factory keeps them on.
+	a.client.close();
+	await a.engine.stop();
+	open.splice(0);
+	const file = join(home, "settings.json");
+	const { experimental: _e, ...older } = JSON.parse(readFileSync(file, "utf8"));
+	writeFileSync(file, JSON.stringify(older));
+	const b = await start();
+	expect(await b.listed()).toHaveLength(1);
 });

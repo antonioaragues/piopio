@@ -1,6 +1,12 @@
 # Turn issues into pull requests
 
-A factory is a line of steps that a project keeps running: it takes a change or a GitHub issue and works on it until there’s a pull request for you to merge. This is how to start one, try it and decide at the two points where it waits for you. Factories are experimental.
+A factory is a line of steps that a project keeps running: it takes a change or a GitHub issue and works on it until there’s a pull request for you to merge. This is how to start one, try it and decide at the two points where it waits for you.
+
+Factories are experimental and off until you turn them on. They’re still changing: one may stop, or work differently after an update.
+
+## Turn them on
+
+Open **Settings › General** and turn on **Factories**, under **Experimental**. **Factories** appears in the sidebar. If you already had a factory, it’s on.
 
 ## Before you start
 
@@ -65,3 +71,5 @@ If a step finds something wrong with the job itself, such as a check that can’
 ## Stop it
 
 **Stop the Line** stops new jobs, the work under way and anything on its way to GitHub. What was done is kept, and **Resume** goes on from there.
+
+To put factories away altogether, turn off **Factories** in **Settings › General**. Every line stops, with the work under way, and they leave the sidebar and Home. Your factories, their jobs and their pull requests are kept. When you turn it on again, the lines that were on go on by themselves.

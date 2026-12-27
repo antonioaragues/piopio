@@ -30,7 +30,7 @@ struct FactoriesPage: View {
     var body: some View {
         Group {
             if !engine.factories.isEmpty {
-                SectionPage(title: "Factories", state: FactoryWords.across(engine.factories), waits: engine.factoriesWaiting > 0) {
+                SectionPage(title: "Factories", state: FactoryWords.across(engine.factories), waits: engine.factoriesWaiting > 0, tag: "Experimental") {
                     Button("New Factory…") { making = Making(project: nil) }.buttonStyle(PillStyle(kind: .outline))
                 } content: {
                     VStack(spacing: 14) {
@@ -70,6 +70,7 @@ struct FactoriesPage: View {
     /// With no factory: a card per playbook with its line drawn; one opens New factory with it chosen.
     private var empty: some View {
         AskPage {
+            TitleTag("Experimental").padding(.bottom, 10)
             AskTitle("What shall we turn into pull requests?")
             VStack(spacing: 14) {
                 ForEach(engine.factoryPlaybooks, id: \.ref) { p in
@@ -223,6 +224,22 @@ struct ProjectFactoriesLink: View {
     private func open(_ item: SidebarItem) {
         dismiss()
         NotificationCenter.default.post(name: .selectItem, object: item.raw)
+    }
+}
+
+/// Factories turned off (docs/spec/56 SF43) with one of their pages open: it isn't there any more.
+struct LeavesFactories: ViewModifier {
+    let engine: EngineController
+    @Binding var item: SidebarItem
+
+    func body(content: Content) -> some View {
+        content.onChange(of: engine.factoriesOn) { _, on in
+            guard !on else { return }
+            switch item {
+            case .factories, .factory, .factoryJob: item = .home
+            default: break
+            }
+        }
     }
 }
 

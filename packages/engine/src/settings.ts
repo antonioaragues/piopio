@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS: EngineSettings = {
 	memory: { providers: [] },
 };
 
-export type SettingsPatch = { afterRestart?: EngineSettings["afterRestart"]; models?: NonNullable<EngineSettings["models"]>; build?: NonNullable<EngineSettings["build"]>; chat?: Partial<EngineSettings["chat"]>; aboutMe?: Partial<EngineSettings["aboutMe"]>; memory?: Partial<EngineSettings["memory"]> };
+export type SettingsPatch = { afterRestart?: EngineSettings["afterRestart"]; models?: NonNullable<EngineSettings["models"]>; build?: NonNullable<EngineSettings["build"]>; experimental?: NonNullable<EngineSettings["experimental"]>; chat?: Partial<EngineSettings["chat"]>; aboutMe?: Partial<EngineSettings["aboutMe"]>; memory?: Partial<EngineSettings["memory"]> };
 
 export class Settings {
 	private value: EngineSettings;
@@ -27,7 +27,7 @@ export class Settings {
 		const { utility, images, next, askBeforeCredits, automations } = saved.models ?? {};
 		const kept = { ...(utility ? { utility } : {}), ...(images ? { images } : {}), ...(next?.length ? { next } : {}), ...(askBeforeCredits !== undefined ? { askBeforeCredits } : {}), ...(automations ? { automations } : {}) };
 		const models = Object.keys(kept).length ? kept : undefined;
-		this.value = { ...(saved.afterRestart ? { afterRestart: saved.afterRestart } : {}), ...(models ? { models } : {}), ...(saved.build ? { build: saved.build } : {}), chat: { ...DEFAULT_SETTINGS.chat, ...saved.chat }, aboutMe: { ...DEFAULT_SETTINGS.aboutMe, ...saved.aboutMe }, memory: { ...DEFAULT_SETTINGS.memory, ...saved.memory } };
+		this.value = { ...(saved.afterRestart ? { afterRestart: saved.afterRestart } : {}), ...(models ? { models } : {}), ...(saved.build ? { build: saved.build } : {}), ...(saved.experimental ? { experimental: saved.experimental } : {}), chat: { ...DEFAULT_SETTINGS.chat, ...saved.chat }, aboutMe: { ...DEFAULT_SETTINGS.aboutMe, ...saved.aboutMe }, memory: { ...DEFAULT_SETTINGS.memory, ...saved.memory } };
 	}
 
 	get(): EngineSettings {
@@ -38,8 +38,9 @@ export class Settings {
 		const previous = this.value;
 		const models = { ...previous.models, ...patch.models };
 		const build = { ...previous.build, ...patch.build };
+		const experimental = { ...previous.experimental, ...patch.experimental };
 		const afterRestart = patch.afterRestart ?? previous.afterRestart;
-		this.value = { ...(afterRestart ? { afterRestart } : {}), ...(Object.keys(models).length ? { models } : {}), ...(Object.keys(build).length ? { build } : {}), chat: { ...previous.chat, ...patch.chat }, aboutMe: { ...previous.aboutMe, ...patch.aboutMe }, memory: { ...previous.memory, ...patch.memory } };
+		this.value = { ...(afterRestart ? { afterRestart } : {}), ...(Object.keys(models).length ? { models } : {}), ...(Object.keys(build).length ? { build } : {}), ...(Object.keys(experimental).length ? { experimental } : {}), chat: { ...previous.chat, ...patch.chat }, aboutMe: { ...previous.aboutMe, ...patch.aboutMe }, memory: { ...previous.memory, ...patch.memory } };
 		writeFileAtomic(this.file, JSON.stringify(this.value, null, "\t"));
 		for (const l of this.listeners) l(this.get(), previous);
 		return this.get();

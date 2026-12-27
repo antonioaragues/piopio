@@ -13,13 +13,15 @@ struct SectionPage<Actions: View, Content: View>: View {
     var state = ""
     /// Something waits for you: the line starts with its dot.
     var waits = false
+    /// A quiet word beside the title: "Experimental".
+    var tag: String?
     @ViewBuilder var actions: Actions
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                SectionTitleRow(title: title, state: state, waits: waits) { actions }
+                SectionTitleRow(title: title, state: state, waits: waits, tag: tag) { actions }
                 content
             }
             .padding(.horizontal, 40)
@@ -37,12 +39,16 @@ struct SectionTitleRow<Actions: View>: View {
     let title: String
     var state = ""
     var waits = false
+    var tag: String?
     @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 4) {
-                PageHeading(title)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    PageHeading(title)
+                    if let tag { TitleTag(tag) }
+                }
                 if !state.isEmpty {
                     HStack(spacing: 7) {
                         if waits { WaitingDot().accessibilityHidden(true) }
@@ -53,6 +59,18 @@ struct SectionTitleRow<Actions: View>: View {
             Spacer(minLength: 0)
             HStack(spacing: 8) { actions }.fixedSize().padding(.top, 4)
         }
+    }
+}
+
+/// A quiet word beside a page's title, for what's still changing.
+struct TitleTag: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Color.dsChip, in: Capsule())
+            .fixedSize()
     }
 }
 

@@ -3020,6 +3020,11 @@ public struct EngineSettings: Codable, Sendable, Hashable {
         public var autoReview: Bool?
         public init(sandbox: Bool? = nil, autoReview: Bool? = nil) { self.sandbox = sandbox; self.autoReview = autoReview }
     }
+    public struct Experimental: Codable, Sendable, Hashable {
+        /// Factories (docs/spec/56 SF43). Off: nothing of them runs or shows, and what there is stays.
+        public var factories: Bool?
+        public init(factories: Bool? = nil) { self.factories = factories }
+    }
     public struct AboutMe: Codable, Sendable, Hashable {
         /// Shown to the agents.
         public var enabled: Bool
@@ -3061,9 +3066,11 @@ public struct EngineSettings: Codable, Sendable, Hashable {
     public var chat: Chat
     /// Build sessions (docs/research/deepseek-harness.md). Absent fields: their defaults.
     public var build: Build?
+    /// What's still changing, each off until you turn it on (Settings › General).
+    public var experimental: Experimental?
     public var aboutMe: AboutMe
     public var memory: Memory
-    public init(afterRestart: AfterRestart? = nil, models: Models? = nil, chat: Chat, build: Build? = nil, aboutMe: AboutMe, memory: Memory) { self.afterRestart = afterRestart; self.models = models; self.chat = chat; self.build = build; self.aboutMe = aboutMe; self.memory = memory }
+    public init(afterRestart: AfterRestart? = nil, models: Models? = nil, chat: Chat, build: Build? = nil, experimental: Experimental? = nil, aboutMe: AboutMe, memory: Memory) { self.afterRestart = afterRestart; self.models = models; self.chat = chat; self.build = build; self.experimental = experimental; self.aboutMe = aboutMe; self.memory = memory }
 }
 
 /// The result of `engine.status`.
@@ -7415,6 +7422,10 @@ public struct SetSiteParams: Codable, Sendable, Hashable {
 
 /// The params of `settings.set`.
 public struct SettingsPatch: Codable, Sendable, Hashable {
+    public struct Experimental: Codable, Sendable, Hashable {
+        public var factories: Bool?
+        public init(factories: Bool? = nil) { self.factories = factories }
+    }
     public struct Models: Codable, Sendable, Hashable {
         public enum Images: Codable, Sendable, Hashable {
             case off
@@ -7479,13 +7490,14 @@ public struct SettingsPatch: Codable, Sendable, Hashable {
         public var embeddings: Embeddings?
         public init(providers: [McpMemoryProvider]? = nil, semantic: Bool? = nil, localOnly: Bool? = nil, pastChats: Bool? = nil, embeddings: Embeddings? = nil) { self.providers = providers; self.semantic = semantic; self.localOnly = localOnly; self.pastChats = pastChats; self.embeddings = embeddings }
     }
+    public var experimental: Experimental?
     public var afterRestart: AfterRestart?
     public var models: Models?
     public var build: Build?
     public var chat: Chat?
     public var aboutMe: AboutMe?
     public var memory: Memory?
-    public init(afterRestart: AfterRestart? = nil, models: Models? = nil, build: Build? = nil, chat: Chat? = nil, aboutMe: AboutMe? = nil, memory: Memory? = nil) { self.afterRestart = afterRestart; self.models = models; self.build = build; self.chat = chat; self.aboutMe = aboutMe; self.memory = memory }
+    public init(experimental: Experimental? = nil, afterRestart: AfterRestart? = nil, models: Models? = nil, build: Build? = nil, chat: Chat? = nil, aboutMe: AboutMe? = nil, memory: Memory? = nil) { self.experimental = experimental; self.afterRestart = afterRestart; self.models = models; self.build = build; self.chat = chat; self.aboutMe = aboutMe; self.memory = memory }
 }
 
 /// Overview › Setup (34 §6): a node of the map.

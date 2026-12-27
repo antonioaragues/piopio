@@ -137,7 +137,7 @@ struct ProjectSettingsSheet: View {
                                 .padding(.horizontal, 14).padding(.vertical, 12)
                                 .settingsRows()
                         }
-                        if project.branch != nil {
+                        if project.branch != nil, engine.factoriesOn {
                             VStack(alignment: .leading, spacing: 0) {
                                 CardTitle("Factories")
                                 ProjectFactoriesLink(engine: engine, project: project)

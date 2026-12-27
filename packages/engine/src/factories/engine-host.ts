@@ -226,6 +226,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			engine.decisions.remind([decisionOf(engine.factories, job, job.gate)], days);
 		},
 		hold: () => engine.hub.budget.holdReason(),
+		off: () => !engine.factoriesOn(),
 		leftoverJobs: () => engine.factoryReservations.leftoverJobs(),
 		declinedIssue: (factory, number, why) => engine.factoryIntake.declined(factory, number, why),
 		askedIssue: (factory, number) => engine.factoryIntake.asked(factory, number),

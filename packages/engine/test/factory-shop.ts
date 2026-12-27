@@ -55,6 +55,7 @@ export async function engineAt(home: string, api: string) {
 	const client = await TestClient.connect(paths.socket);
 	open.push({ engine, client });
 	await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0", services: [] });
+	await client.call("settings.set", { experimental: { factories: true } });
 	return { engine, client };
 }
 
