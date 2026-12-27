@@ -107,7 +107,7 @@ export type CatalogEntry = SessionSummary & {
 	 * A custom subagent's definition (roadmap PAR12), as it was when the task started: its instructions go into the
 	 * system prompt, and `tools` (when set) are the only tools it gets, within its parent's.
 	 */
-	subagent?: { name: string; instructions: string; tools?: string[] };
+	subagent?: { name: string; instructions: string; tools?: string[]; denied?: string[] };
 	/** Its pull request's comments already seen, and the head whose failing checks it was told about (docs/spec/17 §5). */
 	prSeen?: string[];
 	prFailedSha?: string;

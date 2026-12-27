@@ -17,8 +17,11 @@ export function runCommand(shell: string, line: string, cwd: string, o: { timeou
 		let output = "";
 		let timedOut = false;
 		let forced: NodeJS.Timeout | undefined;
-		const add = (chunk: Buffer) => {
-			output += chunk.toString("utf8");
+		// Each stream decodes its own bytes, so a character cut between two writes comes out whole.
+		child.stdout.setEncoding("utf8");
+		child.stderr.setEncoding("utf8");
+		const add = (chunk: string) => {
+			output += chunk;
 			if (output.length > MAX_OUTPUT) output = output.slice(-MAX_OUTPUT);
 		};
 		child.stdout.on("data", add);

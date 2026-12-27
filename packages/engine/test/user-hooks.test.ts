@@ -330,3 +330,89 @@ function run(cwd: string, env: Record<string, string>, input: unknown): Promise<
 	expect(after).toBe(hookSource(spec));
 	expect(readHook(after)).toEqual(spec);
 });
+
+// An accent is two bytes in UTF-8: a write that ends between them must not turn it into a replacement character.
+test("a hook's command output keeps a split accent whole, in the hook file compiled and run", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const spec: HookSpec = { when: "after", tools: ["bash"], run: "printf '\\303'; sleep 0.2; printf '\\251'; exit 3" };
+	const file = join(dir, "hook.mjs");
+	writeFileSync(file, ts.transpileModule(hookSource(spec), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
+	const handlers = new Map<string, (event: unknown, ctx: unknown) => Promise<{ content: { text: string }[] } | undefined>>();
+	((await import(file)) as { default: (pi: unknown) => void }).default({ on: (name: string, handler: never) => handlers.set(name, handler) });
+	const result = await handlers.get("tool_result")!({ toolName: "bash", input: { command: "true" }, isError: false, content: [] }, { cwd: dir });
+	expect(result?.content.at(-1)?.text).toContain("é");
+	expect(result?.content.at(-1)?.text).not.toContain("\uFFFD");
+});
+
+test("try it returns a split accent whole", async () => {
+	const a = await start();
+	const result = await a.client.call("hooks.try", { spec: { when: "after", tools: ["bash"], run: "printf '\\303'; sleep 0.2; printf '\\251'" } });
+	expect(result).toMatchObject({ code: 0, output: "é" });
+});
+
+// The runner as 2d43071e wrote it (the 60 s limit, before the output was decoded per stream), and the one before it.
+test("a hook written before the decoder is still a hook, and refreshHooks brings both older runners up to date", () => {
+	const dir = mkdtempSync(join(tmpdir(), "piopio-hooks-"));
+	const spec: HookSpec = { when: "after", tools: ["write"], run: "true" };
+	const timed = String.raw`/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
+function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
+	return new Promise((done) => {
+		const child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env }, detached: true });
+		let output = "";
+		const take = (b: Buffer) => { if (output.length < 8000) output += b.toString(); };
+		child.stdout.on("data", take);
+		child.stderr.on("data", take);
+		// At 60 s the command's group stops (the shell and what it started), and the answer comes then: it doesn't wait
+		// for a child that still holds the output open.
+		const timer = setTimeout(() => {
+			if (child.pid) {
+				try {
+					process.kill(-child.pid, "SIGKILL");
+				} catch {
+					/* already gone */
+				}
+			}
+			child.stdout.destroy();
+			child.stderr.destroy();
+			output += "\n(stopped after 60 s)";
+			done({ code: 1, output: output.trim() });
+		}, 60_000);
+		child.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
+		child.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
+		child.stdin.on("error", () => {});
+		child.stdin.end(JSON.stringify(input));
+	});
+}
+`;
+	const now = hookSource(spec);
+	const from = now.indexOf("/** Runs the command in"), to = now.indexOf("\nfunction target");
+	const before2 = now.slice(0, from) + timed + now.slice(to);
+	const before1 = before2.replace(timed, String.raw`/** Runs the command in the session's folder, at most 60 s; its output, and how it ended. */
+function run(cwd: string, env: Record<string, string>, input: unknown): Promise<{ code: number; output: string }> {
+	return new Promise((done) => {
+		const child = spawn("/bin/sh", ["-c", HOOK.run ?? "true"], { cwd, env: { ...process.env, ...env } });
+		let output = "";
+		const take = (b: Buffer) => { if (output.length < 8000) output += b.toString(); };
+		child.stdout.on("data", take);
+		child.stderr.on("data", take);
+		const timer = setTimeout(() => { child.kill("SIGKILL"); output += "\n(stopped after 60 s)"; }, 60_000);
+		child.on("close", (code) => { clearTimeout(timer); done({ code: code ?? 1, output: output.trim() }); });
+		child.on("error", (e) => { clearTimeout(timer); done({ code: 1, output: String(e) }); });
+		child.stdin.on("error", () => {});
+		child.stdin.end(JSON.stringify(input));
+	});
+}
+`);
+	expect(before1).not.toBe(before2);
+	for (const [name, text] of [["timed", before2], ["old", before1]] as const) {
+		writeFileSync(join(dir, `hook-${name}.ts`), text);
+		expect(readHook(text)).toEqual(spec);
+	}
+	refreshHooks(dir);
+	for (const name of ["timed", "old"]) {
+		const after = readFileSync(join(dir, `hook-${name}.ts`), "utf8");
+		expect(after).toBe(hookSource(spec));
+		expect(after).toContain("setEncoding(\"utf8\")");
+		expect(readHook(after)).toEqual(spec);
+	}
+});

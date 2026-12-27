@@ -101,8 +101,11 @@ export function runCheck(commandLine: string, cwd: string, shell: string, signal
 		const child = spawn(shell, ["-c", commandLine], { cwd, env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", CI: "1" }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		let output = "";
 		let timedOut = false;
-		const take = (d: Buffer) => {
-			if (output.length < 400_000) output += d.toString("utf8");
+		// Each stream decodes its own bytes, so a character cut between two writes comes out whole.
+		child.stdout.setEncoding("utf8");
+		child.stderr.setEncoding("utf8");
+		const take = (d: string) => {
+			if (output.length < 400_000) output += d;
 		};
 		child.stdout.on("data", take);
 		child.stderr.on("data", take);
