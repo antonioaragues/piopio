@@ -30,6 +30,11 @@ export class WorkshopProjects {
 		return `${this.root}/${project}/worktrees/${id}`;
 	}
 
+	/** A folder of the engine's own work in the project that `path` is in, beside its repository. */
+	beside(path: string, name: string): string {
+		return `${this.root}/${this.projectAt(path) ?? ""}/${name}`;
+	}
+
 	/** The project whose folder `path` is in, or nothing: then it's the engine's own. */
 	projectAt(path: string): string | undefined {
 		return path.startsWith(`${this.root}/`) ? path.slice(this.root.length + 1).split("/")[0] || undefined : undefined;

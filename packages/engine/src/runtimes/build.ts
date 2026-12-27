@@ -331,8 +331,7 @@ export class BuildRuntime implements Runtime {
 				// reached). Replaceable: a user extension that registers the same tools or /mcp takes over.
 				...piBuiltins(),
 				// First, so the snapshot is taken before anything else can change files.
-				// Not in the workshop yet (docs/spec/56 §17.3): the store keeps its copies beside a folder of the engine's.
-				...(o.workshop ? [] : [checkpointsExtension({ snapshot: async (callId) => void (await runtime?.takeCheckpoint(callId)) })]),
+				checkpointsExtension({ snapshot: async (callId) => void (await runtime?.takeCheckpoint(callId)) }),
 				// Piopio's preamble and guidelines in place of pi's (pi's named sections), before the others' sections.
 				buildPromptExtension(),
 				// Before approvals: a server turned off here is refused without asking.

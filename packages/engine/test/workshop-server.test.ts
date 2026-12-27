@@ -73,6 +73,19 @@ test("a conversation started on a server from a repository: its project, its wor
 	// Your sign-in doesn't go in there, whoever asks.
 	await expect(engine.github.git(cwd, ["push", "origin", "HEAD"])).rejects.toThrow(/workshop/);
 
+	// Changes' buttons: Push and Pull go by the engine's copy.
+	const side = engine.sessions.cwdOf(two!.ref)!;
+	await git(side, ["-c", "user.name=w", "-c", "user.email=w@w", "commit", "-q", "--allow-empty", "-m", "side"]);
+	await client.call("git.sync", { cwd: side, action: "push" });
+	expect(there("log", "-1", "--format=%s", two!.branch)).toBe("side");
+	there("checkout", "-q", two!.branch);
+	there("commit", "-q", "--allow-empty", "-m", "from elsewhere");
+	there("checkout", "-q", "trunk");
+	await client.call("git.sync", { cwd: side, action: "fetch" });
+	expect(await status(side)).toMatchObject({ upstream: `origin/${two!.branch}`, ahead: 0, behind: 1 });
+	await client.call("git.sync", { cwd: side, action: "pull" });
+	expect((await git(side, ["log", "-1", "--format=%s"])).trim()).toBe("from elsewhere");
+
 	// Back to the Mac: its work goes to GitHub from the engine's copy, and what looks like a secret with the conversation.
 	writeFileSync(join(cwd, ".env"), "KEY=1\n");
 	type Packed = { pack: { files: { role: string; name: string; data: string }[] }; git: { repo: string; branch: string; base: string } };

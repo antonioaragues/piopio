@@ -6,6 +6,7 @@ import { type Context, fauxAssistantMessage, fauxToolCall } from "@earendil-work
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, test } from "vitest";
 import { CheckpointStore } from "../src/checkpoints.js";
+import { gitThrough } from "../src/git.js";
 import { enginePaths } from "../src/paths.js";
 import { BuildRuntime } from "../src/runtimes/build.js";
 import { Engine } from "../src/server.js";
@@ -19,6 +20,7 @@ const hasRg = spawnSync("rg", ["--version"]).status === 0;
 const closing: (() => unknown)[] = [];
 afterEach(async () => {
 	for (const c of closing.splice(0).reverse()) await c();
+	gitThrough(undefined);
 });
 
 async function made(o: { trusted: boolean; mode?: "auto_edit" | "read_only"; before?: (cwd: string, agentDir: string) => void }) {
@@ -30,6 +32,7 @@ async function made(o: { trusted: boolean; mode?: "auto_edit" | "read_only"; bef
 	await service.listen();
 	closing.push(() => workshop.close(), () => service.close());
 	const projects = new WorkshopProjects(workshop, { work: home, mirrors: join(home, "mirrors"), git: async () => "" });
+	gitThrough(projects);
 	await workshop.run("shop", "true");
 	const cwd = projects.folder("shop");
 	const agentDir = join(home, "pi-agent");
@@ -71,7 +74,7 @@ async function made(o: { trusted: boolean; mode?: "auto_edit" | "read_only"; bef
 		const results = contexts.at(-1)!.messages.filter((m) => m.role === "toolResult").slice(-list.length || undefined);
 		return results.map((m) => (m.content as { text?: string }[]).map((c) => c.text ?? "").join(""));
 	};
-	return { cwd, agentDir, calls, contexts, asked };
+	return { cwd, home, agentDir, calls, contexts, asked, runtime };
 }
 
 const skill = (name: string, body: string) => `---\nname: ${name}\ndescription: About ${name}\n---\n${body}\n`;
@@ -110,6 +113,13 @@ test("Build works on a project of the workshop: its instructions, notes and skil
 	expect(mine).toContain("My own way.");
 	// Not opened by the engine; the workshop, another user on a server, is asked instead (here it's the same user).
 	expect(link).toBeDefined();
+	// Its checkpoints are there too, and undo what it wrote.
+	const { files } = await a.runtime.changes("session");
+	expect(files.map((f) => `${f.status} ${f.path}`)).toEqual(["added src/a.ts"]);
+	const first = a.runtime.snapshot().items.find((i) => i.kind === "checkpoint") as { checkpointId: string };
+	await a.runtime.restore(first.checkpointId, undefined, false);
+	expect(existsSync(join(a.cwd, "src/a.ts"))).toBe(false);
+	expect(existsSync(join(a.home, "checkpoints"))).toBe(false);
 	const prompt = JSON.stringify(a.contexts[0]);
 	for (const said of ["Say receipts, not invoices.", "The shop opens at nine.", "About deploy", "About mine", a.cwd]) expect(prompt).toContain(said);
 	expect(existsSync(join(a.agentDir, "ran"))).toBe(false);

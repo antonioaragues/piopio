@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
+import { CheckpointStore } from "../src/checkpoints.js";
 import { git, gitThrough, status } from "../src/git.js";
 import { Workshop } from "../src/workshop/client.js";
 import { WorkshopProjects } from "../src/workshop/projects.js";
@@ -143,4 +144,32 @@ test("files that travel apart from git: read and written there, never through a 
 	expect(readFileSync(join(cwd, ".env"))).toEqual(Buffer.from([0, 255, 10]));
 	expect(readFileSync(join(origin, "a.txt"), "utf8")).toBe("one\n");
 	expect(readFileSync(join(cwd, "it's/new.pem"), "utf8")).toBe("yes");
+});
+
+test("checkpoints of a project there are kept beside it, and put its files back", async () => {
+	const { dir, origin, commit, projects } = await made();
+	commit("a.txt", "one\n");
+	const { path: cwd } = await projects.clone("shop", origin);
+	gitThrough(projects);
+	const store = new CheckpointStore(join(dir, "engine-checkpoints"));
+	writeFileSync(join(cwd, "mine.txt"), "mine\n");
+	const first = await store.snapshot(cwd, "Session start");
+	writeFileSync(join(cwd, "a.txt"), "two\n");
+	unlinkSync(join(cwd, "mine.txt"));
+	const odd = ["-rf", "it's \"new\".txt", "línea\nrota.txt"];
+	for (const name of odd) writeFileSync(join(cwd, name), "x\n");
+	// Over the cap: neither kept nor, on the way back, deleted.
+	mkdirSync(join(cwd, "big [1]"));
+	writeFileSync(join(cwd, "big [1]/b.bin"), Buffer.alloc(20 * 1024 * 1024 + 1));
+	const second = await store.snapshot(cwd, "Before turn 2");
+	expect(second.files).toBe(5);
+	expect(await store.diff(cwd, first.id, "a.txt")).toContain("-one\n+two");
+	expect(await store.uncommittedAt(cwd, first.id, ["a.txt", "mine.txt"])).toEqual(["mine.txt"]);
+	expect((await store.restore(cwd, first.id)).map((c) => c.path).sort()).toEqual(["a.txt", "mine.txt", ...odd].sort());
+	expect(readdirSync(cwd).sort()).toEqual([".git", "a.txt", "big [1]", "mine.txt"]);
+	expect(readFileSync(join(cwd, "a.txt"), "utf8")).toBe("one\n");
+	expect(existsSync(join(dir, "engine-checkpoints"))).toBe(false);
+	expect(readdirSync(join(dir, "projects/shop/checkpoints"))).toHaveLength(1);
+	await store.forget(cwd);
+	expect(readdirSync(join(dir, "projects/shop/checkpoints"))).toEqual([]);
 });

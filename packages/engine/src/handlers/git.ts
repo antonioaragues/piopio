@@ -5,7 +5,10 @@
  */
 import { type Params, type Result } from "@piopio/protocol";
 import * as gitOps from "../git.js";
+import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
+import { gitKey, oneAtATime } from "../sessions/one-at-a-time.js";
+import type { WorkshopProjects } from "../workshop/projects.js";
 import type { Handlers } from "./types.js";
 
 export function gitHandlers(engine: Engine): Handlers<"git"> {
@@ -41,7 +44,8 @@ export function gitHandlers(engine: Engine): Handlers<"git"> {
 		"git.sync": async (params, _call) => {
 			const p = params as Params<"git.sync">;
 			const cwd = engine.folder(p);
-			const output = p.action === "push" ? await gitOps.push(cwd) : p.action === "pull" ? await gitOps.pull(cwd) : await gitOps.fetchAll(cwd);
+			const there = gitOps.workshopOf(cwd);
+			const output = there ? await syncThere(engine, there, cwd, p.action) : p.action === "push" ? await gitOps.push(cwd) : p.action === "pull" ? await gitOps.pull(cwd) : await gitOps.fetchAll(cwd);
 			engine.projects.touch();
 			return { output } satisfies Result<"git.sync">;
 		},
@@ -52,4 +56,17 @@ export function gitHandlers(engine: Engine): Handlers<"git"> {
 			return { branch: gitOps.branchName(p.prompt, taken.map((b) => b.name)) } satisfies Result<"git.suggestBranch">;
 		},
 	};
+}
+
+/** Push, Pull and Fetch of a project of the workshop: by the engine's own copy, which has the sign-in (docs/spec/56 SF39). */
+async function syncThere(engine: Engine, there: WorkshopProjects, cwd: string, action: "push" | "pull" | "fetch"): Promise<string> {
+	const project = there.projectAt(cwd)!;
+	if (action === "push") {
+		const { branch } = await gitOps.status(cwd);
+		if (!branch) throw new EngineError("INVALID", "Check out a branch before pushing.");
+		await engine.github.pushBranch(cwd, branch);
+		return "";
+	}
+	await oneAtATime(gitKey(there.folder(project)), () => there.fetch(project));
+	return action === "pull" ? gitOps.git(cwd, ["merge", "--ff-only", "@{upstream}"]) : "";
 }

@@ -2,13 +2,18 @@
  * Checkpoints (docs/spec/05-build §7): snapshots of a working tree in a shadow git repository,
  * `<home>/checkpoints/<hash of the folder>.git`, so the user's own repository is never touched.
  * Untracked files are included; .gitignore applies, plus a few heavy folders and a per-file size cap.
+ *
+ * A project of a server's workshop (docs/spec/56 SF38) has its shadow repository there too, beside its own, and every
+ * step runs there as the project's user: its commands could change it, which reaches nothing but their own files.
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { git as userGit } from "./git.js";
+import { git as userGit, workshopOf } from "./git.js";
 import { EngineError } from "./models.js";
+import type { WorkshopProjects } from "./workshop/projects.js";
+import { quote } from "./workshop/tools.js";
 
 export type FileChange = { path: string; status: "added" | "modified" | "deleted"; added: number; removed: number; binary?: boolean };
 /** pi session entry type for checkpoints (kept in the session file, not sent to the model). */
@@ -106,7 +111,10 @@ export class CheckpointStore {
 			await git(["add", "-A", "."]);
 			let changes = parseChanges(await git(["diff", "--cached", "--no-renames", "--name-status", "-z", target]), await git(["diff", "--cached", "--no-renames", "--numstat", "-z", target]));
 			if (paths) changes = changes.filter((c) => paths.includes(c.path));
-			for (const c of changes.filter((c) => c.status === "added")) unlinkSync(join(cwd, c.path));
+			const added = changes.filter((c) => c.status === "added").map((c) => c.path);
+			const there = workshopOf(cwd);
+			if (there && added.length) await inside(there, cwd, "xargs -0 rm -f --", added.map((path) => `./${path}\0`).join(""));
+			else for (const path of added) unlinkSync(join(cwd, path));
 			const back = changes.filter((c) => c.status !== "added").map((c) => c.path);
 			if (back.length) await git(["checkout", target, "--pathspec-from-file=-", "--pathspec-file-nul"], back.join("\0"));
 			await git(["add", "-A", "."]);
@@ -120,7 +128,10 @@ export class CheckpointStore {
 	 */
 	forget(cwd: string): Promise<void> {
 		return this.serial(cwd, async () => {
-			rmSync(join(this.root, `${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.git`), { recursive: true, force: true });
+			const there = workshopOf(cwd);
+			// The folder may be gone by now: from the project's repository, which is there.
+			if (there) await inside(there, there.folder(there.projectAt(cwd)!), `rm -rf -- ${quote(this.gitDir(cwd, there))}`);
+			else rmSync(this.gitDir(cwd), { recursive: true, force: true });
 		});
 	}
 
@@ -145,9 +156,25 @@ export class CheckpointStore {
 		});
 	}
 
+	private gitDir(cwd: string, there?: WorkshopProjects): string {
+		return join(there ? there.beside(cwd, "checkpoints") : this.root, `${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.git`);
+	}
+
 	private async repo(cwd: string): Promise<Git> {
+		const there = workshopOf(cwd);
+		if (there) {
+			const gitDir = this.gitDir(cwd, there);
+			const git: Git = async (args, stdin) => {
+				const r = await there.git(cwd, [...SHADOW_CONFIG, ...args], { env: { ...SHADOW_ENV, GIT_DIR: gitDir, GIT_WORK_TREE: cwd }, input: stdin ?? "", timeoutMs: 10 * 60_000 });
+				if (r.exit !== 0) throw new Error(`git ${args[0]}: ${r.err.toString().trim() || `exit ${r.exit}`}`);
+				return r.out.toString();
+			};
+			const d = quote(gitDir);
+			await inside(there, cwd, `[ -f ${d}/HEAD ] || { mkdir -p ${d} && GIT_DIR=${d} git init -q && mkdir -p ${d}/info && cat >> ${d}/info/exclude; }`, `${DEFAULT_EXCLUDES.join("\n")}\n`);
+			return git;
+		}
 		if (!existsSync(cwd)) throw new EngineError("NOT_FOUND", `No such folder: ${cwd}`);
-		const gitDir = join(this.root, `${createHash("sha256").update(cwd).digest("hex").slice(0, 16)}.git`);
+		const gitDir = this.gitDir(cwd);
 		const git = gitRunner(gitDir, cwd);
 		if (!existsSync(join(gitDir, "HEAD"))) {
 			mkdirSync(gitDir, { recursive: true });
@@ -162,6 +189,11 @@ export class CheckpointStore {
 	/** New or changed files over the cap stay out of checkpoints. */
 	private async excludeLargeFiles(git: Git, cwd: string): Promise<void> {
 		const candidates = (await git(["ls-files", "-z", "--others", "--modified", "--exclude-standard"])).split("\0").filter(Boolean);
+		const there = workshopOf(cwd);
+		if (there) {
+			if (candidates.length) await inside(there, cwd, `xargs -0 sh -c 'find "$@" -maxdepth 0 -type f -size +${MAX_FILE_BYTES}c -print' sh | sed -e 's/^\\.//' -e 's/[][*?\\\\]/\\\\&/g' >> ${quote(join(this.gitDir(cwd, there), "info", "exclude"))}`, candidates.map((path) => `./${path}\0`).join(""));
+			return;
+		}
 		const large = candidates.filter((path) => {
 			try {
 				return statSync(join(cwd, path)).size > MAX_FILE_BYTES;
@@ -169,7 +201,7 @@ export class CheckpointStore {
 				return false;
 			}
 		});
-		if (large.length) appendFileSync(join(await this.gitDirOf(git), "info", "exclude"), `${large.map((p) => `/${p}`).join("\n")}\n`);
+		if (large.length) appendFileSync(join(await this.gitDirOf(git), "info", "exclude"), `${large.map((p) => `/${p.replace(/[[\]*?\\]/g, "\\$&")}`).join("\n")}\n`);
 	}
 
 	private async gitDirOf(git: Git): Promise<string> {
@@ -187,6 +219,22 @@ export class CheckpointStore {
 
 type Git = (args: string[], stdin?: string) => Promise<string>;
 
+/** A step that isn't git's, in the workshop. */
+async function inside(there: WorkshopProjects, cwd: string, script: string, input = ""): Promise<void> {
+	const r = await there.workshop.run(there.projectAt(cwd)!, script, { cwd, input });
+	if (r.exit !== 0) throw new EngineError("INVALID", `The checkpoint couldn't be made in the workshop: ${r.err.toString().trim() || `exit ${r.exit}`}`);
+}
+
+const SHADOW_ENV = {
+	GIT_AUTHOR_NAME: "Piopio",
+	GIT_AUTHOR_EMAIL: "checkpoints@piopio.app",
+	GIT_COMMITTER_NAME: "Piopio",
+	GIT_COMMITTER_EMAIL: "checkpoints@piopio.app",
+	GIT_CONFIG_NOSYSTEM: "1",
+	GIT_TERMINAL_PROMPT: "0",
+};
+const SHADOW_CONFIG = ["-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "-c", "commit.gpgSign=false", "-c", "gc.auto=256"];
+
 /** git with the shadow repository, isolated from the user's git settings and hooks. */
 function gitRunner(gitDir: string, workTree: string): Git {
 	const env: NodeJS.ProcessEnv = {
@@ -194,17 +242,11 @@ function gitRunner(gitDir: string, workTree: string): Git {
 		HOME: process.env.HOME,
 		GIT_DIR: gitDir,
 		GIT_WORK_TREE: workTree,
-		GIT_AUTHOR_NAME: "Piopio",
-		GIT_AUTHOR_EMAIL: "checkpoints@piopio.app",
-		GIT_COMMITTER_NAME: "Piopio",
-		GIT_COMMITTER_EMAIL: "checkpoints@piopio.app",
-		GIT_CONFIG_NOSYSTEM: "1",
-		GIT_TERMINAL_PROMPT: "0",
+		...SHADOW_ENV,
 	};
-	const config = ["-c", "core.hooksPath=/dev/null", "-c", "core.autocrlf=false", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "-c", "commit.gpgSign=false", "-c", "gc.auto=256"];
 	return (args, stdin) =>
 		new Promise((resolve, reject) => {
-			const child = spawn("git", [...config, ...args], { cwd: workTree, env });
+			const child = spawn("git", [...SHADOW_CONFIG, ...args], { cwd: workTree, env });
 			let out = "";
 			let err = "";
 			child.stdout.setEncoding("utf8").on("data", (d: string) => (out += d));
