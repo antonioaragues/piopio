@@ -1,4 +1,5 @@
 /** Local Engine: Engine Protocol over a Unix domain socket. */
+import { FactoryResults } from "./factories/results.js";
 import type { WorkshopProjects } from "./workshop/projects.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { join, resolve } from "node:path";
@@ -190,6 +191,7 @@ export class Engine {
 	readonly factoryTrials: TrialHost;
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
+	readonly factoryResults: FactoryResults;
 	/** Linear and Jira, for factories (docs/spec/56 SF31). */
 	readonly trackers: Trackers;
 	readonly factoryWriteBack: FactoryWriteBack;
@@ -403,6 +405,15 @@ export class Engine {
 			finishedTrial: (factory) => this.factoryRunner.finishedTrial(factory),
 			changedSinceTrial: (job, item) => this.factoryRunner.changedSinceTrial(job, item),
 			carry: (job, item) => this.factoryRunner.carry(job, item),
+			log: (line) => this.log(line),
+		});
+		// What your automations find, as work for a factory (56 SF48).
+		this.factoryResults = new FactoryResults(this.factories, this.factoryIntake, {
+			automation: (id) => this.automations.find(id),
+			nameOf: (id) => this.automations.nameOf(id),
+			runs: (id) => this.automations.runsOf(id, Number.MAX_SAFE_INTEGER),
+			answer: async (run) => (run.agent ? await (await this.sessions.agent({ kind: "agent", id: run.agent })).runAnswer(run.agentRun!) : run.conversation ? await this.sessions.runAnswer(run.conversation) : ""),
+			kick: (factory) => void this.factoryRunner.kick(factory),
 			log: (line) => this.log(line),
 		});
 		this.factoryArrivals = new FactoryArrivals(this.factories, this.factoryRunner, this.factoryIntake, arrivalsHost(this, (line) => this.log(line)));
@@ -688,6 +699,7 @@ export class Engine {
 			watchesChanged: () => void this.watchers?.sync().catch(() => undefined),
 			hold: () => this.hub.budget.holdReason(),
 			heldChanged: () => this.hub.budget.heldChanged(),
+			factoriesFor: (id) => (this.factoriesOn() ? this.factoryResults.takers(id) : []),
 		});
 		this.sessions.automations = this.automations;
 		const factoryMaker = { factories: this.factories, intake: this.factoryIntake, projects: () => this.projects.list().filter((p) => !p.missing).map((p) => ({ id: p.id, name: p.name })) };
@@ -876,6 +888,7 @@ export class Engine {
 				if (!this.factoriesOn()) return;
 				this.factories.due();
 				const failed = (error: unknown) => this.log(`Factories: ${(error as Error).message}`);
+				if (!this.hosting) void this.factoryResults.look().catch(failed);
 				void this.factoryModels.refresh().catch(failed);
 				void this.factoryRunner.watchMain().catch(failed);
 				void this.factoryRunner.watchFiles().catch(failed);

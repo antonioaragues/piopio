@@ -230,11 +230,17 @@ export type Factory = {
 	 * Where its work comes from besides its queue (SF4): open GitHub issues with a label. `since`: when it was turned
 	 * on; issues that already matched then start only when you pick them (SF19).
 	 */
-	sources?: { github?: { label: string; since: string }; linear?: TrackerSource; jira?: TrackerSource; schedule?: Schedule };
+	sources?: { github?: { label: string; since: string }; linear?: TrackerSource; jira?: TrackerSource; schedule?: Schedule; automations?: AutomationSource[] };
 	baseCheck?: BaseCheck;
 	createdAt: string;
 	updatedAt: string;
 };
+
+/**
+ * An automation whose runs' findings are work here (SF48). `auto`: one that starts at a time may start jobs without your
+ * Accept. `since`: only runs from then on count. `seen`: the runs already looked at.
+ */
+export type AutomationSource = { id: string; auto?: true; since: string; seen?: string[] };
 
 /**
  * The same item, put in the queue every so often (SF46). `day`: of the week (0, Sunday) or of the month (1 to 28). `next`:
@@ -253,8 +259,8 @@ type Named = { id: string; name: string };
  */
 export type TrackerSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
 
-/** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), its schedule, or an issue. */
-export type ItemSource = "queue" | "schedule" | "conversation" | "spec" | "github" | Tracker;
+/** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), its schedule, an automation's run, or an issue. */
+export type ItemSource = "queue" | "schedule" | "automation" | "conversation" | "spec" | "github" | Tracker;
 
 /**
  * A GitHub issue as its job's copy has it (SF5): frozen when the job is made. `trusted`: its author is one of the
@@ -288,6 +294,8 @@ export type QueueItem = {
 	spec?: { file: string; phase: string };
 	/** source "conversation": the conversation it was sent from. */
 	conversation?: string;
+	/** source "automation": the run that found it (SF48). `outside`: what started the run was written by others. */
+	automation?: { id: string; name: string; run: string; conversation?: string; agent?: string; outside: boolean };
 	addedAt: string;
 	/** A Re-queue of an earlier job (SF22): the new job links to the old one. */
 	requeueOf?: string;

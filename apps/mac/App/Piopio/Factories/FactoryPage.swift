@@ -61,8 +61,8 @@ struct FactoryPage: View {
         }
         .background(Color.dsWin)
         .task(id: engine.factoriesGeneration) { await load() }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=intake, history or setup opens on that tab; linear, jira or schedule, on Setup with its sheet.
-        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap({ FactoryTab(rawValue: FactoryTracker(rawValue: $0) != nil || $0 == "schedule" ? "setup" : $0) }) { tab = t } }
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=intake, history or setup opens on that tab; linear, jira, schedule or automations, on Setup with its sheet.
+        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap({ FactoryTab(rawValue: FactoryTracker(rawValue: $0) != nil || ["schedule", "automations"].contains($0) ? "setup" : $0) }) { tab = t } }
         .confirmationDialog("Discard this draft?", isPresented: $confirmDiscard) {
             Button("Discard Draft", role: .destructive) {
                 Task {

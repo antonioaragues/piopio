@@ -1879,6 +1879,16 @@ export class Sessions {
 		return { running, waiting: (state.prompts?.length ?? 0) > 0 || (!running && limit), costUsd: state.usage?.costUsd ?? 0, ...(error ? { error } : {}), ...(interrupted ? { interrupted } : {}) };
 	}
 
+	/** What a run answered at its end (docs/spec/56 SF48): before you wrote anything in its conversation yourself. */
+	async runAnswer(id: string): Promise<string> {
+		const entry = this.entries.get(id);
+		if (!entry) return "";
+		const { items } = (await this.runtime(entry.ref)).snapshot();
+		const yours = items.findIndex((i, n) => i.kind === "user" && n > items.findIndex((x) => x.kind === "user"));
+		const last = (yours < 0 ? items : items.slice(0, yours)).findLast((i) => i.kind === "assistant");
+		return last?.kind === "assistant" ? last.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n") : "";
+	}
+
 	/** Stops a conversation's turn (an automation's budget or skip). */
 	async stopSession(id: string): Promise<void> {
 		const entry = this.entries.get(id);

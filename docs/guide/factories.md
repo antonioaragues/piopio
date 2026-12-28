@@ -61,6 +61,19 @@ Any factory can start the same work every day, weekday, week or month:
 
 It goes into the queue like anything you add, so you still approve its brief. If the last one is still under way, that time is skipped. If your Mac was asleep, it starts when it wakes, once. **Intake** says when the next one comes.
 
+## Send it what an automation finds
+
+An [automation](agents.md#make-an-automation) can look for work and a factory can do it: one runs the slow tests every night, for example, and the factory fixes what fails.
+
+1. On **Setup**, under **Where work comes from**, turn on **Automations**.
+2. Choose which ones, press **Done** and then **Save**.
+
+Each run that finds something becomes one item, and a run with nothing to report adds none. The item waits in **Intake** until you press **Accept**. **Open the Run** shows how it was found.
+
+If an automation starts at a time, **Start without asking** puts what it finds straight into the queue. You still approve the brief. One that starts with an email, a file or a URL reads what others send, so what it finds always waits for your Accept.
+
+Automations run on your Mac, so a factory on your server can’t take from them.
+
 ## Take issues from Linear or Jira
 
 The code still lives on GitHub: an issue from either ends in a pull request there, with its key in the title.

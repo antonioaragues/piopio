@@ -79,6 +79,7 @@ enum FactoryWords {
         case .spec: item.spec.map { "From \($0.file) · \($0.phase), at \(time(item.addedAt))" } ?? "From a spec"
         case .conversation: "Sent from a conversation at \(time(item.addedAt))"
         case .schedule: "On its schedule, at \(time(item.addedAt))"
+        case .automation: item.automation.map { "Found by \($0.name), at \(time(item.addedAt))" } ?? "Found by an automation"
         case .queue: "You added it at \(time(item.addedAt))"
         case .github: item.issue.map { "GitHub issue #\($0.number) by \($0.author)\($0.trusted ? "" : ", from outside the repository")\($0.commentsLeftOut > 0 ? " · \($0.commentsLeftOut) outside comment\($0.commentsLeftOut == 1 ? "" : "s") left out" : "")" } ?? "A GitHub issue"
         case .linear, .jira: item.issue.map { "\(FactoryIssues.place($0.tracker)) issue \($0.name) by \($0.author)\($0.trusted ? "" : ", from outside \(FactoryIssues.home($0.tracker))")\(leftOut($0).map { " · \($0)" } ?? "")" } ?? "An issue from a tracker"
@@ -96,6 +97,7 @@ enum FactoryWords {
         case .linear, .jira: item.issue.map { i in [FactoryIssues.place(i.tracker), FactoryIssues.priority(i.priority, i.tracker), leftOut(i)].compactMap { $0 }.joined(separator: " · ") }
         case .conversation: "from a conversation"
         case .schedule: "on its schedule"
+        case .automation: item.automation.map { "from \($0.name), at \(time(item.addedAt))" }
         case .queue: "added by you"
         }
         return [item.requeueOf != nil ? "re-queued" : nil, from].compactMap { $0 }.joined(separator: " · ")
@@ -163,7 +165,7 @@ enum FactoryWords {
 
     /// Where it takes issues from, besides its queue: "GitHub issues labeled bug", "Linear issues in Engineering".
     static func sources(_ f: Factory) -> [String] {
-        [f.sources?.schedule.map { "Work \(FactorySchedules.words(FactorySchedule($0)))" }, f.sources?.github.map { "GitHub issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t)) issues in \($0.filter)" } }
+        [f.sources?.schedule.map { "Work \(FactorySchedules.words(FactorySchedule($0)))" }, f.sources?.github.map { "GitHub issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t)) issues in \($0.filter)" } } + [f.sources?.automations.map { $0.count == 1 ? "What an automation finds" : "What \($0.count) automations find" }].compactMap { $0 }
     }
 
     /// The last thing it did, or why it stopped.

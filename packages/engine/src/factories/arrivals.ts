@@ -177,6 +177,7 @@ export class FactoryArrivals {
 			const { move: _m, ...rest } = f;
 			this.factories.put({ ...rest, place: "mac", turn });
 			await this.intake.settled(id);
+			await this.runner.settled(id);
 		}
 		return { state: "ready", pack: { ...packed(this.factories, id), conversations: this.host.conversations(id) } };
 	}

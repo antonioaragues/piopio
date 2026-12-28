@@ -150,6 +150,7 @@ code hosts other than GitHub.
 | SF45 | **Lines of your own** (confirmed by the user on 2026-12-28, with the editor's mockups). In a factory's Setup, **Edit the Line…** moves, renames, adds and takes out steps, and edits what each is told. You can add Triage, Research, Design, Implement, Check and Review. **Specify** can move but not go, always before the first change; **Ship** is always last. Both always ask. Research and Design change nothing: each writes a **note** the steps after it read as information, never as instructions, kept with the job. A note may wait for your OK (**Approve**, **Edit…**, **Send Back…**): Design's does unless you turn it off, Research's doesn't unless you turn it on. A Check or Review sends the job back to the Implement before it, so one between two Implements goes to the earlier one, within SF10's two shared returns. **Reproduce** exists only in lines that come from Bug fixer: taking it out asks first, and Specify and Fix go back to the general instructions unless you edited them; put back, it goes just before Fix and they get Bug fixer's again. What breaks a rule is said under its step, and Save waits. A built-in line never changes: saving makes a copy of yours. When other factories use that copy, you choose which get the new line, and those left out keep the old one. Jobs under way finish with the line they started on. | FA-1 |
 | SF46 | **Work on a schedule** (confirmed by the user on 2026-12-28, with mockups). Any factory can put the same item in its queue every day, weekday, week or month (on days 1 to 28), at a time in the time zone of the Mac that set it, which it keeps when it moves to a server. It counts from when the factory is activated. One that fell due while the Mac slept comes once, when it's back; what fell due while the line was stopped isn't owed. If the last scheduled one is still queued or under way, that time is skipped, and Intake says so. | FA-1 |
 | SF47 | **Lines that find their own work** (confirmed by the user on 2026-12-28, with mockups). Dependency keeper, Test writer and Docs keeper come with a schedule, once a week. Their Research starts from facts the engine gathers with commands and git, at no cost: the packages that are behind, the commits that changed code and no test, or the commits that changed code. When a scheduled job has nothing to do it ends without asking you, and History says why; when the facts show it, no model is asked. A new major version is named, never updated. Test writer may change only tests, and Docs keeper only documentation. Each of Test writer's tests also runs on the code from before the commit it covers: one that passes there too doesn't prove the change, and Ship says so without blocking. | FA-1 |
+| SF48 | **What your automations find** (confirmed by the user on 2026-12-28, with mockups). A factory on this Mac can take from the automations you choose. Each run that finds something becomes one item; one with nothing to report adds none. Every item waits for your Accept at first. An automation that starts at a time can have **Start without asking**, and then its items go into the queue. One that an email, a file or a URL starts reads what others send, so its items always wait. The run's text is read as outside text, and Triage reads it when the line has one. | FA-1 |
 
 ### Making, trying and seeing
 
@@ -923,7 +924,17 @@ doesn't run on a server. How it will is in §17.
     files, so there Test writer sees every change as one without a test, and may not add tests in them.
   - Changing another kind of file sends Implement back in its own rounds, and after them the job waits for you.
   - A requirement marked `(**covers** <commit>)` runs on that commit's parent, with the job's test files laid over.
-- Still to build in FA-1: the Status field of a GitHub Projects board; Linear and Jira for a factory on the server; automation results.
+- **What your automations find** (SF48; `factories/results.ts`), looked at with the line's tick, on the Mac only.
+  - A run of an automation a factory takes from is told so at the end of its prompt: the first line of its answer is a title, under it
+    what it found, or "Nothing to report". What counts is its last answer before you write in its conversation yourself.
+  - Runs count from when the factory is activated or the automation chosen. What's found while the line is stopped comes when it goes
+    on. A run that failed or was skipped adds nothing.
+  - The same automation finding something with the same title while the first is still to do adds nothing.
+  - Declined ones go to History. Queued again without having been accepted, they wait for Accept again.
+  - The automation still tells you as it did; its page's sentence says **send it to** the factory.
+- A move to your Mac, or a copy the server lets go, waits for an answer of yours still being carried out: the merge of its last job
+  used to be cut short.
+- Still to build in FA-1: the Status field of a GitHub Projects board; Linear, Jira and automations for a factory on the server.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

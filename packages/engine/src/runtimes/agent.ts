@@ -369,6 +369,12 @@ export class AgentRuntime implements Runtime {
 		return this.core.proactive.startRun("automation", automation.id, prompt, automation.deliverTo, key, { label: automation.name, note, ...(automation.budgetPerRunUsd ? { budgetUsd: automation.budgetPerRunUsd } : {}) });
 	}
 
+	/** What one of its runs answered at its end, whole (docs/spec/56 SF48). */
+	async runAnswer(runId: string): Promise<string> {
+		const run = (await this.core.proactive.overview()).runs.find((r) => r.id === runId);
+		return run?.conversationId ? (await this.core.proactive.spentIn(run.conversationId)).summary : "";
+	}
+
 	/** The reminders and watches it set itself, handed to automations (docs/spec/27 §6), and its runs. */
 	async handOver() {
 		const legacy = await this.core.proactive.handOver();

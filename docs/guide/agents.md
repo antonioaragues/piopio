@@ -20,6 +20,8 @@ Piopio shows what it understood: when it runs, what it does and where it tells y
 
 An automation can also start when a file appears in a folder or when an email arrives. Email works with Outlook for now, not Gmail.
 
+What it finds can also be work for a factory: [choose the automation in the factory’s Setup](factories.md#send-it-what-an-automation-finds).
+
 You can make one in **Automations**, in the sidebar, too. With none yet, pick one of the four there and change what it writes, or say your own; later, press **New Automation…**. **Set it up yourself** lets you choose each part by hand.
 
 ## Create an agent

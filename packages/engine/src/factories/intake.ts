@@ -456,6 +456,8 @@ export class FactoryIntake {
 		if (live()) await this.host.cancel(jobId, "Re-queued by you.");
 		const item = this.factories.requeue(jobId, now);
 		let next: Job | undefined;
+		// What an automation found and you never accepted waits for you again.
+		if (job.item.automation && !job.steps.length) next = this.askAccept(job.factory, item);
 		if (now?.issue) {
 			// A job that got past Accept has steps; one declined there has none.
 			const accepted = job.steps.length > 0 && now.title === job.item.title && now.body === job.item.body;
@@ -636,17 +638,17 @@ export class FactoryIntake {
 		return { title: issue.title.replace(/\s+/g, " ").trim(), body: body.trim(), issue: ref };
 	}
 
-	/** An outsider's item as a job that waits for your Accept. */
-	private askAccept(factoryId: string, item: QueueItem): Job {
+	/** An outsider's issue, or what an automation found, as a job that waits for your Accept. */
+	askAccept(factoryId: string, item: QueueItem): Job {
 		return this.waitForAccept(this.factories.take(factoryId, item.id));
 	}
 
 	private waitForAccept(job: Job): Job {
 		const item = job.item;
-		const issue = item.issue!;
+		const { issue, automation } = item;
 		const first = job.config.playbook.stations[0]!;
-		const title = `${issueName(issue)} from someone outside ${issue.tracker ? TRACKER_HOME[issue.tracker] : "the repository"} (${issue.author})`;
-		return this.factories.saveJob({ ...job, status: "waiting_accept", gate: { id: `g-${randomUUID().slice(0, 8)}`, station: first.id, kind: "accept", title, hash: createHash("sha256").update(`accept\n${issue.key ?? issue.number}\n${item.body}`).digest("hex").slice(0, 16), answers: ["accept", "decline"], at: this.iso() } });
+		const title = !issue ? `${automation?.name ?? "An automation"} found something` : `${issueName(issue)} from someone outside ${issue.tracker ? TRACKER_HOME[issue.tracker] : "the repository"} (${issue.author})`;
+		return this.factories.saveJob({ ...job, status: "waiting_accept", gate: { id: `g-${randomUUID().slice(0, 8)}`, station: first.id, kind: "accept", title, hash: createHash("sha256").update(`accept\n${issue ? (issue.key ?? issue.number) : `${automation?.run}\n${item.title}`}\n${item.body}`).digest("hex").slice(0, 16), answers: ["accept", "decline"], at: this.iso() } });
 	}
 
 	/** A job whose issue changed on GitHub keeps its copy and says so (SF5); Re-queue takes the new text. */

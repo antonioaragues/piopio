@@ -242,6 +242,7 @@ struct FactoryActivateSheet: View {
                 fact("Asks you", "To approve each brief, and to merge")
                 fact("Takes", source.map { "Your queue, and issues \($0.words) from now on" } ?? "What you put in its queue")
                 if let s = factory.sources?.schedule { fact("On a schedule", "“\(s.what)” \(FactorySchedules.words(FactorySchedule(s)))") }
+                if let a = factory.sources?.automations { fact("Automations", "What \(FactoryAutomations.names(a, in: engine.automations).formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) find\(a.count == 1 ? "s" : ""), from now on") }
                 fact("Spends", "At most \(FactoryWords.usd(factory.limits.perJobUsd)) a job and \(FactoryWords.usd(factory.limits.perDayUsd)) a day, \(factory.limits.atOnce == 1 ? "one job at a time" : "two jobs at once")")
                 fact("Runs on", FactoryWords.place(factory))
             }

@@ -34,6 +34,10 @@ struct FactorySetupView: View {
     @State private var scheduleOn = false
     @State private var schedule: FactorySchedule?
     @State private var scheduling = false
+    /// Work from automations (SF48): on or off, and which, kept while it's off.
+    @State private var automationsOn = false
+    @State private var automations: [FactoryAutomation] = []
+    @State private var choosing = false
     @State private var keepAwake = false
     /// What to look at closely before a merge (SF44): your paths, and the lines as you type them.
     @State private var lookPaths: [String] = []
@@ -79,7 +83,7 @@ struct FactorySetupView: View {
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
         limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || lookChanged || runtimes != Self.runtimes(factory)
-            || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) } || scheduleChanged
+            || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) } || scheduleChanged || automationsChanged
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
 
@@ -159,6 +163,12 @@ struct FactorySetupView: View {
                 if let s { schedule = s; scheduleOn = true }
             }
         }
+        .sheet(isPresented: $choosing) {
+            FactoryAutomationsSheet(automations: FactoryAutomations.able(engine.automations), chosen: automations) { picked in
+                choosing = false
+                if let picked { automations = picked; automationsOn = !picked.isEmpty }
+            }
+        }
         .sheet(item: $signingIn) { c in
             ConnectStep(engine: engine, connector: c, back: nil) { account in
                 signingIn = nil
@@ -169,6 +179,7 @@ struct FactorySetupView: View {
             .frame(width: 480)
         }
         .task { await engine.loadConnectors() }
+        .task { if engine.automations.isEmpty { await engine.loadAutomations() } }
         .sheet(isPresented: $activating) {
             FactoryActivateSheet(engine: engine, factory: factory) { left in
                 activating = false
@@ -182,10 +193,10 @@ struct FactorySetupView: View {
             }
         }
         .onChange(of: asked.factory, initial: true) { if factory.state == .draft, asked.take(factory.id) { trying = true } }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line, schedule, linear or jira opens that sheet.
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line, schedule, automations, linear or jira opens that sheet.
         .onAppear {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
-            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if tab == "schedule" { scheduling = true } else if let t = FactoryTracker(rawValue: tab) { trackerSheet = .init(id: t) }
+            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if tab == "schedule" { scheduling = true } else if tab == "automations" { choosing = true } else if let t = FactoryTracker(rawValue: tab) { trackerSheet = .init(id: t) }
         }
         .sheet(isPresented: $moving) { FactoryMoveSheet(engine: engine, factory: factory, to: factory.place == .server ? .mac : .server) { moving = false } }
         .onAppear { if FactoryMoveDemo.kind == "sheet" || FactoryMoveDemo.kind == "back" { moving = true } }
@@ -202,6 +213,8 @@ struct FactorySetupView: View {
         label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
         scheduleOn = factory.sources?.schedule != nil
         if let saved = factory.sources?.schedule { schedule = FactorySchedule(saved) } else if schedule == nil { schedule = factory.playbook.schedule }
+        automationsOn = factory.sources?.automations != nil
+        if let saved = factory.sources?.automations { automations = saved }
         for t in FactoryIssues.trackers {
             let saved = factory.source(t)
             if let saved { trackers[t] = saved; trackersOn.insert(t) } else { trackersOn.remove(t) }
@@ -240,7 +253,7 @@ struct FactorySetupView: View {
 
     /// "your queue, issues labeled factory and Linear's Engineering".
     private static func takes(_ f: Factory) -> String {
-        let from = ["your queue", f.sources?.schedule.map { _ in "a schedule" }, f.sources?.github.map { "issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t))'s \($0.team.name)" } }
+        let from = ["your queue", f.sources?.schedule.map { _ in "a schedule" }, f.sources?.github.map { "issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t))'s \($0.team.name)" } } + [f.sources?.automations.map { $0.count == 1 ? "an automation" : "\($0.count) automations" }].compactMap { $0 }
         return from.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
     }
 
@@ -472,6 +485,8 @@ struct FactorySetupView: View {
                     Divider()
                     trackerRow(t)
                 }
+                Divider()
+                automationsRow
             }
             .settingsRows()
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "sources" ? Color.accentColor : .clear, lineWidth: 1.5))
@@ -495,6 +510,24 @@ struct FactorySetupView: View {
                 if scheduleOn { Button("Edit…") { scheduling = true }.buttonStyle(.link).font(.system(size: 13)).accessibilityLabel("Edit the schedule") }
                 Toggle("", isOn: Binding { scheduleOn } set: { on in if on, schedule == nil { scheduling = true } else { scheduleOn = on } })
                     .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel("On a schedule")
+            }
+        }
+    }
+
+    private var automationsChanged: Bool { (automationsOn ? automations : []) != (factory.sources?.automations ?? []) }
+
+    /// Work from automations (SF48): "Nightly tests · Error report". They run on this Mac.
+    @ViewBuilder private var automationsRow: some View {
+        if factory.place == .server {
+            limitRow("Automations", note: "they run on this Mac, so not for one on your server") { EmptyView() }
+        } else {
+            let names = FactoryAutomations.names(automations, in: engine.automations)
+            limitRow("Automations", note: automationsOn ? (names.isEmpty ? "the ones you chose are gone" : names.joined(separator: " · ")) : "what the ones you choose find") {
+                HStack(spacing: 8) {
+                    if automationsOn { Button("Edit…") { choosing = true }.buttonStyle(.link).font(.system(size: 13)).accessibilityLabel("Edit the automations") }
+                    Toggle("", isOn: Binding { automationsOn } set: { on in if on, automations.isEmpty { choosing = true } else { automationsOn = on } })
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel("Automations")
+                }
             }
         }
     }
@@ -735,7 +768,8 @@ struct FactorySetupView: View {
                     github: githubChange,
                     linear: change(.linear),
                     jira: change(.jira),
-                    schedule: scheduleChanged ? (scheduleOn ? schedule.map { .value($0) } : nil) ?? .null : nil
+                    schedule: scheduleChanged ? (scheduleOn ? schedule.map { .value($0) } : nil) ?? .null : nil,
+                    automations: automationsChanged ? (automationsOn ? automations : []) : nil
                 ))
                 error = nil
                 then?()

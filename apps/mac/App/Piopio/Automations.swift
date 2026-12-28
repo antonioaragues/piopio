@@ -909,7 +909,7 @@ struct AutomationPage: View {
             }
             glue("and")
             HStack(spacing: 0) {
-                choice(.result, resultWords(a, runner: runner)) { resultChoices(a, runner: runner) }
+                choice(.result, takers(a).isEmpty ? resultWords(a, runner: runner) : "send it to \(takers(a).map(FactoryWords.short).formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))") { resultChoices(a, runner: runner) }
                 glue(".")
             }
         }
@@ -989,7 +989,10 @@ struct AutomationPage: View {
 
     @ViewBuilder private func resultChoices(_ a: Automation, runner: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            caption("Where the result goes")
+            ForEach(takers(a), id: \.id) { f in
+                row("Send it to \(FactoryWords.short(f))", line: "What it finds is work for that factory; its Setup changes this", picked: true) { item = .factory(f.id) }
+            }
+            caption(takers(a).isEmpty ? "Where the result goes" : "And tells you")
             if a.isPiopio {
                 let project = a.project.flatMap { p in engine.projects.first { $0.id == p }?.name }
                 row(project.map { "Start a conversation in \($0)" } ?? "Start a conversation", line: "With what it did, in the sidebar", picked: a.result == .conversation) { save(AutomationChange(result: .conversation)) }
@@ -1022,6 +1025,9 @@ struct AutomationPage: View {
             .padding(.horizontal, 10).padding(.vertical, 8)
         }
     }
+
+    /// The factories that take what it finds (docs/spec/56 SF48).
+    private func takers(_ a: Automation) -> [Factory] { isDraft || !engine.factoriesOn ? [] : FactoryAutomations.takers(of: a.id, in: engine.factories) }
 
     private func resultWords(_ a: Automation, runner: String) -> String {
         switch a.result {

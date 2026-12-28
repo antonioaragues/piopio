@@ -45,6 +45,7 @@ struct FactoryIntakeView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     FactoryQueueField(engine: engine, factory: factory, error: $error)
                     scheduleLine
+                    automationsLine
                     source
                     ForEach(trackers, id: \.self) { t in if let s = factory.source(t) { trackerSource(t, s) } }
                 }
@@ -59,6 +60,7 @@ struct FactoryIntakeView: View {
             }
         }
         .task(id: engine.factoriesGeneration) { await load() }
+        .task { if engine.automations.isEmpty { await engine.loadAutomations() } }
         .onChange(of: signingIn?.finished) { _, finished in
             guard finished == true, signingIn?.error == nil else { return }
             Task {
@@ -89,7 +91,7 @@ struct FactoryIntakeView: View {
                 Spacer()
                 if factory.state == .active { lookAgain }
             } else if !takesIssues {
-                if factory.sources?.schedule == nil { note("Only what you add comes in.") }
+                if factory.sources?.schedule == nil, factory.sources?.automations == nil { note("Only what you add comes in.") }
                 Button("Take GitHub Issues…") { tab = .setup }.buttonStyle(.link).font(.system(size: 12))
                 Spacer()
             }
@@ -102,6 +104,14 @@ struct FactoryIntakeView: View {
             let what = "“\(s.what)” \(FactorySchedules.words(FactorySchedule(s)))"
             note(factory.state == .stopped ? "\(what) · not while the line is stopped" : "\(what) · \(FactorySchedules.next(s.next))\(s.skipped.map { " · skipped \(FactoryWords.time($0)): the one before was still under way" } ?? "")")
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Whose findings come in (SF48).
+    @ViewBuilder private var automationsLine: some View {
+        if let chosen = factory.sources?.automations {
+            let names = FactoryAutomations.names(chosen, in: engine.automations)
+            if !names.isEmpty { note("What \(names.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) find\(names.count == 1 ? "s" : "")\(factory.state == .stopped ? " · when the line goes on" : "")") }
         }
     }
 
@@ -172,7 +182,7 @@ struct FactoryIntakeView: View {
 
     private var accept: some View {
         VStack(alignment: .leading, spacing: 10) {
-            FactorySectionHead(title: "Waits for you to accept", note: "no model has read \(outsiders.count == 1 ? "it" : "them")")
+            FactorySectionHead(title: "Waits for you to accept", note: outsiders.contains { $0.item.automation != nil } ? "nothing starts until then" : "no model has read \(outsiders.count == 1 ? "it" : "them")")
             ForEach(outsiders) { job in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -181,7 +191,7 @@ struct FactoryIntakeView: View {
                         Spacer(minLength: 8)
                         Text(FactoryWords.time(job.item.addedAt)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     }
-                    Text("\(Self.outsider(job.item.issue)) What they wrote:").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Text(job.item.automation.map(FactoryAutomations.found) ?? "\(Self.outsider(job.item.issue)) What they wrote:").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     // Shown as plain text: nothing in it is drawn, followed or run.
                     Text(verbatim: job.item.body.isEmpty ? "(No text.)" : job.item.body)
                         .font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(8)
@@ -191,8 +201,9 @@ struct FactoryIntakeView: View {
                     HStack(spacing: 8) {
                         if job.item.body.count > 600 || job.item.body.split(separator: "\n", omittingEmptySubsequences: false).count > 8 { Button("Read All") { reading = FactoryReading(title: job.item.title, text: job.item.body) }.buttonStyle(.link).font(.system(size: 12)) }
                         if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Link(FactoryIssues.open(job.item.issue?.tracker), destination: url).font(.system(size: 12)) }
+                        if let run = job.item.automation { Button("Open the Run") { item = engine.runPage(run) }.buttonStyle(.link).font(.system(size: 12)) }
                         Spacer()
-                        Button("Decline") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "decline") } }.buttonStyle(PillStyle()).help("It isn't taken again; Undo is under Left out")
+                        Button("Decline") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "decline") } }.buttonStyle(PillStyle()).help(job.item.automation == nil ? "It isn't taken again; Undo is under Left out" : "It goes to History")
                         Button("Accept") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "accept") } }.buttonStyle(PillStyle(kind: .primary)).help("A model reads it now, as text from outside")
                     }
                     .disabled(busy.contains("job:\(job.id)"))
@@ -213,7 +224,7 @@ struct FactoryIntakeView: View {
                 Text("Nothing waits to start.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
             } else {
                 rows(detail.queue, key: "queue", id: \.id) { i, entry in
-                    row(busyKey: "item:\(entry.id)", issue: entry.issue?.name, title: entry.title, note: FactoryWords.queued(entry) + (i == 0 && entry.issue?.priority == 1 ? " · first in the queue" : ""), url: entry.issue?.url, tracker: entry.issue?.tracker) {
+                    row(busyKey: "item:\(entry.id)", issue: entry.issue?.name, title: entry.title, note: FactoryWords.queued(entry) + (i == 0 && (entry.issue?.priority == 1 || entry.automation != nil) ? " · first in the queue" : ""), url: entry.issue?.url, tracker: entry.issue?.tracker) {
                         if i > 0 { Button("Move Up") { act("item:\(entry.id)") { try await engine.moveFactoryItem(factory: factory.id, item: entry.id, to: i - 1) } } }
                         Button("Remove") { act("item:\(entry.id)") { try await engine.removeFactoryItem(factory: factory.id, item: entry.id) } }
                             .help(entry.issue == nil ? "Take it out of the queue" : "It isn't taken again; Undo is under Left out")

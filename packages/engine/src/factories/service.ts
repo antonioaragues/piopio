@@ -70,6 +70,8 @@ export type FactoryChange = {
 	jira?: Omit<TrackerSource, "since"> | null;
 	/** The same item every so often (SF46), or `null` to stop. */
 	schedule?: ScheduleDraft | null;
+	/** The automations whose findings are work here (SF48); `[]` for none. */
+	automations?: { id: string; auto?: boolean }[];
 };
 
 /** A station as the editor sends it (SF45): one the line has, by its `id`, or a new one. */
@@ -78,7 +80,7 @@ export type StationDraft = Pick<Station, "name" | "kind" | "instructions"> & Par
 /** What its line editor opens with: the line, what can be added to it, and who else works with it. */
 export type LineToEdit = { playbook: Playbook; suggested: string; others: Factory[] } & ReturnType<typeof partsFor>;
 
-export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string; issue?: IssueRef; requeueOf?: string; /** Its place in the queue; else last, or first with a `priority` label. */ at?: number };
+export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string; issue?: IssueRef; automation?: QueueItem["automation"]; requeueOf?: string; /** Its place in the queue; else last, or first with a `priority` label. */ at?: number };
 
 const MAX_ITEMS = 200;
 /** The most one report of your time on a job counts: the app reports every half minute. */
@@ -194,10 +196,10 @@ export class Factories {
 		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
 		this.projectFor(f.project);
 		const at = this.now();
-		const { github, linear, jira, schedule } = f.sources ?? {};
+		const { github, linear, jira, schedule, automations } = f.sources ?? {};
 		// The intakes first: were Piopio to quit in between, it's still a draft, and activating it again reads anew.
 		for (const b of backlogs) this.store.setIntake(id, { ...b, since: at, primed: true, lookedAt: at });
-		const next: Factory = { ...f, state: "active", ...(f.sources ? { sources: { ...(github ? { github: { ...github, since: at } } : {}), ...(linear ? { linear: { ...linear, since: at } } : {}), ...(jira ? { jira: { ...jira, since: at } } : {}), ...(schedule ? { schedule: { ...schedule, since: at, next: nextOf(schedule, Date.parse(at)) } } : {}) } } : {}), updatedAt: at };
+		const next: Factory = { ...f, state: "active", ...(f.sources ? { sources: { ...(github ? { github: { ...github, since: at } } : {}), ...(linear ? { linear: { ...linear, since: at } } : {}), ...(jira ? { jira: { ...jira, since: at } } : {}), ...(schedule ? { schedule: { ...schedule, since: at, next: nextOf(schedule, Date.parse(at)) } } : {}), ...(automations ? { automations: automations.map((a) => ({ ...a, since: at })) } : {}) } } : {}), updatedAt: at };
 		this.store.put(next);
 		this.host.changed(id);
 		return next;
@@ -257,6 +259,15 @@ export class Factories {
 		if (change.schedule !== undefined) {
 			const { schedule: _s, ...others } = next.sources ?? {};
 			next.sources = change.schedule === null ? others : { ...others, schedule: scheduleOf(change.schedule, this.now()) };
+		}
+		if (change.automations) {
+			const { automations: had, ...others } = next.sources ?? {};
+			// One it had already goes on from where it was.
+			const list = change.automations.map((a) => {
+				const { auto: _a, ...was } = had?.find((h) => h.id === a.id) ?? { id: a.id, since: this.now() };
+				return { ...was, ...(a.auto ? { auto: true as const } : {}) };
+			});
+			next.sources = list.length ? { ...others, automations: list } : others;
 		}
 
 		if (change.bind) {
@@ -506,6 +517,7 @@ export class Factories {
 			...(input.spec ? { spec: input.spec } : {}),
 			...(input.conversation ? { conversation: input.conversation } : {}),
 			...(input.issue ? { issue: input.issue } : {}),
+			...(input.automation ? { automation: input.automation } : {}),
 			addedAt: this.now(),
 			...(input.requeueOf ? { requeueOf: input.requeueOf } : {}),
 		};
@@ -530,6 +542,12 @@ export class Factories {
 			if (under || f.move?.state === "waiting") this.host.changed(f.id);
 			else this.addItem(f.id, { title: s.what, source: "schedule" });
 		}
+	}
+
+	/** The runs of an automation that were looked at (SF48). */
+	sawRun(id: string, automation: string, seen: string[]): void {
+		const f = this.mine(id);
+		this.store.put({ ...f, sources: { ...f.sources, automations: f.sources!.automations!.map((a) => (a.id === automation ? { ...a, seen } : a)) } });
 	}
 
 	removeItem(id: string, item: string): void {

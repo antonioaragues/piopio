@@ -60,6 +60,10 @@ export type FactorySchedule = Static<typeof FactorySchedule>;
 /** The same as the factory has it. `next`: epoch ms; `skipped`: the last time it was due with the one before still under way. */
 export const FactoryScheduleOn = named("FactoryScheduleOn", Type.Object({ ...scheduleFields, tz: Type.String(), since: Type.String(), next: Type.Number(), skipped: Type.Optional(Type.String()) }));
 
+/** An automation whose findings are work here (SF48). `auto`: one that starts at a time, whose findings start without your Accept. */
+export const FactoryAutomation = named("FactoryAutomation", Type.Object({ id: Type.String(), auto: Type.Optional(Type.Boolean()) }));
+export type FactoryAutomation = Static<typeof FactoryAutomation>;
+
 export const FactoryPlaybook = named("FactoryPlaybook", Type.Object({
 	ref: Type.String({ description: "builtin:<name>, or the library skill's name" }),
 	name: Type.String(),
@@ -162,7 +166,7 @@ export const FactoryMoveReview = named("FactoryMoveReview", Type.Object({
 	to: FactoryPlace,
 	/** What goes, a line each: the queue, the intake, the limits, the stations, the history. */
 	goes: Type.Array(Type.String()),
-	needs: Type.Array(Type.Object({ what: literals("server", "update", "workshop", "origin", "github", "trust", "model", "project", "linear", "jira"), text: Type.String() })),
+	needs: Type.Array(Type.Object({ what: literals("server", "update", "workshop", "origin", "github", "trust", "model", "project", "automations", "linear", "jira"), text: Type.String() })),
 	jobs: Type.Array(Type.Object({ id: Type.String(), title: Type.String(), status: FactoryJobStatus })),
 	models: Type.Array(FactoryMoveModel),
 	/** The models your server offers, for a station whose own isn't there. */
@@ -267,7 +271,7 @@ export const Factory = named("Factory", Type.Object({
 	/** What to look at closely before a merge (SF44); none from an engine before it. */
 	look: Type.Optional(FactoryLookAt),
 	/** Open GitHub issues with this label, and Linear's and Jira's, as sources (SF4 a, SF32); `since`: when each was turned on. */
-	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })), linear: Type.Optional(FactoryTrackerOn), jira: Type.Optional(FactoryTrackerOn), schedule: Type.Optional(FactoryScheduleOn) })),
+	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })), linear: Type.Optional(FactoryTrackerOn), jira: Type.Optional(FactoryTrackerOn), schedule: Type.Optional(FactoryScheduleOn), automations: Type.Optional(Type.Array(FactoryAutomation)) })),
 	baseCheck: Type.Optional(FactoryBaseCheck),
 	/** The check on the base is running now. */
 	checkingBase: Type.Boolean(),
@@ -300,9 +304,11 @@ export const FactoryItem = named("FactoryItem", Type.Object({
 	id: Type.String(),
 	title: Type.String(),
 	body: Type.String(),
-	source: literals("queue", "schedule", "conversation", "spec", "github", "linear", "jira"),
+	source: literals("queue", "schedule", "automation", "conversation", "spec", "github", "linear", "jira"),
 	spec: Type.Optional(Type.Object({ file: Type.String(), phase: Type.String() })),
 	conversation: Type.Optional(Type.String()),
+	/** The run that found it (SF48): its automation, and `conversation` in `agent`, or Piopio's. `outside`: it read what others send. */
+	automation: Type.Optional(Type.Object({ id: Type.String(), name: Type.String(), run: Type.String(), conversation: Type.Optional(Type.String()), agent: Type.Optional(Type.String()), outside: Type.Boolean() })),
 	addedAt: Type.String(),
 	requeueOf: Type.Optional(Type.String()),
 	/**
@@ -556,6 +562,8 @@ export const factoryMethods = {
 			jira: Type.Optional(Type.Union([FactoryTrackerSource, Type.Null()])),
 			/** The same item every so often, or null to stop (SF46). */
 			schedule: Type.Optional(Type.Union([FactorySchedule, Type.Null()])),
+			/** The automations whose findings are work here; `[]` for none (SF48). */
+			automations: Type.Optional(Type.Array(FactoryAutomation)),
 			instructions: Type.Optional(Type.Object({ station: Type.String(), text: Type.String() })),
 		}),
 		result: Type.Object({ factory: Factory }),

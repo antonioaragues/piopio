@@ -99,6 +99,17 @@ extension EngineController {
         return changed
     }
 
+    /// Where the run that found an item is read (SF48): Piopio's conversation, the agent's page with its run, or the
+    /// automation when the conversation is gone.
+    func runPage(_ a: FactoryItem.Automation) -> SidebarItem {
+        guard let conversation = a.conversation else { return .automation(a.id) }
+        if let agent = a.agent {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { NotificationCenter.default.post(name: .openAgentRun, object: conversation) }
+            return .agent(agent)
+        }
+        return item(for: conversation) ?? .automation(a.id)
+    }
+
     /// Its line, to edit it (SF45).
     func factoryLine(_ id: String) async throws -> FactoriesLineResult {
         try await connected().call("factories.line", FactoriesLineParams(id: id), as: FactoriesLineResult.self)

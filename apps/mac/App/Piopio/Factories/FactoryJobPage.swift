@@ -452,7 +452,7 @@ struct FactoryJobPage: View {
         case .accept:
             card {
                 Text("Accept item · waits for you").font(.system(size: 13, weight: .semibold))
-                Text("\(gate.title). No model has read it: read it yourself first. Accepted, it starts as any job does, and its text stays fenced as outside text.")
+                Text("\(job.item.automation.map { "\(gate.title)\($0.outside ? ", from what others send" : ""). Read it yourself first." } ?? "\(gate.title). No model has read it: read it yourself first.") Accepted, it starts as any job does, and its text stays fenced as outside text.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 field {
                     VStack(alignment: .leading, spacing: 6) {
@@ -462,6 +462,7 @@ struct FactoryJobPage: View {
                 }
                 answers {
                     if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button(FactoryIssues.open(job.item.issue?.tracker)) { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
+                    if let run = job.item.automation { Button("Open the Run") { item = engine.runPage(run) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
                     Button("Accept") { answer("accept") }.buttonStyle(PillStyle(kind: .primary))
                 }

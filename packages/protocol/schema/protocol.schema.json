@@ -31049,6 +31049,24 @@
 											}
 										},
 										"title": "FactoryScheduleOn"
+									},
+									"automations": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"id"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"auto": {
+													"type": "boolean"
+												}
+											},
+											"title": "FactoryAutomation"
+										}
 									}
 								}
 							},
@@ -32457,6 +32475,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -32784,6 +32820,10 @@
 									},
 									{
 										"type": "string",
+										"const": "automation"
+									},
+									{
+										"type": "string",
 										"const": "conversation"
 									},
 									{
@@ -32821,6 +32861,35 @@
 							},
 							"conversation": {
 								"type": "string"
+							},
+							"automation": {
+								"type": "object",
+								"required": [
+									"id",
+									"name",
+									"run",
+									"outside"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"run": {
+										"type": "string"
+									},
+									"conversation": {
+										"type": "string"
+									},
+									"agent": {
+										"type": "string"
+									},
+									"outside": {
+										"type": "boolean"
+									}
+								}
 							},
 							"addedAt": {
 								"type": "string"
@@ -32961,6 +33030,10 @@
 											},
 											{
 												"type": "string",
+												"const": "automation"
+											},
+											{
+												"type": "string",
 												"const": "conversation"
 											},
 											{
@@ -32998,6 +33071,35 @@
 									},
 									"conversation": {
 										"type": "string"
+									},
+									"automation": {
+										"type": "object",
+										"required": [
+											"id",
+											"name",
+											"run",
+											"outside"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string"
+											},
+											"run": {
+												"type": "string"
+											},
+											"conversation": {
+												"type": "string"
+											},
+											"agent": {
+												"type": "string"
+											},
+											"outside": {
+												"type": "boolean"
+											}
+										}
 									},
 									"addedAt": {
 										"type": "string"
@@ -35131,6 +35233,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -35831,6 +35951,24 @@
 							"type": "null"
 						}
 					]
+				},
+				"automations": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"auto": {
+								"type": "boolean"
+							}
+						},
+						"title": "FactoryAutomation"
+					}
 				},
 				"instructions": {
 					"type": "object",
@@ -36732,6 +36870,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -38305,6 +38461,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -38693,6 +38867,10 @@
 										},
 										{
 											"type": "string",
+											"const": "automation"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -38730,6 +38908,35 @@
 								},
 								"conversation": {
 									"type": "string"
+								},
+								"automation": {
+									"type": "object",
+									"required": [
+										"id",
+										"name",
+										"run",
+										"outside"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										},
+										"run": {
+											"type": "string"
+										},
+										"conversation": {
+											"type": "string"
+										},
+										"agent": {
+											"type": "string"
+										},
+										"outside": {
+											"type": "boolean"
+										}
+									}
 								},
 								"addedAt": {
 									"type": "string"
@@ -40129,6 +40336,10 @@
 										},
 										{
 											"type": "string",
+											"const": "automation"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -40166,6 +40377,35 @@
 								},
 								"conversation": {
 									"type": "string"
+								},
+								"automation": {
+									"type": "object",
+									"required": [
+										"id",
+										"name",
+										"run",
+										"outside"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										},
+										"run": {
+											"type": "string"
+										},
+										"conversation": {
+											"type": "string"
+										},
+										"agent": {
+											"type": "string"
+										},
+										"outside": {
+											"type": "boolean"
+										}
+									}
 								},
 								"addedAt": {
 									"type": "string"
@@ -42824,6 +43064,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -44017,6 +44275,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -45207,6 +45483,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -46397,6 +46691,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -46766,6 +47078,10 @@
 								},
 								{
 									"type": "string",
+									"const": "automation"
+								},
+								{
+									"type": "string",
 									"const": "conversation"
 								},
 								{
@@ -46803,6 +47119,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"automation": {
+							"type": "object",
+							"required": [
+								"id",
+								"name",
+								"run",
+								"outside"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"run": {
+									"type": "string"
+								},
+								"conversation": {
+									"type": "string"
+								},
+								"agent": {
+									"type": "string"
+								},
+								"outside": {
+									"type": "boolean"
+								}
+							}
 						},
 						"addedAt": {
 							"type": "string"
@@ -47517,6 +47862,10 @@
 											},
 											{
 												"type": "string",
+												"const": "automation"
+											},
+											{
+												"type": "string",
 												"const": "conversation"
 											},
 											{
@@ -47554,6 +47903,35 @@
 									},
 									"conversation": {
 										"type": "string"
+									},
+									"automation": {
+										"type": "object",
+										"required": [
+											"id",
+											"name",
+											"run",
+											"outside"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string"
+											},
+											"run": {
+												"type": "string"
+											},
+											"conversation": {
+												"type": "string"
+											},
+											"agent": {
+												"type": "string"
+											},
+											"outside": {
+												"type": "boolean"
+											}
+										}
 									},
 									"addedAt": {
 										"type": "string"
@@ -48812,6 +49190,10 @@
 										},
 										{
 											"type": "string",
+											"const": "automation"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -48849,6 +49231,35 @@
 								},
 								"conversation": {
 									"type": "string"
+								},
+								"automation": {
+									"type": "object",
+									"required": [
+										"id",
+										"name",
+										"run",
+										"outside"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										},
+										"run": {
+											"type": "string"
+										},
+										"conversation": {
+											"type": "string"
+										},
+										"agent": {
+											"type": "string"
+										},
+										"outside": {
+											"type": "boolean"
+										}
+									}
 								},
 								"addedAt": {
 									"type": "string"
@@ -50109,6 +50520,10 @@
 										},
 										{
 											"type": "string",
+											"const": "automation"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -50146,6 +50561,35 @@
 								},
 								"conversation": {
 									"type": "string"
+								},
+								"automation": {
+									"type": "object",
+									"required": [
+										"id",
+										"name",
+										"run",
+										"outside"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										},
+										"run": {
+											"type": "string"
+										},
+										"conversation": {
+											"type": "string"
+										},
+										"agent": {
+											"type": "string"
+										},
+										"outside": {
+											"type": "boolean"
+										}
+									}
 								},
 								"addedAt": {
 									"type": "string"
@@ -51417,6 +51861,10 @@
 										},
 										{
 											"type": "string",
+											"const": "automation"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -51454,6 +51902,35 @@
 								},
 								"conversation": {
 									"type": "string"
+								},
+								"automation": {
+									"type": "object",
+									"required": [
+										"id",
+										"name",
+										"run",
+										"outside"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										},
+										"run": {
+											"type": "string"
+										},
+										"conversation": {
+											"type": "string"
+										},
+										"agent": {
+											"type": "string"
+										},
+										"outside": {
+											"type": "boolean"
+										}
+									}
 								},
 								"addedAt": {
 									"type": "string"
@@ -53528,6 +54005,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -54745,6 +55240,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -55160,6 +55673,10 @@
 								},
 								{
 									"type": "string",
+									"const": "automation"
+								},
+								{
+									"type": "string",
 									"const": "conversation"
 								},
 								{
@@ -55197,6 +55714,35 @@
 						},
 						"conversation": {
 							"type": "string"
+						},
+						"automation": {
+							"type": "object",
+							"required": [
+								"id",
+								"name",
+								"run",
+								"outside"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"run": {
+									"type": "string"
+								},
+								"conversation": {
+									"type": "string"
+								},
+								"agent": {
+									"type": "string"
+								},
+								"outside": {
+									"type": "boolean"
+								}
+							}
 						},
 						"addedAt": {
 							"type": "string"
@@ -55379,6 +55925,10 @@
 											{
 												"type": "string",
 												"const": "project"
+											},
+											{
+												"type": "string",
+												"const": "automations"
 											},
 											{
 												"type": "string",
@@ -56439,6 +56989,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -57629,6 +58197,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},
@@ -58819,6 +59405,24 @@
 										}
 									},
 									"title": "FactoryScheduleOn"
+								},
+								"automations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"auto": {
+												"type": "boolean"
+											}
+										},
+										"title": "FactoryAutomation"
+									}
 								}
 							}
 						},

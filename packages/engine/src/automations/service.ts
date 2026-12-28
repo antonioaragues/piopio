@@ -6,6 +6,7 @@
  * before. A fire is a run: an agent's (its run machinery, 06 PR1) or Piopio's (a new conversation, in the project's
  * folder or loose). Rules live here, not in the prompts (26 §7.2): who may run what, where, and with which result.
  */
+import { ASKED } from "../factories/results.js";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { EngineError } from "../models.js";
@@ -57,6 +58,8 @@ export type AutomationsHost = {
 	changed(): void;
 	/** Folder and email automations changed: the watchers start or stop theirs. */
 	watchesChanged(): void;
+	/** The factories that take what an automation finds, by name (docs/spec/56 SF48). */
+	factoriesFor?: (id: string) => string[];
 	now?: () => number;
 };
 
@@ -520,7 +523,10 @@ export class Automations {
 		// coming from outside: an email's sender, a webhook's caller or whoever named a file wrote it, not the user.
 		const detail = happened?.trim().slice(0, 20_000) ?? "";
 		const outside = detail ? outsideText(detail, OUTSIDE[a.on] ?? "something that happened") : "";
-		const prompt = a.prompt.includes("{{body}}") ? a.prompt.replaceAll("{{body}}", outside) : `${a.prompt}${outside ? `\n\nWhat happened:\n${outside}` : ""}`;
+		const factories = this.host.factoriesFor?.(a.id) ?? [];
+		const asked = a.prompt.includes("{{body}}") ? a.prompt.replaceAll("{{body}}", outside) : `${a.prompt}${outside ? `\n\nWhat happened:\n${outside}` : ""}`;
+		// What it finds is work for a factory (docs/spec/56 SF48): it's told how to end.
+		const prompt = factories.length ? `${asked}\n\n${ASKED(factories)}` : asked;
 		const run: AutomationRun = { id: `ar${now.toString(36)}${Math.random().toString(36).slice(2, 5)}`, automation: a.id, firedAt: new Date(now).toISOString(), cause, status: "running" };
 		// Past Piopio's monthly budget, a run waits for your yes. Run now is your yes already. An app's refresh costs nothing.
 		const hold = cause === "now" || a.runsAs === APP_REFRESH ? undefined : this.host.hold?.();

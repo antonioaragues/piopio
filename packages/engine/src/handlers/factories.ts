@@ -2,6 +2,7 @@
  * The engine's `factories.*` methods (docs/spec/56, protocol in packages/protocol/src/factories.ts), one handler each.
  * The rules are in factories/service.ts; this file only turns the engine's records into what the app reads.
  */
+import { APP_REFRESH } from "../automations/model.js";
 import { TRACKER_NAME, TRACKERS } from "../factories/trackers.js";
 import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, issueView, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
@@ -65,6 +66,13 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.update": async (params, _call) => {
 			const { id, ...change } = params as Params<"factories.update">;
 			for (const t of TRACKERS) if (change[t] && engine.hosting) throw new EngineError("INVALID", `A factory on your server can't take ${TRACKER_NAME[t]}'s issues yet.`);
+			if (change.automations?.length && engine.hosting) throw new EngineError("INVALID", "Your automations run on your Mac, so a factory on your server can't take what they find.");
+			for (const a of change.automations ?? []) {
+				// One that's gone may stay until you take it out.
+				const found = engine.automations.find(a.id);
+				if (found?.runsAs === APP_REFRESH) throw new EngineError("INVALID", `${found.name} only refreshes an app: it finds nothing.`);
+				if (a.auto && found && found.on !== "time") throw new EngineError("INVALID", `${found.name} reads what others send, so each thing it finds waits for your Accept.`);
+			}
 			const factory = f().update(id, change);
 			// A source just turned on is read now: what matches is the backlog (SF19).
 			if ((change.github || change.linear || change.jira) && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
@@ -313,8 +321,10 @@ export function factoryView(engine: Engine, factory: Factory): FactoryView {
 	const { bind, playbook: _p, move, boundThere: _t, mainFailing, dayOut: _d, resumedAt: _r, ...rest } = factory;
 	const hold = engine.factories.hold(factory.id);
 	const underWay = move?.state === "waiting" ? engine.factories.underWay(factory.id).length : 0;
+	const { automations, ...sources } = rest.sources ?? {};
 	return {
 		...rest,
+		...(rest.sources ? { sources: { ...sources, ...(automations ? { automations: automations.map(({ id, auto }) => ({ id, ...(auto ? { auto } : {}) })) } : {}) } } : {}),
 		look: factory.look ?? DEFAULT_LOOK,
 		...(move ? { move: { to: move.to, state: move.state, at: move.at, ...(underWay ? { jobs: underWay } : {}), ...(move.problem ? { problem: move.problem } : {}) } } : {}),
 		projectName,

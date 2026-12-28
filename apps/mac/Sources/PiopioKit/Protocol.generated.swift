@@ -3875,8 +3875,9 @@ public struct FactoriesUpdateParams: Codable, Sendable, Hashable, Identifiable {
     public var linear: Nullable<FactoryTrackerSource>?
     public var jira: Nullable<FactoryTrackerSource>?
     public var schedule: Nullable<FactorySchedule>?
+    public var automations: [FactoryAutomation]?
     public var instructions: Instructions?
-    public init(id: String, name: String? = nil, limits: Limits? = nil, bind: [Bind]? = nil, keepAwake: Bool? = nil, look: FactoryLookAt? = nil, github: Nullable<Github>? = nil, linear: Nullable<FactoryTrackerSource>? = nil, jira: Nullable<FactoryTrackerSource>? = nil, schedule: Nullable<FactorySchedule>? = nil, instructions: Instructions? = nil) { self.id = id; self.name = name; self.limits = limits; self.bind = bind; self.keepAwake = keepAwake; self.look = look; self.github = github; self.linear = linear; self.jira = jira; self.schedule = schedule; self.instructions = instructions }
+    public init(id: String, name: String? = nil, limits: Limits? = nil, bind: [Bind]? = nil, keepAwake: Bool? = nil, look: FactoryLookAt? = nil, github: Nullable<Github>? = nil, linear: Nullable<FactoryTrackerSource>? = nil, jira: Nullable<FactoryTrackerSource>? = nil, schedule: Nullable<FactorySchedule>? = nil, automations: [FactoryAutomation]? = nil, instructions: Instructions? = nil) { self.id = id; self.name = name; self.limits = limits; self.bind = bind; self.keepAwake = keepAwake; self.look = look; self.github = github; self.linear = linear; self.jira = jira; self.schedule = schedule; self.automations = automations; self.instructions = instructions }
 }
 
 /// The result of `factories.update`.
@@ -3914,7 +3915,8 @@ public struct Factory: Codable, Sendable, Hashable, Identifiable {
         public var linear: FactoryTrackerOn?
         public var jira: FactoryTrackerOn?
         public var schedule: FactoryScheduleOn?
-        public init(github: Github? = nil, linear: FactoryTrackerOn? = nil, jira: FactoryTrackerOn? = nil, schedule: FactoryScheduleOn? = nil) { self.github = github; self.linear = linear; self.jira = jira; self.schedule = schedule }
+        public var automations: [FactoryAutomation]?
+        public init(github: Github? = nil, linear: FactoryTrackerOn? = nil, jira: FactoryTrackerOn? = nil, schedule: FactoryScheduleOn? = nil, automations: [FactoryAutomation]? = nil) { self.github = github; self.linear = linear; self.jira = jira; self.schedule = schedule; self.automations = automations }
     }
     public struct StationJob: Codable, Sendable, Hashable {
         public var station: String
@@ -3972,6 +3974,12 @@ public struct Factory: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: String
     public var updatedAt: String
     public init(id: String, project: String, projectName: String, name: String, playbook: FactoryPlaybook, state: State, stoppedWhy: String? = nil, stoppedAt: String? = nil, failures: FactoryFailures? = nil, hold: FactoryHold? = nil, startedAnyway: Bool? = nil, preset: Preset, place: FactoryPlace, turn: Int? = nil, move: FactoryMove? = nil, away: Away? = nil, limits: FactoryLimits, keepAwake: Bool? = nil, look: FactoryLookAt? = nil, sources: Sources? = nil, baseCheck: FactoryBaseCheck? = nil, checkingBase: Bool, waiting: Int, working: Int, queued: Int, whyNotStart: String? = nil, stationJobs: [StationJob], last: Last? = nil, trial: FactoryTrial? = nil, shippedThisWeek: Int, spentTodayUsd: Double, nextResetAt: Double, createdAt: String, updatedAt: String) { self.id = id; self.project = project; self.projectName = projectName; self.name = name; self.playbook = playbook; self.state = state; self.stoppedWhy = stoppedWhy; self.stoppedAt = stoppedAt; self.failures = failures; self.hold = hold; self.startedAnyway = startedAnyway; self.preset = preset; self.place = place; self.turn = turn; self.move = move; self.away = away; self.limits = limits; self.keepAwake = keepAwake; self.look = look; self.sources = sources; self.baseCheck = baseCheck; self.checkingBase = checkingBase; self.waiting = waiting; self.working = working; self.queued = queued; self.whyNotStart = whyNotStart; self.stationJobs = stationJobs; self.last = last; self.trial = trial; self.shippedThisWeek = shippedThisWeek; self.spentTodayUsd = spentTodayUsd; self.nextResetAt = nextResetAt; self.createdAt = createdAt; self.updatedAt = updatedAt }
+}
+
+public struct FactoryAutomation: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var auto: Bool?
+    public init(id: String, auto: Bool? = nil) { self.id = id; self.auto = auto }
 }
 
 public struct FactoryBaseCheck: Codable, Sendable, Hashable {
@@ -4149,13 +4157,22 @@ public struct FactoryIntakeEntry: Codable, Sendable, Hashable {
 
 public struct FactoryItem: Codable, Sendable, Hashable, Identifiable {
     public enum Source: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case queue, schedule, conversation, spec, github, linear, jira
+        case queue, schedule, automation, conversation, spec, github, linear, jira
         public var description: String { rawValue }
     }
     public struct Spec: Codable, Sendable, Hashable {
         public var file: String
         public var phase: String
         public init(file: String, phase: String) { self.file = file; self.phase = phase }
+    }
+    public struct Automation: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public var run: String
+        public var conversation: String?
+        public var agent: String?
+        public var outside: Bool
+        public init(id: String, name: String, run: String, conversation: String? = nil, agent: String? = nil, outside: Bool) { self.id = id; self.name = name; self.run = run; self.conversation = conversation; self.agent = agent; self.outside = outside }
     }
     public struct Issue: Codable, Sendable, Hashable {
         public var repo: String
@@ -4179,10 +4196,11 @@ public struct FactoryItem: Codable, Sendable, Hashable, Identifiable {
     public var source: Source
     public var spec: Spec?
     public var conversation: String?
+    public var automation: Automation?
     public var addedAt: String
     public var requeueOf: String?
     public var issue: Issue?
-    public init(id: String, title: String, body: String, source: Source, spec: Spec? = nil, conversation: String? = nil, addedAt: String, requeueOf: String? = nil, issue: Issue? = nil) { self.id = id; self.title = title; self.body = body; self.source = source; self.spec = spec; self.conversation = conversation; self.addedAt = addedAt; self.requeueOf = requeueOf; self.issue = issue }
+    public init(id: String, title: String, body: String, source: Source, spec: Spec? = nil, conversation: String? = nil, automation: Automation? = nil, addedAt: String, requeueOf: String? = nil, issue: Issue? = nil) { self.id = id; self.title = title; self.body = body; self.source = source; self.spec = spec; self.conversation = conversation; self.automation = automation; self.addedAt = addedAt; self.requeueOf = requeueOf; self.issue = issue }
 }
 
 public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
@@ -4463,7 +4481,7 @@ public struct FactoryMoveModel: Codable, Sendable, Hashable {
 public struct FactoryMoveReview: Codable, Sendable, Hashable {
     public struct Need: Codable, Sendable, Hashable {
         public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case server, update, workshop, origin, github, trust, model, project, linear, jira
+            case server, update, workshop, origin, github, trust, model, project, automations, linear, jira
             public var description: String { rawValue }
         }
         public var what: What
