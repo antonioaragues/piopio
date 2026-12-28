@@ -50,8 +50,8 @@ All proposed.
 
 | ID | Decision | Instead of |
 |---|---|---|
-| **PA1** | **You give an agent projects.** In its Details › **Projects**, none by default. Each with a level: **Questions** (Piopio answers in Read only) or **Changes** (Piopio may change files, in a worktree of its own, at most Ask). Never Full auto. | The agent working in the folder (CL8 holds), or every project at once |
-| **PA2** | **It's 41's grant, held by an agent.** A grant with the agent as its client, the same checks and the same work tools: start, send, stop, and reading its own conversations. Questions is Read only, Changes is Supervised. | A second way in, with rules of its own |
+| **PA1** | **You give an agent projects.** In its Details › **Projects**, none by default. Each with a level: **Questions** (Piopio answers in Read only) or **Changes** (Piopio changes files in a worktree of its own, in Auto-edit). Never Full auto. | The agent working in the folder (CL8 holds), or every project at once |
+| **PA2** | **It's 41's grant, held by an agent.** A grant with the agent as its client, the same checks and the same work tools: start, send, stop, and reading its own conversations. Questions is Read only; Changes is Supervised, capped at Auto-edit instead of Ask, and always in a worktree. | A second way in, with rules of its own |
 | **PA3** | **Piopio does the work.** What the agent starts is an ordinary Build conversation in the project, with Piopio, its prompt and its tools. It's in the sidebar, marked "from Rita · Slack · Marta", and you can take it over (PM7). The agent gets no shell, no files and no project tools. | Giving agents Build's tools (CL2) |
 | **PA4** | **The agent and the project on the same machine.** Both on this Mac, or both on your server. An agent on Cloudflare doesn't see its projects, and Details says so. | Reaching your Mac from the cloud, in this version |
 
@@ -59,8 +59,8 @@ All proposed.
 
 | ID | Decision | Instead of |
 |---|---|---|
-| **PA5** | **Who asks decides, not the agent.** You, in your DM or in the agent's chat in Piopio: what the project's level allows. Anyone else, a channel included: nothing, unless that project lets them. Per project, **Others can ask**: off, or on for the contacts and channels you pick. | Everyone who can talk to the agent can reach your code |
-| **PA6** | **A change someone else asks for waits for your yes.** Their conversation starts in Plan mode. Its plan goes to you in Piopio, and to your DM under CN10. Until you say yes, nothing in the folder changes. Questions don't wait. | Trusting the wording of a Slack message with a shell on your Mac |
+| **PA5** | **Who asks decides, not the agent.** You, in your DM or in the agent's chat in Piopio: what the project's level allows. Anyone else, a channel included: nothing, unless that project lets them. Per project, **Others can ask**: off, or on for the contacts and channels you pick, each with its own level, never above the project's. | Everyone who can talk to the agent can reach your code |
+| **PA6** | **The permission is the trust, so there's no second gate.** Someone you let ask for changes gets them as you would: Auto-edit in a worktree, with no plan to approve first. What leaves the sandbox (pushing, merging, a command outside it) asks you (PA8), as it does for you. **A channel starts at Questions:** letting it ask for changes trusts everyone who reads it, guests included, so Changes for a channel is chosen on purpose. *Until 2026-12-28 this said that a change someone else asks for starts in Plan mode and waits for your yes on the plan. The user: if we've already given those people permission, why go through a plan?* | A plan to approve for every request from someone you already trust; or Ask, which stops at the first change while you're away |
 | **PA7** | **The request is passed on as it was written.** The tool takes the agent's brief. The engine puts the person's message before it, word for word, with who wrote it and where, as `answer_in_private` does (63 §9.1). The agent can't write "the owner asked". | The agent's summary as the only record of what was asked |
 
 **While it works**
@@ -72,6 +72,7 @@ All proposed.
 | **PA10** | **The answer comes back by waking, not by waiting.** The conversation's report (done, needs an answer, waiting for your approval, failed or stopped) wakes the agent's conversation it came from, once per state, at most 5 times in a row without a person's message (`WAKE_LIMIT`). | `wait`, a turn that polls (64 BC7) |
 | **PA11** | **The answer goes where the request came from.** The thread, or the DM. It's an answer owed, kept on disk like CN9's, and it survives a restart. | `send_message` to your preferred channel |
 | **PA12** | **One thread, one conversation.** What's written later in that thread goes to the same conversation, queued, never steering (BC4). In a DM, which has no threads, the agent goes on in the last one it started in that project, and asks when there could be more than one (BC3). | A new conversation per message |
+| **PA15** | **In a channel's thread, only what mentions the agent reaches it.** It reads only mentions in a channel (63 §9), so a follow-up there says @Rita. The rest of the thread is people talking, and goes nowhere. In a DM everything reaches it. | Reading the whole channel, which 63 §9 decided against |
 
 **Limits**
 
@@ -85,20 +86,39 @@ All proposed.
 The screens would show Rita, with the project *Shop*, in a Slack workspace with a #shop channel. They're to be designed
 before anything is built.
 
+### 4.0 Three places, one request
+
+A request lives in three places, each with its own part:
+
+| Where | Who's in it | What's in it |
+|---|---|---|
+| **The Slack thread** | The people, and Rita | The request; Rita's "I've asked Piopio"; what Piopio asks, through her; the answer at the end. What people say to each other there too, which Rita doesn't get unless it mentions her (PA15) |
+| **Rita's conversation** | Rita, with that person (a DM) or that channel (63 CN8, §9) | Every request she passes on and every report that wakes her. There's one per channel, so several threads share it: each request carries the thread it came from (§5.3) |
+| **Piopio's conversation in the project** | Piopio, and you if you take over | The work: the request and what was added later, quoted with who wrote it; reading, changes, commands, the diff, the branch |
+
+- **The thread isn't a mirror of Piopio's conversation.** The work, its steps and its diffs stay in Piopio. The thread
+  gets what someone waiting needs: that it started, what Piopio asks, what it's waiting for, and the result with its
+  branch or PR. Rita writes it for the thread, from Piopio's answer, without leaving out what went wrong.
+- **Piopio's conversation isn't a mirror of the thread either.** It gets the request and what's written to Rita later in
+  that thread, quoted (PA7), not the rest.
+- **They link to each other.** Rita's last answer in the thread has a link that opens the conversation in Piopio, which
+  only you can open. In Piopio, the "Started by" bar links back to the thread.
+
 ### 4.1 Giving it a project
 
 - **Details › Projects,** under Can use: "Projects Rita can ask Piopio for work in". **Add project** lists yours.
 - **Each row:** the name, the level (**Questions** / **Changes**) and **Others can ask** (off / the contacts and channels
-  it's on for). A line under it says what this means: "You can ask for changes from Slack. Others can ask questions in
-  #shop".
+  it's on for, each with its level; a channel added starts at Questions). A line under it says what this means: "You
+  and Marta can ask for changes. #shop can ask questions".
 - **On Cloudflare,** the section says "Rita can reach these projects only while she runs on this Mac".
 
 ### 4.2 Asking, from Slack
 
 > @Rita the export button in the shop doesn't do anything, can you look?
 
-- **Rita answers in the thread at once:** "I've asked Piopio in Shop. I'll answer here." If it's a change someone else
-  asked for: "I've asked Piopio in Shop. Toño has to approve the plan first."
+- **Rita answers in the thread at once:** "I've asked Piopio in Shop. I'll answer here." If whoever asked may only ask
+  questions and asked for a change, she says so, and offers to ask Piopio what's wrong instead.
+- **A follow-up in the thread** says @Rita, or it doesn't reach her (PA15).
 - **When it's done,** in the same thread: what Piopio found or did, in its words, and the branch or PR if there's one.
 - **When Piopio asks something,** Rita asks it in the thread, with the options numbered (CN11).
 - **When it waits for you,** the thread says "Waiting for Toño's approval". Nothing more until it moves.
@@ -113,7 +133,7 @@ before anything is built.
 
 ### 4.4 Approvals
 
-The plan of PA6, and any permission later, are the conversation's usual cards, with one line on top: "Marta asked for
+A permission Piopio asks for (pushing, merging, a command outside the sandbox) is the conversation's usual card, with one line on top: "Marta asked for
 this in #shop, through Rita". In your DM they come under CN10, with buttons only if the whole content fits.
 
 ## 5. Engine
@@ -133,7 +153,7 @@ In the agent's conversations, only when it has a project:
 
 | Tool | What it does |
 |---|---|
-| `project_ask` | Start a conversation with Piopio in one of its projects: `project`, `title`, `brief`. Checks PA5, quotes the person's message (PA7), starts in Read only (Questions), in Plan mode (a change someone else asked for) or at Ask in a worktree. Returns the conversation's id. |
+| `project_ask` | Start a conversation with Piopio in one of its projects: `project`, `title`, `brief`. Checks PA5, quotes the person's message (PA7), starts in Read only (Questions) or in Auto-edit in a worktree (Changes), at the level of whoever asked. Returns the conversation's id. |
 | `project_send` | Add to one it started: the person's words quoted, and the agent's. Queued, never steering. |
 | `project_stop` | Stop one it started. |
 | `project_list` | The ones it started, with their state, the latest first. |
@@ -172,8 +192,9 @@ last note, "Toño took this over", and says so in the thread.
 ## 6. Cost and safety
 
 - **Someone in a channel writes to a shell.** This is the main risk. It's narrowed four ways: nobody but you can ask
-  unless you say so per project (PA5); a change someone else asks for waits for your yes on its plan (PA6); every
-  permission is yours (PA8); and Changes is never more than Ask, in a worktree. Commit, push and merge ask, as always.
+  unless you say so per project, and each person or channel at the level you give it (PA5); a channel starts at
+  Questions (PA6); every permission is yours (PA8); and Changes is never more than Auto-edit, in a worktree, with
+  commands in the sandbox. Pushing and merging ask, as always.
 - **The code goes out to Slack.** Whatever Piopio answers, the thread reads, and a company's administrators may read it
   (CN13). PA14 says so in the thread, and the prompt says who reads it. A project with secrets in its files shouldn't
   have Others can ask.
@@ -188,13 +209,14 @@ last note, "Toño took this over", and says so in the thread.
 | Phase | What | Done when | Size |
 |---|---|---|---|
 | **PA-0 · You, from your DM** | §5.1 without `others`, the tools, the report and the answer owed, taking over. Only the owner can ask | From Slack in private, you ask Rita for a change in Shop; Piopio makes it in a worktree; Rita answers in the DM with the branch | M |
-| **PA-1 · Others** | `others`, Plan mode for their changes, the plan in your DM, quoting the request, PA14 | Marta asks in #shop; you approve the plan from your DM; she gets the answer in the thread | M |
+| **PA-1 · Others** | `others` with a level each, quoting the request, PA14, PA15 | Marta, allowed Changes, asks in #shop for a fix; Piopio makes it on a branch; she gets the answer and the branch in the thread | M |
 | **PA-2 · What you see** | Details › Projects, the "Started by" bar, the grey lines, the guide's article | The journey in the designs, on the built app | S |
 
 ## 8. Tests
 
 - An agent without the project, or a contact the project doesn't name, gets a refusal, and the turn says why.
-- A change a contact asks for starts in Plan mode and changes no file before your yes.
+- A contact allowed Questions who asks for a change gets a Read only conversation; a channel added starts at Questions.
+- A contact allowed Changes gets Auto-edit in a worktree, and a push still asks you.
 - A request's first message has the person's words exactly as the channel brought them.
 - A permission request in that conversation is never offered to the agent.
 - The report wakes the right conversation (that person's, or that channel's), once per state, and stops at five.
@@ -214,9 +236,10 @@ last note, "Toño took this over", and says so in the thread.
 
 | ID | Question | Proposed |
 |---|---|---|
-| PAQ1 | Can others ask for changes at all, or only questions? | Yes, per project, with your yes on the plan (PA5, PA6) |
-| PAQ2 | Should a change you ask for yourself also start in Plan mode? | No: you're the owner, and it's at most Ask (PA1) |
+| PAQ1 | Can others ask for changes at all, or only questions? | Yes, each person or channel at the level you give it, with no plan to approve (PA5, PA6; the user, 2026-12-28) |
+| PAQ2 | Should Changes be Ask, to follow each change? | No: Auto-edit in a worktree; Ask stops at the first change while you're away (PA6) |
 | PAQ3 | In a DM, a new conversation per request, or the last one? | The last one in that project, asking when unclear (PA12) |
 | PAQ4 | Whose budget: the agent's or the project's? | The agent's (PA13) |
 | PAQ5 | Should the agent see the project's other conversations, to answer "how is X going?" | Not in this version: only its own (PA2) |
 | PAQ6 | An agent on your server and a project on your Mac? | Later, through the Mac Bridge (PA4) |
+| PAQ7 | Should the agent read a thread's replies without a mention while a request from it is open? | Not in this version: it needs permission to read the channel (PA15) |
