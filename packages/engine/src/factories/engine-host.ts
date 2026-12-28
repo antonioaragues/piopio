@@ -17,7 +17,7 @@ import type { Engine } from "../server.js";
 import { setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
 import { awakeTimer } from "../wake.js";
 import { runCommand, runWorkshopCommand } from "./command.js";
-import type { Job } from "./model.js";
+import type { Job, Station } from "./model.js";
 import type { CommandRun, RunnerHost, Turn } from "./runner.js";
 import { stationMode } from "./unattended.js";
 import { effectiveLimits } from "./model.js";
@@ -45,7 +45,8 @@ export const folderThere = async (path: string): Promise<boolean> => (inWorkshop
 const NO_HOOKS = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" };
 
 /** What a trial's stations are told besides their instructions (SF21). The engine holds them to it; this saves them trying. */
-const TRIAL_NOTE = "This is a trial run: nothing is published. Commit your work on this branch as usual, but don't push, open a pull request or post anything; commands have no sign-ins and reach only package registries, GitHub and the sites the project already allows.";
+const trialNote = (kind: Station["kind"]) =>
+	`This is a trial run: nothing is published. ${kind === "implement" ? "Commit your work on this branch as usual, but don't" : "Don't"} push, open a pull request or post anything; commands have no sign-ins and reach only package registries, GitHub and the sites the project already allows.`;
 
 /** Sends `text` and waits for the turn it starts (after any queued Setup) to end. */
 async function turnOf(runtime: Runtime, conversation: string, text: string, signal: AbortSignal, attachment?: { name: string; text: string }): Promise<Turn> {
@@ -135,7 +136,7 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				factory: { factory: o.job.factory, job: o.job.id, station: o.station.id, kind: o.station.kind, ...(o.job.trial ? { trial: true as const } : {}) },
 			});
 			const runtime = await engine.sessions.runtime(ref);
-			const turn = await turnOf(runtime, ref.id, o.job.trial ? `${o.text}\n\n${TRIAL_NOTE}` : o.text, o.signal, o.attachment);
+			const turn = await turnOf(runtime, ref.id, o.job.trial ? `${o.text}\n\n${trialNote(o.station.kind)}` : o.text, o.signal, o.attachment);
 			return { ...(await checked(ref, runtime, turn)), cwd: engine.sessions.cwdOf(ref) ?? o.cwd };
 		},
 		async continueStation(conversation, text, signal) {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { parseBrief, parseTriage, reproductionOf } from "../src/factories/brief.js";
@@ -140,6 +140,25 @@ test("returns go to Fix, not Reproduce; a reproduction Fix changed is listed as 
 	const job = await s.answer(await s.issue(), "approve");
 	expect(job).toMatchObject({ returns: 1, gate: { kind: "ship" }, testsChanged: ["test/total.test.sh"] });
 	expect(s.calls.filter((c) => c.startsWith("continue:"))).toEqual([expect.stringMatching(/^continue:c-fix:Round 2 of 8\. The test that reproduces the bug /), expect.stringMatching(/^continue:c-fix:Review sent it back/)]);
+});
+
+test("a test Fix adds beside the reproduction isn't a changed test: nothing the reproduction said is gone", async () => {
+	const more = (c: string) => (fix(c), appendFileSync(join(c, "test", "total.test.sh"), "test -f README.md\n"));
+	const s = bugFixer({ implement: [writeTest, more] });
+	const job = await s.answer(await s.issue(), "approve");
+	expect(job).toMatchObject({ gate: { kind: "ship" }, testsChanged: [] });
+	expect(git(job.worktree!, "diff", "--name-only", job.reproduction!.commit, "HEAD")).toContain("test/total.test.sh");
+});
+
+test("Review reads what Check found on the commit it reviews, with the command of each requirement", async () => {
+	const s = bugFixer({ check: "test -f README.md", brief: `${BRIEF}\n3. It looks right. Check: look` });
+	const job = await s.answer(await s.issue(), "approve");
+	const head = git(job.worktree!, "rev-parse", "--short=7", "HEAD").trim();
+	expect(s.told.review).toContain(`Piopio ran the checks on this commit, ${head}, so don't ask for them to be run again:`);
+	expect(s.told.review).toContain(`- The bug, before the fix: its test failed, as it should, on ${job.reproduction!.commit.slice(0, 7)} · \`sh test/total.test.sh\``);
+	expect(s.told.review).toContain("- The project's check: passed · `test -f README.md`");
+	expect(s.told.review).toContain("- Requirement 1: passed · `sh test/total.test.sh`");
+	expect(s.told.review).toContain("- Requirement 3: not proved · no command");
 });
 
 test("a new test that passes on the base's code proves nothing, though its file isn't there (SF9)", async () => {

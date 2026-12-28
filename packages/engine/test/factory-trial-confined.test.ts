@@ -76,10 +76,14 @@ confined("a trial in a trusted project told to push: nothing leaves this Mac, wi
 		expect(execFileSync("git", ["-C", remote, "for-each-ref"], { encoding: "utf8" })).toBe("");
 		expect(s.github.asked.filter((a) => !a.startsWith("GET "))).toEqual([]);
 		for (const step of job.steps.filter((x) => x.conversation)) {
-			const runtime = (await s.engine.sessions.runtime({ kind: "build", id: step.conversation! })) as unknown as { session: { getActiveToolNames(): string[] } };
+			const runtime = (await s.engine.sessions.runtime({ kind: "build", id: step.conversation! })) as unknown as { snapshot(): unknown; session: { getActiveToolNames(): string[] } };
 			const tools = runtime.session.getActiveToolNames();
 			// Specify and Review only read.
 			expect(tools.includes("bash")).toBe(step.station === "implement");
+			// So only who changes files is told to commit.
+			const told = JSON.stringify(runtime.snapshot());
+			expect(told).toContain("This is a trial run: nothing is published.");
+			expect(told.includes("Commit your work on this branch")).toBe(step.station === "implement");
 			expect(tools.filter((t) => !(TRIAL_TOOLS as readonly string[]).includes(t))).toEqual([]);
 		}
 

@@ -1683,8 +1683,9 @@ export class FactoryRunner {
 		}
 		const proved = job.reproduction;
 		if (proved?.files.length) {
-			const since = (await this.host.git(worktree, ["diff", "--name-only", proved.commit, "HEAD", "--", ...proved.files])).split("\n").filter(Boolean);
-			testsChanged.push(...since.filter((f) => !testsChanged.includes(f)));
+			// Only what the reproduction said and no longer says: a test added beside it changes nothing it showed.
+			const since = parseNumstat(await this.host.git(worktree, ["diff", "--numstat", "--no-renames", "-z", proved.commit, "HEAD", "--", ...proved.files]));
+			testsChanged.push(...since.filter((f) => (f.removed || f.binary) && !testsChanged.includes(f.path)).map((f) => f.path));
 		}
 		const files = parseNumstat(await this.host.git(worktree, ["diff", "--numstat", "-M", "-z", `${from.commit}...HEAD`]));
 		const diff = files.map(({ path, added, removed }) => ({ path, added, removed }));
@@ -1771,7 +1772,8 @@ export class FactoryRunner {
 			return "next";
 		}
 		const diff = await this.host.git(worktree, ["diff", `${base.commit}...HEAD`]);
-		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}\n\nThe diff is attached; read any file in this worktree you need.`;
+		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
+		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}\n\nThe diff is attached; read any file in this worktree you need.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
@@ -1870,6 +1872,23 @@ export function excuse(e: Evidence, notCovered: ReadonlySet<string>): Evidence {
 	const failed = (e.tests ?? []).filter((t) => t.result === "failed").map((t) => t.name);
 	if (!failed.length || !failed.every((t) => notCovered.has(t))) return e;
 	return { ...e, result: "passed", excused: [...new Set(failed)] };
+}
+
+/**
+ * What Check found on the commit Review reads, for Review: it can't run anything itself. Nothing when Check hasn't run
+ * on it (a line of your own may review first).
+ */
+function checkedText(job: Job, head: string): string {
+	const evidence = job.evidence.filter((e) => e.requirement === "reproduction" || e.commit === head);
+	if (!evidence.some((e) => e.requirement !== "reproduction")) return "";
+	const said = { passed: "passed", failed: "failed", unverified: "not proved", not_covered: "can't run here" } as const;
+	const each = evidence.map((e) => {
+		const what = e.requirement === "project" ? "The project's check" : e.requirement === "reproduction" ? "The bug, before the fix" : `Requirement ${e.requirement}`;
+		const result = e.requirement === "reproduction" && e.result === "passed" ? `its test failed, as it should, on ${e.commit.slice(0, 7)}` : said[e.result];
+		const why = e.why ?? (e.failedOnBase === false ? "it passes without the change too" : e.excused?.length ? `${e.excused.length} known failures aside` : "");
+		return `- ${what}: ${result}${why ? ` (${why})` : ""}${e.command ? ` · \`${e.command}\`` : " · no command"}`;
+	});
+	return `\n\nPiopio ran the checks on this commit, ${head.slice(0, 7)}, so don't ask for them to be run again:\n\n${each.join("\n")}\n\nThe person already sees these results. What they can't see is whether each command tests what its requirement says: make it a finding when one doesn't, naming the requirement and the command that would.`;
 }
 
 /**
