@@ -36,12 +36,14 @@ struct McpPreset: Identifiable, Hashable {
     let name: String
     let command: String
     let line: String
+    /// Something to choose before adding (filesystem's folders): Add… opens the sheet. Otherwise Add adds it at once.
+    var choose = false
     var id: String { name }
 
     /// Offered in the Add server sheet (and on an empty Tools page). No browser here: one is built in (review 2026-12-13).
     static let common: [McpPreset] = [
         McpPreset(name: "context7", command: "npx -y @upstash/context7-mcp", line: "Current docs and examples for the libraries you use"),
-        McpPreset(name: "filesystem", command: "npx -y @modelcontextprotocol/server-filesystem \(NSHomeDirectory())/Documents", line: "Read and write files in the folders you name"),
+        McpPreset(name: "filesystem", command: "npx -y @modelcontextprotocol/server-filesystem \(NSHomeDirectory())/Documents", line: "Read and write files in the folders you name", choose: true),
     ]
 }
 
@@ -54,6 +56,8 @@ struct McpPane: View {
     @State private var entries: [McpEntry] = []
     @State private var waiting: [(project: ProjectInfo, count: Int)] = []
     @State private var statuses: [String: McpProbe] = [:]
+    /// Servers just added: highlighted while they start, and a moment after.
+    @State private var fresh: Set<String> = []
     @State private var errors: [String] = []
     @State private var found: [McpDetectResult.Found] = []
     @State private var loaded = false
@@ -105,14 +109,14 @@ struct McpPane: View {
         .sheet(isPresented: $adding) {
             AddMcpServerView(engine: engine, back: nil, preset: preset, suggestions: McpPreset.common.filter { p in !entries.contains { $0.server.name == p.name } }) {
                 adding = false
-                Task { await refresh() }
+                Task { await refresh(markingNew: true) }
             }
             .frame(width: 600)
         }
         .sheet(isPresented: $addingToServer) {
             AddMcpServerView(engine: engine, back: nil, preset: nil, onServer: true) {
                 addingToServer = false
-                Task { await refresh() }
+                Task { await refresh(markingNew: true) }
             }
             .frame(width: 600)
         }
@@ -266,7 +270,7 @@ struct McpPane: View {
             CardTitle(title, detail: note)
             ListCard {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, entry in
-                    McpServerRow(entry: entry, status: statuses[entry.id]) { detail = entry.id }
+                    McpServerRow(entry: entry, status: statuses[entry.id], highlighted: fresh.contains(entry.id)) { detail = entry.id }
                     if i < list.count - 1 { RowDivider() }
                 }
             }
@@ -306,6 +310,7 @@ struct McpPane: View {
             builtIn
             foundGroup
             commonGroup
+            ForEach(errors, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.bottom, 6) }
         }
     }
 
@@ -345,7 +350,7 @@ struct McpPane: View {
         withAnimation(.easeOut(duration: 0.2)) { dismissedRaw = (dismissed.union(keys)).sorted().joined(separator: "\n") }
     }
 
-    /// Well-known servers you don't have yet, one click from a filled-in Add sheet.
+    /// Well-known servers you don't have yet: added in one click, or one click from a filled-in Add sheet.
     @ViewBuilder private var commonGroup: some View {
         let have = Set(entries.map(\.server.name))
         let offered = McpPreset.common.filter { !have.contains($0.name) }
@@ -361,7 +366,7 @@ struct McpPane: View {
                                 Text(p.line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                             }
                             Spacer()
-                            Button("Add…") { add(p) }.buttonStyle(PillStyle(compact: true))
+                            Button(p.choose ? "Add…" : "Add") { p.choose ? add(p) : addNow(p) }.buttonStyle(PillStyle(compact: true))
                         }
                         .padding(.horizontal, 14).frame(minHeight: 56)
                         if i < offered.count - 1 { RowDivider() }
@@ -377,6 +382,23 @@ struct McpPane: View {
         adding = true
     }
 
+    /// A popular server as the sheet would add it with nothing changed: for all projects, in Build sessions, not in
+    /// conversations (its tools would run there without asking). Its row says when it has started.
+    private func addNow(_ p: McpPreset) {
+        let words = AddMcpServerView.split(p.command)
+        Task {
+            var failed: String?
+            do {
+                _ = try await engine.client?.call("mcp.add", McpAddParams(scope: .global, name: p.name, command: words.first, args: Array(words.dropFirst()), chat: false), as: Empty.self)
+            } catch {
+                failed = (error as? EngineError)?.message ?? String(describing: error)
+            }
+            await refresh(markingNew: true)
+            // After the refresh, which sets the page's errors from the lists.
+            if let failed { errors.append(failed) }
+        }
+    }
+
     private func trust(_ project: ProjectInfo) {
         let alert = NSAlert()
         alert.messageText = "Trust \(project.name)?"
@@ -390,8 +412,10 @@ struct McpPane: View {
         }
     }
 
-    private func refresh() async {
+    /// Reads every list again and starts the servers with no status yet. `markingNew` highlights the ones that weren't there.
+    private func refresh(markingNew: Bool = false) async {
         guard let client = engine.client else { return }
+        let before = Set(entries.map(\.id))
         var all: [McpEntry] = []
         var waits: [(ProjectInfo, Int)] = []
         var errs: [String] = []
@@ -409,6 +433,7 @@ struct McpPane: View {
             all += there.servers.filter { $0.scope == .global }.map { McpEntry(server: $0, project: nil, onServer: true) }
         }
         entries = all
+        if markingNew { withAnimation(.easeOut(duration: 0.2)) { fresh = Set(all.map(\.id)).subtracting(before) } }
         waiting = waits
         errors = errs
         found = (try? await client.call("mcp.detect", Empty(), as: McpDetectResult.self).found) ?? []
@@ -420,6 +445,10 @@ struct McpPane: View {
             }
             for await (id, status) in group { if let status { statuses[id] = status } }
         }
+        if markingNew, !fresh.isEmpty {
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation(.easeOut(duration: 0.6)) { fresh = [] }
+        }
     }
 }
 
@@ -427,10 +456,11 @@ struct McpPane: View {
 private struct McpServerRow: View {
     let entry: McpEntry
     let status: McpProbe?
+    var highlighted = false
     let open: () -> Void
 
     var body: some View {
-        SettingsListRow(name: entry.server.name, dot: McpServerRow.dot(status), open: open) {
+        SettingsListRow(name: entry.server.name, dot: McpServerRow.dot(status), highlighted: highlighted, open: open) {
             LetterTile(text: LetterTile.initials(entry.server.name), color: InitialTile.color(for: entry.server.name), size: 34)
         } subtitle: {
             if let status, !status.ok {
@@ -440,6 +470,7 @@ private struct McpServerRow: View {
                     Text(entry.commandLine).font(.system(size: 12, design: .monospaced)).truncationMode(.middle)
                     Text([status.map { "\($0.tools.count) tool\($0.tools.count == 1 ? "" : "s")" } ?? "starting…", entry.project != nil ? "trusted project" : nil].compactMap { $0 }.map { " · \($0)" }.joined())
                         .fixedSize()
+                    if status == nil { ProgressView().controlSize(.mini).padding(.leading, 5) }
                 }
             }
         } trailing: {
@@ -692,6 +723,8 @@ struct AddMcpServerView: View {
     @State private var chat = false
     @State private var probe: McpProbe?
     @State private var probing = false
+    /// The start has taken a couple of seconds: say that adding needn't wait for it.
+    @State private var slow = false
     @State private var error: String?
 
     enum Mode: String, CaseIterable { case command = "Command", url = "URL", json = "Paste JSON" }
@@ -721,6 +754,10 @@ struct AddMcpServerView: View {
             NeutralSegmented(selection: $mode, options: Mode.allCases.map { ($0, $0.rawValue) }).fixedSize().padding(.top, 14).padding(.bottom, 12)
             // Paste JSON takes the form's place at the form's size, so the sheet doesn't jump between tabs.
             if mode == .json { form.hidden().overlay(alignment: .topLeading) { jsonForm } } else { form }
+            if slow, probing, mode != .json {
+                Text("\(npx ? "The first time, npx downloads it, which can take a while." : "Starting it can take a while.") You don't have to wait: add it, and its row in Tools says when it's ready.")
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 8) }
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
@@ -730,9 +767,10 @@ struct AddMcpServerView: View {
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer()
                 Button("Cancel", action: done).buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
+                // Doesn't wait for the start (with npx, the first one downloads the package): the server's row says when it's ready.
                 Button(probe?.ok == false ? "Add anyway" : "Add server") { add() }
                     .buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
-                    .disabled(mode == .json || name.isEmpty || target.trimmingCharacters(in: .whitespaces).isEmpty || probing || probe == nil)
+                    .disabled(mode == .json || serverName.isEmpty || target.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(.top, 16)
         }
@@ -742,6 +780,12 @@ struct AddMcpServerView: View {
             guard let preset else { return }
             name = preset.name
             command = preset.command
+        }
+        .task(id: probing) {
+            slow = false
+            guard probing else { return }
+            try? await Task.sleep(for: .seconds(2))
+            slow = probing
         }
         .task(id: probeKey) {
             // The server is started a moment after you stop typing.
@@ -810,7 +854,7 @@ struct AddMcpServerView: View {
                 if oneProject {
                     ToggleRow(title: "Use in conversations", subtitle: "Project servers are for Build sessions in that project", last: true, isOn: .constant(false)).disabled(true)
                 } else {
-                    ToggleRow(title: "Use in conversations", subtitle: "Tools run there without asking", subtitleColor: .dsAmber, last: true, isOn: $chat)
+                    ToggleRow(title: "Use in conversations", subtitle: "Tools run there without asking: only for servers you trust", subtitleColor: .dsAmber, last: true, isOn: $chat)
                 }
             }
         }
@@ -874,6 +918,15 @@ struct AddMcpServerView: View {
         }
     }
 
+    /// A command run by npx, which downloads its package the first time.
+    private var npx: Bool { mode == .command && Self.split(command).first.map { URL(fileURLWithPath: $0).lastPathComponent } == "npx" }
+
+    /// The name typed, or the one the command suggests (shown as the field's placeholder).
+    private var serverName: String {
+        let typed = name.trimmingCharacters(in: .whitespaces)
+        return typed.isEmpty ? suggestedName : typed
+    }
+
     /// "playwright" from "npx @playwright/mcp@latest" or "https://mcp.linear.app/mcp".
     private var suggestedName: String {
         if mode == .url, let host = URL(string: url)?.host {
@@ -914,7 +967,6 @@ struct AddMcpServerView: View {
         let words = Self.split(command)
         let params = McpProbeParams(on: onServer ? .server : nil, command: mode == .url ? nil : words.first, args: mode == .url ? nil : Array(words.dropFirst()), url: mode == .url ? url.trimmingCharacters(in: .whitespaces) : nil, env: envMap)
         probe = try? await client.call("mcp.probe", params, as: McpProbe.self)
-        if name.isEmpty, probe?.ok == true { name = suggestedName }
     }
 
     /// A standard `mcpServers` block, a `{ name: server }` map, or one server: fills the form.
@@ -942,7 +994,7 @@ struct AddMcpServerView: View {
     private func add() {
         let words = Self.split(command)
         let p = onServer ? nil : project
-        let params = McpAddParams(on: onServer ? .server : nil, scope: p == nil ? .global : .project, cwd: p?.path, name: name.trimmingCharacters(in: .whitespaces),
+        let params = McpAddParams(on: onServer ? .server : nil, scope: p == nil ? .global : .project, cwd: p?.path, name: serverName,
                                   command: mode == .url ? nil : words.first, args: mode == .url ? nil : Array(words.dropFirst()), url: mode == .url ? url.trimmingCharacters(in: .whitespaces) : nil,
                                   env: envMap, enabled: build ? nil : false, chat: p == nil ? chat : nil)
         Task {

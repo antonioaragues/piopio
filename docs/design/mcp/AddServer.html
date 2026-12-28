@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Adding an MCP server without the wait</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --side:#f4f4f2; --card:#fff; --chip:rgba(0,0,0,.06); --sel:rgba(0,0,0,.07); --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#85857f; --line:rgba(0,0,0,.08);
+  --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6; --green:#3a8a55; --amber:#b7791f; --track:rgba(0,0,0,.05); --seg:#fff; --field:rgba(0,0,0,.04);
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --side:#191918; --card:#252524; --chip:rgba(255,255,255,.07); --sel:rgba(255,255,255,.08); --fg:#ececea; --fg2:#a6a6a1; --fg3:#8b8b84; --line:rgba(255,255,255,.09);
+  --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211; --green:#6cc28a; --amber:#e0a955; --track:rgba(255,255,255,.06); --seg:#3a3a38; --field:rgba(255,255,255,.05);
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+p, h1, h2, h3, ol, ul { margin:0; padding:0; } ol, ul { list-style:none; }
+code, .mono { font:12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+main { max-width:980px; margin:0 auto; padding:24px 20px 60px; }
+[hidden] { display:none !important; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+
+.bar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.bar button { padding:7px 11px; border-radius:8px; color:var(--fg2); white-space:nowrap; }
+.bar button:hover { background:var(--chip); }
+.bar button[aria-pressed="true"] { background:var(--inv); color:var(--invfg); }
+.bar .sep { width:1px; height:18px; background:var(--line); margin:0 6px; }
+.bar .theme { margin-left:auto; }
+.states { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+.states button { padding:5px 10px; border-radius:8px; font-size:12.5px; color:var(--fg2); }
+.states button:hover { background:var(--chip); }
+.states button[aria-pressed="true"] { background:var(--chip); color:var(--fg); font-weight:500; }
+.about { color:var(--fg2); font-size:14px; margin:12px 2px 16px; min-height:42px; max-width:86ch; }
+.about b { color:var(--fg); font-weight:600; }
+
+.window { display:flex; height:660px; background:var(--win); border-radius:12px; overflow:hidden; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,.12); position:relative; }
+.sidebar { width:206px; flex:none; background:var(--side); border-right:1px solid var(--line); padding:44px 10px 10px; }
+.lights { position:absolute; top:14px; left:16px; display:flex; gap:8px; } .lights i { width:12px; height:12px; border-radius:50%; background:var(--chip); box-shadow:inset 0 0 0 .5px var(--line); }
+.sidebar h3 { font-size:11px; font-weight:600; color:var(--fg3); margin:14px 10px 4px; }
+.nav { display:flex; align-items:center; gap:9px; padding:5px 10px; border-radius:7px; color:var(--fg); }
+.nav svg { color:var(--fg2); } .nav.on { background:var(--sel); font-weight:500; }
+.pane { flex:1; overflow:auto; padding:40px 34px 34px; }
+.head { display:flex; align-items:flex-start; gap:16px; margin-bottom:20px; }
+.head > div { flex:1; } .head h1 { font-size:20px; font-weight:700; letter-spacing:-.3px; } .head p { color:var(--fg2); margin-top:2px; }
+.add { display:flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:5px 10px; border-radius:7px; } .add:hover { background:var(--chip); }
+.ct { display:flex; align-items:baseline; gap:8px; font-weight:600; margin:0 0 7px; } .ct span { font-weight:400; font-size:12px; color:var(--fg2); }
+.gap { margin-top:22px; }
+.list { background:var(--card); border-radius:10px; box-shadow:0 0 0 1px var(--line); overflow:hidden; }
+.row { display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 14px; border-top:1px solid var(--line); }
+.row:first-child { border-top:0; }
+.row.hi { background:var(--sel); }
+.tile { width:34px; height:34px; flex:none; border-radius:8px; background:var(--chip); display:grid; place-items:center; color:var(--fg2); font-weight:600; font-size:13px; }
+.tile svg { width:15px; height:15px; stroke-width:1.8; }
+.who { flex:1; } .who b { font-weight:600; display:flex; align-items:center; gap:6px; } .who small { display:flex; gap:0; font-size:12px; color:var(--fg2); white-space:nowrap; overflow:hidden; }
+.who small .mono { font-size:11.5px; overflow:hidden; text-overflow:ellipsis; }
+.dot { width:6px; height:6px; border-radius:50%; background:var(--amber); }
+.badge { font-size:11px; color:var(--fg2); box-shadow:inset 0 0 0 1px var(--line); border-radius:5px; padding:1px 6px; white-space:nowrap; }
+.chev { color:var(--fg3); font-size:11px; }
+.pill { border-radius:7px; padding:3px 11px; font-size:12px; font-weight:500; background:var(--chip); white-space:nowrap; }
+.pill.primary { background:var(--inv); color:var(--invfg); }
+.pill.big { padding:5px 14px; font-size:13px; }
+.pill[disabled] { opacity:.4; cursor:default; }
+.link { color:var(--accent); white-space:nowrap; } .link:hover { text-decoration:underline; }
+.fine { font-size:12px; color:var(--fg2); margin-top:10px; }
+.spin { display:inline-block; width:11px; height:11px; flex:none; border-radius:50%; border:1.5px solid var(--line); border-top-color:var(--fg2); animation:spin .9s linear infinite; vertical-align:-1px; }
+@keyframes spin { to { rotate:360deg; } }
+@media (prefers-reduced-motion:reduce) { .spin { animation:none; } }
+.amber { color:var(--amber); }
+
+/* The sheet */
+.scrim { position:absolute; inset:0; background:rgba(0,0,0,.18); display:grid; place-items:center; }
+.sheet { width:560px; background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line), 0 24px 60px rgba(0,0,0,.25); padding:22px; }
+.sheet h2 { font-size:20px; font-weight:700; letter-spacing:-.3px; } .sheet > p { color:var(--fg2); font-size:12px; margin-top:2px; }
+.sugg { display:flex; gap:6px; align-items:center; margin-top:10px; font-size:12px; color:var(--fg2); }
+.seg { display:inline-flex; background:var(--track); border-radius:7px; padding:2px; font-size:12px; margin:14px 0 12px; }
+.seg span { padding:3px 10px; border-radius:5px; color:var(--fg2); } .seg span.on { background:var(--seg); color:var(--fg); box-shadow:0 0 0 .5px var(--line), 0 1px 2px rgba(0,0,0,.06); font-weight:500; }
+.form .f { display:flex; align-items:center; gap:10px; min-height:42px; padding:0 14px; border-top:1px solid var(--line); }
+.form .f:first-child { border-top:0; }
+.form .f > span:first-child { width:110px; flex:none; font-size:12px; color:var(--fg2); }
+.form .f .v { flex:1; } .form .f .ph { color:var(--fg3); }
+.form .f .st { font-size:12px; color:var(--fg2); white-space:nowrap; display:flex; align-items:center; gap:5px; }
+.form .f.ok { background:var(--sel); }
+.sub { font-weight:600; margin:14px 0 7px; display:flex; gap:8px; align-items:baseline; } .sub span { margin-left:auto; font-weight:400; font-size:12px; color:var(--fg3); }
+.trow { display:flex; align-items:center; gap:12px; min-height:46px; padding:6px 14px; border-top:1px solid var(--line); } .trow:first-child { border-top:0; }
+.trow .who small { white-space:normal; }
+.toggle { width:28px; height:16px; border-radius:8px; background:var(--chip); position:relative; flex:none; } .toggle::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+.toggle.on { background:var(--inv); } .toggle.on::after { left:14px; } :root[data-theme="dark"] .toggle.on::after { background:var(--invfg); }
+.foot { display:flex; align-items:flex-end; gap:8px; margin-top:16px; } .foot .where { flex:1; font-size:12px; color:var(--fg2); } .foot .where .mono { font-size:11px; }
+.wait { font-size:12px; color:var(--fg2); margin-top:8px; display:flex; gap:6px; align-items:center; }
+
+@media (max-width:760px) { .sidebar { display:none; } .sheet { width:92vw; } .bar .theme { margin-left:0; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar" role="group" aria-label="Screen">
+    <button data-doc="sheet" aria-pressed="true">1 · Add server</button>
+    <button data-doc="list" aria-pressed="false">2 · Tools, after adding</button>
+    <button data-doc="popular" aria-pressed="false">3 · Popular servers</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button data-mode="today" aria-pressed="false">Today</button>
+    <button data-mode="new" aria-pressed="true">Proposal</button>
+    <button class="theme" id="theme">Dark</button>
+  </div>
+  <div class="states" id="states" role="group" aria-label="State"></div>
+  <p class="about" id="about"></p>
+  <div id="stage"></div>
+</main>
+<script>
+const ICON = {
+  general: '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3"/>',
+  conversations: '<path d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 10.5 4v3A1.5 1.5 0 0 1 9 8.5H5.5L3 10.5V8.3A1.5 1.5 0 0 1 2.5 7z"/><path d="M12 6.5a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-.5 1.1v2l-2.3-1.6H8a1.5 1.5 0 0 1-1.5-1.5"/>',
+  models: '<path d="M8 2.5 9.3 6.7 13.5 8 9.3 9.3 8 13.5 6.7 9.3 2.5 8l4.2-1.3z"/>',
+  memory: '<path d="M8 3a3 3 0 0 0-5 2.2A2.8 2.8 0 0 0 3.5 11 2.8 2.8 0 0 0 8 13a2.8 2.8 0 0 0 4.5-2A2.8 2.8 0 0 0 13 5.2 3 3 0 0 0 8 3zM8 3v10"/>',
+  connectors: '<rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/><path d="M4.5 7v2.5a2 2 0 0 0 2 2H9"/>',
+  tools: '<path d="M9.5 3.2a3 3 0 0 0 3.3 4L7.4 12.6a1.4 1.4 0 0 1-2-2l5.4-5.4"/><path d="m2.5 3.5 2 2M2 2l1.5 1.5"/>',
+  skills: '<path d="m8 2 5.5 3v6L8 14l-5.5-3V5zM2.5 5 8 8l5.5-3M8 8v6"/>',
+  permissions: '<path d="M8 2 13 4v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/>',
+  mac: '<rect x="2" y="3" width="12" height="8" rx="1.3"/><path d="M6 13.5h4M8 11v2.5"/>',
+  cloud: '<path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6.6 2.7 2.7 0 0 1 .2 5.4z"/>',
+  globe: '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c1.7 1.6 2.5 3.4 2.5 5.5S9.7 11.9 8 13.5C6.3 11.9 5.5 10.1 5.5 8S6.3 4.1 8 2.5z"/>',
+  computer: '<rect x="2" y="3" width="9" height="7" rx="1.2"/><rect x="6" y="6.5" width="8" height="6.5" rx="1.2"/>',
+};
+const svg = (id) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${ICON[id] || ""}</svg>`;
+const CONTEXT7 = "npx -y @upstash/context7-mcp";
+const FS = "npx -y @modelcontextprotocol/server-filesystem ~/Documents";
+
+function windowFrame(pane, over = "") {
+  const groups = [[null, ["general", "conversations"]], ["Thinking", ["models", "memory"]], ["Abilities", ["connectors", "tools", "skills", "permissions"]], ["System", ["mac", "cloud"]]];
+  const names = { general: "General", conversations: "Conversations", models: "Models", memory: "Memory", connectors: "Connectors", tools: "Tools", skills: "Skills & extensions", permissions: "Permissions", mac: "This Mac", cloud: "Cloud" };
+  const side = groups.map(([t, ps]) => (t ? `<h3>${t}</h3>` : "") + ps.map((p) => `<div class="nav${p === "tools" ? " on" : ""}">${svg(p)}${names[p]}</div>`).join("")).join("");
+  return `<div class="window"><div class="lights"><i></i><i></i><i></i></div><nav class="sidebar">${side}</nav><div class="pane">${pane}</div>${over}</div>`;
+}
+const builtIn = `<p class="ct">Built in</p><div class="list">
+  <div class="row"><span class="tile">${svg("globe")}</span><div class="who"><b>Browser</b><small>Reads pages freely; asks the first time it clicks or types on a site</small></div><span class="badge" style="box-shadow:none">No sites yet</span><span class="chev">›</span></div>
+  <div class="row"><span class="tile">${svg("computer")}</span><div class="who"><b>Computer use</b><small>Sees and uses apps on this Mac, one at a time, when you allow each</small></div><span class="chev">›</span></div></div>`;
+const head = (summary) => `<div class="head"><div><h1>Tools</h1><p>${summary}</p></div><button class="add"><span aria-hidden="true">+</span> Add server</button></div>`;
+const serverRow = (name, sub, { dot = false, hi = false, used = "Build" } = {}) =>
+  `<div class="row${hi ? " hi" : ""}"><span class="tile">${name.slice(0, 2).toUpperCase().replace(/(.)./, "$1")}</span><div class="who"><b>${name}${dot ? '<span class="dot" aria-label="Needs you"></span>' : ""}</b><small>${sub}</small></div><span class="badge">${used}</span><span class="chev">›</span></div>`;
+
+/* 1 · The sheet */
+function sheet(mode, state) {
+  const starting = state === "starting", ok = state === "ok", failed = state === "failed";
+  let status = "";
+  if (starting) status = `<span class="st"><span class="spin" aria-hidden="true"></span>Starting…</span>`;
+  if (ok) status = `<span class="st" style="font-weight:500">Started · 9.4 s</span>`;
+  if (failed) status = `<span class="st" style="white-space:normal;text-align:right;max-width:200px">npm error 404: '@upstash/context7-mcp' not found</span>`;
+  const name = mode === "new" || ok ? "context7" : "";
+  const form = `<div class="list form">
+    <div class="f"><span>Name</span><span class="v">${name ? name : '<span class="ph">context7</span>'}</span></div>
+    <div class="f${ok ? " ok" : ""}"><span>Command</span><span class="v mono">${CONTEXT7}</span>${status}</div>
+    <div class="f"><span>Available to</span><span class="seg" style="margin:0"><span class="on">All projects</span><span>One project…</span></span></div>
+    <div class="f" style="color:var(--fg2);font-size:12px"><span style="width:auto">›&nbsp; Environment variables</span><span style="color:var(--fg2)">\${NAME} reads it from your environment</span></div></div>`;
+  const sub = ok ? `<p class="sub">Found 2 tools<span class="mono">resolve-library-id, get-library-docs</span></p>` : `<p class="sub">Where it's used</p>`;
+  const uses = `<div class="list"><div class="trow"><div class="who"><span>Use in Build sessions</span><small>Asks as set in Permissions</small></div><span class="toggle on"></span></div>
+    <div class="trow"><div class="who"><span>Use in conversations</span><small class="amber">Tools run there without asking${mode === "new" ? ": only for servers you trust" : ""}</small></div><span class="toggle"></span></div></div>`;
+  let wait = "";
+  if (mode === "new" && starting) wait = `<p class="wait">The first time, npx downloads it, which can take a while. You don't have to wait: add it, and its row says when it's ready.</p>`;
+  const label = failed ? "Add anyway" : "Add server";
+  const disabled = mode === "today" && starting;
+  const pane = head("1 MCP server · 12 tools") + builtIn + `<p class="ct gap">MCP servers for all projects<span>~/.pi/mcp.json</span></p><div class="list">${serverRow("linear", `<span class="mono">https://mcp.linear.app/mcp</span>&nbsp;· 12 tools`)}</div>`;
+  return windowFrame(pane, `<div class="scrim"><div class="sheet">
+    <h2>Add an MCP server</h2><p>Run a command on this Mac, or connect to a URL</p>
+    <div class="sugg">Suggested <button class="pill">filesystem</button></div>
+    <div class="seg"><span class="on">Command</span><span>URL</span><span>Paste JSON</span></div>
+    ${form}${sub}${uses}${wait}
+    <div class="foot"><div class="where">Saved to ~/.pi/agent/mcp.json<br><span class="mono">Or in a terminal: pi mcp add</span></div>
+      <button class="pill big">Cancel</button><button class="pill big primary"${disabled ? " disabled" : ""}>${label}</button></div></div></div>`);
+}
+
+/* 2 · Tools, after adding */
+function list(mode, state) {
+  const linear = serverRow("linear", `<span class="mono">https://mcp.linear.app/mcp</span>&nbsp;· 12 tools`);
+  let added;
+  if (state === "starting") added = serverRow("context7", `<span class="mono">${CONTEXT7}</span>&nbsp;·&nbsp;<span class="spin" aria-hidden="true"></span>&nbsp;starting…`, { hi: true });
+  if (state === "ok") added = serverRow("context7", `<span class="mono">${CONTEXT7}</span>&nbsp;· 2 tools`, { hi: true });
+  if (state === "failed") added = serverRow("context7", `<span class="amber">npm error 404: '@upstash/context7-mcp' not found · open it for the log</span>`, { dot: true, hi: true });
+  const pane = head(state === "ok" ? "2 MCP servers · 14 tools" : "2 MCP servers · 12 tools") + builtIn +
+    `<p class="ct gap">MCP servers for all projects<span>~/.pi/mcp.json</span></p><div class="list">${linear}${added}</div><p class="fine">Changes apply to sessions you start or reopen.</p>`;
+  return windowFrame(pane);
+}
+
+/* 3 · Popular servers */
+function popular(mode, state) {
+  const btn = mode === "today" ? `<button class="pill">Add…</button>` : `<button class="pill">Add</button>`;
+  const fsRow = `<div class="row"><span class="tile">F</span><div class="who"><b>filesystem</b><small>Read and write files in the folders you name</small></div><button class="pill">Add…</button></div>`;
+  let rows = `<div class="row"><span class="tile">C</span><div class="who"><b>context7</b><small>Current docs and examples for the libraries you use</small></div>${btn}</div>${fsRow}`;
+  let mine = "";
+  if (mode === "new" && state === "added") {
+    rows = fsRow;
+    mine = `<p class="ct">MCP servers for all projects<span>~/.pi/mcp.json</span></p><div class="list" style="margin-bottom:22px">${serverRow("context7", `<span class="mono">${CONTEXT7}</span>&nbsp;·&nbsp;<span class="spin" aria-hidden="true"></span>&nbsp;starting`, { hi: true })}</div>`;
+  }
+  const pane = `<div class="head"><div><h1>Tools</h1><p>A browser is built in. MCP servers add more, like a database or your company's APIs. Shared with the pi CLI.</p></div><button class="add"><span aria-hidden="true">+</span> Add server</button></div>` +
+    builtIn.replace('<p class="ct">', '<p class="ct">') + `<div class="gap"></div>${mine}<p class="ct">Popular servers</p><div class="list">${rows}</div>`;
+  return windowFrame(pane);
+}
+
+const STATES = {
+  sheet: {
+    today: [["starting", "Starting", "<b>Add server</b> waits for the server to start. With <code>npx -y</code>, the first start downloads the package: seconds, or up to the 45-second limit."],
+            ["ok", "Started", "Once it starts, the tools it found show, and only then can you add it. The name is filled in at this point too."],
+            ["failed", "Couldn't start", "If it doesn't start, the button becomes <b>Add anyway</b>."]],
+    new: [["starting", "Starting", "<b>Add server</b> works right away; the start goes on in the sheet. The name comes from the command as soon as it's typed. A line says the first start can be slow, and that you don't have to wait."],
+          ["ok", "Started", "If you do wait, it's as today: the tools it found, then Add server."],
+          ["failed", "Couldn't start", "A start that fails still says why, and the button still says <b>Add anyway</b>: adding something that doesn't work stays a choice you make knowingly."]],
+  },
+  list: {
+    today: [["ok", "", "Today you only get here once the server has started, so its row already has its tools."]],
+    new: [["starting", "Starting", "Added before it started: its row comes in highlighted and says it's starting, and that the first time can take a while. The list already starts each server in the background; this is that state, said more plainly."],
+          ["ok", "Started", "Once it starts, the row shows its tools, as every other row does."],
+          ["failed", "Couldn't start", "If it doesn't start, the row gets the dot that means it needs you, and why. Its page has the log and Restart."]],
+  },
+  popular: {
+    today: [["x", "", "On an empty Tools page, the popular servers open the Add sheet, filled in, where the wait starts."]],
+    new: [["x", "Before", "<b>Add</b> on a popular server with nothing to choose adds it at once, as the sheet would with nothing changed: Build sessions on, conversations off. filesystem still opens the sheet with <b>Add…</b>, since you choose its folders there and a server's page can't change them later."],
+          ["added", "Added", "It moves to your servers, starting; the rest stay offered."]],
+  },
+};
+
+const ui = { doc: "sheet", mode: "new", state: "starting" };
+function render() {
+  document.querySelectorAll("[data-doc]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.doc === ui.doc));
+  document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === ui.mode));
+  const list = STATES[ui.doc][ui.mode];
+  if (!list.some((s) => s[0] === ui.state)) ui.state = list[0][0];
+  const states = document.getElementById("states");
+  states.innerHTML = list.length > 1 ? list.map(([id, label]) => `<button data-state="${id}" aria-pressed="${id === ui.state}">${label}</button>`).join("") : "";
+  states.hidden = list.length < 2;
+  document.getElementById("about").innerHTML = list.find((s) => s[0] === ui.state)[2];
+  const f = { sheet, list: (m, s) => list_(m, s), popular }[ui.doc];
+  document.getElementById("stage").innerHTML = f(ui.mode, ui.state);
+}
+const list_ = list;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.doc) { ui.doc = b.dataset.doc; render(); }
+  else if (b.dataset.mode) { ui.mode = b.dataset.mode; render(); }
+  else if (b.dataset.state) { ui.state = b.dataset.state; render(); }
+  else if (b.id === "theme") { const dark = document.documentElement.dataset.theme !== "dark"; document.documentElement.dataset.theme = dark ? "dark" : ""; b.textContent = dark ? "Light" : "Dark"; }
+});
+render();
+</script>
+</body>
+</html>

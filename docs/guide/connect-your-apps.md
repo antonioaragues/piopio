@@ -61,6 +61,8 @@ Each of your agents can also answer you on [Telegram or Slack](channels.md).
 
 MCP is a common way to connect tools to AI apps. If a tool gives you an MCP command or address, go to **Settings** › **Tools** and press **Add server**.
 
+You don’t have to wait for it to start: the first time, a server run with `npx` downloads itself, which can take a while. Add it, and its row in **Tools** shows when it’s ready, or why it didn’t start. With no servers yet, **Tools** suggests a few popular ones: press **Add** beside one to add it as it is.
+
 You choose whether it’s for projects, for other conversations or for both. In conversations its tools run without asking, so add only servers you trust. Agents can’t use these servers yet.
 
 ## Use Piopio from other AI apps
