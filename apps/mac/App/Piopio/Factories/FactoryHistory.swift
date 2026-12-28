@@ -55,8 +55,9 @@ struct FactoryHistoryView: View {
     /// "6 shipped · 1 cancelled".
     private func count(_ jobs: [FactoryJob]) -> String {
         let idle = jobs.count { $0.nothing == true }
+        let whole = jobs.count { $0.initiative?.approved == true }
         return ([(FactoryJobStatus.shipped, "shipped"), (.declined, "declined"), (.cancelled, "cancelled"), (.failed, "failed")]
-            .map { s, word in (jobs.count { $0.status == s && $0.nothing != true }, word) } + [(idle, "with nothing to do")]).filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
+            .map { s, word in (jobs.count { $0.status == s && $0.nothing != true && $0.initiative?.approved != true }, word) } + [(idle, "with nothing to do"), (whole, whole == 1 ? "initiative" : "initiatives")]).filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
     }
 
     private var columns: some View {
@@ -81,7 +82,9 @@ struct FactoryHistoryView: View {
 
     private func row(_ job: FactoryJob) -> some View {
         let took = FactoryWords.took(job) ?? "–"
-        let you = FactoryYou.words(job.youMs) ?? "–"
+        // An initiative's are its jobs' too.
+        let you = FactoryYou.words(job.initiative?.youMs ?? job.youMs) ?? "–"
+        let cost = FactoryWords.usd(job.initiative?.usd ?? job.usd)
         return Button { item = .factoryJob(job.id) } label: {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -93,7 +96,7 @@ struct FactoryHistoryView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                figures(took, "\(job.returns)", FactoryWords.usd(job.usd), you).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                figures(took, job.initiative == nil ? "\(job.returns)" : "–", cost, you).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             .contentShape(Rectangle())
@@ -102,7 +105,7 @@ struct FactoryHistoryView: View {
         .help(FactoryWords.ended(job))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(job.item.title). \(FactoryWords.ended(job)). Took \(took), \(job.returns) returns, \(FactoryWords.usd(job.usd)), you \(you)")
+        .accessibilityLabel("\(job.item.title). \(FactoryWords.ended(job)). Took \(took), \(job.returns) returns, \(cost), you \(you)")
         .contextMenu {
             if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("Open Pull Request #\(pr.number)") { NSWorkspace.shared.open(url) } }
             if job.status != .shipped {

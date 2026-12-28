@@ -260,7 +260,7 @@ type Named = { id: string; name: string };
 export type TrackerSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
 
 /** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), its schedule, an automation's run, or an issue. */
-export type ItemSource = "queue" | "schedule" | "automation" | "conversation" | "spec" | "github" | Tracker;
+export type ItemSource = "queue" | "initiative" | "schedule" | "automation" | "conversation" | "spec" | "github" | Tracker;
 
 /**
  * A GitHub issue as its job's copy has it (SF5): frozen when the job is made. `trusted`: its author is one of the
@@ -296,6 +296,8 @@ export type QueueItem = {
 	conversation?: string;
 	/** source "automation": the run that found it (SF48). `outside`: what started the run was written by others. */
 	automation?: { id: string; name: string; run: string; conversation?: string; agent?: string; outside: boolean };
+	/** source "initiative": the job it's a part of, and which (SF50). */
+	part?: { of: string; n: number };
 	addedAt: string;
 	/** A Re-queue of an earlier job (SF22): the new job links to the old one. */
 	requeueOf?: string;
@@ -365,9 +367,9 @@ export type PrComment = { author: string; body: string; at: string; url?: string
 /**
  * A job's status (56 §4). After its draft pull request a job is `waiting_ci` (it holds no place, SF12), then at Ship's
  * gate (`waiting_you`) until you merge it or GitHub says it merged (`shipped`), or it's closed. `waiting_accept` comes
- * with issues from outside the repository (SF5).
+ * with issues from outside the repository (SF5). An initiative is `waiting_jobs` while its parts are done (SF50).
  */
-export type JobStatus = "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "unverified" | "shipped" | "declined" | "cancelled" | "failed";
+export type JobStatus = "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "waiting_jobs" | "unverified" | "shipped" | "declined" | "cancelled" | "failed";
 export const FINISHED: ReadonlySet<JobStatus> = new Set(["shipped", "declined", "cancelled", "failed"]);
 /** Statuses that hold one of the line's places (SF17): waiting for you or for CI releases it. */
 export const HOLDS_A_PLACE: ReadonlySet<JobStatus> = new Set(["working"]);
@@ -432,9 +434,10 @@ export type Gate = {
 	 * `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have
 	 * happened (SF14); `clarify` and `split`: Triage or Specify needs an answer, or found more than one job (SF6);
 	 * `reproduce`: no test that fails before the fix (SF8); `trial`: a trial's end, its local preview (SF21); `note`:
-	 * a Research or Design that asks you before the job goes on (SF45).
+	 * a Research or Design that asks you before the job goes on (SF45). An initiative's (SF50): `plan`, the jobs it would
+	 * be; `part`, one of them ended without merging; `whole`, all of them merged and the whole doesn't work yet.
 	 */
-	kind: "brief" | "note" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce" | "trial" | "item_ended";
+	kind: "brief" | "note" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce" | "trial" | "item_ended" | "plan" | "part" | "whole";
 	/** What the gate is about, in one line: "The brief is ready · 4 requirements". At Ship it offers `merge`, or
 	 * `update_merge` once the base moved (SF13). */
 	title: string;
@@ -444,12 +447,30 @@ export type Gate = {
 	question?: string;
 	/** `split`: the jobs found in the item, one line each. */
 	parts?: string[];
+	/** `plan`: what stops it from being approved. */
+	problems?: string[];
+	/** `part`: which one. */
+	part?: number;
 	/** `returns_used`: what Implement answered last, since it may be the brief's check that's wrong. `note`: its first sentence. */
 	said?: string;
 	/** A hash of what the gate shows, so an answer is for exactly that. */
 	hash: string;
 	answers: string[];
 	at: string;
+};
+
+/** One of an initiative's jobs (SF50): what it waits for, the whole's requirements whose checks it writes, and its job now. */
+export type InitiativePart = {
+	n: number;
+	title: string;
+	text?: string;
+	after: number[];
+	tests?: number[];
+	job?: string;
+	/** You went on without it. */
+	dropped?: true;
+	/** You added it when the whole didn't work. */
+	fix?: true;
 };
 
 export type Job = {
@@ -465,6 +486,9 @@ export type Job = {
 	/** It began as a trial: when it joined the line, the commit its evidence was made on, and why it was checked again, if it was. */
 	carried?: { at: string; head: string; again?: string[] };
 	item: QueueItem;
+	/** It's an initiative (SF50): its approved plan's jobs. `oneJob`: you asked for one job instead, so it plans no more. */
+	initiative?: { parts: InitiativePart[] };
+	oneJob?: true;
 	status: JobStatus;
 	/** The station it's at (or ended at). */
 	station: string;

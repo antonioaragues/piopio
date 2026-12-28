@@ -127,6 +127,29 @@ If the pull request’s checks fail on GitHub, the factory runs them again once.
 
 An issue written by someone outside the repository waits too, before any model reads it, until you accept it. In Linear, that’s anyone who isn’t a member of your workspace: a guest, or a customer whose request became an issue. In Jira, it’s anyone without an Atlassian account, and everyone in a service project.
 
+## Take on something bigger
+
+Some items are too big for one pull request, such as “Sign-up and sign-in”. The factory then writes a plan instead of a brief: an **initiative**, with two to eight jobs and what each waits for. You decide:
+
+- **Approve** starts the jobs that wait for nothing, as many at once as the factory allows.
+- **Edit…** changes the plan first: its jobs, their order or what it must do.
+- **Make It One Job** asks for a single brief for all of it.
+- **Decline** drops it.
+
+Each job is like any other, with its own brief, evidence and pull request, and asks you for both. One that waits for others starts when those are merged, and its brief is written then, on the code they left. The plan says the most it can spend: each job’s limit, added up. The day’s limit still applies.
+
+**Line** shows the initiative as one row, with its jobs under it and what each waits for.
+
+If one of its jobs is cancelled, declined or fails, the jobs that need it wait and the rest go on. Choose **Do It Again**, **Go On Without It** or **Stop the Initiative**.
+
+When every job is merged, Piopio checks the whole on your main branch: what the plan said it must do, the project’s own check and [your scenarios](#keep-checks-the-agents-dont-see). It ends only when that passes. If something fails, its page shows what. **Add a Job to Fix It** has the factory find why, and **Check Again** is for when you fixed it yourself.
+
+Stopping an initiative cancels the jobs under way. What’s merged stays merged.
+
+If it came from a GitHub issue, that issue stays open when the initiative ends. Close it yourself.
+
+Trials don’t split work into jobs.
+
 ## Keep checks the agents don't see
 
 The agent that writes the code also writes its test, so it could make a change that only passes that test. A **scenario** is a check of yours that it never sees.

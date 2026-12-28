@@ -179,10 +179,11 @@ export function commentOf(job: Job): string {
 	const at = stations.findIndex((s) => s.id === job.station);
 	const where = `${stations[at]?.name ?? job.station}${at >= 0 ? ` (${at + 1} of ${stations.length})` : ""}`;
 	const says: Partial<Record<Job["status"], string>> = {
-		shipped: "Merged.",
+		shipped: job.initiative ? "Done: every job of its plan is merged, and the whole works." : "Merged.",
 		declined: "Declined: no change was made.",
 		cancelled: "The job was cancelled.",
 		failed: `The job stopped at ${where}.`,
+		waiting_jobs: "Its plan is approved, and its jobs are being done.",
 		waiting_ci: "Its pull request is open and waits for CI.",
 		waiting_you: `At ${where}, waiting for an answer from the person who runs it.`,
 		unverified: `At ${where}, waiting for an answer from the person who runs it.`,

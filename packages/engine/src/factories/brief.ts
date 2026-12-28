@@ -43,7 +43,7 @@ export type Brief = {
 };
 
 /** A part of the brief by its heading ("## Done when"), without the heading. */
-function part(text: string, heading: RegExp): string | undefined {
+export function part(text: string, heading: RegExp): string | undefined {
 	const lines = text.split(/\r?\n/);
 	const at = lines.findIndex((l) => /^#{1,3}\s/.test(l) && heading.test(l.replace(/^#+\s*/, "")));
 	if (at < 0) return undefined;

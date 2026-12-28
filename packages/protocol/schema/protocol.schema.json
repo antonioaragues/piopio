@@ -31306,6 +31306,10 @@
 											},
 											{
 												"type": "string",
+												"const": "waiting_jobs"
+											},
+											{
+												"type": "string",
 												"const": "unverified"
 											},
 											{
@@ -32732,6 +32736,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -32818,6 +32826,10 @@
 									},
 									{
 										"type": "string",
+										"const": "initiative"
+									},
+									{
+										"type": "string",
 										"const": "schedule"
 									},
 									{
@@ -32890,6 +32902,21 @@
 									},
 									"outside": {
 										"type": "boolean"
+									}
+								}
+							},
+							"part": {
+								"type": "object",
+								"required": [
+									"of",
+									"n"
+								],
+								"properties": {
+									"of": {
+										"type": "string"
+									},
+									"n": {
+										"type": "integer"
 									}
 								}
 							},
@@ -33028,6 +33055,10 @@
 											},
 											{
 												"type": "string",
+												"const": "initiative"
+											},
+											{
+												"type": "string",
 												"const": "schedule"
 											},
 											{
@@ -33100,6 +33131,21 @@
 											},
 											"outside": {
 												"type": "boolean"
+											}
+										}
+									},
+									"part": {
+										"type": "object",
+										"required": [
+											"of",
+											"n"
+										],
+										"properties": {
+											"of": {
+												"type": "string"
+											},
+											"n": {
+												"type": "integer"
 											}
 										}
 									},
@@ -33206,6 +33252,189 @@
 									}
 								}
 							},
+							"initiative": {
+								"type": "object",
+								"required": [
+									"approved",
+									"parts",
+									"usd",
+									"youMs",
+									"mostUsd"
+								],
+								"properties": {
+									"approved": {
+										"type": "boolean"
+									},
+									"parts": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"n",
+												"title",
+												"after",
+												"state"
+											],
+											"properties": {
+												"n": {
+													"type": "integer"
+												},
+												"title": {
+													"type": "string"
+												},
+												"text": {
+													"type": "string"
+												},
+												"after": {
+													"type": "array",
+													"items": {
+														"type": "integer",
+														"description": "The parts it waits for"
+													}
+												},
+												"tests": {
+													"type": "array",
+													"items": {
+														"type": "integer",
+														"description": "The whole's requirements whose checks it writes"
+													}
+												},
+												"state": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "waiting"
+														},
+														{
+															"type": "string",
+															"const": "ready"
+														},
+														{
+															"type": "string",
+															"const": "queued"
+														},
+														{
+															"type": "string",
+															"const": "under_way"
+														},
+														{
+															"type": "string",
+															"const": "merged"
+														},
+														{
+															"type": "string",
+															"const": "ended"
+														},
+														{
+															"type": "string",
+															"const": "dropped"
+														}
+													]
+												},
+												"dropped": {
+													"type": "boolean"
+												},
+												"fix": {
+													"type": "boolean",
+													"description": "You added it when the whole didn't work"
+												},
+												"job": {
+													"type": "string"
+												},
+												"status": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "waiting_accept"
+														},
+														{
+															"type": "string",
+															"const": "queued"
+														},
+														{
+															"type": "string",
+															"const": "working"
+														},
+														{
+															"type": "string",
+															"const": "waiting_you"
+														},
+														{
+															"type": "string",
+															"const": "waiting_ci"
+														},
+														{
+															"type": "string",
+															"const": "waiting_jobs"
+														},
+														{
+															"type": "string",
+															"const": "unverified"
+														},
+														{
+															"type": "string",
+															"const": "shipped"
+														},
+														{
+															"type": "string",
+															"const": "declined"
+														},
+														{
+															"type": "string",
+															"const": "cancelled"
+														},
+														{
+															"type": "string",
+															"const": "failed"
+														}
+													],
+													"title": "FactoryJobStatus"
+												},
+												"station": {
+													"type": "string",
+													"description": "Its job's station, by name"
+												},
+												"pr": {
+													"type": "integer"
+												}
+											},
+											"title": "FactoryPart"
+										}
+									},
+									"usd": {
+										"type": "number"
+									},
+									"youMs": {
+										"type": "number"
+									},
+									"mostUsd": {
+										"type": "number"
+									}
+								}
+							},
+							"partOf": {
+								"type": "object",
+								"required": [
+									"job",
+									"title",
+									"n",
+									"of"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"n": {
+										"type": "integer"
+									},
+									"of": {
+										"type": "integer"
+									}
+								}
+							},
 							"status": {
 								"anyOf": [
 									{
@@ -33227,6 +33456,10 @@
 									{
 										"type": "string",
 										"const": "waiting_ci"
+									},
+									{
+										"type": "string",
+										"const": "waiting_jobs"
 									},
 									{
 										"type": "string",
@@ -33851,6 +34084,10 @@
 												},
 												{
 													"type": "string",
+													"const": "waiting_jobs"
+												},
+												{
+													"type": "string",
 													"const": "unverified"
 												},
 												{
@@ -34212,6 +34449,18 @@
 											{
 												"type": "string",
 												"const": "item_ended"
+											},
+											{
+												"type": "string",
+												"const": "plan"
+											},
+											{
+												"type": "string",
+												"const": "part"
+											},
+											{
+												"type": "string",
+												"const": "whole"
 											}
 										]
 									},
@@ -34230,6 +34479,15 @@
 										"items": {
 											"type": "string"
 										}
+									},
+									"problems": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"part": {
+										"type": "integer"
 									},
 									"said": {
 										"type": "string",
@@ -35611,6 +35869,10 @@
 										{
 											"type": "string",
 											"const": "waiting_ci"
+										},
+										{
+											"type": "string",
+											"const": "waiting_jobs"
 										},
 										{
 											"type": "string",
@@ -37251,6 +37513,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -38842,6 +39108,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -38989,6 +39259,10 @@
 										},
 										{
 											"type": "string",
+											"const": "initiative"
+										},
+										{
+											"type": "string",
 											"const": "schedule"
 										},
 										{
@@ -39061,6 +39335,21 @@
 										},
 										"outside": {
 											"type": "boolean"
+										}
+									}
+								},
+								"part": {
+									"type": "object",
+									"required": [
+										"of",
+										"n"
+									],
+									"properties": {
+										"of": {
+											"type": "string"
+										},
+										"n": {
+											"type": "integer"
 										}
 									}
 								},
@@ -39167,6 +39456,189 @@
 								}
 							}
 						},
+						"initiative": {
+							"type": "object",
+							"required": [
+								"approved",
+								"parts",
+								"usd",
+								"youMs",
+								"mostUsd"
+							],
+							"properties": {
+								"approved": {
+									"type": "boolean"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"n",
+											"title",
+											"after",
+											"state"
+										],
+										"properties": {
+											"n": {
+												"type": "integer"
+											},
+											"title": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"after": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The parts it waits for"
+												}
+											},
+											"tests": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The whole's requirements whose checks it writes"
+												}
+											},
+											"state": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting"
+													},
+													{
+														"type": "string",
+														"const": "ready"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "under_way"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													},
+													{
+														"type": "string",
+														"const": "ended"
+													},
+													{
+														"type": "string",
+														"const": "dropped"
+													}
+												]
+											},
+											"dropped": {
+												"type": "boolean"
+											},
+											"fix": {
+												"type": "boolean",
+												"description": "You added it when the whole didn't work"
+											},
+											"job": {
+												"type": "string"
+											},
+											"status": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting_accept"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "working"
+													},
+													{
+														"type": "string",
+														"const": "waiting_you"
+													},
+													{
+														"type": "string",
+														"const": "waiting_ci"
+													},
+													{
+														"type": "string",
+														"const": "waiting_jobs"
+													},
+													{
+														"type": "string",
+														"const": "unverified"
+													},
+													{
+														"type": "string",
+														"const": "shipped"
+													},
+													{
+														"type": "string",
+														"const": "declined"
+													},
+													{
+														"type": "string",
+														"const": "cancelled"
+													},
+													{
+														"type": "string",
+														"const": "failed"
+													}
+												],
+												"title": "FactoryJobStatus"
+											},
+											"station": {
+												"type": "string",
+												"description": "Its job's station, by name"
+											},
+											"pr": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryPart"
+									}
+								},
+								"usd": {
+									"type": "number"
+								},
+								"youMs": {
+									"type": "number"
+								},
+								"mostUsd": {
+									"type": "number"
+								}
+							}
+						},
+						"partOf": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"n",
+								"of"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"n": {
+									"type": "integer"
+								},
+								"of": {
+									"type": "integer"
+								}
+							}
+						},
 						"status": {
 							"anyOf": [
 								{
@@ -39188,6 +39660,10 @@
 								{
 									"type": "string",
 									"const": "waiting_ci"
+								},
+								{
+									"type": "string",
+									"const": "waiting_jobs"
 								},
 								{
 									"type": "string",
@@ -39812,6 +40288,10 @@
 											},
 											{
 												"type": "string",
+												"const": "waiting_jobs"
+											},
+											{
+												"type": "string",
 												"const": "unverified"
 											},
 											{
@@ -40173,6 +40653,18 @@
 										{
 											"type": "string",
 											"const": "item_ended"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										},
+										{
+											"type": "string",
+											"const": "part"
+										},
+										{
+											"type": "string",
+											"const": "whole"
 										}
 									]
 								},
@@ -40191,6 +40683,15 @@
 									"items": {
 										"type": "string"
 									}
+								},
+								"problems": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"part": {
+									"type": "integer"
 								},
 								"said": {
 									"type": "string",
@@ -40502,6 +41003,10 @@
 										},
 										{
 											"type": "string",
+											"const": "initiative"
+										},
+										{
+											"type": "string",
 											"const": "schedule"
 										},
 										{
@@ -40574,6 +41079,21 @@
 										},
 										"outside": {
 											"type": "boolean"
+										}
+									}
+								},
+								"part": {
+									"type": "object",
+									"required": [
+										"of",
+										"n"
+									],
+									"properties": {
+										"of": {
+											"type": "string"
+										},
+										"n": {
+											"type": "integer"
 										}
 									}
 								},
@@ -40680,6 +41200,189 @@
 								}
 							}
 						},
+						"initiative": {
+							"type": "object",
+							"required": [
+								"approved",
+								"parts",
+								"usd",
+								"youMs",
+								"mostUsd"
+							],
+							"properties": {
+								"approved": {
+									"type": "boolean"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"n",
+											"title",
+											"after",
+											"state"
+										],
+										"properties": {
+											"n": {
+												"type": "integer"
+											},
+											"title": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"after": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The parts it waits for"
+												}
+											},
+											"tests": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The whole's requirements whose checks it writes"
+												}
+											},
+											"state": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting"
+													},
+													{
+														"type": "string",
+														"const": "ready"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "under_way"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													},
+													{
+														"type": "string",
+														"const": "ended"
+													},
+													{
+														"type": "string",
+														"const": "dropped"
+													}
+												]
+											},
+											"dropped": {
+												"type": "boolean"
+											},
+											"fix": {
+												"type": "boolean",
+												"description": "You added it when the whole didn't work"
+											},
+											"job": {
+												"type": "string"
+											},
+											"status": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting_accept"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "working"
+													},
+													{
+														"type": "string",
+														"const": "waiting_you"
+													},
+													{
+														"type": "string",
+														"const": "waiting_ci"
+													},
+													{
+														"type": "string",
+														"const": "waiting_jobs"
+													},
+													{
+														"type": "string",
+														"const": "unverified"
+													},
+													{
+														"type": "string",
+														"const": "shipped"
+													},
+													{
+														"type": "string",
+														"const": "declined"
+													},
+													{
+														"type": "string",
+														"const": "cancelled"
+													},
+													{
+														"type": "string",
+														"const": "failed"
+													}
+												],
+												"title": "FactoryJobStatus"
+											},
+											"station": {
+												"type": "string",
+												"description": "Its job's station, by name"
+											},
+											"pr": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryPart"
+									}
+								},
+								"usd": {
+									"type": "number"
+								},
+								"youMs": {
+									"type": "number"
+								},
+								"mostUsd": {
+									"type": "number"
+								}
+							}
+						},
+						"partOf": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"n",
+								"of"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"n": {
+									"type": "integer"
+								},
+								"of": {
+									"type": "integer"
+								}
+							}
+						},
 						"status": {
 							"anyOf": [
 								{
@@ -40701,6 +41404,10 @@
 								{
 									"type": "string",
 									"const": "waiting_ci"
+								},
+								{
+									"type": "string",
+									"const": "waiting_jobs"
 								},
 								{
 									"type": "string",
@@ -41325,6 +42032,10 @@
 											},
 											{
 												"type": "string",
+												"const": "waiting_jobs"
+											},
+											{
+												"type": "string",
 												"const": "unverified"
 											},
 											{
@@ -41686,6 +42397,18 @@
 										{
 											"type": "string",
 											"const": "item_ended"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										},
+										{
+											"type": "string",
+											"const": "part"
+										},
+										{
+											"type": "string",
+											"const": "whole"
 										}
 									]
 								},
@@ -41704,6 +42427,15 @@
 									"items": {
 										"type": "string"
 									}
+								},
+								"problems": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"part": {
+									"type": "integer"
 								},
 								"said": {
 									"type": "string",
@@ -43533,6 +44265,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -44744,6 +45480,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -45949,6 +46689,10 @@
 										{
 											"type": "string",
 											"const": "waiting_ci"
+										},
+										{
+											"type": "string",
+											"const": "waiting_jobs"
 										},
 										{
 											"type": "string",
@@ -47160,6 +47904,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -47288,6 +48036,10 @@
 								},
 								{
 									"type": "string",
+									"const": "initiative"
+								},
+								{
+									"type": "string",
 									"const": "schedule"
 								},
 								{
@@ -47360,6 +48112,21 @@
 								},
 								"outside": {
 									"type": "boolean"
+								}
+							}
+						},
+						"part": {
+							"type": "object",
+							"required": [
+								"of",
+								"n"
+							],
+							"properties": {
+								"of": {
+									"type": "string"
+								},
+								"n": {
+									"type": "integer"
 								}
 							}
 						},
@@ -48072,6 +48839,10 @@
 											},
 											{
 												"type": "string",
+												"const": "initiative"
+											},
+											{
+												"type": "string",
 												"const": "schedule"
 											},
 											{
@@ -48144,6 +48915,21 @@
 											},
 											"outside": {
 												"type": "boolean"
+											}
+										}
+									},
+									"part": {
+										"type": "object",
+										"required": [
+											"of",
+											"n"
+										],
+										"properties": {
+											"of": {
+												"type": "string"
+											},
+											"n": {
+												"type": "integer"
 											}
 										}
 									},
@@ -48250,6 +49036,189 @@
 									}
 								}
 							},
+							"initiative": {
+								"type": "object",
+								"required": [
+									"approved",
+									"parts",
+									"usd",
+									"youMs",
+									"mostUsd"
+								],
+								"properties": {
+									"approved": {
+										"type": "boolean"
+									},
+									"parts": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"n",
+												"title",
+												"after",
+												"state"
+											],
+											"properties": {
+												"n": {
+													"type": "integer"
+												},
+												"title": {
+													"type": "string"
+												},
+												"text": {
+													"type": "string"
+												},
+												"after": {
+													"type": "array",
+													"items": {
+														"type": "integer",
+														"description": "The parts it waits for"
+													}
+												},
+												"tests": {
+													"type": "array",
+													"items": {
+														"type": "integer",
+														"description": "The whole's requirements whose checks it writes"
+													}
+												},
+												"state": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "waiting"
+														},
+														{
+															"type": "string",
+															"const": "ready"
+														},
+														{
+															"type": "string",
+															"const": "queued"
+														},
+														{
+															"type": "string",
+															"const": "under_way"
+														},
+														{
+															"type": "string",
+															"const": "merged"
+														},
+														{
+															"type": "string",
+															"const": "ended"
+														},
+														{
+															"type": "string",
+															"const": "dropped"
+														}
+													]
+												},
+												"dropped": {
+													"type": "boolean"
+												},
+												"fix": {
+													"type": "boolean",
+													"description": "You added it when the whole didn't work"
+												},
+												"job": {
+													"type": "string"
+												},
+												"status": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "waiting_accept"
+														},
+														{
+															"type": "string",
+															"const": "queued"
+														},
+														{
+															"type": "string",
+															"const": "working"
+														},
+														{
+															"type": "string",
+															"const": "waiting_you"
+														},
+														{
+															"type": "string",
+															"const": "waiting_ci"
+														},
+														{
+															"type": "string",
+															"const": "waiting_jobs"
+														},
+														{
+															"type": "string",
+															"const": "unverified"
+														},
+														{
+															"type": "string",
+															"const": "shipped"
+														},
+														{
+															"type": "string",
+															"const": "declined"
+														},
+														{
+															"type": "string",
+															"const": "cancelled"
+														},
+														{
+															"type": "string",
+															"const": "failed"
+														}
+													],
+													"title": "FactoryJobStatus"
+												},
+												"station": {
+													"type": "string",
+													"description": "Its job's station, by name"
+												},
+												"pr": {
+													"type": "integer"
+												}
+											},
+											"title": "FactoryPart"
+										}
+									},
+									"usd": {
+										"type": "number"
+									},
+									"youMs": {
+										"type": "number"
+									},
+									"mostUsd": {
+										"type": "number"
+									}
+								}
+							},
+							"partOf": {
+								"type": "object",
+								"required": [
+									"job",
+									"title",
+									"n",
+									"of"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"n": {
+										"type": "integer"
+									},
+									"of": {
+										"type": "integer"
+									}
+								}
+							},
 							"status": {
 								"anyOf": [
 									{
@@ -48271,6 +49240,10 @@
 									{
 										"type": "string",
 										"const": "waiting_ci"
+									},
+									{
+										"type": "string",
+										"const": "waiting_jobs"
 									},
 									{
 										"type": "string",
@@ -48895,6 +49868,10 @@
 												},
 												{
 													"type": "string",
+													"const": "waiting_jobs"
+												},
+												{
+													"type": "string",
 													"const": "unverified"
 												},
 												{
@@ -49256,6 +50233,18 @@
 											{
 												"type": "string",
 												"const": "item_ended"
+											},
+											{
+												"type": "string",
+												"const": "plan"
+											},
+											{
+												"type": "string",
+												"const": "part"
+											},
+											{
+												"type": "string",
+												"const": "whole"
 											}
 										]
 									},
@@ -49274,6 +50263,15 @@
 										"items": {
 											"type": "string"
 										}
+									},
+									"problems": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"part": {
+										"type": "integer"
 									},
 									"said": {
 										"type": "string",
@@ -49444,6 +50442,10 @@
 										},
 										{
 											"type": "string",
+											"const": "initiative"
+										},
+										{
+											"type": "string",
 											"const": "schedule"
 										},
 										{
@@ -49516,6 +50518,21 @@
 										},
 										"outside": {
 											"type": "boolean"
+										}
+									}
+								},
+								"part": {
+									"type": "object",
+									"required": [
+										"of",
+										"n"
+									],
+									"properties": {
+										"of": {
+											"type": "string"
+										},
+										"n": {
+											"type": "integer"
 										}
 									}
 								},
@@ -49622,6 +50639,189 @@
 								}
 							}
 						},
+						"initiative": {
+							"type": "object",
+							"required": [
+								"approved",
+								"parts",
+								"usd",
+								"youMs",
+								"mostUsd"
+							],
+							"properties": {
+								"approved": {
+									"type": "boolean"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"n",
+											"title",
+											"after",
+											"state"
+										],
+										"properties": {
+											"n": {
+												"type": "integer"
+											},
+											"title": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"after": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The parts it waits for"
+												}
+											},
+											"tests": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The whole's requirements whose checks it writes"
+												}
+											},
+											"state": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting"
+													},
+													{
+														"type": "string",
+														"const": "ready"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "under_way"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													},
+													{
+														"type": "string",
+														"const": "ended"
+													},
+													{
+														"type": "string",
+														"const": "dropped"
+													}
+												]
+											},
+											"dropped": {
+												"type": "boolean"
+											},
+											"fix": {
+												"type": "boolean",
+												"description": "You added it when the whole didn't work"
+											},
+											"job": {
+												"type": "string"
+											},
+											"status": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting_accept"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "working"
+													},
+													{
+														"type": "string",
+														"const": "waiting_you"
+													},
+													{
+														"type": "string",
+														"const": "waiting_ci"
+													},
+													{
+														"type": "string",
+														"const": "waiting_jobs"
+													},
+													{
+														"type": "string",
+														"const": "unverified"
+													},
+													{
+														"type": "string",
+														"const": "shipped"
+													},
+													{
+														"type": "string",
+														"const": "declined"
+													},
+													{
+														"type": "string",
+														"const": "cancelled"
+													},
+													{
+														"type": "string",
+														"const": "failed"
+													}
+												],
+												"title": "FactoryJobStatus"
+											},
+											"station": {
+												"type": "string",
+												"description": "Its job's station, by name"
+											},
+											"pr": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryPart"
+									}
+								},
+								"usd": {
+									"type": "number"
+								},
+								"youMs": {
+									"type": "number"
+								},
+								"mostUsd": {
+									"type": "number"
+								}
+							}
+						},
+						"partOf": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"n",
+								"of"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"n": {
+									"type": "integer"
+								},
+								"of": {
+									"type": "integer"
+								}
+							}
+						},
 						"status": {
 							"anyOf": [
 								{
@@ -49643,6 +50843,10 @@
 								{
 									"type": "string",
 									"const": "waiting_ci"
+								},
+								{
+									"type": "string",
+									"const": "waiting_jobs"
 								},
 								{
 									"type": "string",
@@ -50267,6 +51471,10 @@
 											},
 											{
 												"type": "string",
+												"const": "waiting_jobs"
+											},
+											{
+												"type": "string",
 												"const": "unverified"
 											},
 											{
@@ -50628,6 +51836,18 @@
 										{
 											"type": "string",
 											"const": "item_ended"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										},
+										{
+											"type": "string",
+											"const": "part"
+										},
+										{
+											"type": "string",
+											"const": "whole"
 										}
 									]
 								},
@@ -50646,6 +51866,15 @@
 									"items": {
 										"type": "string"
 									}
+								},
+								"problems": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"part": {
+									"type": "integer"
 								},
 								"said": {
 									"type": "string",
@@ -50818,6 +52047,10 @@
 										},
 										{
 											"type": "string",
+											"const": "initiative"
+										},
+										{
+											"type": "string",
 											"const": "schedule"
 										},
 										{
@@ -50890,6 +52123,21 @@
 										},
 										"outside": {
 											"type": "boolean"
+										}
+									}
+								},
+								"part": {
+									"type": "object",
+									"required": [
+										"of",
+										"n"
+									],
+									"properties": {
+										"of": {
+											"type": "string"
+										},
+										"n": {
+											"type": "integer"
 										}
 									}
 								},
@@ -50996,6 +52244,189 @@
 								}
 							}
 						},
+						"initiative": {
+							"type": "object",
+							"required": [
+								"approved",
+								"parts",
+								"usd",
+								"youMs",
+								"mostUsd"
+							],
+							"properties": {
+								"approved": {
+									"type": "boolean"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"n",
+											"title",
+											"after",
+											"state"
+										],
+										"properties": {
+											"n": {
+												"type": "integer"
+											},
+											"title": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"after": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The parts it waits for"
+												}
+											},
+											"tests": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The whole's requirements whose checks it writes"
+												}
+											},
+											"state": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting"
+													},
+													{
+														"type": "string",
+														"const": "ready"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "under_way"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													},
+													{
+														"type": "string",
+														"const": "ended"
+													},
+													{
+														"type": "string",
+														"const": "dropped"
+													}
+												]
+											},
+											"dropped": {
+												"type": "boolean"
+											},
+											"fix": {
+												"type": "boolean",
+												"description": "You added it when the whole didn't work"
+											},
+											"job": {
+												"type": "string"
+											},
+											"status": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting_accept"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "working"
+													},
+													{
+														"type": "string",
+														"const": "waiting_you"
+													},
+													{
+														"type": "string",
+														"const": "waiting_ci"
+													},
+													{
+														"type": "string",
+														"const": "waiting_jobs"
+													},
+													{
+														"type": "string",
+														"const": "unverified"
+													},
+													{
+														"type": "string",
+														"const": "shipped"
+													},
+													{
+														"type": "string",
+														"const": "declined"
+													},
+													{
+														"type": "string",
+														"const": "cancelled"
+													},
+													{
+														"type": "string",
+														"const": "failed"
+													}
+												],
+												"title": "FactoryJobStatus"
+											},
+											"station": {
+												"type": "string",
+												"description": "Its job's station, by name"
+											},
+											"pr": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryPart"
+									}
+								},
+								"usd": {
+									"type": "number"
+								},
+								"youMs": {
+									"type": "number"
+								},
+								"mostUsd": {
+									"type": "number"
+								}
+							}
+						},
+						"partOf": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"n",
+								"of"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"n": {
+									"type": "integer"
+								},
+								"of": {
+									"type": "integer"
+								}
+							}
+						},
 						"status": {
 							"anyOf": [
 								{
@@ -51017,6 +52448,10 @@
 								{
 									"type": "string",
 									"const": "waiting_ci"
+								},
+								{
+									"type": "string",
+									"const": "waiting_jobs"
 								},
 								{
 									"type": "string",
@@ -51641,6 +53076,10 @@
 											},
 											{
 												"type": "string",
+												"const": "waiting_jobs"
+											},
+											{
+												"type": "string",
 												"const": "unverified"
 											},
 											{
@@ -52002,6 +53441,18 @@
 										{
 											"type": "string",
 											"const": "item_ended"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										},
+										{
+											"type": "string",
+											"const": "part"
+										},
+										{
+											"type": "string",
+											"const": "whole"
 										}
 									]
 								},
@@ -52020,6 +53471,15 @@
 									"items": {
 										"type": "string"
 									}
+								},
+								"problems": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"part": {
+									"type": "integer"
 								},
 								"said": {
 									"type": "string",
@@ -52203,6 +53663,10 @@
 										},
 										{
 											"type": "string",
+											"const": "initiative"
+										},
+										{
+											"type": "string",
 											"const": "schedule"
 										},
 										{
@@ -52275,6 +53739,21 @@
 										},
 										"outside": {
 											"type": "boolean"
+										}
+									}
+								},
+								"part": {
+									"type": "object",
+									"required": [
+										"of",
+										"n"
+									],
+									"properties": {
+										"of": {
+											"type": "string"
+										},
+										"n": {
+											"type": "integer"
 										}
 									}
 								},
@@ -52381,6 +53860,189 @@
 								}
 							}
 						},
+						"initiative": {
+							"type": "object",
+							"required": [
+								"approved",
+								"parts",
+								"usd",
+								"youMs",
+								"mostUsd"
+							],
+							"properties": {
+								"approved": {
+									"type": "boolean"
+								},
+								"parts": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"n",
+											"title",
+											"after",
+											"state"
+										],
+										"properties": {
+											"n": {
+												"type": "integer"
+											},
+											"title": {
+												"type": "string"
+											},
+											"text": {
+												"type": "string"
+											},
+											"after": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The parts it waits for"
+												}
+											},
+											"tests": {
+												"type": "array",
+												"items": {
+													"type": "integer",
+													"description": "The whole's requirements whose checks it writes"
+												}
+											},
+											"state": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting"
+													},
+													{
+														"type": "string",
+														"const": "ready"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "under_way"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													},
+													{
+														"type": "string",
+														"const": "ended"
+													},
+													{
+														"type": "string",
+														"const": "dropped"
+													}
+												]
+											},
+											"dropped": {
+												"type": "boolean"
+											},
+											"fix": {
+												"type": "boolean",
+												"description": "You added it when the whole didn't work"
+											},
+											"job": {
+												"type": "string"
+											},
+											"status": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "waiting_accept"
+													},
+													{
+														"type": "string",
+														"const": "queued"
+													},
+													{
+														"type": "string",
+														"const": "working"
+													},
+													{
+														"type": "string",
+														"const": "waiting_you"
+													},
+													{
+														"type": "string",
+														"const": "waiting_ci"
+													},
+													{
+														"type": "string",
+														"const": "waiting_jobs"
+													},
+													{
+														"type": "string",
+														"const": "unverified"
+													},
+													{
+														"type": "string",
+														"const": "shipped"
+													},
+													{
+														"type": "string",
+														"const": "declined"
+													},
+													{
+														"type": "string",
+														"const": "cancelled"
+													},
+													{
+														"type": "string",
+														"const": "failed"
+													}
+												],
+												"title": "FactoryJobStatus"
+											},
+											"station": {
+												"type": "string",
+												"description": "Its job's station, by name"
+											},
+											"pr": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryPart"
+									}
+								},
+								"usd": {
+									"type": "number"
+								},
+								"youMs": {
+									"type": "number"
+								},
+								"mostUsd": {
+									"type": "number"
+								}
+							}
+						},
+						"partOf": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"n",
+								"of"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"n": {
+									"type": "integer"
+								},
+								"of": {
+									"type": "integer"
+								}
+							}
+						},
 						"status": {
 							"anyOf": [
 								{
@@ -52402,6 +54064,10 @@
 								{
 									"type": "string",
 									"const": "waiting_ci"
+								},
+								{
+									"type": "string",
+									"const": "waiting_jobs"
 								},
 								{
 									"type": "string",
@@ -53026,6 +54692,10 @@
 											},
 											{
 												"type": "string",
+												"const": "waiting_jobs"
+											},
+											{
+												"type": "string",
 												"const": "unverified"
 											},
 											{
@@ -53387,6 +55057,18 @@
 										{
 											"type": "string",
 											"const": "item_ended"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										},
+										{
+											"type": "string",
+											"const": "part"
+										},
+										{
+											"type": "string",
+											"const": "whole"
 										}
 									]
 								},
@@ -53405,6 +55087,15 @@
 									"items": {
 										"type": "string"
 									}
+								},
+								"problems": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"part": {
+									"type": "integer"
 								},
 								"said": {
 									"type": "string",
@@ -54647,6 +56338,10 @@
 										{
 											"type": "string",
 											"const": "waiting_ci"
+										},
+										{
+											"type": "string",
+											"const": "waiting_jobs"
 										},
 										{
 											"type": "string",
@@ -56122,6 +57817,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -56296,6 +57995,10 @@
 								},
 								{
 									"type": "string",
+									"const": "initiative"
+								},
+								{
+									"type": "string",
 									"const": "schedule"
 								},
 								{
@@ -56368,6 +58071,21 @@
 								},
 								"outside": {
 									"type": "boolean"
+								}
+							}
+						},
+						"part": {
+							"type": "object",
+							"required": [
+								"of",
+								"n"
+							],
+							"properties": {
+								"of": {
+									"type": "string"
+								},
+								"n": {
+									"type": "integer"
 								}
 							}
 						},
@@ -56610,6 +58328,10 @@
 											{
 												"type": "string",
 												"const": "waiting_ci"
+											},
+											{
+												"type": "string",
+												"const": "waiting_jobs"
 											},
 											{
 												"type": "string",
@@ -57871,6 +59593,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -59079,6 +60805,10 @@
 										},
 										{
 											"type": "string",
+											"const": "waiting_jobs"
+										},
+										{
+											"type": "string",
 											"const": "unverified"
 										},
 										{
@@ -60284,6 +62014,10 @@
 										{
 											"type": "string",
 											"const": "waiting_ci"
+										},
+										{
+											"type": "string",
+											"const": "waiting_jobs"
 										},
 										{
 											"type": "string",

@@ -115,7 +115,7 @@ export const FactoryBaseCheck = named("FactoryBaseCheck", Type.Object({
 	notCovered: Type.Array(Type.Object({ test: Type.String(), why: literals("base", "sandbox"), note: Type.Optional(Type.String()) })),
 }));
 
-export const FactoryJobStatus = named("FactoryJobStatus", literals("waiting_accept", "queued", "working", "waiting_you", "waiting_ci", "unverified", "shipped", "declined", "cancelled", "failed"));
+export const FactoryJobStatus = named("FactoryJobStatus", literals("waiting_accept", "queued", "working", "waiting_you", "waiting_ci", "waiting_jobs", "unverified", "shipped", "declined", "cancelled", "failed"));
 
 /** Where an issue that isn't GitHub's comes from. */
 export const FactoryTracker = named("FactoryTracker", literals("linear", "jira"));
@@ -306,11 +306,13 @@ export const FactoryItem = named("FactoryItem", Type.Object({
 	id: Type.String(),
 	title: Type.String(),
 	body: Type.String(),
-	source: literals("queue", "schedule", "automation", "conversation", "spec", "github", "linear", "jira"),
+	/** `initiative`: a part of one (SF50); `part` says which, of which job. */
+	source: literals("queue", "initiative", "schedule", "automation", "conversation", "spec", "github", "linear", "jira"),
 	spec: Type.Optional(Type.Object({ file: Type.String(), phase: Type.String() })),
 	conversation: Type.Optional(Type.String()),
 	/** The run that found it (SF48): its automation, and `conversation` in `agent`, or Piopio's. `outside`: it read what others send. */
 	automation: Type.Optional(Type.Object({ id: Type.String(), name: Type.String(), run: Type.String(), conversation: Type.Optional(Type.String()), agent: Type.Optional(Type.String()), outside: Type.Boolean() })),
+	part: Type.Optional(Type.Object({ of: Type.String(), n: Type.Integer() })),
 	addedAt: Type.String(),
 	requeueOf: Type.Optional(Type.String()),
 	/**
@@ -388,18 +390,39 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	 * `limit`: its time, turns or dollars ran out; `unsure`: a write to GitHub may or may not have happened; `clarify`:
 	 * the item needs an answer (`question`); `split`: it holds several jobs (`parts`); `reproduce`: no test shows the bug;
 	 * `trial`: a trial's local preview; `note`: a Research or Design that asks you (`said`: its first sentence);
-	 * `item_ended`: its issue was cancelled, completed or taken out in its tracker while the job ran (SF35).
+	 * `item_ended`: its issue was cancelled, completed or taken out in its tracker while the job ran (SF35). An
+	 * initiative's (SF50): `plan`, with the `problems` that stop it from being approved; `part`, one of its jobs ended
+	 * without merging (`said`: why); `whole`, all of them merged and the whole doesn't work yet.
 	 */
-	kind: literals("brief", "note", "ship", "returns_used", "limit", "unsure", "accept", "clarify", "split", "reproduce", "trial", "item_ended"),
+	kind: literals("brief", "note", "ship", "returns_used", "limit", "unsure", "accept", "clarify", "split", "reproduce", "trial", "item_ended", "plan", "part", "whole"),
 	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
 	question: Type.Optional(Type.String()),
 	parts: Type.Optional(Type.Array(Type.String())),
+	problems: Type.Optional(Type.Array(Type.String())),
+	part: Type.Optional(Type.Integer()),
 	said: Type.Optional(Type.String({ description: "What Implement answered last, when a check kept failing; a note's first sentence" })),
 	hash: Type.String(),
 	answers: Type.Array(Type.String()),
 	at: Type.String(),
 }));
+
+/** One of an initiative's jobs (SF50). `state`: `ended`, its job finished without merging; the rest of its fields are its job's. */
+export const FactoryPart = named("FactoryPart", Type.Object({
+	n: Type.Integer(),
+	title: Type.String(),
+	text: Type.Optional(Type.String()),
+	after: Type.Array(Type.Integer({ description: "The parts it waits for" })),
+	tests: Type.Optional(Type.Array(Type.Integer({ description: "The whole's requirements whose checks it writes" }))),
+	state: literals("waiting", "ready", "queued", "under_way", "merged", "ended", "dropped"),
+	dropped: Type.Optional(Type.Boolean()),
+	fix: Type.Optional(Type.Boolean({ description: "You added it when the whole didn't work" })),
+	job: Type.Optional(Type.String()),
+	status: Type.Optional(FactoryJobStatus),
+	station: Type.Optional(Type.String({ description: "Its job's station, by name" })),
+	pr: Type.Optional(Type.Integer()),
+}));
+export type FactoryPart = Static<typeof FactoryPart>;
 
 export const FactoryJob = named("FactoryJob", Type.Object({
 	id: Type.String(),
@@ -410,6 +433,13 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	earlierDraft: Type.Optional(Type.Boolean()),
 	/** It began as a trial: when it joined the line, the commit tried, and why it was checked again, if it was. */
 	carried: Type.Optional(Type.Object({ at: Type.String(), head: Type.String(), again: Type.Optional(Type.Array(Type.String())) })),
+	/**
+	 * It's an initiative (SF50), or would be once you approve its plan (`approved`): its jobs, what they and it spent, your
+	 * time on them all, and the most the plan's jobs can spend.
+	 */
+	initiative: Type.Optional(Type.Object({ approved: Type.Boolean(), parts: Type.Array(FactoryPart), usd: Type.Number(), youMs: Type.Number(), mostUsd: Type.Number() })),
+	/** It's a part of one: its job, and which of how many. */
+	partOf: Type.Optional(Type.Object({ job: Type.String(), title: Type.String(), n: Type.Integer(), of: Type.Integer() })),
 	status: FactoryJobStatus,
 	station: Type.String(),
 	/** The line the job runs, from its snapshot (SF1). */

@@ -34,7 +34,7 @@ struct FactoryJobPage: View {
     @State private var opened: Set<String> = []
 
     /// A text you write for the gate: what should change, or the brief as you want it.
-    enum Writing: String, Identifiable { case editNote, sendBackNote, sendBack, sendBackComments, editBrief, post, answer, split; var id: String { rawValue } }
+    enum Writing: String, Identifiable { case editPlan, editNote, sendBackNote, sendBack, sendBackComments, editBrief, post, answer, split; var id: String { rawValue } }
 
     /// What an edited brief does, at the gate it's edited from.
     private var editNote: String {
@@ -57,7 +57,7 @@ struct FactoryJobPage: View {
                 PageHeader { breadcrumb(job) } actions: {
                     Text(spend(job)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).monospacedDigit()
                     if !finished(job) {
-                        Button(job.trial == true ? "Discard Trial" : "Cancel Job") { confirmCancel = true }.buttonStyle(PillStyle(kind: .toolbar))
+                        Button(job.trial == true ? "Discard Trial" : isInitiative(job) ? "Stop the Initiative" : "Cancel Job") { confirmCancel = true }.buttonStyle(PillStyle(kind: .toolbar))
                     } else if job.status != .shipped, job.trial != true {
                         Button("Re-queue") { act { try await engine.requeueFactoryJob(job.id) } }.buttonStyle(PillStyle(kind: .toolbar))
                             .help("A fresh job from the item, first in the queue")
@@ -67,7 +67,15 @@ struct FactoryJobPage: View {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(alignment: .leading, spacing: 5) {
                             PageHeading(job.item.title).fixedSize(horizontal: false, vertical: true)
-                            Text("\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                            if let p = job.partOf {
+                                HStack(spacing: 4) {
+                                    Text("Job \(p.n) of \(p.of) of")
+                                    Button(p.title) { item = .factoryJob(p.job) }.buttonStyle(.link)
+                                }
+                                .font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                            } else {
+                                Text(isInitiative(job) ? "Initiative · \(FactoryInitiatives.progress(job.initiative?.parts ?? [])) · \(FactoryWords.origin(job.item))" : "\(FactoryWords.origin(job.item)) · the job works from its copy").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                            }
                             if let note = trialNote(job) { Text(note).font(.system(size: 12)).foregroundStyle(job.earlierDraft == true ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
                             if job.itemChanged != nil, let issue = job.item.issue {
                                 HStack(spacing: 8) {
@@ -81,7 +89,7 @@ struct FactoryJobPage: View {
                         if job.gate?.kind != .ship, let same = job.sameFiles {
                             VStack(alignment: .leading, spacing: 12) { sameFiles(same) }.padding(16).frame(maxWidth: .infinity, alignment: .leading).settingsRows()
                         }
-                        timeline(job)
+                        if isInitiative(job), let i = job.initiative { initiative(job, i) } else { timeline(job) }
                     }
                     .padding(.horizontal, 40).padding(.top, 18).padding(.bottom, 40)
                     .frame(maxWidth: 860).frame(maxWidth: .infinity)
@@ -107,6 +115,11 @@ struct FactoryJobPage: View {
         .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced, markdown: r.markdown) }
         .sheet(item: $writing) { w in
             switch w {
+            case .editPlan:
+                FactoryTextSheet(title: "Edit the plan", note: "One job a line under “Jobs”. “(after 1, 2)” names the jobs it waits for, and “(tests 1)” the requirements whose checks it writes.", action: "Approve", text: brief?.text ?? "", monospaced: true) { text in
+                    writing = nil
+                    if let text { answer("edit", text: text) }
+                }
             case .editNote:
                 FactoryNoteSheets.edit(job.map(FactoryWords.station) ?? "The note", text: note ?? "") { text in
                     writing = nil
@@ -172,8 +185,8 @@ struct FactoryJobPage: View {
                 }, trial: true)
             }
         }
-        .confirmationDialog(job?.trial == true ? "Discard this trial?" : "Cancel this job?", isPresented: $confirmCancel) {
-            Button(job?.trial == true ? "Discard Trial" : "Cancel Job", role: .destructive) {
+        .confirmationDialog(job?.trial == true ? "Discard this trial?" : job.map(isInitiative) == true ? "Stop this initiative?" : "Cancel this job?", isPresented: $confirmCancel) {
+            Button(job?.trial == true ? "Discard Trial" : job.map(isInitiative) == true ? "Stop the Initiative" : "Cancel Job", role: .destructive) {
                 act {
                     try await engine.cancelFactoryJob(id)
                     // The draft's row says what became of it.
@@ -181,7 +194,7 @@ struct FactoryJobPage: View {
                 }
             }
         } message: {
-            Text(job?.trial == true ? "Its worktree goes, and only that. Uncommitted changes are kept as a patch, and its brief and evidence stay here. The issue isn't touched." : "It stops now and its worktree goes; uncommitted changes are kept as a patch, and its evidence stays.")
+            Text(job?.trial == true ? "Its worktree goes, and only that. Uncommitted changes are kept as a patch, and its brief and evidence stay here. The issue isn't touched." : job.map(isInitiative) == true ? "Its jobs under way are cancelled, and no more start. What's merged stays merged, and open pull requests stay open on GitHub." : "It stops now and its worktree goes; uncommitted changes are kept as a patch, and its evidence stays.")
         }
     }
 
@@ -207,13 +220,56 @@ struct FactoryJobPage: View {
         return "Began as a trial, and joined the line at \(FactoryWords.time(c.at)). " + (again.isEmpty ? "Nothing had changed, so it went straight to Ship." : "Checked again, since \(again.formatted(.list(type: .and))).")
     }
 
+    /// Its plan was approved: it's its jobs now, not a line of stations (SF50).
+    private func isInitiative(_ job: FactoryJob) -> Bool { job.initiative?.approved == true }
+
     /// "48 min · 96 turns · $1.62 of $3 · you 6 min".
     private func spend(_ job: FactoryJob) -> String {
+        if isInitiative(job), let i = job.initiative { return ["\(FactoryWords.usd(i.usd)) in all", FactoryYou.words(i.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ") }
         let work = "\(FactoryWords.minutes(job.workMs)) min · \(job.turns) \(job.turns == 1 ? "turn" : "turns") · \(FactoryWords.usd(job.usd)) of \(FactoryWords.usd(job.limits.perJobUsd))"
         return FactoryYou.words(job.youMs).map { "\(work) · you \($0)" } ?? work
     }
 
     private func finished(_ job: FactoryJob) -> Bool { FactoryWords.finished(job) }
+
+    // MARK: Initiative (SF50)
+
+    /// What it asks of you or how it ended, its jobs, and what the whole must do.
+    @ViewBuilder private func initiative(_ job: FactoryJob, _ i: FactoryJob.Initiative) -> some View {
+        let station = job.stations.first { $0.id == job.station } ?? job.stations[0]
+        if let gate = job.gate { gateCard(job, station, gate) }
+        if job.status == .shipped {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 18)).foregroundStyle(Color.dsGreen)
+                Text(FactoryWords.ended(job)).font(.system(size: 13, weight: .semibold))
+                Spacer()
+                // Its pull requests name the issue and don't close it: it's done once the whole works.
+                if let issue = job.item.issue, issue.tracker == nil, let url = FactoryWords.link(issue.url) { Text("Close \(issue.name) yourself:").font(.system(size: 12)).foregroundStyle(Color.dsFg2); Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
+            }
+        } else if finished(job) {
+            Text(FactoryWords.ended(job)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+        }
+        card {
+            Text("Jobs").font(.system(size: 13, weight: .semibold))
+            FactoryPartRows(parts: i.parts, approved: true) { item = .factoryJob($0) }
+        }
+        if job.gate?.kind != .whole {
+            card {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("The whole").font(.system(size: 13, weight: .semibold))
+                    Text(job.status == .working ? "being checked now" : job.status == .queued ? "all merged: its check starts next" : job.evidence.isEmpty ? "checked once every job is merged" : wholeOn(job)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Spacer()
+                    Button("job.md") { open("The plan", file: "job.md", job) }.buttonStyle(.link).font(.system(size: 13))
+                }
+                if job.status == .shipped { evidenceRows(job, only: { _ in true }); notCoveredRows } else if let brief { FactoryBriefBody(brief: brief) }
+            }
+        }
+    }
+
+    /// "Checked on main at 7ac21f0, run by Piopio."
+    private func wholeOn(_ job: FactoryJob) -> String {
+        "Checked on \(job.base?.branch ?? "your main branch")\(job.evidence.first.map { " at \($0.commit.prefix(7))" } ?? ""), run by Piopio."
+    }
 
     // MARK: Timeline
 
@@ -422,6 +478,64 @@ struct FactoryJobPage: View {
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
                     Button("Edit") { writing = .editBrief }.buttonStyle(PillStyle(kind: .toolbar))
                     Button("Approve") { answer("approve") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .plan:
+            card {
+                HStack {
+                    Text("\(station.name) · the plan waits for you").font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                }
+                Text("Too big for one job. Each of these has its own brief and pull request, and asks you as always. Done when is checked on \(job.base?.branch ?? "your main branch") once they're all merged.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                if let problems = gate.problems, !problems.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Edit it before you approve it").font(.system(size: 13, weight: .semibold))
+                        ForEach(problems, id: \.self) { Text($0).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                if let brief { FactoryBriefBody(brief: brief) } else { ProgressView().controlSize(.small) }
+                if let i = job.initiative {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Jobs").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        FactoryPartRows(parts: i.parts, approved: false) { _ in }
+                    }
+                    Text(FactoryInitiatives.most(i.parts.count, job: job.limits.perJobUsd, day: job.limits.perDayUsd)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
+                answers {
+                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Make It One Job") { answer("one_job") }.buttonStyle(PillStyle()).help("Specify writes one brief for all of it")
+                    if gate.answers.contains("approve") {
+                        Button("Edit…") { writing = .editPlan }.buttonStyle(PillStyle(kind: .toolbar)).disabled(brief == nil)
+                        Button("Approve") { answer("approve") }.buttonStyle(PillStyle(kind: .primary))
+                    } else {
+                        Button("Edit…") { writing = .editPlan }.buttonStyle(PillStyle(kind: .primary)).disabled(brief == nil)
+                    }
+                }
+            }
+        case .part:
+            card {
+                Text("\(gate.title) · waits for you").font(.system(size: 13, weight: .semibold))
+                Text([gate.said, gate.part.map { FactoryInitiatives.waitFor($0, in: job.initiative?.parts ?? []) }].compactMap { $0 }.joined(separator: " ")).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                answers {
+                    Button("Stop the Initiative") { confirmCancel = true }.buttonStyle(PillStyle())
+                    Button("Go On Without It") { answer("without") }.buttonStyle(PillStyle(kind: .toolbar)).help("What waits for it starts without it")
+                    Button("Do It Again") { answer("again") }.buttonStyle(PillStyle(kind: .primary)).help("A fresh job for the same part")
+                }
+            }
+        case .whole:
+            card {
+                Text("The whole doesn't work yet · waits for you").font(.system(size: 13, weight: .semibold))
+                Text("\(wholeOn(job)) Every job is merged, and the initiative stays open until this passes.").font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                evidenceRows(job, only: { _ in true })
+                notCoveredRows
+                answers {
+                    Button("Stop the Initiative") { confirmCancel = true }.buttonStyle(PillStyle())
+                    Button("Check Again") { answer("check_again") }.buttonStyle(PillStyle(kind: .toolbar)).help("If you fixed it yourself, or it failed by chance")
+                    Button("Add a Job to Fix It") { answer("add_fix") }.buttonStyle(PillStyle(kind: .primary)).help("It gets what failed, with its output, and asks for your OK on its brief")
                 }
             }
         case .note:
@@ -950,14 +1064,14 @@ struct FactoryBriefBody: View {
                 Text(Inline.attributed(brief.changes)).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
             }
             if !brief.requirements.isEmpty {
-                Text("Done when").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                Text("Done when").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(brief.requirements) { r in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text("\(r.n).").foregroundStyle(Color.dsFg2).monospacedDigit()
                             // What you approve is how it's proved too: the command, whole, under what it proves.
                             VStack(alignment: .leading, spacing: 3) {
-                                (Text(Inline.attributed(r.text)).foregroundStyle(Color.dsFg) + Text(marks(r)).foregroundStyle(Color.dsFg3))
+                                (Text(Inline.attributed(r.text)).foregroundStyle(Color.dsFg) + Text(marks(r)).foregroundStyle(Color.dsFg2))
                                     .fixedSize(horizontal: false, vertical: true)
                                 if let command = r.command {
                                     Text(verbatim: command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -971,7 +1085,7 @@ struct FactoryBriefBody: View {
                 }
             }
             if !brief.wontDo.isEmpty {
-                Text(Inline.attributed("Won't do · \(brief.wontDo)")).font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed("Won't do · \(brief.wontDo)")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

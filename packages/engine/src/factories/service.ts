@@ -26,7 +26,8 @@ import { lookAt } from "./look.js";
 import { nextOf, scheduleOf, type ScheduleDraft } from "./schedule.js";
 import { threeInARow } from "./failures.js";
 import { sameFiles, type SameFiles } from "./same-files.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type InitiativePart, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
+import { partState, partText, type PartsOf, type PartState } from "./initiatives.js";
 import { ISSUE_TO_PR, lineIssues, partsFor, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -673,15 +674,23 @@ export class Factories {
 
 	/**
 	 * What the line starts next, or nothing: a job past its brief that's queued again goes first (SF27, finishing
-	 * what's begun), then the first item of the queue. Decisions waiting for you hold back only what hasn't begun.
+	 * what's begun), then an initiative's part that waits for nothing more (SF50), then the first item of the queue.
+	 * Decisions waiting for you hold back only what hasn't begun.
 	 */
-	next(id: string): { job: Job } | { item: QueueItem } | undefined {
+	next(id: string): { job: Job } | { item: QueueItem } | { part: InitiativePart; of: Job } | undefined {
 		if (this.held(id, true) || this.full(id)) return undefined;
 		const queued = this.jobs(id).filter((j) => j.status === "queued" && !this.modelFor(j).out);
 		const begun = queued.find((j) => j.brief?.approvedAt) ?? queued.find((j) => j.steps.length);
 		if (begun) return { job: begun };
 		if (this.held(id)) return undefined;
 		if (queued[0]) return { job: queued[0] };
+		// Before the queue, and though it's about to move: its initiative is under way, and ends only with them.
+		const again = this.store.queue(id).find((i) => i.part);
+		if (again) return { item: again };
+		for (const of of this.jobs(id)) {
+			const part = goesOn(of) && of.initiative!.parts.find((p) => this.partState(of, p) === "ready");
+			if (part) return { part, of };
+		}
 		if (this.leaving(id)) return undefined;
 		const item = this.store.queue(id)[0];
 		return item ? { item } : undefined;
@@ -699,8 +708,60 @@ export class Factories {
 		const job = this.newJob(f, item);
 		this.store.putJob(job);
 		this.store.setQueue(id, queue.filter((i) => i.id !== itemId));
+		if (item.part) return this.startPart(job, item.part);
 		this.host.changed(id);
 		return job;
+	}
+
+	// ── An initiative's parts (SF50) ──
+
+	private readonly parts: PartsOf = { job: (id) => this.store.job(id), requeued: (id) => this.store.queue(this.store.job(id)!.factory).some((i) => i.requeueOf === id) };
+
+	partState(of: Job, part: InitiativePart): PartState {
+		return partState(of.initiative!.parts, part, this.parts);
+	}
+
+	/** Makes the job of a part that waits for nothing more, with the factory's configuration as it is now. */
+	takePart(parent: string, n: number): Job {
+		const of = this.job(parent);
+		const part = of.initiative!.parts.find((p) => p.n === n)!;
+		return this.startPart(this.newJob(this.mine(of.factory), { id: `i-${randomUUID().slice(0, 8)}`, title: part.title, body: "", source: "initiative", part: { of: of.id, n }, addedAt: this.now() }), { of: of.id, n });
+	}
+
+	/** The part's job from now on, told where the others are now. */
+	private startPart(job: Job, { of: id, n }: { of: string; n: number }): Job {
+		const of = this.job(id);
+		const part = of.initiative!.parts.find((p) => p.n === n)!;
+		job = { ...job, item: { ...job.item, title: part.title, body: partText(of, part, this.readFile(of, "job.md") ?? "", this.parts) } };
+		this.store.putJob(job);
+		this.savePart(of.id, { ...part, job: job.id });
+		return job;
+	}
+
+	/** Writes one of its parts, or adds one. */
+	savePart(id: string, part: InitiativePart): Job {
+		const of = this.job(id);
+		const had = of.initiative!.parts;
+		return this.saveJob({ ...of, initiative: { parts: had.some((p) => p.n === part.n) ? had.map((p) => (p.n === part.n ? part : p)) : [...had, part] } });
+	}
+
+	/** Its parts' jobs that haven't ended. */
+	partsUnderWay(id: string): Job[] {
+		return (this.job(id).initiative?.parts ?? []).flatMap((p) => (p.job ? (this.store.job(p.job) ?? []) : [])).filter((j) => !FINISHED.has(j.status));
+	}
+
+	/** Takes out of the queue the parts of an initiative that ended. */
+	dropQueuedParts(id: string): void {
+		const { factory } = this.job(id);
+		const queue = this.store.queue(factory);
+		if (queue.some((i) => i.part?.of === id)) this.store.setQueue(factory, queue.filter((i) => i.part?.of !== id));
+	}
+
+	/** What an initiative has spent: planning it, checking it, and every job made for it, the ones done again too. */
+	spentOn(id: string): { usd: number; youMs: number } {
+		const of = this.job(id);
+		const all = [of, ...this.store.jobsOf(of.factory).filter((j) => j.item.part?.of === id)];
+		return { usd: all.reduce((n, j) => n + j.usd, 0), youMs: all.reduce((n, j) => n + j.youMs, 0) };
 	}
 
 	/** The factory's configuration and playbook as they are now: what a job keeps of them (SF1). */
@@ -804,7 +865,12 @@ export class Factories {
 		if (job.trial) throw new EngineError("INVALID", "That's a trial: start another from Setup.");
 		if (!FINISHED.has(job.status) && job.status !== "unverified") throw new EngineError("INVALID", "Cancel the job first, or wait until it ends.");
 		if (this.store.queue(job.factory).some((i) => i.requeueOf === job.id)) throw new EngineError("INVALID", "It's in the queue already.");
-		const item: QueueItem = { ...job.item, ...now, id: `i-${randomUUID().slice(0, 8)}`, addedAt: this.now(), requeueOf: job.id };
+		const { part, ...own } = job.item;
+		const of = part && this.store.job(part.of);
+		// Of an initiative that ended, it's a job like any other.
+		const stays = of && !FINISHED.has(of.status) ? { part } : {};
+		if (stays.part && of!.initiative!.parts.find((p) => p.n === stays.part!.n)?.job !== job.id) throw new EngineError("INVALID", "Its initiative has another job for this already.");
+		const item: QueueItem = { ...own, ...stays, ...now, id: `i-${randomUUID().slice(0, 8)}`, addedAt: this.now(), requeueOf: job.id };
 		this.store.setQueue(job.factory, [item, ...this.store.queue(job.factory)]);
 		this.host.changed(job.factory);
 		return item;
@@ -844,6 +910,9 @@ export function lineCheck(drafts: readonly StationDraft[]): { at?: number; text:
 	const stations = drafts.map((d, i): Station => ({ does: "", ...d, id: `${i}`, ...(d.kind === "specify" || d.kind === "ship" ? { gate: true } : {}) }));
 	return lineIssues(stations).map((i) => ({ ...(i.station !== undefined ? { at: Number(i.station) } : {}), text: i.text }));
 }
+
+/** An initiative whose parts may start: approved, and not ended, being checked or asking about the whole. */
+const goesOn = (j: Job) => Boolean(j.initiative) && (j.status === "waiting_jobs" || j.gate?.kind === "part");
 
 /** An item's title on one line and its text, or why it can't be one. */
 function itemText(input: Pick<NewItem, "title" | "body">): { title: string; body: string } {

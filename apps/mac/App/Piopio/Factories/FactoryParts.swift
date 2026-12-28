@@ -78,6 +78,7 @@ enum FactoryWords {
         switch item.source {
         case .spec: item.spec.map { "From \($0.file) · \($0.phase), at \(time(item.addedAt))" } ?? "From a spec"
         case .conversation: "Sent from a conversation at \(time(item.addedAt))"
+        case .initiative: "From a plan you approved, at \(time(item.addedAt))"
         case .schedule: "On its schedule, at \(time(item.addedAt))"
         case .automation: item.automation.map { "Found by \($0.name), at \(time(item.addedAt))" } ?? "Found by an automation"
         case .queue: "You added it at \(time(item.addedAt))"
@@ -97,6 +98,7 @@ enum FactoryWords {
         case .linear, .jira: item.issue.map { i in [FactoryIssues.place(i.tracker), FactoryIssues.priority(i.priority, i.tracker), leftOut(i)].compactMap { $0 }.joined(separator: " · ") }
         case .conversation: "from a conversation"
         case .schedule: "on its schedule"
+        case .initiative: "part of an initiative"
         case .automation: item.automation.map { "from \($0.name), at \(time(item.addedAt))" }
         case .queue: "added by you"
         }
@@ -122,6 +124,7 @@ enum FactoryWords {
     static func ended(_ job: FactoryJob) -> String {
         let pr = job.pr.map { "PR #\($0.number)" }
         switch job.status {
+        case .shipped where job.initiative != nil: return "Done · \(FactoryInitiatives.progress(job.initiative!.parts)), and the whole works"
         case .shipped:
             // Merged from Piopio is by you; a merge GitHub reports names who made it.
             let ours = job.merged != nil || job.ops.contains { $0.what == .merge && $0.result?.hasPrefix("merged") == true }
@@ -196,7 +199,7 @@ enum FactoryWords {
         switch t.status {
         case .waitingYou: t.done ? "done, ready to look at" : "waits for you"
         case .waitingAccept: "waits for your Accept"
-        case .queued, .working, .waitingCi, .unverified: "running"
+        case .queued, .working, .waitingCi, .waitingJobs, .unverified: "running"
         case .failed: "failed"
         case .declined: "declined"
         case .cancelled: "discarded"
@@ -283,6 +286,9 @@ enum FactoryWords {
         case .reproduce: "couldn't be reproduced"
         case .trial: "is done, ready to look at"
         case .itemEnded: "lost its issue: go on?"
+        case .plan: "waits for your OK on its plan"
+        case .part: "asks what to do without one of its jobs"
+        case .whole: "is merged, and doesn't work yet"
         }
     }
 
@@ -388,6 +394,9 @@ enum FactoryWords {
         case .limit: "At its limit"
         case .unsure: "Check GitHub"
         case .itemEnded: "Its issue is over"
+        case .plan: "Plan ready"
+        case .part: "A job didn't make it"
+        case .whole: "The whole doesn't work yet"
         case .accept: "Accept item"
         case .clarify: "Needs clarifying"
         case .split: "More than one job"
