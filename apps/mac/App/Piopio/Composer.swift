@@ -1258,7 +1258,7 @@ extension Composer {
         let name: String = switch s {
         case .file(let f): f.kind == .folder ? "folder" : "doc"
         case .conversation: "bubble.left.and.text.bubble.right"
-        case .agent: "person.crop.circle"
+        case .agent: "bird"
         case .handTo: "apple.terminal"
         case .builtIn(let c): c.icon
         case .command(let c): Self.icon(c)

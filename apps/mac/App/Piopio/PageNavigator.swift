@@ -91,7 +91,7 @@ import SwiftUI
         case .index(let section): return (section.title, "list.bullet")
         case .session(let id): return (engine?.buildSessions.first { $0.ref.id == id }?.title ?? "Session", "bubble.left")
         case .chat(let id): return (engine?.threads.first { $0.ref.id == id }?.title ?? "Conversation", "bubble.left")
-        case .agent(let id): return (engine?.agents.first { $0.ref.id == id }?.title ?? "Agent", "person.crop.circle")
+        case .agent(let id): return (engine?.agents.first { $0.ref.id == id }?.title ?? "Agent", "bird")
         case .automations: return ("Automations", "clock.arrow.circlepath")
         case .automation(let id): return (engine?.automations.first { $0.id == id }?.name ?? "Automation", "clock.arrow.circlepath")
         case .factories: return ("Factories", "shippingbox")

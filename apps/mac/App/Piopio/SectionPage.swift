@@ -185,6 +185,28 @@ extension View {
     }
 }
 
+/// Under an empty page's foot, past a hairline: when the neighbouring kind fits better (an agent's page says when an
+/// automation is enough, and the other way round), with the way to make one.
+struct AskCrossLink: View {
+    let text: String
+    let link: String
+    let help: String
+    let action: () -> Void
+    init(_ text: String, link: String, help: String = "", action: @escaping () -> Void) { self.text = text; self.link = link; self.help = help; self.action = action }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Rectangle().fill(Color.dsLine).frame(height: 0.5)
+            HStack(spacing: 4) {
+                Text(text)
+                TextLink(link, help: help, action: action)
+            }
+            .padding(.leading, 12)
+        }
+        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.top, 10)
+    }
+}
+
 private struct SectionRowChrome: ViewModifier {
     let height: CGFloat
     let on: Bool

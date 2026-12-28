@@ -22,7 +22,7 @@ Press **Factories** in the sidebar and pick one:
 - **Bug fixer** first decides whether it’s one clear bug, then writes a test that fails because of it, and only then fixes it.
 - **Dependency keeper**, **Test writer** and **Docs keeper** [find their own work](#have-it-find-its-own-work), once a week.
 
-A yellow step is one that waits for you. Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page.
+A yellow step is one that waits for you. Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page. You can also right-click a project in the sidebar and choose **New Factory…**: the project is already chosen.
 
 You can also ask in a project’s conversation:
 

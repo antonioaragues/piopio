@@ -754,7 +754,7 @@ struct AskBox: View {
         // What it is, as in the picker, and a ⌄: it opens a list (docs/design/polish).
         Button { picking = true } label: {
             HStack(spacing: 5) {
-                Image(systemName: project != nil ? "folder" : agent != nil ? "person.crop.circle" : "bubble.left").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                Image(systemName: project != nil ? "folder" : agent != nil ? "bird" : "bubble.left").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                 Text(project?.name ?? agent?.title ?? targetLabel).lineLimit(1)
                 PickerChevron()
             }
@@ -1090,7 +1090,7 @@ struct TargetPicker: View {
                     if !agents.isEmpty {
                         header("Agents")
                         ForEach(agents, id: \.ref.id) { a in
-                            row(a.title, trailing: a.agent?.location == .cloud ? "Cloud" : "This Mac", symbol: "person.crop.circle", on: current == .agent(a.ref.id)) { choose(.target(.agent(a.ref.id))) }
+                            row(a.title, trailing: a.agent?.location == .cloud ? "Cloud" : "This Mac", symbol: "bird", on: current == .agent(a.ref.id)) { choose(.target(.agent(a.ref.id))) }
                         }
                     }
                     if !folders.isEmpty {

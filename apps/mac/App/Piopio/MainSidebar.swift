@@ -397,9 +397,25 @@ struct MainSidebar: View {
                 }
                 .help("It starts from the project's branch on GitHub, not from this Mac's folder, on a branch of its own. Bring it back when you want its work here.")
             }
-            // One per project; gone once there is one (docs/spec/61 CO1).
-            if project.coordinator == nil, project.missing != true {
-                Button("Add Coordinator…") { addingCoordinator = project }
+            // The two ways to organise its work, side by side and each said in a line (docs/design/new-and-agents,
+            // Choosing). A coordinator, one per project, gone once there is one (docs/spec/61 CO1); a factory while
+            // factories are on, with this project chosen.
+            let canCoordinate = project.coordinator == nil && project.missing != true
+            if canCoordinate || engine.factoriesOn {
+                Divider()
+                Section("Organise Its Work") {
+                    if canCoordinate {
+                        Button { addingCoordinator = project } label: {
+                            Text("Add Coordinator…"); Text("One conversation that starts a thread for each piece of work")
+                        }
+                    }
+                    if engine.factoriesOn {
+                        Button { NewFactoryRequest.open(project: project.id) } label: {
+                            Text("New Factory…"); Text("Takes this project’s issues to pull requests")
+                        }
+                    }
+                }
+                Divider()
             }
             Button("Project Settings…") { NotificationCenter.default.post(name: .projectSettings, object: project.id) }
             pinButton(.project(project.id))
@@ -919,31 +935,38 @@ struct ComposeButton: View {
 
     var body: some View {
         if areas.showsAgents || areas.showsChats {
+            // Each with a line on what it's for, by where, who and when (docs/design/new-and-agents, Choosing).
             Menu {
                 Button { NotificationCenter.default.post(name: .newChat, object: nil) } label: {
-                    Label("New Conversation", systemImage: "bubble.left")
+                    Label { Text("New Conversation"); Text("Ask something now") } icon: { Image(systemName: "bubble.left") }
                 }
                 .keyboardShortcut("n")
                 Button { startTemporaryChat() } label: {
-                    Label { Text("New Temporary Chat") } icon: { Image.temporaryChat(size: 13) }
+                    Label { Text("New Temporary Chat"); Text("Gone 24 hours after your last message") } icon: { Image.temporaryChat(size: 13) }
                 }
                 .keyboardShortcut("n", modifiers: [.command, .control])
-                if areas.showsAgents {
-                    Button { NotificationCenter.default.post(name: .newAgent, object: nil) } label: {
-                        Label("New Agent", systemImage: "bird")
-                    }
-                    .keyboardShortcut("n", modifiers: [.command, .option])
-                }
                 if areas.showsChats {
+                    Divider()
                     Button { NotificationCenter.default.post(name: .newProject, object: nil) } label: {
-                        Label("New Project…", systemImage: "folder.badge.plus")
+                        Label { Text("New Project…"); Text("A folder, and the conversations about it") } icon: { Image(systemName: "folder.badge.plus") }
                     }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 }
+                Divider()
+                if areas.showsAgents {
+                    Button { NotificationCenter.default.post(name: .newAgent, object: nil) } label: {
+                        Label { Text("New Agent"); Text("Someone you keep, with a memory and a chat of their own") } icon: { Image(systemName: "bird") }
+                    }
+                    .keyboardShortcut("n", modifiers: [.command, .option])
+                }
+                Button { NewAutomationRequest.open() } label: {
+                    Label { Text("New Automation…"); Text("A task that starts by itself") } icon: { Image(systemName: "clock.arrow.circlepath") }
+                }
                 // Factories (docs/spec/56 SF24): reachable before the first one exists.
                 if engine.factoriesOn {
+                    Divider()
                     Button { NewFactoryRequest.open() } label: {
-                        Label("New Factory…", systemImage: "shippingbox")
+                        Label { Text("New Factory…"); Text("Takes issues to pull requests you approve") } icon: { Image(systemName: "shippingbox") }
                     }
                 }
             } label: {
@@ -953,7 +976,7 @@ struct ComposeButton: View {
             .menuIndicator(.hidden)
             .buttonStyle(NewButtonStyle())
             .fixedSize()
-            .help("New conversation, agent or project")
+            .help("New conversation, project, agent or automation")
             .accessibilityLabel("New")
         } else {
             Button { NotificationCenter.default.post(name: .newChat, object: nil) } label: {

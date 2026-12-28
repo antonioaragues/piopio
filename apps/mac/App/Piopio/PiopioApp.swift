@@ -51,25 +51,36 @@ struct PiopioApp: App {
                 CheckForUpdatesButton()
             }
             CommandGroup(replacing: .newItem) {
-                // Only the areas that are on (docs/spec/15).
+                // Only the areas that are on (docs/spec/15), in New's groups and order (docs/design/new-and-agents).
                 Button(newTitle) { NotificationCenter.default.post(name: .newThread, object: nil) }
                     .keyboardShortcut("n")
+                if areas.contains(.chat) {
+                    Button("New Temporary Chat") { startTemporaryChat() }
+                        .keyboardShortcut("n", modifiers: [.command, .control])
+                    Divider()
+                    Button("New Project…") { NotificationCenter.default.post(name: .newProject, object: nil) }
+                        .keyboardShortcut("n", modifiers: [.command, .shift])
+                }
+                if areas.contains(.build) {
+                    Button("Open Folder…") { NotificationCenter.default.post(name: .openProject, object: nil) }
+                        .keyboardShortcut("o")
+                }
+                Divider()
                 if areas.contains(.agents) {
                     Button("New Agent") { NotificationCenter.default.post(name: .newAgent, object: nil) }
                         .keyboardShortcut("n", modifiers: [.command, .option])
                 }
+                Button("New Automation…") { NewAutomationRequest.open() }
                 if areas.contains(.chat) {
-                    Button("New Temporary Chat") { startTemporaryChat() }
-                        .keyboardShortcut("n", modifiers: [.command, .control])
-                    Button("New Project…") { NotificationCenter.default.post(name: .newProject, object: nil) }
-                        .keyboardShortcut("n", modifiers: [.command, .shift])
                     Button("Turn Conversation into Agent…") { NotificationCenter.default.post(name: .turnIntoAgent, object: nil) }
-                    Button("Quick Chat") { QuickChatController.shared?.show() }
                 }
-                if areas.contains(.build) {
+                if engine.factoriesOn {
                     Divider()
-                    Button("Open Folder…") { NotificationCenter.default.post(name: .openProject, object: nil) }
-                        .keyboardShortcut("o")
+                    Button("New Factory…") { NewFactoryRequest.open() }
+                }
+                if areas.contains(.chat) {
+                    Divider()
+                    Button("Quick Chat") { QuickChatController.shared?.show() }
                 }
             }
             CommandGroup(before: .toolbar) {

@@ -7,7 +7,7 @@ Mac app, 2026-12-28. From a UX review of the app that day.
 
 - **Where it goes.** The start box's pill was only a name, so nothing said it opens a list. Each half that opens a
   picker now starts with what it is, with the picker's own glyphs (`bubble.left` for Piopio, `folder` for a project,
-  `person.crop.circle` for an agent; the branch keeps its own) and ends in a small `chevron.down` in fg2. An agent
+  `bird` for an agent, as everywhere since docs/design/new-and-agents; the branch keeps its own) and ends in a small `chevron.down` in fg2. An agent
   shows its name alone, as a project does.
 - **Settings reopens where you left it.** It always opened on Models unless a link asked for a page. It now opens on
   the last page you were on, kept across launches (`settingsPage`); a link still opens its own page, once (the router

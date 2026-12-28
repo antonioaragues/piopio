@@ -27,6 +27,10 @@ struct AgentsFirstRun: View {
                 TextLink("Start from scratch", help: "New agent (⌥⌘N)") { NotificationCenter.default.post(name: .newAgent, object: nil) }
             }
             .askFoot()
+            // Where an agent ends and an automation begins (docs/design/new-and-agents, Choosing).
+            AskCrossLink("Only want something every Friday? An automation is enough.", link: "Make an automation", help: "New automation") {
+                NewAutomationRequest.open()
+            }
         }
         .background(Color.dsWin)
         .task { templates = await engine.agentTemplates() }

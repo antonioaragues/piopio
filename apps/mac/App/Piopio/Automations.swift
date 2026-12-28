@@ -14,8 +14,20 @@ import SwiftUI
 /// You make one by asking (AU4), so asking is here too: with nothing yet, the page is four automations to start from,
 /// said as when and what, and a line to say your own; New Automation asks in a popover, or sets one up by hand on a
 /// draft of its page.
+/// Asking for New Automation from anywhere (New, File › New): Automations opens and takes it, as New Automation… there.
+@MainActor @Observable final class NewAutomationRequest {
+    static let shared = NewAutomationRequest()
+    var waiting = false
+
+    static func open() {
+        shared.waiting = true
+        NotificationCenter.default.post(name: .selectItem, object: SidebarItem.automations(nil).raw)
+    }
+}
+
 struct AutomationsPage: View {
     let engine: EngineController
+    @State private var asked = NewAutomationRequest.shared
     /// "piopio", an agent's id or a project's id: only those.
     let filter: String?
     @Binding var item: SidebarItem
@@ -59,6 +71,8 @@ struct AutomationsPage: View {
             }
         }
         .onChange(of: filter) { draft = nil; showNew = false }
+        .onAppear { takeRequest() }
+        .onChange(of: asked.waiting) { takeRequest() }
         .onReceive(NotificationCenter.default.publisher(for: .automationsDemo)) { note in
             guard let what = note.object as? String else { return }
             if what == "new" { newAutomation() }
@@ -164,6 +178,12 @@ struct AutomationsPage: View {
                 TextLink("Set it up yourself", help: "Choose when, who and what, field by field") { startDraft() }
             }
             .askFoot()
+            // Where an automation ends and an agent begins (docs/design/new-and-agents, Choosing).
+            if Areas.shared.set.showsAgents {
+                AskCrossLink("Want someone who follows a subject and learns what you like?", link: "Make an agent", help: "New agent (⌥⌘N)") {
+                    NotificationCenter.default.post(name: .newAgent, object: nil)
+                }
+            }
         }
     }
 
@@ -223,7 +243,7 @@ struct AutomationsPage: View {
     /// works, the send button says so.
     private func composer(size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("", text: $askText, prompt: Text("Every weekday at 8, send me today's calendar and anything urgent in my inbox").foregroundStyle(Color.dsFg3), axis: .vertical)
+            TextField("", text: $askText, prompt: Text("Every weekday at 8, send me today's calendar and anything urgent in my inbox").foregroundStyle(Color.dsFg2), axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: size)).lineLimit(2...6)
                 .focused($composerFocused)
                 .disabled(asking != nil)
@@ -292,6 +312,13 @@ struct AutomationsPage: View {
         .padding(16)
         .frame(width: 400)
         .onAppear { composerFocused = true }
+    }
+
+    /// New › Automation: once the page is up, as its own New Automation… (the popover needs its button on screen).
+    private func takeRequest() {
+        guard asked.waiting else { return }
+        asked.waiting = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { newAutomation() }
     }
 
     private func newAutomation() {
