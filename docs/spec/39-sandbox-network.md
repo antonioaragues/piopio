@@ -47,6 +47,11 @@ Stored as `network: "filtered"` (or `"off"`) on the project (`projects.json`); `
 - **The project's sites**: its "host" rules (`example.com`, `*.example.com`), listed in Settings › Approvals with its
   other rules.
 - **Ports 80 and 443 only.**
+- **Not the Keychain** (2026-12-28): the Keychain's services (`com.apple.SecurityServer`, `securityd.xpc`) are refused,
+  as to a factory's trial, so no program reads a saved password or signs with a certificate, whatever its name (a
+  renamed copy of git's helper did). Ad hoc signing and certificate checks still work. Node is started with
+  `NODE_USE_SYSTEM_CA=0` (`confine`), since reading the system's certificates crashes it there. A command that needs
+  the Keychain runs again outside the sandbox, which asks, and the agent is told so (`sandboxHint`).
 
 ## 4. A new site (NF2)
 

@@ -28,9 +28,9 @@ project is in Full access or the sandbox is off (05 AP5, 39).
   is named folder by folder, never whole: the engine's compile cache, apps' waiting updates (`*.ShipIt`) and Apple's
   Python's compiled files are there too (2026-12-28).
 - git's credential helpers don't run in the sandbox, so git over HTTPS is signed out there, as gh is; a push asks to
-  run outside it. The rule is by name: a copy of a helper under another name still reads the Keychain, which only
-  refusing the Keychain's service would stop (a signed-out command's rules do; for the rest it would stop signing with
-  a certificate).
+  run outside it. The rule is by name: a copy of a helper under another name still reads the Keychain. In a filtered
+  project (untrusted, or its network off) and in a trial the Keychain's services are refused too, which stops that
+  (39 §3); a trusted project's commands keep them, to sign with a certificate.
 - Piopio's own data, sign-ins, credential files, SSH private keys and the Keychain tool are hidden (39 §1).
 - Nothing confined starts a program outside the sandbox: only a short list of system services answers a confined
   command (users, logging, preferences, certificates, DNS, Xcode's), so LaunchServices (`open`), Apple Events,

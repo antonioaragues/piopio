@@ -30,6 +30,8 @@ In every mode it asks before the most dangerous things, such as using administra
 
 A folder that came from someone else can contain instructions that run on your Mac. So when you open or download one, Piopio limits it: its commands reach only the usual download sites, GitHub and the sites you allow.
 
+Its commands can’t use your Keychain either, so no saved password or certificate is within their reach. If something needs one, such as signing an app for your iPhone, Piopio asks you first.
+
 Press **Trust Project** once you know what’s inside. Claude Code, Codex, Antigravity and **Full auto** need a trusted project.
 
 ## When it asks

@@ -251,6 +251,30 @@ test("a confined command's failure says what stopped it: signed out of GitHub, a
 
 describe.skipIf(process.platform !== "darwin")("a filtered network (docs/spec/39)", () => {
 	const servers: Server[] = [];
+	// Readiness review 2026-12-28: a copy of git's Keychain helper under another name read what it had saved.
+	test("a filtered project's commands can't reach the Keychain under any name; Node is told not to ask it", () => {
+		const helper = join(spawnSync("git", ["--exec-path"], { encoding: "utf8" }).stdout.trim(), "git-credential-osxkeychain");
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "pio-kc-")));
+		const ask = (filtered: boolean) => {
+			const command = `cp '${helper}' ./h && printf 'protocol=https\\nhost=piopio-test.invalid\\n\\n' | ./h get; echo exit=$?`;
+			return spawnSync("/bin/sh", ["-c", confine(command, sandboxProfile(project, { filtered }), "/bin/sh")], { cwd: project, encoding: "utf8" });
+		};
+		if (existsSync(helper)) {
+			// Nothing saved for this address: the Keychain answers "none" where it's reachable, and refuses here.
+			expect(ask(false).stdout.trim()).toBe("exit=0");
+			const refused = ask(true);
+			expect(refused.stdout.trim()).not.toBe("exit=0");
+			expect(refused.stderr).toContain("-50");
+		}
+		expect(seatbeltProfile(sandboxRoots(project), undefined, undefined, true)).toContain('(deny mach-lookup (global-name "com.apple.SecurityServer")');
+		expect(seatbeltProfile(sandboxRoots(project))).not.toContain("SecurityServer\") (global-name \"com.apple.securityd.xpc\"))");
+		const env = spawnSync("/bin/sh", ["-c", confine("echo $NODE_USE_SYSTEM_CA", sandboxProfile(project, { filtered: true }), "/bin/sh")], { cwd: project, encoding: "utf8", env: { ...process.env, NODE_USE_SYSTEM_CA: "1" } });
+		expect(env.stdout.trim()).toBe("0");
+		// The agent's note: only where the Keychain is out of reach.
+		expect(sandboxHint("Apple Development: no identity found", true)).toMatch(/can't use the Keychain/);
+		expect(sandboxHint("Apple Development: no identity found")).toBeUndefined();
+	});
+
 	test("nothing outside this Mac answers, a server on it does, and tools are pointed at the proxy", async () => {
 		const server = createServer((_req, res) => res.end("local"));
 		await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
