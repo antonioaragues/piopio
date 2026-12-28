@@ -9,6 +9,8 @@ struct HooksCard: View {
     let engine: EngineController
     /// A project's folder; nil for yours (every project).
     var project: String?
+    /// Off where the page's own title says Hooks (a project's settings): New hook goes under the list.
+    var titled = true
     @State private var hooks: [HookInfo] = []
     @State private var claude: [HooksResult.Claude] = []
     @State private var editing: HookEditTarget?
@@ -19,12 +21,11 @@ struct HooksCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CardTitle(title: project == nil ? "Your hooks" : "Hooks") {
-                Button("New hook") { editing = HookEditTarget(info: nil) }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
-            }
+            if titled { CardTitle(title: project == nil ? "Your hooks" : "Hooks") { newHook } }
             if let project, !claude.isEmpty { importBanner(project) }
-            ListCard {
+            if !titled, mine.isEmpty {
+                FinePrint("None yet. A hook runs a command every time, at the moment you pick: after an edit, before a command, when Piopio finishes.")
+            } else { ListCard {
                 if mine.isEmpty {
                     Text(project == nil ? "None yet. A hook runs a command every time, at the moment you pick: after an edit, before a command, when Piopio finishes." : "None yet. A project's hooks travel with it, in .pi/extensions.")
                         .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -34,12 +35,13 @@ struct HooksCard: View {
                     row(hook)
                     if i < mine.count - 1 { RowDivider() }
                 }
-            }
+            } }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).padding(.top, 6) }
             FinePrint(project == nil
                       ? "Saved in ~/.pi/agent/extensions as small pi extensions, so the pi CLI runs them too. They run on this Mac with your permissions."
                       : "Saved in this project's .pi/extensions. They run only while the project is trusted.")
                 .padding(.top, 10)
+            if !titled { newHook.padding(.top, 14) }
         }
         .task {
             await load()
@@ -61,6 +63,11 @@ struct HooksCard: View {
                 trashed: { editing = nil; undoing = $0; Task { await load() } }
         }
         .undoesTrash($undoing, engine: engine, restored: load)
+    }
+
+    private var newHook: some View {
+        Button("New hook") { editing = HookEditTarget(info: nil) }
+            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
     }
 
     private func row(_ hook: HookInfo) -> some View {

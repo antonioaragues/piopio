@@ -73,3 +73,5 @@ The answer comes back to the same conversation.
 Every new project has two files Piopio reads in each conversation. `AGENTS.md` is for how you want things done, and `NOTES.md` is for what’s worth remembering. You can edit both, or ask Piopio to:
 
 > Remember that prices on this website always include tax.
+
+To edit them yourself, right-click the project in the sidebar, choose **Project Settings…** and open **Instructions** or **Memory**. They save as you type.

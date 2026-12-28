@@ -79,12 +79,22 @@ struct SettingsView: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Rows go between hairlines with no box around them, their text in line with the page's (a project's settings).
+    @Entry var flatRows = false
+}
+
 /// Rows inside a card list, separated by hairlines.
 struct ListCard<Content: View>: View {
+    @Environment(\.flatRows) private var flat
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(spacing: 0) { content }
-            .settingsRows()
+        if flat {
+            // Rows pad 14 for the box they'd be in.
+            VStack(spacing: 0) { content }.padding(.horizontal, -14)
+        } else {
+            VStack(spacing: 0) { content }.settingsRows()
+        }
     }
 }
 

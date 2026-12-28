@@ -3,34 +3,55 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// A project's settings (docs/spec/18 §19, design docs/design/project-settings): a sheet, opened from the settings
-// button on the project's sidebar row, its context menu, or "Write them" on a new project's page. There's no project
-// page: the row folds its conversations, + starts one.
+// A project's settings (docs/spec/18 §19 CF51, design docs/design/project-settings/index.html): a sheet, opened from the
+// settings button on the project's sidebar row, its context menu, or "Write them" on a new project's page. There's no
+// project page: the row folds its conversations, + starts one.
 //
-// The sheet has Folders (its own and linked ones), Instructions (AGENTS.md) and Memory (NOTES.md), How it works
-// (permissions for new conversations) and Automations. Changes apply as
-// they're made; Done closes. Instructions and Memory are edited in the sheet itself or in your editor.
+// Its sections are listed on the left, as in Settings, one on the right at a time: General (permissions for new
+// conversations, pull request news, folders), Instructions (AGENTS.md) and Memory (NOTES.md) in their editors, Code (the
+// check and the worktree scripts), Permissions, Hooks and Automations. Changes apply as they're made; Done closes.
 
 extension Notification.Name {
-    /// Opens a project's settings. Object: the project's id, or "<id>|instructions" / "<id>|memory" to open that file.
+    /// Opens a project's settings. Object: the project's id, or "<id>|<section>" ("|memory", "|permissions") to open there.
     static let projectSettings = Notification.Name("piopio.projectSettings")
+}
+
+/// The sections of a project's settings, in the order they're listed.
+enum ProjectSection: String, CaseIterable, Identifiable {
+    case general, instructions, memory, code, permissions, hooks, automations
+
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+
+    var symbol: String {
+        switch self {
+        case .general: "slider.horizontal.3"
+        case .instructions: "doc.text"
+        case .memory: "brain"
+        case .code: "chevron.left.forwardslash.chevron.right"
+        case .permissions: "checkmark.shield"
+        case .hooks: "bolt"
+        case .automations: "clock.arrow.circlepath"
+        }
+    }
+
+    /// The file this section edits, if it is one.
+    var file: ProjectFile? { ProjectFile(rawValue: rawValue) }
 }
 
 /// What the settings sheet opens on.
 struct ProjectSheet: Identifiable {
     let projectId: String
-    var file: ProjectFile?
-    /// "permissions": the sheet opens scrolled to its Permissions (Settings › Permissions › a project).
-    var focus: String?
+    var section: ProjectSection
     var id: String { projectId }
 
-    /// "<project id>", "<id>|instructions" or "|memory" (that file's editor), or "<id>|permissions".
+    /// "<project id>" or "<id>|<section>".
     init?(note object: Any?) {
         guard let raw = object as? String else { return nil }
         let parts = raw.split(separator: "|", maxSplits: 1).map(String.init)
-        projectId = parts[0]
-        file = parts.count > 1 ? ProjectFile(rawValue: parts[1]) : nil
-        focus = parts.count > 1 && file == nil ? parts[1] : nil
+        guard let id = parts.first else { return nil }
+        projectId = id
+        section = parts.count > 1 ? ProjectSection(rawValue: parts[1]) ?? .general : .general
     }
 }
 
@@ -39,21 +60,16 @@ enum ProjectFile: String {
     case instructions, memory
 
     var title: String { self == .instructions ? "Instructions" : "Memory" }
-    var symbol: String { self == .instructions ? "doc.text" : "brain" }
 
     func name(_ project: ProjectInfo) -> String { self == .instructions ? (project.contextFile ?? "AGENTS.md") : "NOTES.md" }
     func url(_ project: ProjectInfo) -> URL { URL(fileURLWithPath: project.path).appendingPathComponent(name(project)) }
     func starter(_ project: ProjectInfo) -> String { self == .instructions ? "# \(project.name)\n\n" : "# Notes\n\n" }
 
-    var about: String {
-        self == .instructions ? "What every conversation here is told" : "What its conversations keep for each other"
-    }
-
-    func hint(_ project: ProjectInfo) -> String {
-        switch self {
-        case .instructions: "What every conversation in \(project.name) is told before it starts: what it's about, what matters, how to answer."
-        case .memory: "Every conversation in \(project.name) reads this, and adds a line when something should be kept. Edit freely: it's your file."
-        }
+    /// What the empty file says in its editor.
+    var placeholder: String {
+        self == .instructions
+            ? "Nothing yet. Write what every conversation here should know before it starts: what it's about, what matters, how to answer."
+            : "Nothing yet. Conversations add a line here when something should be kept, and you can write too."
     }
 
     /// How much of NOTES.md each turn reads (runtimes/build.ts, MAX_NOTES).
@@ -72,7 +88,9 @@ struct ProjectSettingsSheet: View {
     let sheet: ProjectSheet
     @Binding var item: SidebarItem
     let close: () -> Void
-    @State private var file: ProjectFile?
+    @State private var section: ProjectSection
+    /// The files opened here: kept while the sheet is up, so going to another section never drops what you typed.
+    @State private var drafts: [ProjectFile: ProjectFileDraft] = [:]
     @State private var error: String?
     @State private var dropping = false
     @State private var confirmRemove = false
@@ -82,7 +100,7 @@ struct ProjectSettingsSheet: View {
         self.sheet = sheet
         _item = item
         self.close = close
-        _file = State(initialValue: sheet.file)
+        _section = State(initialValue: sheet.section)
     }
 
     private var project: ProjectInfo? { engine.projects.first { $0.id == sheet.projectId } }
@@ -90,12 +108,7 @@ struct ProjectSettingsSheet: View {
     var body: some View {
         Group {
             if let project {
-                if let file {
-                    ProjectFileEditor(project: project, file: file) { self.file = nil }
-                        .frame(width: 760, height: 620)
-                } else {
-                    settings(project).frame(width: 600, height: 620)
-                }
+                settings(project).frame(width: 780, height: 560)
             } else {
                 VStack(spacing: 12) {
                     Text("This project is gone.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
@@ -108,63 +121,46 @@ struct ProjectSettingsSheet: View {
     }
 
     private func settings(_ project: ProjectInfo) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "folder").font(.system(size: 14)).foregroundStyle(Color.dsFg2)
-                    .frame(width: 32, height: 32)
-                    .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(project.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                    Text(Self.tilde(project.path)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)]) }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-            }
-            .padding(.horizontal, 20).padding(.vertical, 14)
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            // Boxed sections, as in Settings (docs/spec/45): the project's every setting is here (SA1).
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        folders(project)
-                        files(project)
-                        how(project)
-                        permissions(project).id("permissions")
-                        VStack(alignment: .leading, spacing: 0) {
-                            CardTitle("Automations")
-                            ProjectAutomationsLink(engine: engine, project: project)
-                                .padding(.horizontal, 14).padding(.vertical, 12)
-                                .settingsRows()
-                        }
-                        if project.branch != nil, engine.factoriesOn {
-                            VStack(alignment: .leading, spacing: 0) {
-                                CardTitle("Factories")
-                                ProjectFactoriesLink(engine: engine, project: project)
-                                    .padding(.horizontal, 14).padding(.vertical, 12)
-                                    .settingsRows()
-                            }
-                        }
+        HStack(spacing: 0) {
+            index(project)
+            Rectangle().fill(Color.dsLine).frame(width: 0.5)
+            VStack(spacing: 0) {
+                if let file = section.file {
+                    if let draft = drafts[file] {
+                        ProjectFileEditor(project: project, file: file, draft: draft).id(file)
+                    } else {
+                        Color.clear.onAppear { drafts[file] = ProjectFileDraft(url: file.url(project)) }
                     }
-                    .padding(20)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            Text(section.title).font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                            page(project)
+                        }
+                        .padding(.horizontal, 28).padding(.vertical, 20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .id(section)
+                    // Rows between hairlines, with no box around them (the design's).
+                    .environment(\.flatRows, true)
                 }
-                .task {
-                    guard sheet.focus == "permissions" else { return }
-                    try? await Task.sleep(for: .milliseconds(250))
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("permissions", anchor: .top) }
+                Rectangle().fill(Color.dsLine).frame(height: 0.5)
+                HStack(spacing: 14) {
+                    if let file = section.file, let draft = drafts[file] {
+                        ProjectFileStatus(file: file, draft: draft)
+                    } else {
+                        if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2) }
+                        Spacer()
+                    }
+                    // Return types in a file, so there it's ⌘↩.
+                    Button("Done", action: finish).buttonStyle(PillStyle(kind: .primary))
+                        .keyboardShortcut(section.file == nil ? .defaultAction : KeyboardShortcut(.return, modifiers: .command))
                 }
+                .padding(.horizontal, 20).padding(.vertical, 12)
             }
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            HStack(spacing: 14) {
-                Button("Remove from Piopio…") { confirmRemove = true }
-                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg3)
-                if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2) }
-                Spacer()
-                Button("Done", action: close).buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
         }
-        .onExitCommand(perform: close)
+        .onExitCommand(perform: finish)
         .alert("Remove “\(project.name)” from Piopio?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) {
                 close()
@@ -177,40 +173,166 @@ struct ProjectSettingsSheet: View {
         }
     }
 
+    /// Saves and closes; a file that changed under your edits is shown instead, to choose what to keep.
+    private func finish() {
+        drafts.values.forEach { $0.saveNow() }
+        if let file = drafts.first(where: { $0.value.conflict != nil })?.key, let there = ProjectSection(rawValue: file.rawValue) {
+            section = there
+        } else {
+            close()
+        }
+    }
+
+    /// The project's name, where it is, and the sections.
+    private func index(_ project: ProjectInfo) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(project.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.path)]) } label: {
+                    Text(Self.tilde(project.path)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Reveal in Finder: \(project.path)")
+                .accessibilityLabel("Reveal in Finder")
+            }
+            .padding(.horizontal, 8).padding(.bottom, 14)
+            ForEach(ProjectSection.allCases) { s in
+                Button { section = s } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: s.symbol).font(.system(size: 12)).foregroundStyle(section == s ? Color.dsFg : Color.dsFg2).frame(width: 18)
+                        Text(s.title).font(.system(size: 13)).foregroundStyle(section == s ? Color.dsFg : Color.dsFg2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).frame(height: 29)
+                    .background(section == s ? Color.dsAccentSoft : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(section == s ? .isSelected : [])
+            }
+            Spacer()
+            Button("Remove from Piopio…") { confirmRemove = true }
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                .padding(.horizontal, 8)
+        }
+        .padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 18)
+        .frame(width: 204)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color.dsSide)
+    }
+
+    @ViewBuilder private func page(_ project: ProjectInfo) -> some View {
+        switch section {
+        case .general:
+            conversations(project)
+            folders(project)
+        case .instructions, .memory: EmptyView()
+        case .code: code(project)
+        case .permissions: permissions(project)
+        // Its .pi/extensions hooks (PAR6), run once it's trusted; Claude Code's offered for import.
+        case .hooks: HooksCard(engine: engine, project: project.path, titled: false)
+        case .automations:
+            ProjectAutomationsLink(engine: engine, project: project)
+            if project.branch != nil, engine.factoriesOn {
+                VStack(alignment: .leading, spacing: 6) {
+                    heading("Factories")
+                    ProjectFactoriesLink(engine: engine, project: project)
+                }
+            }
+        }
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2).accessibilityAddTraits(.isHeader)
+    }
+
+    /// A row's choice: its value as text, its options in a menu.
+    private func choice<Content: View>(_ value: String, @ViewBuilder _ options: () -> Content) -> some View {
+        Menu(content: options) { Text(value).font(.system(size: 13)) }
+            .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
+    }
+
+    /// An option in that menu, ticked when it's the one.
+    private func option(_ title: String, _ detail: String? = nil, on: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+            if let detail { Text(detail) }
+        }
+    }
+
     static func tilde(_ path: String) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
     }
 
+    // MARK: General
+
+    private func conversations(_ project: ProjectInfo) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            heading("Conversations")
+            ListCard {
+                SettingRow(title: "New conversations start in", subtitle: project.approvalMode.line.prefix(1).uppercased() + project.approvalMode.line.dropFirst()) {
+                    choice(project.approvalMode.title) {
+                        ForEach(ApprovalMode.allCases) { m in
+                            let locked = m == .fullAuto && !project.allowsFullAccess
+                            option(m.title, locked ? project.fullAccessLocked : m.summary, on: m == project.approvalMode) {
+                                Task { await engine.setApprovalMode(m, for: project); await engine.loadProjects() }
+                            }
+                            .disabled(locked)
+                        }
+                    }
+                }
+                // What a conversation hears about its pull request (docs/spec/17 §5).
+                SettingRow(title: "Pull request news", subtitle: "Comments, failing checks and merges", last: true) {
+                    let now = project.prEvents ?? .tell
+                    choice(Self.prTitle(now)) {
+                        ForEach([PrEvents.tell, .act, .off], id: \.self) { v in
+                            option(Self.prTitle(v), on: v == now) { Task { await engine.setPrEvents(v, for: project) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static func prTitle(_ events: PrEvents) -> String {
+        switch events {
+        case .tell: "Tell me"
+        case .act: "The conversation works on it"
+        case .off: "Only in the conversation's panel"
+        }
+    }
+
     // MARK: Folders
 
     private func folders(_ project: ProjectInfo) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CardTitle("Folders", detail: "Every conversation here can use them; @ finds their files")
-            VStack(alignment: .leading, spacing: 0) {
-            folderRow(name: project.name, path: project.path, symbol: "folder", access: "Its own")
-            ForEach(project.folders ?? [], id: \.path) { f in
-                RowDivider(inset: 39)
-                folderRow(name: URL(fileURLWithPath: f.path).lastPathComponent, path: f.path, symbol: "link",
-                          access: f.missing == true ? "Missing" : f.edit ? "Can edit" : "Read only", linked: f, project: project)
-            }
-            RowDivider(inset: 14)
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 2) {
+            heading("Folders its conversations can use")
+            ListCard {
+                folderRow(name: project.name, path: project.path, symbol: "folder", access: "Its own")
+                ForEach(project.folders ?? [], id: \.path) { f in
+                    RowDivider(inset: 14)
+                    folderRow(name: URL(fileURLWithPath: f.path).lastPathComponent, path: f.path, symbol: "link",
+                              access: f.missing == true ? "Missing" : f.edit ? "Can edit" : "Read only", linked: f, project: project)
+                }
+                RowDivider(inset: 14)
                 Button { addFolders(project) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus").font(.system(size: 10, weight: .semibold))
-                        Text("Add folder…")
+                    HStack(spacing: 9) {
+                        Image(systemName: "plus").font(.system(size: 11, weight: .medium)).frame(width: 16)
+                        Text("Add folder…").font(.system(size: 13))
+                        Spacer(minLength: 0)
                     }
-                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).contentShape(Rectangle())
+                    .foregroundStyle(Color.dsFg2).padding(.horizontal, 14).frame(minHeight: 40).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Text("or drop folders here").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                .help("Or drop folders here")
             }
-            .padding(.horizontal, 14).frame(minHeight: 38)
+            .overlay {
+                RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).fill(dropping ? Color.accentColor.opacity(0.08) : .clear)
+                    .strokeBorder(dropping ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1)
+                    .padding(.horizontal, -14).allowsHitTesting(false)
             }
-            .settingsRows()
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).fill(dropping ? Color.accentColor.opacity(0.08) : .clear).allowsHitTesting(false))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(dropping ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1))
         }
         .dropDestination(for: URL.self) { urls, _ in
             link(urls, project)
@@ -280,96 +402,18 @@ struct ProjectSettingsSheet: View {
         }
     }
 
-    // MARK: Instructions and Memory
+    // MARK: Code
 
-    private func files(_ project: ProjectInfo) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CardTitle("Instructions and memory")
+    /// Project scripts (docs/spec/52 PJ1): the check, Setup in each new worktree, Archive before one goes.
+    @ViewBuilder private func code(_ project: ProjectInfo) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            heading("While it works")
+            ListCard { CheckAfterEditsRow(engine: engine, project: project) }
+        }
+        VStack(alignment: .leading, spacing: 2) {
+            heading("Worktrees")
             ListCard {
-                fileRow(.instructions, project)
-                RowDivider(inset: 42)
-                fileRow(.memory, project)
-            }
-        }
-    }
-
-    private func fileRow(_ kind: ProjectFile, _ project: ProjectInfo) -> some View {
-        let url = kind.url(project)
-        let text = try? String(contentsOf: url, encoding: .utf8)
-        // The whole row edits it here; the arrow, a button of its own over the row, opens it in your editor.
-        return Button { file = kind } label: { HStack(spacing: 10) {
-            Image(systemName: kind.symbol).font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(kind.title).font(.system(size: 13))
-                    Text(kind.name(project)).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg3)
-                }
-                Text(Self.detail(kind, text)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            Color.clear.frame(width: 26, height: 26)
-            Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .contentShape(Rectangle()) }
-        .buttonStyle(HoverRowStyle())
-        .help("Edit \(kind.name(project)) here")
-        .overlay(alignment: .trailing) {
-            Button {
-                if !FileManager.default.fileExists(atPath: url.path) { try? kind.starter(project).write(to: url, atomically: true, encoding: .utf8) }
-                openInEditor(url)
-            } label: { Image(systemName: "arrow.up.forward.square").font(.system(size: 13)) }
-                .buttonStyle(IconButtonStyle(size: 26))
-                .help("Open in \(Editor.preferred?.name ?? "its default app")")
-                .accessibilityLabel("Open \(kind.name(project)) in \(Editor.preferred?.name ?? "its default app")")
-                .padding(.trailing, 30)
-        }
-    }
-
-    /// "What every conversation here is told · “A PhD thesis…”", or "· 12 lines, all read every turn" for memory.
-    static func detail(_ kind: ProjectFile, _ text: String?) -> String {
-        guard let text, let first = ProjectFileEditor.firstLine(text) else { return "\(kind.about) · none yet" }
-        switch kind {
-        case .instructions:
-            return "\(kind.about) · “\(first)”"
-        case .memory:
-            let lines = ProjectFileEditor.lineCount(text)
-            let read = text.count <= ProjectFile.memoryLimit ? "all read every turn" : "only the start is read every turn"
-            return "\(kind.about) · \(lines) line\(lines == 1 ? "" : "s"), \(read)"
-        }
-    }
-
-    // MARK: How it works
-
-    private func how(_ project: ProjectInfo) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            CardTitle("How it works")
-            ListCard {
-                SettingRow(title: "New conversations start in", subtitle: project.approvalMode.line) {
-                    Menu {
-                        ForEach(ApprovalMode.allCases) { m in
-                            let locked = m == .fullAuto && !project.allowsFullAccess
-                            Button { Task { await engine.setApprovalMode(m, for: project); await engine.loadProjects() } } label: {
-                                if m == project.approvalMode { Label(m.title, systemImage: "checkmark") } else { Text(m.title) }
-                                Text(locked ? project.fullAccessLocked : m.summary)
-                            }
-                            .disabled(locked)
-                        }
-                    } label: { Text(project.approvalMode.title).font(.system(size: 13)) }
-                        .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
-                }
-                // What a conversation hears about its pull request (docs/spec/17 §5).
-                SettingRow(title: "Pull request news", subtitle: "New comments, failing checks and merges on a conversation's pull request") {
-                    Picker("", selection: Binding(get: { project.prEvents ?? .tell }, set: { v in Task { await engine.setPrEvents(v, for: project) } })) {
-                        Text("Tell me").tag(PrEvents.tell)
-                        Text("The conversation works on it").tag(PrEvents.act)
-                        Text("Only in the conversation's panel").tag(PrEvents.off)
-                    }
-                    .labelsHidden().fixedSize()
-                }
-                // Project scripts (docs/spec/52 PJ1): Setup in each new worktree, the check, Archive before one goes.
                 ProjectScriptRow(engine: engine, project: project, kind: .setup)
-                CheckAfterEditsRow(engine: engine, project: project, last: false)
                 ProjectScriptRow(engine: engine, project: project, kind: .archive)
             }
         }
@@ -377,57 +421,53 @@ struct ProjectSettingsSheet: View {
 
     // MARK: Permissions
 
-    /// Trust, the commands' network, the always-allowed rules and the project's hooks (docs/spec/45 SA1: they were in
-    /// Settings › Approvals › the project; Settings › Permissions now opens this sheet here).
-    private func permissions(_ project: ProjectInfo) -> some View {
-        VStack(alignment: .leading, spacing: 22) {
-            VStack(alignment: .leading, spacing: 0) {
-                CardTitle("Permissions")
-                ListCard {
-                    if project.trustMatters || project.trust != .undecided {
-                        SettingRow(title: "Trust this project", subtitle: Self.trustSubtitle(project)) {
-                            Picker("", selection: Binding(get: { project.trust }, set: { value in
-                                if value != .undecided { Task { await engine.setTrust(value == .trusted, for: project) } }
-                            })) {
-                                Text("Trusted").tag(ProjectInfo.Trust.trusted)
-                                Text("Not trusted").tag(ProjectInfo.Trust.untrusted)
-                                if project.trust == .undecided { Text("Not decided").tag(ProjectInfo.Trust.undecided) }
-                            }
-                            .labelsHidden()
-                            .accessibilityLabel("Trust this project")
-                            .fixedSize()
-                        }
+    /// Trust, the commands' network and the always-allowed rules (docs/spec/45 SA1).
+    @ViewBuilder private func permissions(_ project: ProjectInfo) -> some View {
+        ListCard {
+            if project.trustMatters || project.trust != .undecided {
+                SettingRow(title: "Trust this project", subtitle: Self.trustSubtitle(project)) {
+                    choice(project.trust == .trusted ? "Trusted" : project.trust == .untrusted ? "Not trusted" : "Not decided") {
+                        option("Trusted", on: project.trust == .trusted) { Task { await engine.setTrust(true, for: project) } }
+                        option("Not trusted", on: project.trust == .untrusted) { Task { await engine.setTrust(false, for: project) } }
                     }
-                    // docs/spec/39: Filtered for a project you added or cloned until you trust it; Off only by hand.
-                    SettingRow(title: "Commands' network", subtitle: Self.networkSubtitle(project.network ?? .open), last: true) {
-                        NeutralSegmented(selection: Binding(get: { project.network ?? .open }, set: { value in Task { await engine.setNetwork(value, for: project) } }), options: [(.open, "Open"), (.filtered, "Filtered"), (.off, "Off")])
-                        .accessibilityLabel("Commands' network")
-                        .fixedSize()
-                    }
+                    .accessibilityLabel("Trust this project")
                 }
             }
-            VStack(alignment: .leading, spacing: 0) {
-                CardTitle("Always allowed", detail: project.rules.isEmpty ? nil : "\(project.rules.count)")
-                if project.rules.isEmpty {
-                    FinePrint("Nothing yet. “Always for …” on an approval card adds a rule here.")
-                } else {
-                    ListCard {
-                        ForEach(project.rules) { rule in
-                            SettingRow(title: rule.pattern, subtitle: Self.ruleKind(rule.kind), last: rule.id == project.rules.last?.id) {
-                                Button { Task { await engine.removeRule(rule, from: project) } } label: {
-                                    Image(systemName: "minus.circle.fill").foregroundStyle(Color.dsFg3)
-                                }
-                                .buttonStyle(.plain)
-                                .help("Remove this rule: it will ask again")
-                                .accessibilityLabel("Remove \(rule.pattern)")
-                            }
-                        }
-                    }
-                }
+            // docs/spec/39: Filtered for a project you added or cloned until you trust it; Off only by hand.
+            SettingRow(title: "Commands' network", subtitle: Self.networkSubtitle(project.network ?? .open), last: true) {
+                NeutralSegmented(selection: Binding(get: { project.network ?? .open }, set: { value in Task { await engine.setNetwork(value, for: project) } }), options: [(.open, "Open"), (.filtered, "Filtered"), (.off, "Off")])
+                    .accessibilityLabel("Commands' network")
+                    .fixedSize()
             }
-            // Its .pi/extensions hooks (PAR6), run once it's trusted; Claude Code's offered for import.
-            HooksCard(engine: engine, project: project.path)
         }
+        VStack(alignment: .leading, spacing: 2) {
+            heading("Always allowed")
+            if project.rules.isEmpty {
+                FinePrint("Nothing yet. “Always for …” on an approval card adds a rule here.").padding(.top, 4)
+            } else {
+                ListCard {
+                    ForEach(project.rules) { rule in
+                        ruleRow(rule, project)
+                        if rule.id != project.rules.last?.id { RowDivider(inset: 14) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func ruleRow(_ rule: ApprovalRule, _ project: ProjectInfo) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rule.pattern).font(.system(size: 12.5, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(Self.ruleKind(rule.kind)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            }
+            Spacer(minLength: 16)
+            Button("Remove") { Task { await engine.removeRule(rule, from: project) } }
+                .buttonStyle(ChipStyle())
+                .help("Remove this rule: it will ask again")
+                .accessibilityLabel("Remove \(rule.pattern)")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
     static func ruleKind(_ kind: ApprovalRuleKind) -> String {
@@ -579,154 +619,35 @@ struct ProjectScriptRow: View {
 
 // MARK: The editor
 
-/// AGENTS.md or NOTES.md, edited in the sheet (design docs/design/project-settings/editing.html). Plain markdown in a
-/// monospaced font. It saves half a second after you stop typing and when you go back; Undo all puts back what was
-/// there when it opened. While it's open the file is watched: with nothing typed it reloads, and with your edits pending
-/// a bar offers to combine them with the new lines (conversations add lines to memory) or to keep yours.
-struct ProjectFileEditor: View {
-    let project: ProjectInfo
-    let file: ProjectFile
-    let back: () -> Void
-    @State private var text = ""
+/// AGENTS.md or NOTES.md while the sheet is open. It saves half a second after you stop typing and when you leave; the
+/// file is made by its first words, never by looking at it. A change on disk reloads it with nothing typed; with your
+/// edits pending it's a `conflict`, to combine them with the new lines (conversations add lines to memory) or keep yours.
+@MainActor @Observable final class ProjectFileDraft {
+    let url: URL
+    var text: String
     /// The file as last read or written here.
-    @State private var base = ""
-    /// The file when the editor opened (Undo all).
-    @State private var original = ""
+    private(set) var base: String
+    /// The file when it was opened (Undo all).
+    let original: String
     /// What's on disk when it changed under your edits.
-    @State private var conflict: String?
-    @State private var status = "Saved"
-    @State private var saveTask: Task<Void, Never>?
-    @State private var loaded = false
+    private(set) var conflict: String?
+    private(set) var status = ""
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
 
-    private var url: URL { file.url(project) }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button(action: finish) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
-                        Text(project.name)
-                    }
-                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Back to \(project.name)'s settings")
-                Text(file.title).font(.system(size: 15, weight: .semibold))
-                Text(file.name(project)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg3)
-                Spacer()
-                Button {
-                    saveNow()
-                    openInEditor(url)
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.up.forward.square").font(.system(size: 12))
-                        Text("Open in \(Editor.preferred?.name ?? "default app")")
-                    }
-                    .font(.system(size: 12))
-                }
-                .buttonStyle(ChipStyle())
-                .keyboardShortcut("o", modifiers: .command)
-            }
-            .padding(.horizontal, 20).frame(height: 56)
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            if let conflict { conflictBar(conflict) } else {
-                HStack(spacing: 8) {
-                    Image(systemName: "info.circle").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                    Text(file.hint(project)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 20).padding(.vertical, 10)
-            }
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            TextEditor(text: $text)
-                .font(.system(size: 13.5, design: .monospaced))
-                .lineSpacing(4)
-                .scrollContentBackground(.hidden)
-                .padding(.horizontal, 18).padding(.vertical, 12)
-                .accessibilityLabel(file.title)
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            HStack(spacing: 14) {
-                Text(status).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                Spacer()
-                if file == .memory { meter }
-                Button("Undo all") { text = original }
-                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(text == original ? Color.dsFg3 : Color.dsFg2)
-                    .disabled(text == original)
-                    .help("Put back what was there when you opened it")
-                Button("Done", action: finish).buttonStyle(PillStyle(kind: .primary))
-                    .keyboardShortcut(.return, modifiers: .command)
-            }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-        }
-        .onExitCommand(perform: finish)
-        .onAppear(perform: load)
-        .onChange(of: text) { _, _ in if loaded { scheduleSave() } }
-        .onDisappear { saveNow() }
-        .task {
-            // Watch the file: conversations add to memory, and you may have it open elsewhere.
-            for await _ in FileWatch.changes([url]) { poll() }
-        }
-    }
-
-    /// "12 lines · 410 of ~6,000 characters read every turn", and a 3 pt bar; amber past the limit.
-    private var meter: some View {
-        let count = text.count
-        let over = count > ProjectFile.memoryLimit
-        let lines = Self.lineCount(text)
-        return HStack(spacing: 8) {
-            Text("\(lines) line\(lines == 1 ? "" : "s") · \(count.formatted()) of ~\(ProjectFile.memoryLimit.formatted()) characters read every turn\(over ? "; the end isn't read" : "")")
-                .font(.system(size: 12)).foregroundStyle(over ? Color.dsWarn : Color.dsFg2)
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.dsChip)
-                    Capsule().fill(over ? Color.dsWarn : Color.dsFg2).frame(width: g.size.width * min(1, Double(count) / Double(ProjectFile.memoryLimit)))
-                }
-            }
-            .frame(width: 80, height: 3)
-        }
-        .help("Each turn reads the first ~\(ProjectFile.memoryLimit.formatted()) characters; the rest stays in the file.")
-    }
-
-    private func conflictBar(_ disk: String) -> some View {
-        let merged = LineMerge.merge(base: base, theirs: disk, mine: text)
-        return HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 12))
-            Text("\(file.name(project)) changed while you were editing (a conversation, or another app).").font(.system(size: 12))
-            Spacer(minLength: 8)
-            if let merged {
-                Button("Use theirs and mine") { resolve(with: merged, disk: disk) }.buttonStyle(PillStyle(compact: true))
-            } else {
-                Button("Reload") { base = disk; conflict = nil; text = disk; status = "Saved" }.buttonStyle(PillStyle(compact: true))
-            }
-            Button("Keep mine") { resolve(with: text, disk: disk) }.buttonStyle(PillStyle(compact: true))
-        }
-        .foregroundStyle(Color.dsWarn)
-        .padding(.horizontal, 20).padding(.vertical, 9)
-        .background(Color.dsWarn.opacity(0.1))
-    }
-
-    private func resolve(with result: String, disk: String) {
-        base = disk
-        conflict = nil
-        text = result
-        saveNow()
-    }
-
-    // MARK: Files
-
-    private func read() -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
-
-    private func load() {
-        if !FileManager.default.fileExists(atPath: url.path) { try? file.starter(project).write(to: url, atomically: true, encoding: .utf8) }
-        let now = read()
+    init(url: URL) {
+        self.url = url
+        let now = Self.read(url)
         text = now
         base = now
         original = now
-        DispatchQueue.main.async { loaded = true }
     }
 
-    private func scheduleSave() {
+    private static func read(_ url: URL) -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "" }
+
+    /// The two sides put together, when their lines don't clash.
+    var merged: String? { conflict.flatMap { LineMerge.merge(base: base, theirs: $0, mine: text) } }
+
+    func scheduleSave() {
         guard conflict == nil, text != base else { return }
         status = "Saving…"
         saveTask?.cancel()
@@ -737,12 +658,15 @@ struct ProjectFileEditor: View {
         }
     }
 
-    private func saveNow() {
+    func saveNow() {
         saveTask?.cancel()
         guard conflict == nil else { return }
-        guard text != base else { status = "Saved"; return }
-        let disk = read()
-        guard disk == base else { conflict = disk; status = "Not saved: the file changed"; return }
+        guard text != base else {
+            if !status.isEmpty { status = "Saved" }
+            return
+        }
+        let disk = Self.read(url)
+        guard disk == base else { return clash(disk) }
         do {
             try text.write(to: url, atomically: true, encoding: .utf8)
             base = text
@@ -752,34 +676,143 @@ struct ProjectFileEditor: View {
         }
     }
 
-    private func poll() {
-        guard loaded, conflict == nil else { return }
-        let disk = read()
+    func poll() {
+        guard conflict == nil else { return }
+        let disk = Self.read(url)
         guard disk != base else { return }
         if text == base {
             base = disk
             text = disk
         } else {
-            conflict = disk
-            status = "Not saved: the file changed"
+            clash(disk)
         }
     }
 
-    private func finish() {
+    func reload() {
+        guard let disk = conflict else { return }
+        base = disk
+        text = disk
+        conflict = nil
+        status = "Saved"
+    }
+
+    func keep(_ result: String) {
+        guard let disk = conflict else { return }
+        base = disk
+        conflict = nil
+        text = result
         saveNow()
-        if conflict == nil { back() }
     }
 
-    /// The first line with words, past the title and HTML comments.
-    static func firstLine(_ text: String) -> String? {
-        let clean = text.replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: "", options: .regularExpression)
-        let line = clean.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty && !$0.hasPrefix("# ") }
-        return line.map { String($0.prefix(120)) }
+    private func clash(_ disk: String) {
+        conflict = disk
+        status = "Not saved: the file changed"
+    }
+}
+
+/// The file as a section of the sheet: plain markdown in a monospaced font.
+struct ProjectFileEditor: View {
+    let project: ProjectInfo
+    let file: ProjectFile
+    @Bindable var draft: ProjectFileDraft
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(file.title).font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(file.name(project)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg2)
+                Spacer()
+                Button(action: open) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.up.forward.square").font(.system(size: 12))
+                        Text("Open in \(Editor.preferred?.name ?? "default app")")
+                    }
+                }
+                .buttonStyle(ChipStyle())
+                .keyboardShortcut("o", modifiers: .command)
+            }
+            .padding(.leading, 28).padding(.trailing, 22).padding(.top, 20).padding(.bottom, 12)
+            if draft.conflict != nil { conflictBar }
+            TextEditor(text: $draft.text)
+                .font(.system(size: 12.5, design: .monospaced))
+                .lineSpacing(4)
+                .scrollContentBackground(.hidden)
+                .accessibilityLabel(file.title)
+                .overlay(alignment: .topLeading) {
+                    if draft.text.isEmpty {
+                        Text(file.placeholder).font(.system(size: 12.5, design: .monospaced)).lineSpacing(4).foregroundStyle(Color.dsFg3)
+                            .padding(.horizontal, 5).allowsHitTesting(false)
+                    }
+                }
+                .padding(.leading, 23).padding(.trailing, 8).padding(.vertical, 6)
+        }
+        .onAppear { draft.poll() }
+        .onChange(of: draft.text) { draft.scheduleSave() }
+        .onDisappear { draft.saveNow() }
+        .task {
+            // Watch the file: conversations add to memory, and you may have it open elsewhere.
+            for await _ in FileWatch.changes([draft.url]) { draft.poll() }
+        }
     }
 
-    /// Lines with words, not counting headings.
-    static func lineCount(_ text: String) -> Int {
-        text.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !$0.hasPrefix("#") }.count
+    private func open() {
+        draft.saveNow()
+        guard draft.conflict == nil else { return }
+        if !FileManager.default.fileExists(atPath: draft.url.path) { try? file.starter(project).write(to: draft.url, atomically: true, encoding: .utf8) }
+        openInEditor(draft.url)
+    }
+
+    private var conflictBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 12))
+            Text("\(file.name(project)) changed while you were editing.").font(.system(size: 12))
+                .help("A conversation changed it, or another app")
+            Spacer(minLength: 8)
+            if let merged = draft.merged {
+                Button("Use theirs and mine") { draft.keep(merged) }.buttonStyle(PillStyle(compact: true))
+            } else {
+                Button("Reload") { draft.reload() }.buttonStyle(PillStyle(compact: true))
+            }
+            Button("Keep mine") { draft.keep(draft.text) }.buttonStyle(PillStyle(compact: true))
+        }
+        .foregroundStyle(Color.dsWarn)
+        .padding(.horizontal, 28).padding(.vertical, 9)
+        .background(Color.dsWarn.opacity(0.1))
+    }
+}
+
+/// The file's half of the sheet's foot: whether it's saved, how much of memory is read, Undo all.
+struct ProjectFileStatus: View {
+    let file: ProjectFile
+    let draft: ProjectFileDraft
+
+    var body: some View {
+        Text(draft.status).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+        Spacer()
+        if file == .memory, !draft.text.isEmpty { meter }
+        if draft.text != draft.original {
+            Button("Undo all") { draft.text = draft.original }
+                .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                .help("Put back what was there when you opened it")
+        }
+    }
+
+    /// "410 of ~6,000 characters read every turn", and a 3 pt bar; amber past the limit.
+    private var meter: some View {
+        let count = draft.text.count
+        let over = count > ProjectFile.memoryLimit
+        return HStack(spacing: 8) {
+            Text("\(count.formatted()) of ~\(ProjectFile.memoryLimit.formatted()) characters\(over ? ": the end isn't read" : " read every turn")")
+                .font(.system(size: 12)).foregroundStyle(over ? Color.dsWarn : Color.dsFg2).fixedSize()
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.dsChip)
+                    Capsule().fill(over ? Color.dsWarn : Color.dsFg2).frame(width: g.size.width * min(1, Double(count) / Double(ProjectFile.memoryLimit)))
+                }
+            }
+            .frame(width: 60, height: 3)
+        }
+        .help("Each turn reads the first ~\(ProjectFile.memoryLimit.formatted()) characters; the rest stays in the file.")
     }
 }
 

@@ -107,7 +107,7 @@ session you can open, the parent's approval mode, its cost on the parent, at mos
   agent answers. A run that only read, or a failed edit, runs nothing.
 - **DG2 What.** The project's own check, not a language server: its `typecheck` / `type-check` / `check:types` /
   `check` script (with its package manager), `tsc --noEmit` when the project has TypeScript installed, `cargo check`,
-  `go vet`, `pyright` or `mypy`. In the project's settings sheet, under How it works (18 CF22; decided 2026-11-24:
+  `go vet`, `pyright` or `mypy`. In the project's settings sheet, under Code (18 CF51; decided 2026-11-24:
   there is no project page, 18 CF21), **Check after edits**: Automatic (what was detected), a command of the user's, or
   Off. A conversation in Read only edits nothing, so it never runs there; review sessions don't run it.
 - **DG3 Feedback.** The problems the agent's changes brought in go back, with a line or two of context, at most 60

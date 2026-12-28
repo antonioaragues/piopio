@@ -231,7 +231,7 @@ you're on its page, a job's or one of their conversations. A station's conversat
 A folded project keeps the small glyph after its name, and its dot counts the factory's jobs. A draft has no row there.
 The phone has no page for jobs yet, so it still lists their conversations.
 
-The project's settings sheet shows "2 factories work here ›" and **New factory** with the project chosen.
+The project's settings sheet, under Automations, shows "2 factories work here ›" and **New factory** with the project chosen.
 
 **All factories** (built with FA-0b, redrawn 2026-12-26: [docs/design/sections](../design/sections/README.md)): a title,
 what's going on across every line with today's spend against the sum of their daily limits ("1 needs you · 2 working ·

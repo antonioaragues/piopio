@@ -112,7 +112,7 @@ struct FactoryTrialSheet: View {
                 Task {
                     // This sheet goes first: a window shows one at a time.
                     try? await Task.sleep(for: .milliseconds(400))
-                    NotificationCenter.default.post(name: .projectSettings, object: factory.project)
+                    NotificationCenter.default.post(name: .projectSettings, object: factory.project + "|permissions")
                 }
             }
             .buttonStyle(.link).font(.system(size: 12))
