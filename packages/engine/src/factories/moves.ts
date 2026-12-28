@@ -264,7 +264,8 @@ export class FactoryMoves {
 		const at = new Date().toISOString();
 		const label = last ? last.sources?.github?.label : f.sources?.github?.label;
 		const schedule = (last ?? f).sources?.schedule;
-		if (known) this.factories.store.setQueue(id, known.queue);
+		// A job of an initiative that was under way there is lost with it (SF50).
+		if (known) this.factories.store.setQueue(id, known.queue.filter((i) => !i.part || this.factories.store.job(i.part.of)));
 		if (known?.scenarios) {
 			const next = Math.max(this.factories.store.scenarios(id).next, ...known.scenarios.map((s) => Number(s.id.slice(1)) + 1));
 			this.factories.store.setScenarios(id, { next, list: known.scenarios });

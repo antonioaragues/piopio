@@ -188,7 +188,7 @@ On [your own server](server.md) a factory takes issues and works with your Mac c
 
 1. Open the factory, then **Setup**. Beside **This Mac, while it’s awake**, press **Move…**.
 2. Read what goes, and solve what’s missing there: signing your server in to GitHub, trusting the project, or another model for a step whose own is only on your Mac.
-3. If jobs are under way, wait for them to finish or cancel them. While it waits, the factory takes nothing new.
+3. If jobs are under way, wait for them to finish or cancel them. While it waits, the factory takes nothing new. An [initiative](#take-on-something-bigger) counts until it ends, with all its jobs.
 4. Press **Move to Your Server**.
 
 Your server gets the project and runs its check first. If the check can’t work there, because it needs Xcode for example, the factory stays on your Mac and says why. Until your server has taken over, **Don’t Move** leaves everything as it was.

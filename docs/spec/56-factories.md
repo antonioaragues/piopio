@@ -988,7 +988,11 @@ doesn't run on a server. How it will is in §17.
   makes one job more, told what failed with its output, and the final check runs again after it.
 - **Tested** with a whole initiative on a real engine and a pretend GitHub: five jobs, the independent ones at once, the last one
   merged with the base broken by someone else, a job to fix it, and the end only once the whole passes.
-- **Not yet:** a plan written by a real model, and an initiative on your server.
+- **On your server too** (SF42): it's planned, done and checked whole there, in the workshop, with its page and its questions on your
+  Mac. A factory doesn't move with an initiative halfway: asked to wait, it goes on until the whole ends, starting the jobs it has
+  left, and then goes with all of them. Start Again on This Mac loses the one under way there, and a job of it left in the queue.
+  A server from before them writes one brief, as it did.
+- **Not yet:** a plan written by a real model.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

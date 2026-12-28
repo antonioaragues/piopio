@@ -46,15 +46,17 @@ export async function githubAt(origin: string) {
 				prs.push({ head: o.head, base: o.base, draft: o.draft, merged: false });
 				return send(pr(prs.length));
 			}
-			if (at === "GET /pulls/1") return send(pr(1));
-			if (at === "PUT /pulls/1/merge") {
-				if ((JSON.parse(body) as { sha: string }).sha !== there("rev-parse", prs[0]!.head)) return send({ message: "Head branch was modified" }, 409);
-				there("merge", "-q", "--no-ff", "-m", "Merge 1", prs[0]!.head);
-				prs[0]!.merged = true;
+			const [, n, merging] = /^(?:GET|PUT) \/pulls\/(\d+)(\/merge)?$/.exec(at) ?? [];
+			if (n && !merging && req.method === "GET") return send(pr(Number(n)));
+			if (n && merging && req.method === "PUT") {
+				const p = prs[Number(n) - 1]!;
+				if ((JSON.parse(body) as { sha: string }).sha !== there("rev-parse", p.head)) return send({ message: "Head branch was modified" }, 409);
+				there("merge", "-q", "--no-ff", "-m", `Merge ${n}`, p.head);
+				p.merged = true;
 				return send({ merged: true, sha: there("rev-parse", "trunk") });
 			}
 			if (url.pathname === "/graphql") {
-				prs[0]!.draft = false;
+				prs[Number(/"n(\d+)"/.exec(body)![1]) - 1]!.draft = false;
 				return send({ data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } });
 			}
 			if (at === "GET ") return send({});
