@@ -26,7 +26,7 @@ import { lookAt } from "./look.js";
 import { nextOf, scheduleOf, type ScheduleDraft } from "./schedule.js";
 import { threeInARow } from "./failures.js";
 import { sameFiles, type SameFiles } from "./same-files.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type InitiativePart, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type InitiativePart, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type Preset, type QueueItem, type Station } from "./model.js";
 import { partState, partText, type PartsOf, type PartState } from "./initiatives.js";
 import { ISSUE_TO_PR, lineIssues, partsFor, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
@@ -60,6 +60,8 @@ export type FactoryChange = {
 	/** Per station: its runtime and output cap. A station left out keeps its binding. */
 	bind?: Binding[];
 	keepAwake?: boolean;
+	/** When it asks you, for new jobs (SF51). */
+	preset?: Preset;
 	/** What to look at closely before a merge (SF44), whole. */
 	look?: LookAt;
 	/** One station's instructions. A built-in playbook is copied to your library first (SF2). */
@@ -255,6 +257,10 @@ export class Factories {
 		}
 		if (change.limits) next.limits = withLimits(f.limits, change.limits);
 		if (change.keepAwake !== undefined) next.keepAwake = change.keepAwake;
+		if (change.preset !== undefined) {
+			if (change.preset === "lights_out") throw new EngineError("INVALID", "A factory can't merge by itself yet: it asks you before the merge.");
+			next.preset = change.preset;
+		}
 		if (change.look) next.look = lookAt(change.look);
 		if (change.github !== undefined) {
 			const { github: _g, ...others } = f.sources ?? {};
@@ -409,6 +415,16 @@ export class Factories {
 	}
 
 	// ── Holds: it goes on by itself (SF16) ──
+
+	/** You say its merge was undone by hand, or that it wasn't (SF52). What the base's log shows isn't yours to take back. */
+	setReverted(jobId: string, reverted: boolean): Job {
+		const job = this.job(jobId);
+		if (job.status !== "shipped" || job.trial) throw new EngineError("INVALID", "Only a job that shipped can be marked as reverted.");
+		if (reverted ? job.reverted : !job.reverted) return job;
+		if (!reverted && !job.reverted!.byYou) throw new EngineError("INVALID", "Its branch's history says it was reverted.");
+		const { reverted: _r, ...rest } = job;
+		return this.saveJob(reverted ? { ...rest, reverted: { at: this.now(), byYou: true } } : rest);
+	}
 
 	/** What GitHub shows of its base branch while it fails; nothing once it passes, which also ends a Start Anyway. */
 	setMain(id: string, failing: Omit<MainFailing, "anyway"> | undefined): void {

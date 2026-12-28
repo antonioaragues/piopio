@@ -304,8 +304,8 @@ struct FactoryLineView: View {
                     }
             }
             if count == 0 {
-                Text(factory.state == .stopped || factory.hold != nil ? "Empty. Add a change below: it waits here until the line goes on." : "Empty. Add a change below: the line takes it at once, writes a brief and asks you before anything changes.")
-                    .font(.system(size: 13)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
+                Text(factory.state == .stopped || factory.hold != nil ? "Empty. Add a change below: it waits here until the line goes on." : "Empty. Add a change below: the line takes it at once\(factory.preset == .supervised ? ", writes a brief and asks you before anything changes" : " and asks you before it merges").")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             FactoryQueueField(engine: engine, factory: factory, error: $error)
                 .padding(.top, 4)

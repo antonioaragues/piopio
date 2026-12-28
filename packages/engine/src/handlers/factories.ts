@@ -16,6 +16,7 @@ import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
 import { jobFiles, type Pack } from "../factories/arrivals.js";
+import { figures } from "../factories/figures.js";
 import { roomFor } from "../factories/move-host.js";
 import { serverOnly } from "./sessions.js";
 
@@ -29,7 +30,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
 			const factory = f().get(p.id);
-			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), scenarios: f().scenarios(p.id), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
+			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), scenarios: f().scenarios(p.id), figures: figures(f().jobs(p.id), Date.now()), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
 		},
 		"factories.create": async (params, _call) => {
 			const p = params as Params<"factories.create">;
@@ -59,6 +60,11 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			return { job: jobView(f().get(p.id), job, engine) } satisfies Result<"factories.trial">;
 		},
 		"factories.trial.changed": async (params, _call) => ({ changed: await engine.factoryIntake.changed((params as Params<"factories.trial.changed">).id) }) satisfies Result<"factories.trial.changed">,
+		"factories.reverted": async (params, _call) => {
+			const p = params as Params<"factories.reverted">;
+			const job = f().setReverted(p.job, p.reverted);
+			return { job: jobView(f().get(job.factory), job, engine) } satisfies Result<"factories.reverted">;
+		},
 		"factories.discard": async (params, _call) => {
 			// A trial of it that's still there stops first, and its worktree goes.
 			await engine.factoryRunner.discardDraft((params as Params<"factories.discard">).id);
@@ -390,7 +396,7 @@ function initiativeView(job: Job, engine: Engine): FactoryJob["initiative"] {
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
-	const { config, touches: _t, failure: _f, gathered: _g, initiative: _i, oneJob: _o, ...rest } = job;
+	const { config, touches: _t, failure: _f, gathered: _g, initiative: _i, oneJob: _o, corrections: _c, ...rest } = job;
 	const initiative = initiativeView(job, engine);
 	const parent = job.item.part && engine.factories.store.job(job.item.part.of);
 	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...issueView(o.item.issue), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));

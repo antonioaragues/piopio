@@ -16,6 +16,8 @@ struct FactoryJobPage: View {
     @State private var job: FactoryJob?
     @State private var missing = false
     @State private var brief: FactoryBrief?
+    /// The brief you hadn't read, folded at Ship.
+    @State private var briefHidden = false
     /// The note waiting for you (SF45).
     @State private var note: String?
     @State private var reading: FactoryReading?
@@ -473,6 +475,16 @@ struct FactoryJobPage: View {
                     Spacer()
                     if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 }
+                // Hands-off, and it asks all the same (SF51).
+                if let because = gate.because, !because.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Why it asks you about this one").font(.system(size: 13, weight: .semibold))
+                        ForEach(because, id: \.self) { Text($0).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .foregroundStyle(Color.dsFg)
+                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
                 if let brief { FactoryBriefBody(brief: brief) } else { ProgressView().controlSize(.small) }
                 answers {
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
@@ -706,6 +718,28 @@ struct FactoryJobPage: View {
         ForEach(same, id: \.job) { s in SameFilesRow(same: s) { item = .factoryJob(s.job) } }
     }
 
+    private func unreadBrief(_ brief: FactoryBrief) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("You haven't read its brief").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button(briefHidden ? "Show" : "Hide") { withAnimation(.snappy(duration: 0.18)) { briefHidden.toggle() } }.buttonStyle(.link).font(.system(size: 13))
+            }
+            if !briefHidden {
+                if !brief.changes.isEmpty {
+                    Text("What changes").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Text(Inline.attributed(brief.changes)).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                if !brief.wontDo.isEmpty {
+                    Text("Won't do").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Text(Inline.attributed(brief.wontDo)).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
     private func shipCard(_ job: FactoryJob, _ station: FactoryStation) -> some View {
         card {
             HStack(alignment: .firstTextBaseline) {
@@ -721,6 +755,8 @@ struct FactoryJobPage: View {
                     Button("View Changes") { openDiff(job, title: "The job's changes") }.buttonStyle(.link).font(.system(size: 13))
                 }
             }
+            // The factory approved it (SF51): what it set out to do, before what shows it did.
+            if job.brief?.byItself == true, let brief { unreadBrief(brief) }
             // Another job changes the same files (SF23).
             if let same = job.sameFiles { sameFiles(same) }
             // 1. What's worth a closer look (SF44), and the existing tests the job changed (SF9).

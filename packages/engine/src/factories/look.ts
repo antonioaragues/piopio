@@ -82,6 +82,25 @@ export function dependencies(path: string, text: string): string[] | undefined {
 /** Whether a path of yours names this file: itself, or a folder it's in. */
 const names = (yours: string, path: string) => path === yours.replace(/\/$/, "") || path.startsWith(yours.endsWith("/") ? yours : `${yours}/`);
 
+/** A brief names folders too, and may write one without its slash, or as `db/**`: what's in it is what it touches. */
+const inside = (path: string) => {
+	const plain = path.replace(/\/?\*.*$/, "/").replace(/^\/$/, "");
+	return plain.endsWith("/") ? [`${plain}x`] : base(plain).includes(".", 1) ? [plain] : [plain, `${plain}/x`];
+};
+
+/** Of the paths a job says it will change, what a mistake makes expensive (SF51): `closerLook`'s rules that need no diff. */
+export function delicate(paths: readonly string[], at: LookAt): { what: "ci" | "agents" | "data" | "key" | "yours"; paths: string[] }[] {
+	const either = (test: (path: string) => boolean) => paths.filter((p) => inside(p).some(test));
+	const holds = (p: string, what: string) => names(p.replace(/\/?\*.*$/, ""), what);
+	return [
+		{ what: "ci" as const, paths: paths.filter((p) => inside(p).some(isCi) || holds(p, ".github/workflows")) },
+		{ what: "agents" as const, paths: either(isForAgents) },
+		{ what: "data" as const, paths: either(isStoredData) },
+		{ what: "key" as const, paths: either(isKey) },
+		{ what: "yours" as const, paths: paths.filter((p) => at.paths.some((y) => inside(p).some((i) => names(y, i)) || holds(p, y.replace(/\/$/, "")))) },
+	].filter((r) => r.paths.length);
+}
+
 /**
  * What's worth a closer look in these files. `read`: a file's text on the base and on the job's commit, empty where it
  * isn't there; asked only for manifests.

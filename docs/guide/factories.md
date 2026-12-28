@@ -59,7 +59,7 @@ Any factory can start the same work every day, weekday, week or month:
 1. On **Setup**, under **Where work comes from**, turn on **On a schedule**.
 2. Pick when, write what to do and press **Done**. Then press **Save**.
 
-It goes into the queue like anything you add, so you still approve its brief. If the last one is still under way, that time is skipped. If your Mac was asleep, it starts when it wakes, once. **Intake** says when the next one comes.
+It goes into the queue like anything you add, so it asks you like any other. If the last one is still under way, that time is skipped. If your Mac was asleep, it starts when it wakes, once. **Intake** says when the next one comes.
 
 ## Send it what an automation finds
 
@@ -70,7 +70,7 @@ An [automation](agents.md#make-an-automation) can look for work and a factory ca
 
 Each run that finds something becomes one item, and a run with nothing to report adds none. The item waits in **Intake** until you press **Accept**. **Open the Run** shows how it was found.
 
-If an automation starts at a time, **Start without asking** puts what it finds straight into the queue. You still approve the brief. One that starts with an email, a file or a URL reads what others send, so what it finds always waits for your Accept.
+If an automation starts at a time, **Start without asking** puts what it finds straight into the queue. The factory still asks you about the brief, unless it’s [Hands-off](#let-it-start-without-asking). One that starts with an email, a file or a URL reads what others send, so what it finds always waits for your Accept.
 
 Automations run on your Mac, so a factory on your server can’t take from them.
 
@@ -170,6 +170,28 @@ Scenarios are kept in Piopio, never in the repository. If the factory [moves to 
 **Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.
 
 A factory that's on also has a row in its project, in the sidebar, marked with a package. It says how many jobs are being worked on, and its yellow number how many wait for you. Press it to open the factory.
+
+## Let it start without asking
+
+A factory asks you twice for each job: about the brief, and before the merge. You can keep only the second one.
+
+1. Open the factory and then **Setup**. Under **When it asks you**, choose **Hands-off**.
+2. Press **Save**. Jobs that had already started go on as they were.
+
+The factory approves its own briefs from then on. It still asks you about one when:
+
+- something critical has no command that proves it, or no test will show the bug
+- it doesn't say which files it will change, or it will change CI, stored data, agents’ instructions, a file that may hold a key, or one of the paths you set under **Worth a closer look**
+- it needs an answer, or the work is too big for one job
+- someone outside the repository wrote it
+
+When the job is ready to merge, its page starts with the brief you haven't read. Nothing merges without you. To go back, choose **Supervised**.
+
+## See how it did
+
+**History** starts with the last 4 weeks beside the 4 before: how many jobs shipped, your time and the cost for each one, how many were right first time, and how many were reverted. Right first time means that nothing sent the job back, neither a step, CI nor you. Below it says why jobs went back, and what didn’t ship and what that cost.
+
+A job says **Reverted** when its merge is undone on GitHub within a week, with GitHub's **Revert** button or `git revert`. If you undid it another way, right-click the job and choose **Mark as Reverted**.
 
 ## Read a job's conversations
 

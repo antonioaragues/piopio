@@ -154,6 +154,12 @@ extension EngineController {
         await loadFactories()
     }
 
+    /// You say its merge was undone by hand, or that it wasn't (SF52).
+    func markFactoryJob(_ job: String, reverted: Bool) async throws {
+        _ = try await connected().call("factories.reverted", FactoriesRevertedParams(job: job, reverted: reverted), as: FactoriesRevertedResult.self)
+        await loadFactories()
+    }
+
     /// Marks a test as not covered here (it can't run in the sandbox, or it's broken on the base); nil takes the mark away.
     func markFactoryTest(_ id: String, test: String, why: FactoriesNotCoveredParams.Why?, note: String? = nil) async throws {
         _ = try await connected().call("factories.notCovered", FactoriesNotCoveredParams(id: id, test: test, why: why, note: note), as: FactoriesNotCoveredResult.self)

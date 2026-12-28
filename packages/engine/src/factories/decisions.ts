@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import type { Decision, DecisionAnswer } from "@piopio/protocol";
 import type { DecisionSource } from "../decisions.js";
-import { parseBrief } from "./brief.js";
+import { parseBrief, part } from "./brief.js";
 import { lookLine } from "./look.js";
 import { fixerOf, isRequirement, issueName, type Factory, type Gate, type Job } from "./model.js";
 import { sameFilesLine } from "./same-files.js";
@@ -88,7 +88,7 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 	const brief = factories.readFile(job, "job.md") ?? "";
 	if (gate.kind === "plan") return { type: "text", body: [...(gate.problems ?? []).map((p) => `! ${p}`), ...(gate.problems?.length ? [""] : []), brief.trim()].join("\n") };
 	if (gate.kind === "part") return { type: "text", body: partWords(factories, job, gate) };
-	if (gate.kind === "brief") return { type: "text", body: brief.trim() };
+	if (gate.kind === "brief") return { type: "text", body: [...(gate.because?.length ? ["It asks you about this one:", ...gate.because.map((b) => `! ${b}`), ""] : []), brief.trim()].join("\n") };
 	if (gate.kind === "note") return { type: "text", body: noteOf(factories, job, gate) };
 	// An outsider's issue, fenced: you read it before any model does (SF5).
 	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside ${job.item.issue.tracker ? "your workspace" : "the repository"} left out` : ""}` };
@@ -97,6 +97,7 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 	if (gate.kind === "ship" || gate.kind === "returns_used" || gate.kind === "trial" || gate.kind === "whole") {
 		const requirements = parseBrief(brief).requirements;
 		const lines: string[] = [];
+		if (job.brief?.byItself) lines.push("You haven't read its brief: the factory approved it.", part(brief, /^what changes/i) ?? "", "");
 		if (job.testsChanged.length) lines.push(`Changed ${job.testsChanged.length === 1 ? "1 existing test" : `${job.testsChanged.length} existing tests`}: ${job.testsChanged.join(", ")}`);
 		if (job.look?.reasons.length) lines.push(`Worth a closer look: ${lookLine(job.look)}`);
 		const commit = job.evidence[0]?.commit;

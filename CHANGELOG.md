@@ -53,7 +53,7 @@ menus, then checks the result before it answers. It asks before using each app, 
 - **Factories**, experimental: a line that takes a brief, a GitHub issue or an issue from Linear or Jira to a draft pull request, with its checks, a
   budget and your yes at each gate. You merge. Three work by themselves once a week: they update
   dependencies, write the tests that are missing and keep the documentation current, and any factory can have a schedule or take what your
-  automations find. Add, move and take out its steps to make the line yours. Keep scenarios, checks that the agents writing the code never see, to catch a change made only to pass its own test. Ask for something big and it plans several jobs, does the independent ones at once and ends only when the whole works. It waits by itself
+  automations find. Add, move and take out its steps to make the line yours. Keep scenarios, checks that the agents writing the code never see, to catch a change made only to pass its own test. Ask for something big and it plans several jobs, does the independent ones at once and ends only when the whole works. Once you trust it, choose Hands-off and it asks you only before the merge, unless there's a reason to ask earlier. History says how the last four weeks went, with your time per job and any merge that was reverted. It waits by itself
   when your main branch fails, the day's budget is spent or a plan runs out, and stops if three jobs fail alike. Move one to your own server and it works with your Mac closed.
 - **A coordinator for a project:** right-click the project and choose Add Coordinator…. Ask for everything in that one
   conversation: it starts a thread for each piece of work and follows them. Threads, beside it, has what needs you, what's

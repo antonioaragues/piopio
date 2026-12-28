@@ -897,6 +897,7 @@ export class Engine {
 				void this.factoryModels.refresh().catch(failed);
 				void this.factoryRunner.watchMain().catch(failed);
 				void this.factoryRunner.watchFiles().catch(failed);
+				void this.factoryRunner.watchReverts().catch(failed);
 				this.factoryWriteBack.lookAll();
 			};
 			look();

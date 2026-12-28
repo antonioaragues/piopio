@@ -368,10 +368,11 @@ struct FactoryLineSheet: View {
     }
 }
 
-/// "Asks you", on a step of the line.
+/// "Asks you", on a step of the line; "May ask", on the brief of one that's Hands-off (SF51).
 struct FactoryAsksChip: View {
+    var words = "Asks you"
     var body: some View {
-        Text("Asks you").font(.system(size: 12)).foregroundStyle(Color.accentColor)
+        Text(words).font(.system(size: 12)).foregroundStyle(Color.accentColor)
             .padding(.horizontal, 7).frame(height: 20)
             .background(Color.dsAccentSoft, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .fixedSize()

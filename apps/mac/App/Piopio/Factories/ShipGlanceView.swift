@@ -36,6 +36,10 @@ struct ShipGlanceView<Plain: View>: View {
         let glance = ShipGlance(job.evidence)
         return VStack(alignment: .leading, spacing: 0) {
             Rows {
+                // The factory approved it (SF51).
+                if job.brief?.byItself == true, let brief {
+                    row(.unverified, "You haven't read its brief", action: ("Read It", { reading = FactoryReading(title: "The brief", text: brief.text, markdown: true) })) { Text.withCode(brief.changes).foregroundStyle(Color.dsFg) }
+                }
                 ForEach(job.sameFiles ?? [], id: \.job) { s in SameFilesRow(same: s, quiet: Color.dsWaitingText) { item = .factoryJob(s.job) }.padding(.vertical, 10) }
                 if let hold = job.mainFailing { row(.unverified, FactoryWords.cantMerge(hold)) { Text(FactoryWords.mergeWhen).font(.system(size: 12)).foregroundStyle(Color.dsWaitingText) } }
                 // What Implement answered last: it may be the brief's check that's wrong.

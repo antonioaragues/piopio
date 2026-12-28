@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Decision, Factory, FactoryJob, FactoryMoveReview } from "@piopio/protocol";
+import type { Decision, Factory, FactoryFigures, FactoryJob, FactoryMoveReview } from "@piopio/protocol";
 import { afterEach, expect, test } from "vitest";
 import { gitThrough } from "../src/git.js";
 import { FrontDoor } from "../src/host/front-door.js";
@@ -398,6 +398,8 @@ test("an initiative is planned, done and checked whole on the server, and comes 
 	const merged: string[] = [];
 	await expect
 		.poll(async () => {
+			// Once it's back, the server forgets it: there's nothing left to ask there.
+			if (!s.there.engine.factories.store.find(s.id)) return (await s.get()).factory.place;
 			await s.there.engine.factoryRunner.watchPullRequests();
 			for (const j of jobs().filter((j) => j.item.part && j.gate)) {
 				const answer = ["approve", "merge", "update_merge"].find((a) => j.gate!.answers.includes(a))!;
@@ -417,6 +419,40 @@ test("an initiative is planned, done and checked whole on the server, and comes 
 	expect((await c.call<{ text?: string }>("factories.file", { job: whole.id, name: "job.md" })).text).toContain("## Jobs");
 	await c.call("factories.stop", { id: s.id });
 }, 120_000);
+
+test("Hands-off works there too, and a merge undone on GitHub shows on the Mac with the figures (SF51–SF53)", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	await c.call("factories.update", { id: s.id, preset: "hands_off" });
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	expect((await s.get()).factory.preset).toBe("hands_off");
+
+	const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai");
+	const answer = (context: unknown) => {
+		const text = JSON.stringify(context);
+		if (text.includes("Write the brief for this item")) return fauxAssistantMessage("## What changes\nA feature.\n\n## Done when\n1. **critical** It's there. Check: `test -f feature.txt`\n\n## Touches\n- `feature.txt`");
+		if (text.includes("Review the job's diff")) return fauxAssistantMessage("Nothing blocking.\nVerdict: ship");
+		return text.includes("toolResult") ? fauxAssistantMessage("Done.") : fauxAssistantMessage([fauxToolCall("bash", { command: "echo on > feature.txt; git add -A && git commit -qm feature" })], { stopReason: "toolUse" });
+	};
+	s.there.engine.hub.faux!.setResponses(Array.from({ length: 20 }, () => answer) as never);
+	await c.call("factories.resume", { id: s.id });
+	const job = () => s.there.engine.factories.jobs(s.id)[0];
+	await expect.poll(async () => (await s.there.engine.factoryRunner.watchPullRequests(), job()?.gate?.kind), { timeout: 30_000 }).toBe("ship");
+	const shown = (await c.call<{ job: FactoryJob }>("factories.job", { id: job()!.id })).job;
+	expect(shown.brief).toMatchObject({ byItself: true });
+	await c.call("factories.gate", { job: shown.id, gate: shown.gate!.id, answer: "merge", head: shown.gate!.head! });
+
+	const { there } = s.there.github;
+	there("reset", "-q", "--hard");
+	there("revert", "--no-edit", "-m", "1", "trunk");
+	await s.there.engine.factoryRunner.watchReverts();
+	const got = await c.call<{ jobs: FactoryJob[]; figures?: FactoryFigures }>("factories.get", { id: s.id });
+	expect(got.jobs[0]).toMatchObject({ status: "shipped", reverted: { sha: there("rev-parse", "trunk") } });
+	expect(got.figures!.now).toMatchObject({ ended: 1, shipped: 1, firstTime: 1, reverted: 1 });
+	await expect(c.call("factories.reverted", { job: shown.id, reverted: false })).rejects.toThrow("history says");
+	await c.call("factories.stop", { id: s.id });
+}, 60_000);
 
 test("a queued job of an initiative that was lost with its server doesn't start here", async () => {
 	const s = await both();

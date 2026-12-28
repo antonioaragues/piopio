@@ -140,7 +140,7 @@ code hosts other than GitHub.
 
 | ID | Decision | When |
 |---|---|---|
-| SF15 | **Gates and presets.** The first versions are **Supervised**: Specify and Ship ask, and their gates can't be lowered; the rest go on their own. **Hands-off** (only Ship asks) comes later. **Lights out** (nothing asks, the factory merges) comes last, off until you turn it on for one factory, after it has **10 merged jobs with no revert** (an open question how many), and checked for **every job**: the project is trusted (47 G3); the default branch requires checks, read from branch protection *and* rulesets, which need an admin's token (when GitHub answers 403, Lights out isn't available and says why); every critical requirement has passing evidence; the review found nothing to send back or tell you; the diff touches none of the always-ask paths (CI workflows, `AGENTS.md`, `REVIEW.md`, the playbook, migrations, key-like files, new dependencies, and yours); the day's budget isn't spent. A job that misses one falls back to Hands-off with the reason. It runs on a server, or on this Mac with **Keep this Mac awake** (52 PH3). Nothing is ever pushed to the default branch. | Supervised FA-0a; Hands-off FA-4; Lights out FA-5b |
+| SF15 | **Gates and presets.** The first versions are **Supervised**: Specify and Ship ask, and their gates can't be lowered; the rest go on their own. **Hands-off** (only Ship asks, unless there's a reason: SF51) is yours to choose. **Lights out** (nothing asks, the factory merges) comes last, off until you turn it on for one factory, after it has **10 merged jobs with no revert** (an open question how many), and checked for **every job**: the project is trusted (47 G3); the default branch requires checks, read from branch protection *and* rulesets, which need an admin's token (when GitHub answers 403, Lights out isn't available and says why); every critical requirement has passing evidence; the review found nothing to send back or tell you; the diff touches none of the always-ask paths (CI workflows, `AGENTS.md`, `REVIEW.md`, the playbook, migrations, key-like files, new dependencies, and yours); the day's budget isn't spent. A job that misses one falls back to Hands-off with the reason. It runs on a server, or on this Mac with **Keep this Mac awake** (52 PH3). Nothing is ever pushed to the default branch. | Supervised FA-0a; Hands-off FA-4; Lights out FA-5b |
 | SF16 | **Stop the line.** A factory is *draft*, *active* or *stopped*. **Stop the line** blocks new work *and every write to the remote* at once, CI fixes included; steps in flight pause at their next safe boundary, and the card shows the reason, the paused jobs and anything already sent. **Resume** checks limits and trust again first. **Cancel job** stops one job and keeps its evidence. **It also stops by itself** when three jobs in a row fail at the same station with the same error, and waits for **Resume**: the jobs under way finish, and none new starts. **It goes on hold, and goes on by itself** (confirmed by the user on 2026-12-28, with the mockups; before, these stopped it too) while main's head is red (from GitHub's check runs on it, not a local run), when the day's budget is spent, and when a plan hits its limit (52 B). With main red, jobs under way go on but nothing merges; **Start Anyway** lets jobs start and merge until main passes again, for the one that fixes it. With the budget or the plan out, jobs wait where they are. The stop is one notice on Home, never one per job; a hold is only on the factory's page. | FA-0a; automatic stops FA-1 |
 | SF17 | **Limits that hold before spending.** Jobs at once (1 in FA-0a, then 2), a budget per job ($3) and per local day ($15), editable before activation, with the next reset shown. Every **model request** on API credits is capped (16k output by default, per station) and **reserved** before it's sent: its input plus the capped output at the model's price, against the job's, the day's and Piopio's monthly budget (34 OV3, which holds factories like automations at 100%). When it ends, the reservation is settled at the real cost. Reservations are written down and reconciled after a restart. A model whose price is known to be $0 (local, free) runs without one; a model on credits with **no known price** doesn't run, and the card names it. A request on a plan reserves no dollars; its ceiling is SF28's. A job that spent its budget waits; a spent day puts the line on hold until midnight, or until you raise the limit (SF16). Jobs waiting for you or for CI release their place. Every request is a ledger row of kind `factory` (34). | One job at a time FA-0a; parallel jobs and reservations kept on disk FA-0b |
 | SF18 | **Where it runs.** On this Mac, saying "runs while this Mac is awake" as automations do, with Keep this Mac awake (52 PH3) as an option; later in your cloud, on a Piopio Server (33) or Build machines in Cloudflare (30 K7), moved with Move to your cloud (55), with coding agents only on a server. Gates reach you on Home's Waiting on you, notifications and the phone (57, SF29). | This Mac FA-0a; cloud FA-5a |
@@ -173,6 +173,9 @@ code hosts other than GitHub.
 | SF25 | **The line learns into the places that already exist** (26 CL7), with no store of its own. A nightly Look back per factory (46) reads each job's signals (your edits to briefs, returns, merges you refused, pull request comments, reverts) and proposes, on one Learn card with its sources: lessons about the project for `NOTES.md`; changes to how the work is made for the playbook; rules for `REVIEW.md` (49); and, when you corrected the same thing in several jobs, **a permanent regression test** for it, as a new item. Nothing changes without your Save. A revert of a factory merge within 7 days is an **escape**: it proposes the scenario that would have caught it, and a Lights out factory falls back to Hands-off. | FA-4 |
 | SF26 | **Initiatives.** An item can be big ("Sign-up and sign-in"): its Specify station writes the initiative's own requirements and splits it into jobs with **dependencies** (the data model before the sign-up API; the screens' design before the screens; the integration after both). Jobs with nothing left to wait for run, within the jobs at once; each is an ordinary job with its own brief, evidence and pull request. When they've merged, an integration job proves the initiative's requirements on the integrated product, and the initiative closes **only when those pass** ("a person can sign up and sign in"), even if every pull request merged before. You approve the split as you approve a brief. It's 32's `/parallel` for a factory: that splits one conversation's task; this splits an item of the line. *As built, no integration job runs: Piopio itself checks the whole (SF50).* | FA-3 |
 | SF50 | **Initiatives, as you see and run them** (confirmed by the user on 2026-12-28, with mockups). **Any** factory's Specify can write a plan, so there's no playbook for it: 2 to 8 jobs, what each waits for, and which one writes the checks of the whole. You approve it, edit it, decline it or ask for one job instead. Split stays, for parts that have nothing to do with each other. A job starts when the ones it waits for are **merged**, and its brief is written then, on the code they left. If one is cancelled, declined or fails, what depends on it waits, the rest goes on, and you choose: do it again, go on without it, or stop the initiative. Once all are merged, Piopio runs the whole's requirements, the project's check and your scenarios on a clean copy of the base, **with no model**. If anything fails the initiative stays open: add a job to fix it, check again or stop. No button closes it anyway. It has no budget of its own: each job has its limit and the day has the line's, and the plan says the most it can spend. The name is **Initiative**. | FA-3 |
+| SF51 | **Hands-off, as you see and run it** (confirmed by the user on 2026-12-28, with mockups). You choose it in Setup, under **When it asks you**, for new jobs; Supervised stays the default. The factory approves its own brief, and code decides when it asks you all the same: a critical requirement has no command that proves it; there are no requirements; no test will show the bug (Bug fixer); the brief doesn't say which files it will change, or says it will change CI, stored data, what agents are told, a file that may hold a key or one of your paths. Questions, splits, plans and an outsider's item ask as always, and so does a step of your own line that you set to ask. What it changes without having said so shows at Ship under **Worth a closer look** (SF44). Ship shows the brief you haven't read, before the evidence. Merging is always yours. | FA-4 |
+| SF52 | **Reverted merges** (confirmed with SF51). A merge is reverted when the base branch's history undoes it within 7 days: GitHub's Revert button or `git revert`, by commit or by pull request number. One undone by hand leaves no mark, so you can say it in History, and take that back. | FA-4 |
+| SF53 | **History's figures** (confirmed with SF51): the last 4 weeks beside the 4 before. Shipped, your time per shipped job, right first time ("7 of 11": nothing sent it back, neither a step, CI nor you), cost per shipped job and reverted; then why jobs went back, and what didn't ship and its cost. Always with how many jobs, since a percentage of three says nothing. No streaks and no leaderboard (34). | FA-4 |
 
 ## 4. The model
 
@@ -207,7 +210,6 @@ entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "re
                                           | "state" | "tracker_comment", target?: itemRef, at }
          piopio.factory.result  { op, ref, at }                                          (SF14)
          piopio.factory.gate    { job, station, choice, note?, head?, at }
-         piopio.factory.escape  { job, pr, revertedBy, at }                               (FA-4)
 ledger   kind "factory" + factory, job, station; reservations in the same ledger, settled per request
 ```
 
@@ -283,9 +285,8 @@ Header: name, project, place, preset, today's spend against the day's limit with
   declined with why and Undo, and items changed since their job started. A composer adds items. Each source shows when
   it last looked, or that its sign-in failed.
 - **History** (FA-0b). Finished jobs: shipped (with the pull request and who merged it), declined, cancelled and failed, each
-  with intake to finish, returns, cost and your minutes. From FA-4 escapes are marked (SF25), and the figures sit on top: shipped per
-  week, your minutes per shipped job, first pass, where jobs go back and why, cost per shipped job, reverts. No streaks
-  and no leaderboard (34).
+  with intake to finish, returns, cost and your minutes. A merge that was undone says so in red (SF52), and the figures sit on top: the
+  last 4 weeks beside the 4 before (SF53).
 - **Setup** (`D-Setup`). First, one sentence that says the whole line, with each value a button that opens its row
   below: "Takes work from *your queue* in piopio, *one job at a time*, on *this Mac*. A job may spend *$3* and *90 min
   · 150 turns*; the line spends at most *$15 a day* and waits once *3 decisions* wait for you." Then boxed rows (45's
@@ -756,7 +757,7 @@ FA-0b doesn't wait for it.
     nothing changes, and a gate that offered it stays. From Changed since, it cancels the job that's still going, once you
     confirm. An outsider's issue goes back to its Accept gate, unless its text is the one you had accepted.
   - **History** lists by week how each job ended. Who merged comes from the pull request when it wasn't Piopio
-    (`mergedBy`). Escapes (SF25) and the figures on top come with FA-4.
+    (`mergedBy`). Reverted merges and the figures on top came with FA-4.
 - **Try one issue** (SF21; `trial.ts`, `runner.ts`, `intake.ts`, extensions `sandbox.ts` `signedOut`): a draft's Setup and
   the chat's card start one, on an eligible issue or a text you paste.
   - **It's a job marked as a trial**, on the same stations, budget and gates, but not one of the line's jobs: it takes no
@@ -993,6 +994,24 @@ doesn't run on a server. How it will is in §17.
   left, and then goes with all of them. Start Again on This Mac loses the one under way there, and a job of it left in the queue.
   A server from before them writes one brief, as it did.
 - **Not yet:** a plan written by a real model.
+
+### FA-4, as it's built (from 2026-12-28)
+
+It comes in three parts: when it asks you with the figures, then your rules for Review, then what it learns.
+
+- **Hands-off** (`factories/hands-off.ts`) is the factory's `preset`, kept in each job's snapshot. The engine tells every Specify, whatever
+  the playbook, to add a `## Touches` part with the files it will change, and reads it with SF44's own rules. A brief without one asks
+  you. The gate keeps the reasons (`because`) and the card lists them. A brief it approves has `byItself`, which goes once you edit it.
+- **Triage** is told that nobody reads the brief, so in doubt it asks instead of accepting.
+- **Reverted merges** (`reverts.ts`): every half hour, while a job shipped in the last 30 days, the base branch is fetched and its log
+  read. A revert of a revert doesn't count. There's no `piopio.factory.escape` entry: the job keeps it (`reverted`).
+- **The figures** (`figures.ts`) are worked out from the jobs each time and come with `factories.get`. An initiative's time and money
+  count once it ships, but only its jobs count as jobs. Your Send Backs count from this version on: before, they weren't kept.
+- **What you put right** (`corrections.ts`) stays with the job: the lines you changed in a brief or a note, and your words when you
+  sent it back. It's what SF25 will learn from.
+- **On your server too.** An older server's engine asks for every brief and has no figures, and Setup says it needs an update.
+- **Tested** with the pretend GitHub, here and on a server: from the item to the merge with one question, each reason to ask, and a
+  merge undone on the base. **Not yet:** a real model's `## Touches`, and a real week.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

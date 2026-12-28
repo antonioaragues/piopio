@@ -17,7 +17,7 @@ import { nextOf, scheduleWords } from "./schedule.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { join } from "node:path";
-import type { Factory as FactoryView, FactoryJob, FactoryMoveReview, FactoryPack } from "@piopio/protocol";
+import type { Factory as FactoryView, FactoryFigures, FactoryJob, FactoryMoveReview, FactoryPack } from "@piopio/protocol";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { EngineError } from "../models.js";
 import { packed, unpacked, type Pack, type ProjectSetup } from "./arrivals.js";
@@ -29,7 +29,7 @@ import type { Scenario } from "./scenarios.js";
 import type { Factories } from "./service.js";
 
 type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios?: boolean };
-type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; at: string };
+type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; figures?: FactoryFigures; at: string };
 
 export type MovesHost = {
 	/** The server this Mac is paired with; `worker`: a Cloudflare cloud, which runs no factories. */
@@ -652,7 +652,7 @@ export class FactoryMoves {
 			if (!away && !job) this.lostThere(f);
 			const known = this.lastKnown(id);
 			if (LAST_KNOWN.has(method)) {
-				if (method === "factories.get") return { factory: this.view(f), queue: known?.queue ?? [], jobs: known?.jobs ?? [], ...(known?.scenarios ? { scenarios: known.scenarios } : {}) };
+				if (method === "factories.get") return { factory: this.view(f), queue: known?.queue ?? [], jobs: known?.jobs ?? [], ...(known?.scenarios ? { scenarios: known.scenarios } : {}), ...(known?.figures ? { figures: known.figures } : {}) };
 				if (method === "factories.jobs") return { jobs: known?.jobs ?? [] };
 				const found = known?.jobs.find((j) => j.id === job);
 				if (found) return { job: found };
@@ -669,7 +669,7 @@ export class FactoryMoves {
 		const view = result.factory as FactoryView | undefined;
 		if (!view) return result;
 		const known = this.lastKnown(id);
-		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], ...(result.scenarios ? { scenarios: result.scenarios as Scenario[] } : {}), at: new Date().toISOString() });
+		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], ...(result.scenarios ? { scenarios: result.scenarios as Scenario[] } : {}), ...(result.figures ? { figures: result.figures as FactoryFigures } : {}), at: new Date().toISOString() });
 		else if (known) this.keep(id, { ...known, factory: view });
 		return { ...result, factory: this.view(this.factories.get(id), view) };
 	}

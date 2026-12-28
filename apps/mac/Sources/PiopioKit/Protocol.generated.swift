@@ -3373,7 +3373,8 @@ public struct FactoriesGetResult: Codable, Sendable, Hashable {
     public var jobs: [FactoryJob]
     public var missing: [FactoryMissing]?
     public var scenarios: [FactoryScenario]?
-    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil, scenarios: [FactoryScenario]? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing; self.scenarios = scenarios }
+    public var figures: FactoryFigures?
+    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil, scenarios: [FactoryScenario]? = nil, figures: FactoryFigures? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing; self.scenarios = scenarios; self.figures = figures }
 }
 
 /// The params of `factories.intake`.
@@ -3696,6 +3697,19 @@ public struct FactoriesRetireParams: Codable, Sendable, Hashable, Identifiable {
     public init(id: String, turn: Int) { self.id = id; self.turn = turn }
 }
 
+/// The params of `factories.reverted`.
+public struct FactoriesRevertedParams: Codable, Sendable, Hashable {
+    public var job: String
+    public var reverted: Bool
+    public init(job: String, reverted: Bool) { self.job = job; self.reverted = reverted }
+}
+
+/// The result of `factories.reverted`.
+public struct FactoriesRevertedResult: Codable, Sendable, Hashable {
+    public var job: FactoryJob
+    public init(job: FactoryJob) { self.job = job }
+}
+
 /// The params of `factories.room`.
 public struct FactoriesRoomParams: Codable, Sendable, Hashable {
     public var repo: String
@@ -3912,6 +3926,10 @@ public struct FactoriesUpdateParams: Codable, Sendable, Hashable, Identifiable {
         public var outputCap: Int?
         public init(station: String, runtime: String? = nil, outputCap: Int? = nil) { self.station = station; self.runtime = runtime; self.outputCap = outputCap }
     }
+    public enum Preset: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case supervised, handsOff = "hands_off"
+        public var description: String { rawValue }
+    }
     public struct Github: Codable, Sendable, Hashable {
         public var label: String
         public init(label: String) { self.label = label }
@@ -3926,6 +3944,7 @@ public struct FactoriesUpdateParams: Codable, Sendable, Hashable, Identifiable {
     public var limits: Limits?
     public var bind: [Bind]?
     public var keepAwake: Bool?
+    public var preset: Preset?
     public var look: FactoryLookAt?
     public var github: Nullable<Github>?
     public var linear: Nullable<FactoryTrackerSource>?
@@ -3933,7 +3952,7 @@ public struct FactoriesUpdateParams: Codable, Sendable, Hashable, Identifiable {
     public var schedule: Nullable<FactorySchedule>?
     public var automations: [FactoryAutomation]?
     public var instructions: Instructions?
-    public init(id: String, name: String? = nil, limits: Limits? = nil, bind: [Bind]? = nil, keepAwake: Bool? = nil, look: FactoryLookAt? = nil, github: Nullable<Github>? = nil, linear: Nullable<FactoryTrackerSource>? = nil, jira: Nullable<FactoryTrackerSource>? = nil, schedule: Nullable<FactorySchedule>? = nil, automations: [FactoryAutomation]? = nil, instructions: Instructions? = nil) { self.id = id; self.name = name; self.limits = limits; self.bind = bind; self.keepAwake = keepAwake; self.look = look; self.github = github; self.linear = linear; self.jira = jira; self.schedule = schedule; self.automations = automations; self.instructions = instructions }
+    public init(id: String, name: String? = nil, limits: Limits? = nil, bind: [Bind]? = nil, keepAwake: Bool? = nil, preset: Preset? = nil, look: FactoryLookAt? = nil, github: Nullable<Github>? = nil, linear: Nullable<FactoryTrackerSource>? = nil, jira: Nullable<FactoryTrackerSource>? = nil, schedule: Nullable<FactorySchedule>? = nil, automations: [FactoryAutomation]? = nil, instructions: Instructions? = nil) { self.id = id; self.name = name; self.limits = limits; self.bind = bind; self.keepAwake = keepAwake; self.preset = preset; self.look = look; self.github = github; self.linear = linear; self.jira = jira; self.schedule = schedule; self.automations = automations; self.instructions = instructions }
 }
 
 /// The result of `factories.update`.
@@ -4153,6 +4172,32 @@ public struct FactoryFailures: Codable, Sendable, Hashable {
     public init(station: String, name: String, error: String, jobs: [Job]) { self.station = station; self.name = name; self.error = error; self.jobs = jobs }
 }
 
+public struct FactoryFigures: Codable, Sendable, Hashable {
+    public struct Return: Codable, Sendable, Hashable {
+        public var who: String
+        public var you: Bool?
+        public var n: Int
+        public init(who: String, you: Bool? = nil, n: Int) { self.who = who; self.you = you; self.n = n }
+    }
+    public struct Unshipped: Codable, Sendable, Hashable {
+        public struct Ended: Codable, Sendable, Hashable {
+            public var declined: Int?
+            public var cancelled: Int?
+            public var failed: Int?
+            public init(declined: Int? = nil, cancelled: Int? = nil, failed: Int? = nil) { self.declined = declined; self.cancelled = cancelled; self.failed = failed }
+        }
+        public var ended: Ended
+        public var n: Int
+        public var usd: Double
+        public init(ended: Ended, n: Int, usd: Double) { self.ended = ended; self.n = n; self.usd = usd }
+    }
+    public var now: FactoryPeriod
+    public var before: FactoryPeriod
+    public var returns: [Return]
+    public var unshipped: Unshipped
+    public init(now: FactoryPeriod, before: FactoryPeriod, returns: [Return], unshipped: Unshipped) { self.now = now; self.before = before; self.returns = returns; self.unshipped = unshipped }
+}
+
 public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case brief, note, ship, returnsUsed = "returns_used", limit, unsure, accept, clarify, split, reproduce, trial, itemEnded = "item_ended", plan, part, whole
@@ -4167,13 +4212,14 @@ public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public var question: String?
     public var parts: [String]?
     public var problems: [String]?
+    public var because: [String]?
     public var part: Int?
     /// What Implement answered last, when a check kept failing; a note's first sentence
     public var said: String?
     public var hash: String
     public var answers: [String]
     public var at: String
-    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, parts: [String]? = nil, problems: [String]? = nil, part: Int? = nil, said: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.parts = parts; self.problems = problems; self.part = part; self.said = said; self.hash = hash; self.answers = answers; self.at = at }
+    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, parts: [String]? = nil, problems: [String]? = nil, because: [String]? = nil, part: Int? = nil, said: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.parts = parts; self.problems = problems; self.because = because; self.part = part; self.said = said; self.hash = hash; self.answers = answers; self.at = at }
 }
 
 public struct FactoryHold: Codable, Sendable, Hashable {
@@ -4310,8 +4356,9 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public struct Brief: Codable, Sendable, Hashable {
         public var path: String
         public var approvedAt: String?
+        public var byItself: Bool?
         public var requirements: Int
-        public init(path: String, approvedAt: String? = nil, requirements: Int) { self.path = path; self.approvedAt = approvedAt; self.requirements = requirements }
+        public init(path: String, approvedAt: String? = nil, byItself: Bool? = nil, requirements: Int) { self.path = path; self.approvedAt = approvedAt; self.byItself = byItself; self.requirements = requirements }
     }
     public struct Note: Codable, Sendable, Hashable {
         public var station: String
@@ -4390,6 +4437,13 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
         public var method: String
         public init(sha: String, method: String) { self.sha = sha; self.method = method }
     }
+    public struct Reverted: Codable, Sendable, Hashable {
+        public var at: String
+        public var sha: String?
+        public var pr: Int?
+        public var byYou: Bool?
+        public init(at: String, sha: String? = nil, pr: Int? = nil, byYou: Bool? = nil) { self.at = at; self.sha = sha; self.pr = pr; self.byYou = byYou }
+    }
     public struct Base: Codable, Sendable, Hashable {
         public var branch: String
         public var commit: String
@@ -4439,6 +4493,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var baseMoved: BaseMoved?
     public var reviewStands: String?
     public var merged: Merged?
+    public var reverted: Reverted?
     public var mergedBy: String?
     public var itemChanged: String?
     public var itemEnded: String?
@@ -4456,7 +4511,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: String
     public var updatedAt: String
     public var endedAt: String?
-    public init(id: String, factory: String, item: FactoryItem, trial: Bool? = nil, earlierDraft: Bool? = nil, carried: Carried? = nil, initiative: Initiative? = nil, partOf: PartOf? = nil, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, notes: [Note]? = nil, nothing: Bool? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, look: FactoryLook? = nil, sameFiles: [SameFile]? = nil, mainFailing: FactoryMainFailing? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, mergedBy: String? = nil, itemChanged: String? = nil, itemEnded: String? = nil, itemKept: Bool? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.trial = trial; self.earlierDraft = earlierDraft; self.carried = carried; self.initiative = initiative; self.partOf = partOf; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.notes = notes; self.nothing = nothing; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.look = look; self.sameFiles = sameFiles; self.mainFailing = mainFailing; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.itemEnded = itemEnded; self.itemKept = itemKept; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
+    public init(id: String, factory: String, item: FactoryItem, trial: Bool? = nil, earlierDraft: Bool? = nil, carried: Carried? = nil, initiative: Initiative? = nil, partOf: PartOf? = nil, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, notes: [Note]? = nil, nothing: Bool? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, look: FactoryLook? = nil, sameFiles: [SameFile]? = nil, mainFailing: FactoryMainFailing? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, reverted: Reverted? = nil, mergedBy: String? = nil, itemChanged: String? = nil, itemEnded: String? = nil, itemKept: Bool? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.trial = trial; self.earlierDraft = earlierDraft; self.carried = carried; self.initiative = initiative; self.partOf = partOf; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.notes = notes; self.nothing = nothing; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.look = look; self.sameFiles = sameFiles; self.mainFailing = mainFailing; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.reverted = reverted; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.itemEnded = itemEnded; self.itemKept = itemKept; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
 }
 
 public enum FactoryJobStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -4639,6 +4694,19 @@ public struct FactoryPart: Codable, Sendable, Hashable {
     public var station: String?
     public var pr: Int?
     public init(n: Int, title: String, text: String? = nil, after: [Int], tests: [Int]? = nil, state: State, dropped: Bool? = nil, fix: Bool? = nil, job: String? = nil, status: FactoryJobStatus? = nil, station: String? = nil, pr: Int? = nil) { self.n = n; self.title = title; self.text = text; self.after = after; self.tests = tests; self.state = state; self.dropped = dropped; self.fix = fix; self.job = job; self.status = status; self.station = station; self.pr = pr }
+}
+
+public struct FactoryPeriod: Codable, Sendable, Hashable {
+    public var ended: Int
+    public var shipped: Int
+    /// Your time on the shipped ones, all together
+    public var youMs: Double
+    /// What the shipped ones cost, all together
+    public var usd: Double
+    /// Shipped with nothing sent back
+    public var firstTime: Int
+    public var reverted: Int
+    public init(ended: Int, shipped: Int, youMs: Double, usd: Double, firstTime: Int, reverted: Int) { self.ended = ended; self.shipped = shipped; self.youMs = youMs; self.usd = usd; self.firstTime = firstTime; self.reverted = reverted }
 }
 
 public enum FactoryPlace: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -9565,6 +9633,7 @@ public enum ProtocolTypes {
         "factories.requeue": FactoriesRequeueParams.self,
         "factories.resume": FactoriesResumeParams.self,
         "factories.retire": FactoriesRetireParams.self,
+        "factories.reverted": FactoriesRevertedParams.self,
         "factories.room": FactoriesRoomParams.self,
         "factories.scenarios.remove": FactoriesScenariosRemoveParams.self,
         "factories.scenarios.set": FactoriesScenariosSetParams.self,
@@ -9916,6 +9985,7 @@ public enum ProtocolTypes {
         "factories.requeue": FactoriesRequeueResult.self,
         "factories.resume": FactoriesResumeResult.self,
         "factories.retire": Empty.self,
+        "factories.reverted": FactoriesRevertedResult.self,
         "factories.room": FactoriesRoomResult.self,
         "factories.scenarios.remove": Empty.self,
         "factories.scenarios.set": FactoriesScenariosSetResult.self,

@@ -239,7 +239,7 @@ struct FactoryActivateSheet: View {
                 ForEach(FactoryIssues.trackers, id: \.self) { t in
                     if let writes = factory.source(t)?.writes { fact("In \(FactoryIssues.place(t))", writes.prefix(1).uppercased() + writes.dropFirst()) }
                 }
-                fact("Asks you", "To approve each brief, and to merge")
+                fact("Asks you", factory.preset == .supervised ? "To approve each brief, and to merge" : "To merge, and about a brief it can't vouch for")
                 fact("Takes", source.map { "Your queue, and issues \($0.words) from now on" } ?? "What you put in its queue")
                 if let s = factory.sources?.schedule { fact("On a schedule", "“\(s.what)” \(FactorySchedules.words(FactorySchedule(s)))") }
                 if let a = factory.sources?.automations { fact("Automations", "What \(FactoryAutomations.names(a, in: engine.automations).formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) find\(a.count == 1 ? "s" : ""), from now on") }

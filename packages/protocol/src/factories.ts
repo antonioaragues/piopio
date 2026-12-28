@@ -400,6 +400,7 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	question: Type.Optional(Type.String()),
 	parts: Type.Optional(Type.Array(Type.String())),
 	problems: Type.Optional(Type.Array(Type.String())),
+	because: Type.Optional(Type.Array(Type.String({ description: "A brief's, in Hands-off: why it asks you after all" }))),
 	part: Type.Optional(Type.Integer()),
 	said: Type.Optional(Type.String({ description: "What Implement answered last, when a check kept failing; a note's first sentence" })),
 	hash: Type.String(),
@@ -424,6 +425,25 @@ export const FactoryPart = named("FactoryPart", Type.Object({
 }));
 export type FactoryPart = Static<typeof FactoryPart>;
 
+const FactoryPeriod = named("FactoryPeriod", Type.Object({
+	ended: Type.Integer(),
+	shipped: Type.Integer(),
+	youMs: Type.Number({ description: "Your time on the shipped ones, all together" }),
+	usd: Type.Number({ description: "What the shipped ones cost, all together" }),
+	firstTime: Type.Integer({ description: "Shipped with nothing sent back" }),
+	reverted: Type.Integer(),
+}));
+
+/** How it did over the last four weeks, beside the four before (SF53): on top of History. */
+export const FactoryFigures = named("FactoryFigures", Type.Object({
+	now: FactoryPeriod,
+	before: FactoryPeriod,
+	/** Why jobs went back, the most frequent first: a station's name, CI, or you. */
+	returns: Type.Array(Type.Object({ who: Type.String(), you: Type.Optional(Type.Boolean()), n: Type.Integer() })),
+	unshipped: Type.Object({ ended: Type.Object({ declined: Type.Optional(Type.Integer()), cancelled: Type.Optional(Type.Integer()), failed: Type.Optional(Type.Integer()) }), n: Type.Integer(), usd: Type.Number() }),
+}));
+export type FactoryFigures = Static<typeof FactoryFigures>;
+
 export const FactoryJob = named("FactoryJob", Type.Object({
 	id: Type.String(),
 	factory: Type.String(),
@@ -447,7 +467,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	steps: Type.Array(FactoryStep),
 	branch: Type.Optional(Type.String()),
 	worktree: Type.Optional(Type.String()),
-	brief: Type.Optional(Type.Object({ path: Type.String(), approvedAt: Type.Optional(Type.String()), requirements: Type.Integer() })),
+	/** `byItself`: the factory approved it (SF51), so you haven't read it. */
+	brief: Type.Optional(Type.Object({ path: Type.String(), approvedAt: Type.Optional(Type.String()), byItself: Type.Optional(Type.Boolean()), requirements: Type.Integer() })),
 	/** What Research and Design wrote (SF45): read each with `factories.file`. `approvedAt`: you approved it. */
 	notes: Type.Optional(Type.Array(Type.Object({ station: Type.String(), path: Type.String(), at: Type.String(), approvedAt: Type.Optional(Type.String()) }))),
 	/** It ended because there was nothing to do this time (SF47): `declined`, with why. */
@@ -483,6 +504,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	reviewStands: Type.Optional(Type.String()),
 	/** The merge commit, once Piopio merged it (SF12). */
 	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
+	/** Its merge was undone (SF52): by which commit and pull request, or because you marked it (`byYou`). */
+	reverted: Type.Optional(Type.Object({ at: Type.String(), sha: Type.Optional(Type.String()), pr: Type.Optional(Type.Integer()), byYou: Type.Optional(Type.Boolean()) })),
 	/** Who merged it on GitHub, when it wasn't merged from Piopio. */
 	mergedBy: Type.Optional(Type.String()),
 	/** When its issue changed on GitHub after the job was made (SF5): it works from its copy; Re-queue takes the new text. */
@@ -598,7 +621,7 @@ export const factoryMethods = {
 	/** Every factory (or one project's), and the playbooks a new one can use. */
 	"factories.list": { params: Type.Object({ project: Type.Optional(Type.String()) }), result: Type.Object({ factories: Type.Array(Factory), playbooks: Type.Array(FactoryPlaybook) }) },
 	/** One factory with its queue, in the order jobs will start, and its jobs. `missing`: what a draft needs before Activate. */
-	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)), scenarios: Type.Optional(Type.Array(FactoryScenario)) }) },
+	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)), scenarios: Type.Optional(Type.Array(FactoryScenario)), figures: Type.Optional(FactoryFigures) }) },
 	/** A new draft on a git project (SF19), which runs and reads nothing until it's activated: Issue to PR unless another playbook, Supervised, on this Mac. */
 	"factories.create": {
 		params: Type.Object({ project: Type.String(), playbook: Type.Optional(Type.String()), name: Type.Optional(Type.String()) }),
@@ -612,6 +635,8 @@ export const factoryMethods = {
 			limits: Type.Optional(Type.Partial(FactoryLimits)),
 			bind: Type.Optional(Type.Array(Type.Object({ station: Type.String(), runtime: Type.Optional(Type.String()), outputCap: Type.Optional(Type.Integer()) }))),
 			keepAwake: Type.Optional(Type.Boolean()),
+			/** When it asks you, for new jobs (SF51): the brief and the merge, or the merge. */
+			preset: Type.Optional(literals("supervised", "hands_off")),
 			look: Type.Optional(FactoryLookAt),
 			/** GitHub issues with this label as a source, or null to stop reading them (SF4 a). */
 			github: Type.Optional(Type.Union([Type.Object({ label: Type.String() }), Type.Null()])),
@@ -740,6 +765,8 @@ export const factoryMethods = {
 	"factories.items.remove": { params: Type.Object({ factory: Type.String(), item: Type.String() }), result: Type.Object({}) },
 	/** Moves an item to `index` in the queue. */
 	"factories.items.move": { params: Type.Object({ factory: Type.String(), item: Type.String(), index: Type.Integer() }), result: Type.Object({}) },
+	/** You say a shipped job's merge was undone by hand, or that it wasn't (SF52). */
+	"factories.reverted": { params: Type.Object({ job: Type.String(), reverted: Type.Boolean() }), result: Type.Object({ job: FactoryJob }) },
 	"factories.jobs": { params: Type.Object({ factory: Type.String() }), result: Type.Object({ jobs: Type.Array(FactoryJob) }) },
 	"factories.job": { params: id, result: Type.Object({ job: FactoryJob }) },
 	/** Cancel job: it stops and keeps its evidence; its worktree goes. */

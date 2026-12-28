@@ -41,7 +41,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
+import { corrected, edited } from "./corrections.js";
+import { asksAnyway, SAYS_WHAT_IT_TOUCHES, TRIAGE_ASKS } from "./hands-off.js";
 import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
+import { logArgs, mayBeReverted, parseLog, revertOf } from "./reverts.js";
 import { gather, DOC_FILE, TEST_FILE } from "./gather.js";
 import { firstLine, listed, nothingToDo, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, fixerOf, isRequirement, issueId, issueName, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Hold, type IssueId, type IssueRef, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
@@ -145,10 +148,12 @@ export type RunnerHost = {
 const CHECK_TIMEOUT_MS = 20 * 60_000;
 /** You're waiting for this one. */
 const TRY_TIMEOUT_MS = 10 * 60_000;
-/** With no check at all on a pushed head, CI counts as none after this long (a workflow may take a moment to appear). */
 /** After its failed jobs are run again, GitHub can go on showing the old result for a moment: that isn't a new failure. */
 const CI_AGAIN_MS = 10 * 60_000;
+/** With no check at all on a pushed head, CI counts as none after this long (a workflow may take a moment to appear). */
 const CI_GRACE_MS = 5 * 60_000;
+/** How often merges of the last weeks are looked for among the base branch's reverts. */
+const REVERTS_EVERY_MS = 30 * 60_000;
 /** The output of a command kept for the next round or a return (the full output is in the job's folder). */
 const FAILED_TAIL = 4_000;
 /** Linux's `sh` (dash) asked to run a file that isn't there: it exits 2, as a failing test may; macOS's exits 127. */
@@ -196,6 +201,8 @@ export class FactoryRunner {
 	/** Your answers under way, by job: one at a time each. */
 	private readonly answering = new Map<string, Promise<Job>>();
 	private stopped = false;
+	/** When each factory's merges were last looked for on its base branch. */
+	private readonly revertsAt = new Map<string, number>();
 
 	constructor(
 		private readonly factories: Factories,
@@ -501,9 +508,11 @@ export class FactoryRunner {
 			case "brief:edit": {
 				const text = o.answer === "edit" ? (o.text ?? "").trim() : undefined;
 				if (o.answer === "edit" && !text) throw new EngineError("INVALID", "Edit needs the brief as you want it.");
+				const before = this.factories.readFile(job, "job.md") ?? "";
 				const brief = text ? parseBrief(this.writeBrief(job, text)) : undefined;
 				const next = this.after(job, station.id);
 				job = this.factories.saveJob({ ...job, status: "queued", station: next!, brief: { ...job.brief!, ...(brief ? { requirements: brief.requirements.length } : {}), approvedAt: this.iso() } });
+				if (brief) job = this.factories.saveJob(corrected(job, "brief", edited(before, brief.text), this.iso()));
 				break;
 			}
 			case "plan:approve":
@@ -593,7 +602,9 @@ export class FactoryRunner {
 			}
 			case "reproduce:edit_brief": {
 				if (!o.text?.trim()) throw new EngineError("INVALID", "Edit brief needs the brief as you want it.");
+				const before = this.factories.readFile(job, "job.md") ?? "";
 				const text = this.writeBrief(job, o.text);
+				job = corrected(this.read(job), "brief", edited(before, text), this.iso());
 				job = this.factories.saveJob({ ...job, status: "queued", station: station.id, brief: { ...job.brief!, requirements: parseBrief(text).requirements.length }, pending: `The brief changed. It's now:\n\n${text}\n\nWrite the test that reproduces the bug as it says.` });
 				break;
 			}
@@ -601,6 +612,7 @@ export class FactoryRunner {
 			case "note:edit": {
 				const text = (o.text ?? "").trim();
 				if (o.answer === "edit" && !text) throw new EngineError("INVALID", `Edit needs ${station.name}'s note as you want it.`);
+				if (o.answer === "edit") job = corrected(job, "note", edited(this.factories.readFile(job, job.notes?.find((n) => n.station === station.id)?.path ?? "") ?? "", text), this.iso());
 				job = this.saveNote(job, station, o.answer === "edit" ? text : undefined, true);
 				job = this.factories.saveJob({ ...job, status: "queued", station: this.after(job, station.id)! });
 				break;
@@ -608,7 +620,7 @@ export class FactoryRunner {
 			case "note:send_back": {
 				const text = (o.text ?? "").trim();
 				if (!text) throw new EngineError("INVALID", "Say what should change.");
-				job = this.factories.saveJob({ ...job, status: "queued", station: station.id, pending: `Sent back by the person: ${text}` });
+				job = this.factories.saveJob({ ...corrected(job, "send_back", text, this.iso()), status: "queued", station: station.id, pending: `Sent back by the person: ${text}` });
 				break;
 			}
 			case "brief:decline":
@@ -622,8 +634,10 @@ export class FactoryRunner {
 				if (!note && o.answer === "send_back") throw new EngineError("INVALID", "Say what should change.");
 				if (o.answer === "edit_brief") {
 					if (!note) throw new EngineError("INVALID", "Edit brief needs the brief as you want it.");
+					const before = this.factories.readFile(job, "job.md") ?? "";
 					note = this.writeBrief(job, note);
-				}
+					job = corrected(this.read(job), "brief", edited(before, note), this.iso());
+				} else job = corrected(job, "send_back", note, this.iso());
 				const implement = this.fixer(job, station.id);
 				// Your send back isn't one of the automatic returns (SF10): it carries your words, and it goes on at once.
 				const { reviewStands: _r, ...fresh } = job;
@@ -760,6 +774,33 @@ export class FactoryRunner {
 				if (now.summary !== "failing") void this.kick(f.id);
 			}),
 		);
+	}
+
+	/**
+	 * Every half hour: whether a merge of the last weeks was undone on the base branch (SF52). Asks nothing of GitHub
+	 * while no job shipped lately.
+	 */
+	async watchReverts(): Promise<void> {
+		for (const f of this.factories.list()) {
+			if (f.state === "draft" || !this.factories.runsHere(f.id)) continue;
+			const jobs = mayBeReverted(this.factories.jobs(f.id), this.now());
+			const project = this.host.project(f.project);
+			if (!jobs.length || !project || this.now() - (this.revertsAt.get(f.id) ?? -Infinity) < REVERTS_EVERY_MS) continue;
+			this.revertsAt.set(f.id, this.now());
+			try {
+				const tip = (await this.host.fetchBase(project.path, project.branch)).trim();
+				const since = jobs.map((j) => j.endedAt!).sort()[0]!;
+				const log = parseLog(await this.host.git(project.path, logArgs(tip, since)));
+				for (const { id } of jobs) {
+					// You may have marked it meanwhile: what the log shows says more.
+					const job = this.factories.store.job(id);
+					const reverted = job && revertOf(job, log);
+					if (reverted) this.factories.saveJob({ ...job, reverted });
+				}
+			} catch (error) {
+				this.host.log(`Factory ${f.id}: looking for reverts: ${(error as Error).message}`);
+			}
+		}
 	}
 
 	/** The files each job under way changes, for the jobs that change the same ones (SF23). */
@@ -1083,6 +1124,13 @@ export class FactoryRunner {
 	}
 
 	/** Saves the brief and returns it as saved. */
+	/** A brief the factory approved that you've changed since: you've read it. */
+	private read(job: Job): Job {
+		if (!job.brief?.byItself) return job;
+		const { byItself: _b, ...brief } = job.brief;
+		return { ...job, brief };
+	}
+
 	private writeBrief(job: Job, text: string): string {
 		const brief = straightCommands(text.trim(), this.factories.readFile(job, "job.md") ?? "");
 		writeFileSync(join(this.dir(job), "job.md"), `${brief}\n`);
@@ -1306,7 +1354,7 @@ export class FactoryRunner {
 		}
 		// On a server this also brings what it reads up to date.
 		await this.host.tip(this.repoOf(job), this.host.project(job.config.factory.project)!.branch);
-		const text = `${station.instructions}\n\nThe item:\n\n${this.itemText(job)}`;
+		const text = `${station.instructions}${job.config.factory.preset === "hands_off" ? `\n\n${TRIAGE_ASKS}` : ""}\n\nThe item:\n\n${this.itemText(job)}`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: this.repoOf(job), signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
@@ -1442,10 +1490,11 @@ export class FactoryRunner {
 		}
 	}
 
-	private async writeBriefOf(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal, repo: string): Promise<"wait"> {
+	private async writeBriefOf(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal, repo: string): Promise<"next" | "wait"> {
+		const handsOff = job.config.factory.preset === "hands_off";
 		const commit = (await this.host.git(repo, ["rev-parse", "HEAD"])).trim();
 		const plans = !job.trial && !job.item.part && !job.oneJob;
-		const text = `${station.instructions}${plans ? `\n\n${PLAN}` : job.item.part ? `\n\n${IS_A_PART}` : ""}\n\nThe item:\n\n${this.itemText(job)}${this.notesText(job, station)}\n\nYou're reading commit ${commit}.\n\nAnswer with job.md's text only: Piopio saves it and asks the person to approve it.`;
+		const text = `${station.instructions}${plans ? `\n\n${PLAN}` : job.item.part ? `\n\n${IS_A_PART}` : ""}${handsOff ? `\n\n${SAYS_WHAT_IT_TOUCHES}` : ""}\n\nThe item:\n\n${this.itemText(job)}${this.notesText(job, station)}\n\nYou're reading commit ${commit}.\n\nAnswer with job.md's text only: Piopio saves it${handsOff ? "" : " and asks the person to approve it"}.`;
 		let turn: Turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: repo, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
@@ -1466,11 +1515,15 @@ export class FactoryRunner {
 		if (!brief.requirements.length && brief.needsClarifying) return this.clarify(job, station, brief.needsClarifying);
 		if (!brief.requirements.length && (brief.split?.length ?? 0) > 1) return this.split(job, station, brief.split!);
 		this.writeBrief(job, brief.text);
-		const unshown = job.config.playbook.stations.some((s) => s.reproduces) && !reproductionOf(brief);
-		const summary = `Wrote the brief · ${brief.requirements.length} requirement${brief.requirements.length === 1 ? "" : "s"}${unshown ? " · no test will reproduce the bug" : ""}`;
+		const reproduces = job.config.playbook.stations.some((s) => s.reproduces);
+		const unshown = reproduces && !reproductionOf(brief);
+		const because = handsOff ? asksAnyway(brief, job.config.factory.look ?? DEFAULT_LOOK, { reproduces }) : [];
+		const itself = handsOff && !because.length;
+		const summary = `Wrote the brief · ${brief.requirements.length} requirement${brief.requirements.length === 1 ? "" : "s"}${unshown ? " · no test will reproduce the bug" : ""}${itself ? " · approved by the factory" : ""}`;
 		job = this.end(job.id, { status: "done", summary });
-		job = this.factories.saveJob({ ...job, brief: { path: "job.md", requirements: brief.requirements.length, commit } });
-		return this.wait(job, { kind: "brief", station: station.id, title: summary, content: brief.text, answers: ["approve", "edit", "decline"] });
+		job = this.factories.saveJob({ ...job, brief: { path: "job.md", requirements: brief.requirements.length, commit, ...(itself ? { approvedAt: this.iso(), byItself: true } : {}) } });
+		if (itself) return "next";
+		return this.wait(job, { kind: "brief", station: station.id, title: summary, ...(because.length ? { because } : {}), content: brief.text, answers: ["approve", "edit", "decline"] });
 	}
 
 	/**

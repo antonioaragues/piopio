@@ -134,7 +134,10 @@ export type Binding = { station: string; runtime?: string; outputCap?: number };
 
 /** `draft` (set up, nothing runs and no source is read, SF19), `active`, or `stopped` (SF16). */
 export type FactoryState = "draft" | "active" | "stopped";
-/** Supervised in FA-0a: Specify and Ship ask, and their gates can't be lowered (SF15). */
+/**
+ * When it asks you (SF15): `supervised`, the brief and the merge; `hands_off`, the merge, with the brief approved by the
+ * factory unless `asksAnyway` finds a reason to ask (SF51). `lights_out` can't be chosen yet.
+ */
 export type Preset = "supervised" | "hands_off" | "lights_out";
 /** Where its jobs run (SF18): this Mac in FA-0a. */
 export type Place = "mac" | "server";
@@ -449,6 +452,8 @@ export type Gate = {
 	parts?: string[];
 	/** `plan`: what stops it from being approved. */
 	problems?: string[];
+	/** `brief`, in Hands-off: why it asks you after all (SF51). */
+	because?: string[];
 	/** `part`: which one. */
 	part?: number;
 	/** `returns_used`: what Implement answered last, since it may be the brief's check that's wrong. `note`: its first sentence. */
@@ -472,6 +477,9 @@ export type InitiativePart = {
 	/** You added it when the whole didn't work. */
 	fix?: true;
 };
+
+/** `brief`, `note`: the lines you took out and put in. `send_back`: your words. */
+export type Correction = { what: "brief" | "note" | "send_back"; at: string; text: string };
 
 export type Job = {
 	id: string;
@@ -497,7 +505,8 @@ export type Job = {
 	branch?: string;
 	/** `job.md` in the job's folder, and when you approved it (SF7). */
 	/** `commit`: the one it was written on, which its commands may name. */
-	brief?: { path: string; approvedAt?: string; requirements: number; commit?: string };
+	/** `byItself`: the factory approved it (SF51) and you haven't changed it since, so Ship shows it with the evidence. */
+	brief?: { path: string; approvedAt?: string; byItself?: true; requirements: number; commit?: string };
 	/** What Research and Design wrote (SF45), in the job's folder: the stations after them read it. `approvedAt`: you said yes to it. */
 	notes?: { station: string; path: string; at: string; approvedAt?: string }[];
 	evidence: Evidence[];
@@ -531,6 +540,10 @@ export type Job = {
 	merged?: { sha: string; method: string };
 	/** Who merged it on GitHub, when it wasn't merged from Piopio. */
 	mergedBy?: string;
+	/** Its merge was undone (SF52): when, by which commit and pull request, or because you said so. */
+	reverted?: { at: string; sha?: string; pr?: number; byYou?: true };
+	/** What you put right in it (SF51): the brief as you changed it, and what you said when you sent it back. */
+	corrections?: Correction[];
 	/** When its issue changed on GitHub after the job was made (SF5): the job works from its copy; Re-queue takes the new text. */
 	itemChanged?: string;
 	/** Its issue ended in its tracker, or left the filter, while the job ran (SF35): why, in words. `itemKept`: you chose to keep going. */

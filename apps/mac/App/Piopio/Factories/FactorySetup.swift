@@ -13,6 +13,8 @@ struct FactorySetupView: View {
     let missing: [FactoryMissing]
     /// Nothing from a server that doesn't run them yet.
     let scenarios: [FactoryScenario]?
+    /// Its engine can approve briefs by itself (SF51): not a server's that needs an update.
+    let canBeHandsOff: Bool
     @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
     /// The part to open on (“limits”, “line”), taken once.
@@ -41,6 +43,8 @@ struct FactorySetupView: View {
     @State private var automations: [FactoryAutomation] = []
     @State private var choosing = false
     @State private var keepAwake = false
+    /// When it asks you (SF15).
+    @State private var handsOff = false
     /// What to look at closely before a merge (SF44): your paths, and the lines as you type them.
     @State private var lookPaths: [String] = []
     @State private var lookLines = ""
@@ -84,7 +88,7 @@ struct FactorySetupView: View {
 
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
-        limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || lookChanged || runtimes != Self.runtimes(factory)
+        limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || handsOff != (factory.preset != .supervised) || lookChanged || runtimes != Self.runtimes(factory)
             || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) } || scheduleChanged || automationsChanged
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
@@ -143,11 +147,11 @@ struct FactorySetupView: View {
                 // Once the page has its width: before that nothing has a place to scroll to.
                 Task { try? await Task.sleep(for: .milliseconds(150)); show(wanted, proxy) }
             }
-            // Captures: PIOPIO_DEMO_FACTORY_TAB=setup and PIOPIO_DEMO_FACTORY_ROW=look scrolls to what's worth a closer look.
+            // Captures: PIOPIO_DEMO_FACTORY_TAB=setup and PIOPIO_DEMO_FACTORY_ROW=look scrolls to what's worth a closer look; `asks`, to when it asks.
             .task {
-                guard DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_ROW"] == "look" else { return }
+                guard DebugAutomation.enabled, let to = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_ROW"], ["look", "asks"].contains(to) else { return }
                 try? await Task.sleep(for: .seconds(1))
-                proxy.scrollTo("look", anchor: .center)
+                proxy.scrollTo(to, anchor: .center)
             }
         }
         .onAppear(perform: reset)
@@ -208,6 +212,7 @@ struct FactorySetupView: View {
     private func reset() {
         limits = LimitsDraft(factory.limits)
         keepAwake = factory.keepAwake ?? false
+        handsOff = factory.preset != .supervised
         lookPaths = factory.look?.paths ?? []
         lookLines = factory.look.map { "\($0.lines)" } ?? ""
         runtimes = Self.runtimes(factory)
@@ -314,7 +319,7 @@ struct FactorySetupView: View {
             Spacer(minLength: 8)
             runtime(s)
             if s.gate == true {
-                FactoryAsksChip()
+                FactoryAsksChip(words: s.kind == .specify && handsOff ? "May ask" : "Asks you")
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -649,12 +654,57 @@ struct FactorySetupView: View {
 
     private var asksBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Always asks").font(.system(size: 13, weight: .semibold))
+            Text("When it asks you").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
-                limitRow("Writing the brief, and shipping") { Text("Supervised · can't be lowered").font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize() }
+                asksRow("Supervised", "The brief, and the pull request", on: !handsOff) { handsOff = false }
+                Divider().padding(.leading, 40)
+                VStack(alignment: .leading, spacing: 6) {
+                    asksRow("Hands-off", "Only the pull request. It starts from its own brief, unless one of these is true:", on: handsOff) { handsOff = true }
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Self.asksAnyway, id: \.self) { reason in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("•").accessibilityHidden(true)
+                                Text(reason).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    .padding(.leading, 40).padding(.trailing, 16).padding(.bottom, 12)
+                }
+                .disabled(!canBeHandsOff)
+                .opacity(canBeHandsOff ? 1 : 0.5)
             }
             .settingsRows()
+            .accessibilityElement(children: .contain)
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "asks" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .id("asks")
+            Text(canBeHandsOff ? "New jobs work this way. Nothing merges without you." : "Your server needs an update for Hands-off. Choose Update in Settings › Cloud.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// What Hands-off still asks about (SF51), as the engine decides it.
+    private static let asksAnyway = [
+        "Something critical has no command that proves it",
+        "It needs an answer, or it's too big for one job",
+        "It will change CI, stored data, agents’ instructions, a file that may hold a key, or one of your paths",
+        "Someone outside the repository wrote it",
+    ]
+
+    private func asksRow(_ name: String, _ note: String, on: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(on ? Color.accentColor : Color.dsFg3).frame(width: 14)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
+                    Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.top, 11).padding(.bottom, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     // MARK: Worth a closer look (SF44)
@@ -755,6 +805,7 @@ struct FactorySetupView: View {
                     limits: .init(atOnce: limits.atOnce, perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting), outputCap: Int(cap)),
                     bind: bind,
                     keepAwake: keepAwake,
+                    preset: handsOff == (factory.preset != .supervised) ? nil : handsOff ? .handsOff : .supervised,
                     look: look,
                     github: githubChange,
                     linear: change(.linear),
