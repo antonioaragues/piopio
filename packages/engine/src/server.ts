@@ -874,6 +874,7 @@ export class Engine {
 			if (this.factoriesOn()) void this.factoryIntake.scanAll();
 			const look = () => {
 				if (!this.factoriesOn()) return;
+				this.factories.due();
 				const failed = (error: unknown) => this.log(`Factories: ${(error as Error).message}`);
 				void this.factoryModels.refresh().catch(failed);
 				void this.factoryRunner.watchMain().catch(failed);

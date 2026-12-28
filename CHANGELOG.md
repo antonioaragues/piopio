@@ -51,7 +51,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - **Picks up after a stop:** a conversation cut off by a restart or a crash asks whether to continue where it left off,
   and one that loses its connection goes on when it's back. Settings › This Mac can make them all go on by themselves.
 - **Factories**, experimental: a line that takes a brief, a GitHub issue or an issue from Linear or Jira to a draft pull request, with its checks, a
-  budget and your yes at each gate. You merge. Add, move and take out its steps to make the line yours. It waits by itself
+  budget and your yes at each gate. You merge. Three work by themselves once a week: they update
+  dependencies, write the tests that are missing and keep the documentation current, and any factory can have a schedule. Add, move and take out its steps to make the line yours. It waits by itself
   when your main branch fails, the day's budget is spent or a plan runs out, and stops if three jobs fail alike. Move one to your own server and it works with your Mac closed.
 - **A coordinator for a project:** right-click the project and choose Add Coordinator…. Ask for everything in that one
   conversation: it starts a thread for each piece of work and follows them. Threads, beside it, has what needs you, what's

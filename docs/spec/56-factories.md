@@ -148,6 +148,8 @@ code hosts other than GitHub.
 | SF28 | **A ceiling that isn't dollars.** On a plan (Claude Code, Codex) the dollar limits stop nothing, 52 B's plan limits aren't built, and Antigravity's usage can't be read at all. So every job also has **90 minutes of work** and **150 model turns** across its stations, returns included, whatever pays for it; time waiting for you or for CI doesn't count. Each station shows its share. At the ceiling the job waits with its diff kept, as with a spent budget. A coding agent's turns are counted as Piopio receives them, and the time limit holds where they can't be. | FA-0a |
 | SF44 | **What's worth a closer look** (the user chose it on 2026-12-28, [mockup](../design/factories/Risk.html)). A finished job says what in its diff deserves your eyes, and why: it changes what CI runs, what agents are told or stored data; it may hold a key; it adds a dependency (a new name, not a new version); it touches **one of your paths**, set in Setup; or it's **a lot to read at once** (over 400 lines added and removed, editable, without lock files or generated code). Code decides, from the diff's files and with Piopio's rules and yours, never the branch's, so a job can't change what's said of it. It gives reasons, not a level: "low risk" would invite merging unread, on rules nobody has measured. It only informs: nothing stops for it. The reasons stay on the job, to compare later with returns and reverts, before Lights out leans on them (SF15). | FA-0b |
 | SF45 | **Lines of your own** (confirmed by the user on 2026-12-28, with the editor's mockups). In a factory's Setup, **Edit the Line…** moves, renames, adds and takes out steps, and edits what each is told. You can add Triage, Research, Design, Implement, Check and Review. **Specify** can move but not go, always before the first change; **Ship** is always last. Both always ask. Research and Design change nothing: each writes a **note** the steps after it read as information, never as instructions, kept with the job. A note may wait for your OK (**Approve**, **Edit…**, **Send Back…**): Design's does unless you turn it off, Research's doesn't unless you turn it on. A Check or Review sends the job back to the Implement before it, so one between two Implements goes to the earlier one, within SF10's two shared returns. **Reproduce** exists only in lines that come from Bug fixer: taking it out asks first, and Specify and Fix go back to the general instructions unless you edited them; put back, it goes just before Fix and they get Bug fixer's again. What breaks a rule is said under its step, and Save waits. A built-in line never changes: saving makes a copy of yours. When other factories use that copy, you choose which get the new line, and those left out keep the old one. Jobs under way finish with the line they started on. | FA-1 |
+| SF46 | **Work on a schedule** (confirmed by the user on 2026-12-28, with mockups). Any factory can put the same item in its queue every day, weekday, week or month (on days 1 to 28), at a time in the time zone of the Mac that set it, which it keeps when it moves to a server. It counts from when the factory is activated. One that fell due while the Mac slept comes once, when it's back; what fell due while the line was stopped isn't owed. If the last scheduled one is still queued or under way, that time is skipped, and Intake says so. | FA-1 |
+| SF47 | **Lines that find their own work** (confirmed by the user on 2026-12-28, with mockups). Dependency keeper, Test writer and Docs keeper come with a schedule, once a week. Their Research starts from facts the engine gathers with commands and git, at no cost: the packages that are behind, the commits that changed code and no test, or the commits that changed code. When a scheduled job has nothing to do it ends without asking you, and History says why; when the facts show it, no model is asked. A new major version is named, never updated. Test writer may change only tests, and Docs keeper only documentation. Each of Test writer's tests also runs on the code from before the commit it covers: one that passes there too doesn't prove the change, and Ship says so without blocking. | FA-1 |
 
 ### Making, trying and seeing
 
@@ -341,9 +343,9 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
 |---|---|---|
 | **Issue to PR** | Specify · Implement · Check · Review · Ship | FA-0a |
 | **Bug fixer** | Triage · Specify · Reproduce (a failing test first) · Fix · Check · Review · Ship | FA-0b |
-| **Dependency keeper** | Research (what's outdated) · Implement · Check · Ship, one pull request a week | FA-1 |
-| **Test writer** | Research (files changed without tests) · Implement (tests) · Check (they fail on the old code where they should) · Review · Ship | FA-1 |
-| **Docs keeper** | Research (the merged diff) · Implement (docs) · Review · Ship | FA-1 |
+| **Dependency keeper** | Research (what's outdated) · Specify · Update · Check · Review · Ship, one pull request a week | FA-1 |
+| **Test writer** | Research (changes that came without tests) · Specify · Write tests · Check (they fail on the old code where they should) · Review · Ship, once a week | FA-1 |
+| **Docs keeper** | Research (what was merged) · Specify · Write docs · Check · Review · Ship, once a week | FA-1 |
 | **Spec to software** | Specify (an initiative) · jobs with dependencies · integration Check · Ship | FA-3 |
 
 ## 6. Engine
@@ -904,8 +906,24 @@ doesn't run on a server. How it will is in §17.
   - **Moving** is a transition the workflow offers from where the issue is. Where there's none, Intake says so.
   - **No status comment in a service project:** its customer would read it. A question you post yourself does go there.
   - **Closed as** Won't Do, Duplicate and the like counts as cancelled, by the issue's resolution.
-- Still to build in FA-1: the Status field of a GitHub Projects board; Linear and Jira for a factory on the server; automation results and the three new playbooks. Those follow the same rules as any line, so §5.4's lines for them get a Specify and a Review
-  where they lack one, settled when they're built.
+- **Work on a schedule** (SF46; `factories/schedule.ts`), looked at with the line's tick, so an item comes up to two
+  minutes after its time. The next time is kept with the factory (`sources.schedule.next`) and written before the item
+  enters, so quitting in between misses one rather than making two.
+- **Dependency keeper, Test writer and Docs keeper** (SF47; `factories/gather.ts`, `playbooks.ts`). They follow the rules of
+  any line, so each has a Specify that asks and a Review.
+  - A Research station with `gathers` is given the facts, kept in the job's folder as `gathered.txt`; the commits' diffs go
+    attached, since a station that only reads has no git. A copy of the line keeps `gathers` and `only`.
+  - **Packages:** `npm outdated`, `pnpm outdated -r` and Yarn 1's, run as Check runs commands. The newest version with the same major is the
+    one to update; before 1.0, with the same minor. Prereleases are left alone. Yarn 2 and later, and anything that isn't
+    npm, pnpm or Yarn, can't be listed: the draft says so and can't be activated. A list that can't be read fails the job.
+  - **Commits:** since the one the last finished job gathered up to, or the last week the first time or when the branch
+    was rewritten; 100 at most, and 300,000 characters of diff. A job you cancel or decline leaves its commits for the
+    next one.
+  - **What counts as a test or documentation** is told by the file's name and folder. Rust keeps tests inside its code
+    files, so there Test writer sees every change as one without a test, and may not add tests in them.
+  - Changing another kind of file sends Implement back in its own rounds, and after them the job waits for you.
+  - A requirement marked `(**covers** <commit>)` runs on that commit's parent, with the job's test files laid over.
+- Still to build in FA-1: the Status field of a GitHub Projects board; Linear and Jira for a factory on the server; automation results.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

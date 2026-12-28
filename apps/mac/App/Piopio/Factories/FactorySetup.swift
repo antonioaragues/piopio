@@ -30,6 +30,10 @@ struct FactorySetupView: View {
     @State private var trackers: [FactoryTracker: FactoryTrackerSource] = [:]
     @State private var trackerSheet: TrackerSheet?
     @State private var signingIn: ConnectorInfo?
+    /// Work on a schedule (SF46): on or off, and what it is, kept while it's off.
+    @State private var scheduleOn = false
+    @State private var schedule: FactorySchedule?
+    @State private var scheduling = false
     @State private var keepAwake = false
     /// What to look at closely before a merge (SF44): your paths, and the lines as you type them.
     @State private var lookPaths: [String] = []
@@ -75,7 +79,7 @@ struct FactorySetupView: View {
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
         limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || lookChanged || runtimes != Self.runtimes(factory)
-            || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) }
+            || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) } || scheduleChanged
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
 
@@ -149,6 +153,12 @@ struct FactorySetupView: View {
                 if let s { trackers[sheet.id] = s; trackersOn.insert(sheet.id) }
             }
         }
+        .sheet(isPresented: $scheduling) {
+            FactoryScheduleSheet(source: schedule) { s in
+                scheduling = false
+                if let s { schedule = s; scheduleOn = true }
+            }
+        }
         .sheet(item: $signingIn) { c in
             ConnectStep(engine: engine, connector: c, back: nil) { account in
                 signingIn = nil
@@ -172,10 +182,10 @@ struct FactorySetupView: View {
             }
         }
         .onChange(of: asked.factory, initial: true) { if factory.state == .draft, asked.take(factory.id) { trying = true } }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line, linear or jira opens that sheet.
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line, schedule, linear or jira opens that sheet.
         .onAppear {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
-            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if let t = FactoryTracker(rawValue: tab) { trackerSheet = .init(id: t) }
+            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if tab == "schedule" { scheduling = true } else if let t = FactoryTracker(rawValue: tab) { trackerSheet = .init(id: t) }
         }
         .sheet(isPresented: $moving) { FactoryMoveSheet(engine: engine, factory: factory, to: factory.place == .server ? .mac : .server) { moving = false } }
         .onAppear { if FactoryMoveDemo.kind == "sheet" || FactoryMoveDemo.kind == "back" { moving = true } }
@@ -190,6 +200,8 @@ struct FactorySetupView: View {
         runtimes = Self.runtimes(factory)
         issuesOn = factory.sources?.github != nil
         label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
+        scheduleOn = factory.sources?.schedule != nil
+        if let saved = factory.sources?.schedule { schedule = FactorySchedule(saved) } else if schedule == nil { schedule = factory.playbook.schedule }
         for t in FactoryIssues.trackers {
             let saved = factory.source(t)
             if let saved { trackers[t] = saved; trackersOn.insert(t) } else { trackersOn.remove(t) }
@@ -218,6 +230,7 @@ struct FactorySetupView: View {
         case .origin: "It needs a repository on GitHub"
         case .github: "Sign in to GitHub"
         case .playbook: "The playbook is gone"
+        case .packages: "Its packages can't be listed"
         case .linear: "Linear can't be used"
         case .jira: "Jira can't be used"
         }
@@ -227,7 +240,7 @@ struct FactorySetupView: View {
 
     /// "your queue, issues labeled factory and Linear's Engineering".
     private static func takes(_ f: Factory) -> String {
-        let from = ["your queue", f.sources?.github.map { "issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t))'s \($0.team.name)" } }
+        let from = ["your queue", f.sources?.schedule.map { _ in "a schedule" }, f.sources?.github.map { "issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t))'s \($0.team.name)" } }
         return from.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
     }
 
@@ -447,6 +460,8 @@ struct FactorySetupView: View {
             VStack(spacing: 0) {
                 limitRow("The queue", note: "what you type, send from a conversation, or a spec's phase") { Text("Always").font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize() }
                 Divider()
+                scheduleRow
+                Divider()
                 limitRow("GitHub issues", note: issuesOn ? "open ones labeled \(label.isEmpty ? "…" : label), every page; an issue from outside the repository waits for your Accept" : "open ones with a label you pick") {
                     HStack(spacing: 8) {
                         if issuesOn { field($label, width: 90) }
@@ -464,6 +479,22 @@ struct FactorySetupView: View {
             if (issuesOn && factory.sources?.github == nil || FactoryIssues.trackers.contains { wanted($0) != nil && factory.source($0) == nil }) && factory.state != .draft {
                 Text("Issues that match now are only listed: each starts when you pick it. Only new ones start by themselves.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var scheduleChanged: Bool {
+        guard let saved = factory.sources?.schedule.map(FactorySchedule.init) else { return scheduleOn }
+        return !scheduleOn || !saved.same(as: schedule)
+    }
+
+    /// Work on a schedule (SF46): "every Monday at 09:00 · next on 4 January".
+    private var scheduleRow: some View {
+        limitRow("On a schedule", note: scheduleOn ? [schedule.map { FactorySchedules.words($0) }, scheduleChanged || factory.state != .active ? nil : factory.sources?.schedule.map { FactorySchedules.next($0.next) }].compactMap { $0 }.joined(separator: " · ") : "the same work every day, week or month") {
+            HStack(spacing: 8) {
+                if scheduleOn { Button("Edit…") { scheduling = true }.buttonStyle(.link).font(.system(size: 13)).accessibilityLabel("Edit the schedule") }
+                Toggle("", isOn: Binding { scheduleOn } set: { on in if on, schedule == nil { scheduling = true } else { scheduleOn = on } })
+                    .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel("On a schedule")
             }
         }
     }
@@ -703,7 +734,8 @@ struct FactorySetupView: View {
                     look: look,
                     github: githubChange,
                     linear: change(.linear),
-                    jira: change(.jira)
+                    jira: change(.jira),
+                    schedule: scheduleChanged ? (scheduleOn ? schedule.map { .value($0) } : nil) ?? .null : nil
                 ))
                 error = nil
                 then?()

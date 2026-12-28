@@ -78,6 +78,7 @@ enum FactoryWords {
         switch item.source {
         case .spec: item.spec.map { "From \($0.file) · \($0.phase), at \(time(item.addedAt))" } ?? "From a spec"
         case .conversation: "Sent from a conversation at \(time(item.addedAt))"
+        case .schedule: "On its schedule, at \(time(item.addedAt))"
         case .queue: "You added it at \(time(item.addedAt))"
         case .github: item.issue.map { "GitHub issue #\($0.number) by \($0.author)\($0.trusted ? "" : ", from outside the repository")\($0.commentsLeftOut > 0 ? " · \($0.commentsLeftOut) outside comment\($0.commentsLeftOut == 1 ? "" : "s") left out" : "")" } ?? "A GitHub issue"
         case .linear, .jira: item.issue.map { "\(FactoryIssues.place($0.tracker)) issue \($0.name) by \($0.author)\($0.trusted ? "" : ", from outside \(FactoryIssues.home($0.tracker))")\(leftOut($0).map { " · \($0)" } ?? "")" } ?? "An issue from a tracker"
@@ -94,6 +95,7 @@ enum FactoryWords {
         case .github: item.issue.map { i in ["GitHub, by \(i.author)", i.labels.contains { $0.lowercased() == "priority" } ? "priority" : nil, i.commentsLeftOut > 0 ? "\(i.commentsLeftOut) outside comment\(i.commentsLeftOut == 1 ? "" : "s") left out" : nil].compactMap { $0 }.joined(separator: " · ") }
         case .linear, .jira: item.issue.map { i in [FactoryIssues.place(i.tracker), FactoryIssues.priority(i.priority, i.tracker), leftOut(i)].compactMap { $0 }.joined(separator: " · ") }
         case .conversation: "from a conversation"
+        case .schedule: "on its schedule"
         case .queue: "added by you"
         }
         return [item.requeueOf != nil ? "re-queued" : nil, from].compactMap { $0 }.joined(separator: " · ")
@@ -125,6 +127,7 @@ enum FactoryWords {
         case .declined, .cancelled, .failed:
             let word = job.status == .declined ? "Declined" : job.status == .cancelled ? "Cancelled" : "Failed"
             guard let why = job.why, !why.isEmpty else { return word }
+            if job.nothing == true { return why }
             return why.hasPrefix(word) ? why : "\(word) · \(why)"
         default: return ""
         }
@@ -160,7 +163,7 @@ enum FactoryWords {
 
     /// Where it takes issues from, besides its queue: "GitHub issues labeled bug", "Linear issues in Engineering".
     static func sources(_ f: Factory) -> [String] {
-        [f.sources?.github.map { "GitHub issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t)) issues in \($0.filter)" } }
+        [f.sources?.schedule.map { "Work \(FactorySchedules.words(FactorySchedule($0)))" }, f.sources?.github.map { "GitHub issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t)) issues in \($0.filter)" } }
     }
 
     /// The last thing it did, or why it stopped.
@@ -170,6 +173,7 @@ enum FactoryWords {
         guard let l = f.last else { return "Nothing done yet" }
         let name = l.name
         let what = switch l.what {
+        case .declined where nothing(l): "nothing to do"
         case .shipped: "shipped \(name)"
         case .declined: "\(name) declined"
         case .cancelled: "\(name) cancelled"
@@ -178,6 +182,9 @@ enum FactoryWords {
         }
         return "Last: \(what) · \(time(l.at))"
     }
+
+    /// Its scheduled work found nothing to do (SF47).
+    private static func nothing(_ l: Factory.Last) -> Bool { l.what == .declined && l.summary?.hasPrefix("Nothing to do") == true }
 
     /// What a trial tried: "#427", or a pasted text's title.
     static func name(_ t: FactoryTrial) -> String { t.name ?? "“\(t.title)”" }
@@ -245,6 +252,7 @@ enum FactoryWords {
         guard let l = f.last else { return "\(state(f)) · nothing done yet" }
         let name = l.name
         let what = switch l.what {
+        case .declined where nothing(l): "nothing to do"
         case .shipped: "last shipped \(name)"
         case .declined: "last, \(name) declined"
         case .cancelled: "last, \(name) cancelled"

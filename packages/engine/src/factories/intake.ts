@@ -31,6 +31,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Issue, LabeledIssue } from "../github.js";
 import { NeedsSignIn } from "../connectors/hub.js";
 import { EngineError } from "../models.js";
+import { managerOf } from "./gather.js";
 import { FINISHED, issueId, issueName, type Factory, type FromTracker, type Intake, type IntakeEntry, type IssueId, type IssueRef, type Job, type TrackerSource, type Match, type Missing, type Preview, type QueueItem, type Tracker } from "./model.js";
 import { rankOf, type Factories } from "./service.js";
 import { isEnded, STATUS_MARK, TRACKER_HOME, TRACKER_NAME, TRACKERS, trackerFilter, type FullTrackerIssue, type TrackerAdapter, type TrackerIssue, type Trackers } from "./trackers.js";
@@ -176,11 +177,24 @@ export class FactoryIntake {
 			out.push({ what: "origin", text: `${(error as Error).message} A factory ships through pull requests, and works with GitHub for now.` });
 		}
 		if (!(await this.host.signedIn())) out.push({ what: "github", text: "You aren't signed in to GitHub: a factory opens its pull requests there. Sign in from Settings." });
+		if (this.lists(f)) {
+			const which = managerOf(project.path);
+			if ("why" in which) out.push({ what: "packages", text: which.why });
+		}
 		for (const what of TRACKERS) {
 			const text = f.sources?.[what] && this.tracker(what).problem(f.sources[what]);
 			if (text) out.push({ what, text });
 		}
 		return out;
+	}
+
+	/** Whether its line starts from the project's packages (Dependency keeper, SF47). */
+	private lists(f: Factory): boolean {
+		try {
+			return this.factories.playbooks.get(f.playbook).stations.some((s) => s.gathers === "outdated");
+		} catch {
+			return false;
+		}
 	}
 
 	/**

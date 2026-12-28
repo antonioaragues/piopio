@@ -995,6 +995,9 @@
 												"matches": {
 													"type": "integer"
 												},
+												"schedule": {
+													"type": "string"
+												},
 												"atOnce": {
 													"type": "integer"
 												},
@@ -1882,6 +1885,9 @@
 															},
 															"matches": {
 																"type": "integer"
+															},
+															"schedule": {
+																"type": "string"
 															},
 															"atOnce": {
 																"type": "integer"
@@ -3975,6 +3981,9 @@
 																"matches": {
 																	"type": "integer"
 																},
+																"schedule": {
+																	"type": "string"
+																},
 																"atOnce": {
 																	"type": "integer"
 																},
@@ -4862,6 +4871,9 @@
 																			},
 																			"matches": {
 																				"type": "integer"
+																			},
+																			"schedule": {
+																				"type": "string"
 																			},
 																			"atOnce": {
 																				"type": "integer"
@@ -6471,6 +6483,9 @@
 																"matches": {
 																	"type": "integer"
 																},
+																"schedule": {
+																	"type": "string"
+																},
 																"atOnce": {
 																	"type": "integer"
 																},
@@ -7358,6 +7373,9 @@
 																			},
 																			"matches": {
 																				"type": "integer"
+																			},
+																			"schedule": {
+																				"type": "string"
 																			},
 																			"atOnce": {
 																				"type": "integer"
@@ -8947,6 +8965,9 @@
 																"matches": {
 																	"type": "integer"
 																},
+																"schedule": {
+																	"type": "string"
+																},
 																"atOnce": {
 																	"type": "integer"
 																},
@@ -9834,6 +9855,9 @@
 																			},
 																			"matches": {
 																				"type": "integer"
+																			},
+																			"schedule": {
+																				"type": "string"
 																			},
 																			"atOnce": {
 																				"type": "integer"
@@ -11983,6 +12007,9 @@
 																			"matches": {
 																				"type": "integer"
 																			},
+																			"schedule": {
+																				"type": "string"
+																			},
 																			"atOnce": {
 																				"type": "integer"
 																			},
@@ -12870,6 +12897,9 @@
 																						},
 																						"matches": {
 																							"type": "integer"
+																						},
+																						"schedule": {
+																							"type": "string"
 																						},
 																						"atOnce": {
 																							"type": "integer"
@@ -15002,6 +15032,9 @@
 															"matches": {
 																"type": "integer"
 															},
+															"schedule": {
+																"type": "string"
+															},
 															"atOnce": {
 																"type": "integer"
 															},
@@ -15889,6 +15922,9 @@
 																		},
 																		"matches": {
 																			"type": "integer"
+																		},
+																		"schedule": {
+																			"type": "string"
 																		},
 																		"atOnce": {
 																			"type": "integer"
@@ -18924,6 +18960,9 @@
 																			"matches": {
 																				"type": "integer"
 																			},
+																			"schedule": {
+																				"type": "string"
+																			},
 																			"atOnce": {
 																				"type": "integer"
 																			},
@@ -19811,6 +19850,9 @@
 																						},
 																						"matches": {
 																							"type": "integer"
+																						},
+																						"schedule": {
+																							"type": "string"
 																						},
 																						"atOnce": {
 																							"type": "integer"
@@ -21420,6 +21462,9 @@
 																			"matches": {
 																				"type": "integer"
 																			},
+																			"schedule": {
+																				"type": "string"
+																			},
 																			"atOnce": {
 																				"type": "integer"
 																			},
@@ -22307,6 +22352,9 @@
 																						},
 																						"matches": {
 																							"type": "integer"
+																						},
+																						"schedule": {
+																							"type": "string"
 																						},
 																						"atOnce": {
 																							"type": "integer"
@@ -23896,6 +23944,9 @@
 																			"matches": {
 																				"type": "integer"
 																			},
+																			"schedule": {
+																				"type": "string"
+																			},
 																			"atOnce": {
 																				"type": "integer"
 																			},
@@ -24783,6 +24834,9 @@
 																						},
 																						"matches": {
 																							"type": "integer"
+																						},
+																						"schedule": {
+																							"type": "string"
 																						},
 																						"atOnce": {
 																							"type": "integer"
@@ -26932,6 +26986,9 @@
 																						"matches": {
 																							"type": "integer"
 																						},
+																						"schedule": {
+																							"type": "string"
+																						},
 																						"atOnce": {
 																							"type": "integer"
 																						},
@@ -27819,6 +27876,9 @@
 																									},
 																									"matches": {
 																										"type": "integer"
+																									},
+																									"schedule": {
+																										"type": "string"
 																									},
 																									"atOnce": {
 																										"type": "integer"
@@ -30150,6 +30210,52 @@
 									"label": {
 										"type": "string"
 									},
+									"schedule": {
+										"type": "object",
+										"required": [
+											"every",
+											"at",
+											"what"
+										],
+										"properties": {
+											"every": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "day"
+													},
+													{
+														"type": "string",
+														"const": "weekday"
+													},
+													{
+														"type": "string",
+														"const": "week"
+													},
+													{
+														"type": "string",
+														"const": "month"
+													}
+												]
+											},
+											"day": {
+												"type": "integer",
+												"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+											},
+											"at": {
+												"type": "string",
+												"description": "HH:MM, in `tz`"
+											},
+											"what": {
+												"type": "string",
+												"description": "What goes in the queue each time"
+											},
+											"tz": {
+												"type": "string"
+											}
+										},
+										"title": "FactorySchedule"
+									},
 									"stations": {
 										"type": "array",
 										"items": {
@@ -30220,6 +30326,34 @@
 												},
 												"reproduces": {
 													"type": "boolean"
+												},
+												"gathers": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "outdated"
+														},
+														{
+															"type": "string",
+															"const": "untested"
+														},
+														{
+															"type": "string",
+															"const": "merged"
+														}
+													]
+												},
+												"only": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "tests"
+														},
+														{
+															"type": "string",
+															"const": "docs"
+														}
+													]
 												},
 												"allows": {
 													"type": "array",
@@ -30833,6 +30967,64 @@
 											}
 										},
 										"title": "FactoryTrackerOn"
+									},
+									"schedule": {
+										"type": "object",
+										"required": [
+											"every",
+											"at",
+											"what",
+											"tz",
+											"since",
+											"next"
+										],
+										"properties": {
+											"every": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "day"
+													},
+													{
+														"type": "string",
+														"const": "weekday"
+													},
+													{
+														"type": "string",
+														"const": "week"
+													},
+													{
+														"type": "string",
+														"const": "month"
+													}
+												]
+											},
+											"day": {
+												"type": "integer",
+												"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+											},
+											"at": {
+												"type": "string",
+												"description": "HH:MM, in `tz`"
+											},
+											"what": {
+												"type": "string",
+												"description": "What goes in the queue each time"
+											},
+											"tz": {
+												"type": "string"
+											},
+											"since": {
+												"type": "string"
+											},
+											"next": {
+												"type": "number"
+											},
+											"skipped": {
+												"type": "string"
+											}
+										},
+										"title": "FactoryScheduleOn"
 									}
 								}
 							},
@@ -31156,6 +31348,52 @@
 							"label": {
 								"type": "string"
 							},
+							"schedule": {
+								"type": "object",
+								"required": [
+									"every",
+									"at",
+									"what"
+								],
+								"properties": {
+									"every": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "day"
+											},
+											{
+												"type": "string",
+												"const": "weekday"
+											},
+											{
+												"type": "string",
+												"const": "week"
+											},
+											{
+												"type": "string",
+												"const": "month"
+											}
+										]
+									},
+									"day": {
+										"type": "integer",
+										"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+									},
+									"at": {
+										"type": "string",
+										"description": "HH:MM, in `tz`"
+									},
+									"what": {
+										"type": "string",
+										"description": "What goes in the queue each time"
+									},
+									"tz": {
+										"type": "string"
+									}
+								},
+								"title": "FactorySchedule"
+							},
 							"stations": {
 								"type": "array",
 								"items": {
@@ -31226,6 +31464,34 @@
 										},
 										"reproduces": {
 											"type": "boolean"
+										},
+										"gathers": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "outdated"
+												},
+												{
+													"type": "string",
+													"const": "untested"
+												},
+												{
+													"type": "string",
+													"const": "merged"
+												}
+											]
+										},
+										"only": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "tests"
+												},
+												{
+													"type": "string",
+													"const": "docs"
+												}
+											]
 										},
 										"allows": {
 											"type": "array",
@@ -31352,6 +31618,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -31422,6 +31734,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -32035,6 +32375,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -32358,6 +32756,10 @@
 									},
 									{
 										"type": "string",
+										"const": "schedule"
+									},
+									{
+										"type": "string",
 										"const": "conversation"
 									},
 									{
@@ -32528,6 +32930,10 @@
 											{
 												"type": "string",
 												"const": "queue"
+											},
+											{
+												"type": "string",
+												"const": "schedule"
 											},
 											{
 												"type": "string",
@@ -32791,6 +33197,34 @@
 										"reproduces": {
 											"type": "boolean"
 										},
+										"gathers": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "outdated"
+												},
+												{
+													"type": "string",
+													"const": "untested"
+												},
+												{
+													"type": "string",
+													"const": "merged"
+												}
+											]
+										},
+										"only": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "tests"
+												},
+												{
+													"type": "string",
+													"const": "docs"
+												}
+											]
+										},
 										"allows": {
 											"type": "array",
 											"items": {
@@ -32942,6 +33376,9 @@
 										}
 									}
 								}
+							},
+							"nothing": {
+								"type": "boolean"
 							},
 							"evidence": {
 								"type": "array",
@@ -33749,6 +34186,10 @@
 									},
 									{
 										"type": "string",
+										"const": "packages"
+									},
+									{
+										"type": "string",
 										"const": "linear"
 									},
 									{
@@ -33851,6 +34292,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -33921,6 +34408,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -34534,6 +35049,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -35182,6 +35755,59 @@
 						}
 					]
 				},
+				"schedule": {
+					"anyOf": [
+						{
+							"type": "object",
+							"required": [
+								"every",
+								"at",
+								"what"
+							],
+							"properties": {
+								"every": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "day"
+										},
+										{
+											"type": "string",
+											"const": "weekday"
+										},
+										{
+											"type": "string",
+											"const": "week"
+										},
+										{
+											"type": "string",
+											"const": "month"
+										}
+									]
+								},
+								"day": {
+									"type": "integer",
+									"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+								},
+								"at": {
+									"type": "string",
+									"description": "HH:MM, in `tz`"
+								},
+								"what": {
+									"type": "string",
+									"description": "What goes in the queue each time"
+								},
+								"tz": {
+									"type": "string"
+								}
+							},
+							"title": "FactorySchedule"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"instructions": {
 					"type": "object",
 					"required": [
@@ -35267,6 +35893,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -35337,6 +36009,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -35950,6 +36650,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -36708,6 +37466,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -36778,6 +37582,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -37391,6 +38223,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -37775,6 +38665,10 @@
 										},
 										{
 											"type": "string",
+											"const": "schedule"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -38035,6 +38929,34 @@
 									"reproduces": {
 										"type": "boolean"
 									},
+									"gathers": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "outdated"
+											},
+											{
+												"type": "string",
+												"const": "untested"
+											},
+											{
+												"type": "string",
+												"const": "merged"
+											}
+										]
+									},
+									"only": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "tests"
+											},
+											{
+												"type": "string",
+												"const": "docs"
+											}
+										]
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -38186,6 +39108,9 @@
 									}
 								}
 							}
+						},
+						"nothing": {
+							"type": "boolean"
 						},
 						"evidence": {
 							"type": "array",
@@ -39021,6 +39946,10 @@
 											},
 											{
 												"type": "string",
+												"const": "packages"
+											},
+											{
+												"type": "string",
 												"const": "linear"
 											},
 											{
@@ -39169,6 +40098,10 @@
 										{
 											"type": "string",
 											"const": "queue"
+										},
+										{
+											"type": "string",
+											"const": "schedule"
 										},
 										{
 											"type": "string",
@@ -39432,6 +40365,34 @@
 									"reproduces": {
 										"type": "boolean"
 									},
+									"gathers": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "outdated"
+											},
+											{
+												"type": "string",
+												"const": "untested"
+											},
+											{
+												"type": "string",
+												"const": "merged"
+											}
+										]
+									},
+									"only": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "tests"
+											},
+											{
+												"type": "string",
+												"const": "docs"
+											}
+										]
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -39583,6 +40544,9 @@
 									}
 								}
 							}
+						},
+						"nothing": {
+							"type": "boolean"
 						},
 						"evidence": {
 							"type": "array",
@@ -40496,6 +41460,34 @@
 							"reproduces": {
 								"type": "boolean"
 							},
+							"gathers": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "outdated"
+									},
+									{
+										"type": "string",
+										"const": "untested"
+									},
+									{
+										"type": "string",
+										"const": "merged"
+									}
+								]
+							},
+							"only": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "tests"
+									},
+									{
+										"type": "string",
+										"const": "docs"
+									}
+								]
+							},
 							"allows": {
 								"type": "array",
 								"items": {
@@ -40604,6 +41596,34 @@
 							},
 							"reproduces": {
 								"type": "boolean"
+							},
+							"gathers": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "outdated"
+									},
+									{
+										"type": "string",
+										"const": "untested"
+									},
+									{
+										"type": "string",
+										"const": "merged"
+									}
+								]
+							},
+							"only": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "tests"
+									},
+									{
+										"type": "string",
+										"const": "docs"
+									}
+								]
 							},
 							"allows": {
 								"type": "array",
@@ -40965,6 +41985,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -41035,6 +42101,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -41648,6 +42742,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -42026,6 +43178,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -42096,6 +43294,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -42709,6 +43935,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -43084,6 +44368,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -43154,6 +44484,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -43767,6 +45125,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -44142,6 +45558,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -44212,6 +45674,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -44825,6 +46315,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -45187,6 +46735,10 @@
 								{
 									"type": "string",
 									"const": "queue"
+								},
+								{
+									"type": "string",
+									"const": "schedule"
 								},
 								{
 									"type": "string",
@@ -45937,6 +47489,10 @@
 											},
 											{
 												"type": "string",
+												"const": "schedule"
+											},
+											{
+												"type": "string",
 												"const": "conversation"
 											},
 											{
@@ -46197,6 +47753,34 @@
 										"reproduces": {
 											"type": "boolean"
 										},
+										"gathers": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "outdated"
+												},
+												{
+													"type": "string",
+													"const": "untested"
+												},
+												{
+													"type": "string",
+													"const": "merged"
+												}
+											]
+										},
+										"only": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "tests"
+												},
+												{
+													"type": "string",
+													"const": "docs"
+												}
+											]
+										},
 										"allows": {
 											"type": "array",
 											"items": {
@@ -46348,6 +47932,9 @@
 										}
 									}
 								}
+							},
+							"nothing": {
+								"type": "boolean"
 							},
 							"evidence": {
 								"type": "array",
@@ -47197,6 +48784,10 @@
 										},
 										{
 											"type": "string",
+											"const": "schedule"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -47457,6 +49048,34 @@
 									"reproduces": {
 										"type": "boolean"
 									},
+									"gathers": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "outdated"
+											},
+											{
+												"type": "string",
+												"const": "untested"
+											},
+											{
+												"type": "string",
+												"const": "merged"
+											}
+										]
+									},
+									"only": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "tests"
+											},
+											{
+												"type": "string",
+												"const": "docs"
+											}
+										]
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -47608,6 +49227,9 @@
 									}
 								}
 							}
+						},
+						"nothing": {
+							"type": "boolean"
 						},
 						"evidence": {
 							"type": "array",
@@ -48459,6 +50081,10 @@
 										},
 										{
 											"type": "string",
+											"const": "schedule"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -48719,6 +50345,34 @@
 									"reproduces": {
 										"type": "boolean"
 									},
+									"gathers": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "outdated"
+											},
+											{
+												"type": "string",
+												"const": "untested"
+											},
+											{
+												"type": "string",
+												"const": "merged"
+											}
+										]
+									},
+									"only": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "tests"
+											},
+											{
+												"type": "string",
+												"const": "docs"
+											}
+										]
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -48870,6 +50524,9 @@
 									}
 								}
 							}
+						},
+						"nothing": {
+							"type": "boolean"
 						},
 						"evidence": {
 							"type": "array",
@@ -49732,6 +51389,10 @@
 										},
 										{
 											"type": "string",
+											"const": "schedule"
+										},
+										{
+											"type": "string",
 											"const": "conversation"
 										},
 										{
@@ -49992,6 +51653,34 @@
 									"reproduces": {
 										"type": "boolean"
 									},
+									"gathers": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "outdated"
+											},
+											{
+												"type": "string",
+												"const": "untested"
+											},
+											{
+												"type": "string",
+												"const": "merged"
+											}
+										]
+									},
+									"only": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "tests"
+											},
+											{
+												"type": "string",
+												"const": "docs"
+											}
+										]
+									},
 									"allows": {
 										"type": "array",
 										"items": {
@@ -50143,6 +51832,9 @@
 									}
 								}
 							}
+						},
+						"nothing": {
+							"type": "boolean"
 						},
 						"evidence": {
 							"type": "array",
@@ -50997,6 +52689,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -51067,6 +52805,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -51680,6 +53446,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -52082,6 +53906,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -52152,6 +54022,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -52765,6 +54663,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -53173,6 +55129,10 @@
 								{
 									"type": "string",
 									"const": "queue"
+								},
+								{
+									"type": "string",
+									"const": "schedule"
 								},
 								{
 									"type": "string",
@@ -53640,6 +55600,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -53710,6 +55716,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -54323,6 +56357,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -54698,6 +56790,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -54768,6 +56906,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -55381,6 +57547,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -55756,6 +57980,52 @@
 								"label": {
 									"type": "string"
 								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										}
+									},
+									"title": "FactorySchedule"
+								},
 								"stations": {
 									"type": "array",
 									"items": {
@@ -55826,6 +58096,34 @@
 											},
 											"reproduces": {
 												"type": "boolean"
+											},
+											"gathers": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "outdated"
+													},
+													{
+														"type": "string",
+														"const": "untested"
+													},
+													{
+														"type": "string",
+														"const": "merged"
+													}
+												]
+											},
+											"only": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "tests"
+													},
+													{
+														"type": "string",
+														"const": "docs"
+													}
+												]
 											},
 											"allows": {
 												"type": "array",
@@ -56439,6 +58737,64 @@
 										}
 									},
 									"title": "FactoryTrackerOn"
+								},
+								"schedule": {
+									"type": "object",
+									"required": [
+										"every",
+										"at",
+										"what",
+										"tz",
+										"since",
+										"next"
+									],
+									"properties": {
+										"every": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "day"
+												},
+												{
+													"type": "string",
+													"const": "weekday"
+												},
+												{
+													"type": "string",
+													"const": "week"
+												},
+												{
+													"type": "string",
+													"const": "month"
+												}
+											]
+										},
+										"day": {
+											"type": "integer",
+											"description": "Of the week (0, Sunday, to 6) or of the month (1 to 28)"
+										},
+										"at": {
+											"type": "string",
+											"description": "HH:MM, in `tz`"
+										},
+										"what": {
+											"type": "string",
+											"description": "What goes in the queue each time"
+										},
+										"tz": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										},
+										"next": {
+											"type": "number"
+										},
+										"skipped": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryScheduleOn"
 								}
 							}
 						},
@@ -63185,6 +65541,9 @@
 															"matches": {
 																"type": "integer"
 															},
+															"schedule": {
+																"type": "string"
+															},
 															"atOnce": {
 																"type": "integer"
 															},
@@ -64072,6 +66431,9 @@
 																		},
 																		"matches": {
 																			"type": "integer"
+																		},
+																		"schedule": {
+																			"type": "string"
 																		},
 																		"atOnce": {
 																			"type": "integer"
@@ -66253,6 +68615,9 @@
 																	"matches": {
 																		"type": "integer"
 																	},
+																	"schedule": {
+																		"type": "string"
+																	},
 																	"atOnce": {
 																		"type": "integer"
 																	},
@@ -67140,6 +69505,9 @@
 																				},
 																				"matches": {
 																					"type": "integer"
+																				},
+																				"schedule": {
+																					"type": "string"
 																				},
 																				"atOnce": {
 																					"type": "integer"
@@ -97847,6 +100215,9 @@
 																			"matches": {
 																				"type": "integer"
 																			},
+																			"schedule": {
+																				"type": "string"
+																			},
 																			"atOnce": {
 																				"type": "integer"
 																			},
@@ -98734,6 +101105,9 @@
 																						},
 																						"matches": {
 																							"type": "integer"
+																						},
+																						"schedule": {
+																							"type": "string"
 																						},
 																						"atOnce": {
 																							"type": "integer"
@@ -100343,6 +102717,9 @@
 																			"matches": {
 																				"type": "integer"
 																			},
+																			"schedule": {
+																				"type": "string"
+																			},
 																			"atOnce": {
 																				"type": "integer"
 																			},
@@ -101230,6 +103607,9 @@
 																						},
 																						"matches": {
 																							"type": "integer"
+																						},
+																						"schedule": {
+																							"type": "string"
 																						},
 																						"atOnce": {
 																							"type": "integer"
@@ -102819,6 +105199,9 @@
 																			"matches": {
 																				"type": "integer"
 																			},
+																			"schedule": {
+																				"type": "string"
+																			},
 																			"atOnce": {
 																				"type": "integer"
 																			},
@@ -103706,6 +106089,9 @@
 																						},
 																						"matches": {
 																							"type": "integer"
+																						},
+																						"schedule": {
+																							"type": "string"
 																						},
 																						"atOnce": {
 																							"type": "integer"
@@ -105855,6 +108241,9 @@
 																						"matches": {
 																							"type": "integer"
 																						},
+																						"schedule": {
+																							"type": "string"
+																						},
 																						"atOnce": {
 																							"type": "integer"
 																						},
@@ -106742,6 +109131,9 @@
 																									},
 																									"matches": {
 																										"type": "integer"
+																									},
+																									"schedule": {
+																										"type": "string"
 																									},
 																									"atOnce": {
 																										"type": "integer"

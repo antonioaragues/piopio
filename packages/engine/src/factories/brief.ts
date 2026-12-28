@@ -10,6 +10,9 @@
  * In Bug fixer one requirement is the bug itself, marked (**reproduces**): its command is the test Reproduce writes,
  * which has to fail before the fix (SF8).
  *
+ * In Test writer each requirement is marked (**covers** `<commit>`): its test is for code that commit brought, so it has to
+ * fail on the code from before it, not on the job's base (SF47).
+ *
  * A requirement's check is a command when it's in backticks after "Check:"; anything else is a check the engine can't
  * run, so a critical one stays unverified until CI or you cover it (SF9, SF30).
  */
@@ -22,6 +25,8 @@ export type Requirement = {
 	keepsWorking: boolean;
 	/** The bug itself: its command is the test that fails before the fix (SF8). */
 	reproduces?: boolean;
+	/** The commit whose behavior its test covers (SF47). */
+	covers?: string;
 	/** The command that checks it, when there is one. */
 	command?: string;
 	/** How it's checked, in words (the command, or "look at Settings › Appearance"). */
@@ -73,6 +78,8 @@ export function parseBrief(raw: string): Brief {
 			r.critical = /\*\*critical\*\*|\bcritical\b/i.test(r.text);
 			r.keepsWorking = /keeps working/i.test(r.text);
 			if (/\*\*reproduces\*\*/i.test(r.text)) r.reproduces = true;
+			const covers = /\*\*covers\*\*\s*`?([0-9a-f]{7,40})\b/i.exec(r.text)?.[1];
+			if (covers) r.covers = covers;
 			const check = /\bcheck(?:ed)?(?: by| with)?:\s*(.*)$/i.exec(r.text);
 			const command = check ? commandIn(check[1]!) : undefined;
 			if (command) r.command = command;
@@ -136,6 +143,13 @@ export function parseTriage(raw: string): Triage | undefined {
 		return list.length > 1 ? { verdict, why, parts: list } : undefined;
 	}
 	return { verdict, why };
+}
+
+/** Whether a Research that gathers found nothing worth doing (SF47), and why. */
+export function nothingToDo(raw: string): string | undefined {
+	const text = raw.trim();
+	if (!/verdict:\s*\**\s*nothing to do[\s*.]*$/i.test(text)) return undefined;
+	return firstLine(text.replace(/\n?[^\n]*$/, "").trim()) || "it found nothing worth doing";
 }
 
 /** The first sentence of prose in a note (SF45), for the timeline and the row that asks you: headings and marks left out. */

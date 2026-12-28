@@ -22,6 +22,7 @@ import { isCodingAgent } from "../coding-agents.js";
 import { trackerFilter, trackerSource, TRACKERS } from "./trackers.js";
 import { EngineError } from "../models.js";
 import { lookAt } from "./look.js";
+import { nextOf, scheduleOf, type ScheduleDraft } from "./schedule.js";
 import { threeInARow } from "./failures.js";
 import { sameFiles, type SameFiles } from "./same-files.js";
 import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
@@ -67,6 +68,8 @@ export type FactoryChange = {
 	linear?: Omit<TrackerSource, "since"> | null;
 	/** The same for Jira. */
 	jira?: Omit<TrackerSource, "since"> | null;
+	/** The same item every so often (SF46), or `null` to stop. */
+	schedule?: ScheduleDraft | null;
 };
 
 /** A station as the editor sends it (SF45): one the line has, by its `id`, or a new one. */
@@ -172,6 +175,8 @@ export class Factories {
 			place: this.host.place ?? "mac",
 			limits: { ...DEFAULT_LIMITS },
 			bind: [],
+			// The time zone is the one of the engine that makes it: the Mac's.
+			...(playbook.schedule ? { sources: { schedule: scheduleOf(playbook.schedule, at) } } : {}),
 			createdAt: at,
 			updatedAt: at,
 		};
@@ -189,10 +194,10 @@ export class Factories {
 		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
 		this.projectFor(f.project);
 		const at = this.now();
-		const { github, linear, jira } = f.sources ?? {};
+		const { github, linear, jira, schedule } = f.sources ?? {};
 		// The intakes first: were Piopio to quit in between, it's still a draft, and activating it again reads anew.
 		for (const b of backlogs) this.store.setIntake(id, { ...b, since: at, primed: true, lookedAt: at });
-		const next: Factory = { ...f, state: "active", ...(f.sources ? { sources: { ...(github ? { github: { ...github, since: at } } : {}), ...(linear ? { linear: { ...linear, since: at } } : {}), ...(jira ? { jira: { ...jira, since: at } } : {}) } } : {}), updatedAt: at };
+		const next: Factory = { ...f, state: "active", ...(f.sources ? { sources: { ...(github ? { github: { ...github, since: at } } : {}), ...(linear ? { linear: { ...linear, since: at } } : {}), ...(jira ? { jira: { ...jira, since: at } } : {}), ...(schedule ? { schedule: { ...schedule, since: at, next: nextOf(schedule, Date.parse(at)) } } : {}) } } : {}), updatedAt: at };
 		this.store.put(next);
 		this.host.changed(id);
 		return next;
@@ -248,6 +253,10 @@ export class Factories {
 			const since = same ? had.since : this.now();
 			next.sources = { ...others, [tracker]: { ...source, since } };
 			if (!same && f.state !== "draft") this.store.setIntake(id, { tracker, label, since, primed: false, entries: [] });
+		}
+		if (change.schedule !== undefined) {
+			const { schedule: _s, ...others } = next.sources ?? {};
+			next.sources = change.schedule === null ? others : { ...others, schedule: scheduleOf(change.schedule, this.now()) };
 		}
 
 		if (change.bind) {
@@ -338,7 +347,9 @@ export class Factories {
 		if (f.state !== "stopped") return f;
 		this.projectFor(f.project);
 		const { stoppedWhy: _w, stoppedAt: _a, failures: _f, ...rest } = f;
-		const next: Factory = { ...rest, state: "active", resumedAt: this.now(), updatedAt: this.now() };
+		// What fell due while it was stopped isn't owed.
+		const schedule = rest.sources?.schedule;
+		const next: Factory = { ...rest, ...(schedule ? { sources: { ...rest.sources, schedule: { ...schedule, next: nextOf(schedule, Date.parse(this.now())) } } } : {}), state: "active", resumedAt: this.now(), updatedAt: this.now() };
 		this.store.put(next);
 		this.host.changed(id);
 		return next;
@@ -504,6 +515,21 @@ export class Factories {
 		this.store.setQueue(id, [...queue.slice(0, at), item, ...queue.slice(at)]);
 		this.host.changed(id);
 		return item;
+	}
+
+	/** Puts in each queue what its schedule says is due (SF46), with the line's tick. */
+	due(): void {
+		const now = Date.parse(this.now());
+		for (const f of this.store.list()) {
+			const s = f.sources?.schedule;
+			if (!s || s.next > now || f.state !== "active" || this.elsewhere(f)) continue;
+			const { skipped: _s, ...rest } = s;
+			const under = this.store.queue(f.id).some((i) => i.source === "schedule") || this.underWay(f.id).some((j) => j.item.source === "schedule" && !j.trial);
+			// The next time first: were Piopio to quit in between, one is missed rather than made twice.
+			this.store.put({ ...f, sources: { ...f.sources, schedule: { ...rest, next: nextOf(s, now), ...(under ? { skipped: this.now() } : {}) } } });
+			if (under || f.move?.state === "waiting") this.host.changed(f.id);
+			else this.addItem(f.id, { title: s.what, source: "schedule" });
+		}
 	}
 
 	removeItem(id: string, item: string): void {
@@ -762,7 +788,7 @@ export function lineOf(old: Playbook, drafts: readonly StationDraft[]): Station[
 		ids.add(id);
 		kept.add(id);
 		const gate = d.kind === "specify" || d.kind === "ship" || Boolean(d.gate);
-		return { id, name, kind: d.kind, does: (d.does ?? was?.does ?? "").trim().slice(0, 80), instructions: KIND_IS_CODE[d.kind] ? "" : d.instructions, ...(gate ? { gate } : {}), ...(d.reproduces ? { reproduces: true } : {}) };
+		return { id, name, kind: d.kind, does: (d.does ?? was?.does ?? "").trim().slice(0, 80), instructions: KIND_IS_CODE[d.kind] ? "" : d.instructions, ...(gate ? { gate } : {}), ...(d.reproduces ? { reproduces: true } : {}), ...(was?.gathers ? { gathers: was.gathers } : {}), ...(was?.only ? { only: was.only } : {}) };
 	});
 	return stations;
 }

@@ -30,8 +30,8 @@ public final class FactoryDraftCardModel: @unchecked Sendable {
 
     /// "GitHub issues labeled bug, and its queue · 7 matched when it was made".
     var takes: String {
-        guard let label = draft.label else { return "What you put in its queue" }
-        let source = "GitHub issues labeled \(label), and its queue"
+        guard let label = draft.label else { return draft.schedule.map { "Its own work \($0), and what you put in its queue" } ?? "What you put in its queue" }
+        let source = "GitHub issues labeled \(label)\(draft.schedule.map { ", its own work \($0)" } ?? ""), and its queue"
         guard let n = draft.matches else { return source }
         return "\(source) · \(n) matched when it was made"
     }

@@ -21,6 +21,10 @@ export const FactoryStation = named("FactoryStation", Type.Object({
 	gate: Type.Optional(Type.Boolean({ description: "It asks you before the job goes on (Setup's “Asks you”)" })),
 	/** Bug fixer's Reproduce (SF8): it writes only a test, which has to fail before the fix. */
 	reproduces: Type.Optional(Type.Boolean()),
+	/** A Research that starts from facts Piopio gathers at no cost, and may find nothing to do (SF47). */
+	gathers: Type.Optional(literals("outdated", "untested", "merged")),
+	/** An Implement that may change only these files (SF47). */
+	only: Type.Optional(literals("tests", "docs")),
 	allows: Type.Array(FactoryCapability),
 	/** It runs no model (Check, Ship): no runtime to pick. */
 	code: Type.Boolean(),
@@ -44,6 +48,18 @@ export type FactoryStationDraft = Static<typeof FactoryStationDraft>;
 /** Instructions of one station with a Reproduce in the line, and without: unedited ones change when it comes or goes (SF45). */
 export const FactoryPairedText = named("FactoryPairedText", Type.Object({ reproduce: Type.String(), general: Type.String() }));
 
+const scheduleFields = {
+	every: literals("day", "weekday", "week", "month"),
+	day: Type.Optional(Type.Integer({ description: "Of the week (0, Sunday, to 6) or of the month (1 to 28)" })),
+	at: Type.String({ description: "HH:MM, in `tz`" }),
+	what: Type.String({ description: "What goes in the queue each time" }),
+};
+/** The same item in the queue every so often (SF46). `tz`: this Mac's, without it. */
+export const FactorySchedule = named("FactorySchedule", Type.Object({ ...scheduleFields, tz: Type.Optional(Type.String()) }));
+export type FactorySchedule = Static<typeof FactorySchedule>;
+/** The same as the factory has it. `next`: epoch ms; `skipped`: the last time it was due with the one before still under way. */
+export const FactoryScheduleOn = named("FactoryScheduleOn", Type.Object({ ...scheduleFields, tz: Type.String(), since: Type.String(), next: Type.Number(), skipped: Type.Optional(Type.String()) }));
+
 export const FactoryPlaybook = named("FactoryPlaybook", Type.Object({
 	ref: Type.String({ description: "builtin:<name>, or the library skill's name" }),
 	name: Type.String(),
@@ -51,6 +67,8 @@ export const FactoryPlaybook = named("FactoryPlaybook", Type.Object({
 	builtIn: Type.Boolean(),
 	/** The GitHub label its issues usually carry (“bug”), Setup's suggestion. */
 	label: Type.Optional(Type.String()),
+	/** The work a new factory with it starts with. */
+	schedule: Type.Optional(FactorySchedule),
 	stations: Type.Array(FactoryStation),
 }));
 export type FactoryPlaybook = Static<typeof FactoryPlaybook>;
@@ -249,7 +267,7 @@ export const Factory = named("Factory", Type.Object({
 	/** What to look at closely before a merge (SF44); none from an engine before it. */
 	look: Type.Optional(FactoryLookAt),
 	/** Open GitHub issues with this label, and Linear's and Jira's, as sources (SF4 a, SF32); `since`: when each was turned on. */
-	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })), linear: Type.Optional(FactoryTrackerOn), jira: Type.Optional(FactoryTrackerOn) })),
+	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })), linear: Type.Optional(FactoryTrackerOn), jira: Type.Optional(FactoryTrackerOn), schedule: Type.Optional(FactoryScheduleOn) })),
 	baseCheck: Type.Optional(FactoryBaseCheck),
 	/** The check on the base is running now. */
 	checkingBase: Type.Boolean(),
@@ -282,7 +300,7 @@ export const FactoryItem = named("FactoryItem", Type.Object({
 	id: Type.String(),
 	title: Type.String(),
 	body: Type.String(),
-	source: literals("queue", "conversation", "spec", "github", "linear", "jira"),
+	source: literals("queue", "schedule", "conversation", "spec", "github", "linear", "jira"),
 	spec: Type.Optional(Type.Object({ file: Type.String(), phase: Type.String() })),
 	conversation: Type.Optional(Type.String()),
 	addedAt: Type.String(),
@@ -367,6 +385,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	brief: Type.Optional(Type.Object({ path: Type.String(), approvedAt: Type.Optional(Type.String()), requirements: Type.Integer() })),
 	/** What Research and Design wrote (SF45): read each with `factories.file`. `approvedAt`: you approved it. */
 	notes: Type.Optional(Type.Array(Type.Object({ station: Type.String(), path: Type.String(), at: Type.String(), approvedAt: Type.Optional(Type.String()) }))),
+	/** It ended because there was nothing to do this time (SF47): `declined`, with why. */
+	nothing: Type.Optional(Type.Boolean()),
 	evidence: Type.Array(FactoryEvidence),
 	testsChanged: Type.Array(Type.String()),
 	/** The test files that reproduce the bug, and the commit they were proved on (SF8). */
@@ -471,10 +491,10 @@ export const FactoryMatch = named("FactoryMatch", Type.Object({
 }));
 
 /** Something a draft needs before it can be activated (SF19). `what`: where it's fixed. */
-export const FactoryMissing = named("FactoryMissing", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "linear", "jira"), text: Type.String() }));
+export const FactoryMissing = named("FactoryMissing", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "packages", "linear", "jira"), text: Type.String() }));
 
 /** What stops a trial (SF21), each with where it's fixed: a draft's own needs, or the sandbox, a station's model, the budget. */
-export const FactoryTrialNeed = named("FactoryTrialNeed", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "linear", "jira", "sandbox", "runtime", "budget"), text: Type.String() }));
+export const FactoryTrialNeed = named("FactoryTrialNeed", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "packages", "linear", "jira", "sandbox", "runtime", "budget"), text: Type.String() }));
 
 /** What a trial runs and may cost, before you start it. */
 export const FactoryTrialPlan = named("FactoryTrialPlan", Type.Object({
@@ -497,6 +517,8 @@ export const FactoryDraft = named("FactoryDraft", Type.Object({
 	stations: Type.Array(Type.String()),
 	label: Type.Optional(Type.String()),
 	matches: Type.Optional(Type.Integer()),
+	/** When its own work comes, for one with a schedule: "every Monday at 09:00". */
+	schedule: Type.Optional(Type.String()),
 	atOnce: Type.Integer(),
 	perJobUsd: Type.Number(),
 	perDayUsd: Type.Number(),
@@ -532,6 +554,8 @@ export const factoryMethods = {
 			linear: Type.Optional(Type.Union([FactoryTrackerSource, Type.Null()])),
 			/** The same for Jira. */
 			jira: Type.Optional(Type.Union([FactoryTrackerSource, Type.Null()])),
+			/** The same item every so often, or null to stop (SF46). */
+			schedule: Type.Optional(Type.Union([FactorySchedule, Type.Null()])),
 			instructions: Type.Optional(Type.Object({ station: Type.String(), text: Type.String() })),
 		}),
 		result: Type.Object({ factory: Factory }),

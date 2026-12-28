@@ -59,6 +59,10 @@ export type Station = {
 	gate?: boolean;
 	/** An Implement that writes only a failing test (Bug fixer's Reproduce, SF8): the engine proves it fails before the fix. */
 	reproduces?: boolean;
+	/** A Research that starts from facts the engine gathers, and may find there's nothing to do (SF47, gather.ts). */
+	gathers?: "outdated" | "untested" | "merged";
+	/** An Implement that changes only these files (SF47): the engine looks at what it changed. */
+	only?: "tests" | "docs";
 };
 
 /** A playbook: how the work is made (SF2). A built-in one, or a copy kept as a skill in your library. */
@@ -73,6 +77,8 @@ export type Playbook = {
 	label?: string;
 	/** A copy's: the built-in playbook it began as, through every copy of it. */
 	from?: string;
+	/** Work a new factory with it starts with (SF46). A copy has the one of the playbook it began as. */
+	schedule?: Pick<Schedule, "every" | "day" | "at" | "what">;
 };
 
 /** The ceilings (SF10, SF17, SF22, SF27, SF28), as confirmed on 2026-12-18. */
@@ -224,11 +230,17 @@ export type Factory = {
 	 * Where its work comes from besides its queue (SF4): open GitHub issues with a label. `since`: when it was turned
 	 * on; issues that already matched then start only when you pick them (SF19).
 	 */
-	sources?: { github?: { label: string; since: string }; linear?: TrackerSource; jira?: TrackerSource };
+	sources?: { github?: { label: string; since: string }; linear?: TrackerSource; jira?: TrackerSource; schedule?: Schedule };
 	baseCheck?: BaseCheck;
 	createdAt: string;
 	updatedAt: string;
 };
+
+/**
+ * The same item, put in the queue every so often (SF46). `day`: of the week (0, Sunday) or of the month (1 to 28). `next`:
+ * when it comes next, epoch ms. `skipped`: the last time it was due with the one before still under way.
+ */
+export type Schedule = { every: "day" | "weekday" | "week" | "month"; day?: number; at: string; tz: string; what: string; since: string; next: number; skipped?: string };
 
 /** Where issues come from besides GitHub (SF31): read through the app's connector. */
 export type Tracker = "linear" | "jira";
@@ -241,8 +253,8 @@ type Named = { id: string; name: string };
  */
 export type TrackerSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
 
-/** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), or an issue. */
-export type ItemSource = "queue" | "conversation" | "spec" | "github" | Tracker;
+/** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), its schedule, or an issue. */
+export type ItemSource = "queue" | "schedule" | "conversation" | "spec" | "github" | Tracker;
 
 /**
  * A GitHub issue as its job's copy has it (SF5): frozen when the job is made. `trusted`: its author is one of the
@@ -304,7 +316,7 @@ export type Match = FromTracker & { number: number; title: string; url: string; 
 export type Preview = { label?: string; matches: Match[]; lookedAt: string; error?: string };
 
 /** Something a draft needs before it can be activated (SF19), said in words; `what` says where it's fixed. */
-export type Missing = { what: "project" | "trust" | "origin" | "github" | "playbook" | Tracker; text: string };
+export type Missing = { what: "project" | "trust" | "origin" | "github" | "playbook" | "packages" | Tracker; text: string };
 
 /**
  * What a trial needs before it starts, and what it will do (SF21). `needs`: what stops it, each with where it's fixed
@@ -461,6 +473,10 @@ export type Job = {
 	reproduction?: { commit: string; files: string[] };
 	/** What you answered when Triage or Specify asked (SF6): the stations after read it with the item. */
 	answers?: { question: string; answer: string }[];
+	/** The commit its Research gathered up to (SF47): the next one looks from there. */
+	gathered?: string;
+	/** It ended because there was nothing to do this time (SF47): `declined`, with why. */
+	nothing?: true;
 	returns: number;
 	pr?: { number: number; url: string; head: string; draft: boolean };
 	/** GitHub's checks on the head (SF12), while it waits for CI and on the Ship card. */

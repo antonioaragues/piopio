@@ -54,8 +54,9 @@ struct FactoryHistoryView: View {
 
     /// "6 shipped · 1 cancelled".
     private func count(_ jobs: [FactoryJob]) -> String {
-        [(FactoryJobStatus.shipped, "shipped"), (.declined, "declined"), (.cancelled, "cancelled"), (.failed, "failed")]
-            .map { s, word in (jobs.filter { $0.status == s }.count, word) }.filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
+        let idle = jobs.count { $0.nothing == true }
+        return ([(FactoryJobStatus.shipped, "shipped"), (.declined, "declined"), (.cancelled, "cancelled"), (.failed, "failed")]
+            .map { s, word in (jobs.count { $0.status == s && $0.nothing != true }, word) } + [(idle, "with nothing to do")]).filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: " · ")
     }
 
     private var columns: some View {

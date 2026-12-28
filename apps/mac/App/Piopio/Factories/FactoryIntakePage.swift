@@ -44,6 +44,7 @@ struct FactoryIntakeView: View {
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     FactoryQueueField(engine: engine, factory: factory, error: $error)
+                    scheduleLine
                     source
                     ForEach(trackers, id: \.self) { t in if let s = factory.source(t) { trackerSource(t, s) } }
                 }
@@ -88,10 +89,19 @@ struct FactoryIntakeView: View {
                 Spacer()
                 if factory.state == .active { lookAgain }
             } else if !takesIssues {
-                note("Only what you add comes in.")
+                if factory.sources?.schedule == nil { note("Only what you add comes in.") }
                 Button("Take GitHub Issues…") { tab = .setup }.buttonStyle(.link).font(.system(size: 12))
                 Spacer()
             }
+        }
+    }
+
+    /// When its scheduled work comes next, and the last time it was skipped (SF46).
+    @ViewBuilder private var scheduleLine: some View {
+        if let s = factory.sources?.schedule {
+            let what = "“\(s.what)” \(FactorySchedules.words(FactorySchedule(s)))"
+            note(factory.state == .stopped ? "\(what) · not while the line is stopped" : "\(what) · \(FactorySchedules.next(s.next))\(s.skipped.map { " · skipped \(FactoryWords.time($0)): the one before was still under way" } ?? "")")
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -186,7 +186,7 @@ test("a line that breaks SF3's rules is refused, and a hand-edited one that does
 	writeFileSync(join(home, "skills", "broken.json"), "{");
 	mkdirSync(join(home, "skills", "broken"), { recursive: true });
 	writeFileSync(join(home, "skills", "broken", "line.json"), "{");
-	expect(factories.playbooks.list().map((p) => p.ref)).toEqual(["builtin:issue-to-pr", "builtin:bug-fixer"]);
+	expect(factories.playbooks.list().map((p) => p.ref)).toEqual(["builtin:issue-to-pr", "builtin:bug-fixer", "builtin:dependency-keeper", "builtin:test-writer", "builtin:docs-keeper"]);
 	expect(() => factories.playbooks.get("sneaky")).toThrow(/No playbook sneaky: its line.json breaks a rule/);
 	expect(readFileSync(join(home, "skills", "broken", "line.json"), "utf8")).toBe("{");
 });
@@ -257,7 +257,7 @@ test("factories.* through the protocol: a draft on a git project, turned on, add
 	expect(engine.factories.job(jobId).youMs).toBe(45_000);
 	const list = (await client.call("factories.list", { project: project.id })) as { factories: unknown[]; playbooks: { ref: string }[] };
 	expect(list.factories).toHaveLength(1);
-	expect(list.playbooks.map((p) => p.ref)).toEqual(["builtin:issue-to-pr", "builtin:bug-fixer"]);
+	expect(list.playbooks.map((p) => p.ref)).toEqual(["builtin:issue-to-pr", "builtin:bug-fixer", "builtin:dependency-keeper", "builtin:test-writer", "builtin:docs-keeper"]);
 });
 
 test("through the real engine: a station is a Build session nobody watches, Implement works in its own worktree, Ship needs an origin", async () => {

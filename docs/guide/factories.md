@@ -20,6 +20,7 @@ Press **Factories** in the sidebar and pick one:
 
 - **Issue to PR** takes any change. It writes a brief, makes the change, checks it, reviews it and opens a draft pull request.
 - **Bug fixer** first decides whether it’s one clear bug, then writes a test that fails because of it, and only then fixes it.
+- **Dependency keeper**, **Test writer** and **Docs keeper** [find their own work](#have-it-find-its-own-work), once a week.
 
 A yellow step is one that waits for you. Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page.
 
@@ -32,11 +33,33 @@ You can also ask in a project’s conversation:
 A draft opens on **Setup**. Look at these before anything else:
 
 - **Where work comes from:** turn on GitHub issues and give the label they carry, take [issues from Linear or Jira](#take-issues-from-linear-or-jira), or leave them off and add changes to the queue yourself.
+- **On a schedule:** the same work [every so often](#give-it-work-on-a-schedule).
 - **Limits:** the most a job and a day may spend, and how long a job may work.
 
 **Try One Issue…** does a real run that sends nothing to GitHub. It does spend, within the same limits.
 
 When you’re happy with it, press **Activate…**. Issues that were already open don’t start by themselves: select the ones you want.
+
+## Have it find its own work
+
+Three factories look for work once a week, on a day you can change:
+
+- **Dependency keeper** updates the packages that are behind, all in one pull request. New major versions are named in the brief and not updated, because they may break things. It works with npm, pnpm and Yarn 1. In any other project, **Setup** says it can’t be turned on.
+- **Test writer** looks at the changes that came without tests and writes tests for up to three behaviors, the riskiest first. It changes only tests.
+- **Docs keeper** compares what was merged since the last time with your documentation, and corrects what’s wrong or missing. It changes only documentation.
+
+Each waits for you at the brief and at the pull request, like the others. If there’s nothing to do it doesn’t ask: the job goes to **History** with the reason, and costs nothing when no model had to look.
+
+Test writer runs each test on the code from before the change too, where it should fail. If it passes there as well, the pull request’s evidence says it doesn’t show that change. You can still merge it. In Rust, where tests live inside the code files, Test writer isn’t much use yet.
+
+## Give it work on a schedule
+
+Any factory can start the same work every day, weekday, week or month:
+
+1. On **Setup**, under **Where work comes from**, turn on **On a schedule**.
+2. Pick when, write what to do and press **Done**. Then press **Save**.
+
+It goes into the queue like anything you add, so you still approve its brief. If the last one is still under way, that time is skipped. If your Mac was asleep, it starts when it wakes, once. **Intake** says when the next one comes.
 
 ## Take issues from Linear or Jira
 

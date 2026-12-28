@@ -250,6 +250,7 @@ function playbookView(p: Playbook, bind: readonly Binding[]): FactoryPlaybook {
 		description: p.description,
 		builtIn: p.builtIn,
 		...(p.label ? { label: p.label } : {}),
+		...(p.schedule ? { schedule: p.schedule } : {}),
 		stations: p.stations.map((s) => {
 			const b = bind.find((x) => x.station === s.id);
 			return { ...s, allows: [...KIND_ALLOWS[s.kind]], code: KIND_IS_CODE[s.kind], ...(b?.runtime ? { runtime: b.runtime } : {}), ...(b?.outputCap ? { outputCap: b.outputCap } : {}) };
@@ -340,7 +341,7 @@ function trialView(engine: Engine, factory: Factory): FactoryView["trial"] {
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
-	const { config, touches: _t, failure: _f, ...rest } = job;
+	const { config, touches: _t, failure: _f, gathered: _g, ...rest } = job;
 	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...issueView(o.item.issue), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));
 	const hold = engine.factories.hold(factory.id);
 	const earlier = job.trial && !sameConfig(config, engine.factories.snapshot(factory.id));

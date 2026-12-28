@@ -120,7 +120,7 @@ struct FactoryTrialSheet: View {
         case .github: Button("GitHub…") { openSettings(.connectors, .gitHub) }.buttonStyle(.link).font(.system(size: 12))
         case .linear, .jira: Button("Connectors…") { openSettings(.connectors) }.buttonStyle(.link).font(.system(size: 12))
         case .playbook: Button("Skills…") { openSettings(.skills, .skillsList) }.buttonStyle(.link).font(.system(size: 12))
-        case .project, .origin, .sandbox, .budget: EmptyView()
+        case .project, .origin, .packages, .sandbox, .budget: EmptyView()
         }
     }
 

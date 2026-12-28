@@ -96,6 +96,9 @@ struct FactoryPlaybookCard: View {
         switch playbook.ref {
         case "builtin:issue-to-pr": "arrow.triangle.pull"
         case "builtin:bug-fixer": "ladybug"
+        case "builtin:dependency-keeper": "arrow.triangle.2.circlepath"
+        case "builtin:test-writer": "checklist"
+        case "builtin:docs-keeper": "book"
         default: "shippingbox"
         }
     }
@@ -104,6 +107,9 @@ struct FactoryPlaybookCard: View {
         switch playbook.ref {
         case "builtin:issue-to-pr": "any change"
         case "builtin:bug-fixer": "a failing test first, then the fix"
+        case "builtin:dependency-keeper": "one update a week"
+        case "builtin:test-writer": "changes that came without tests"
+        case "builtin:docs-keeper": "docs that fell behind the code"
         default: "yours"
         }
     }
@@ -117,10 +123,12 @@ struct FactoryPlaybookCard: View {
         case "triage": "one clear bug?"
         case "reproduce": "a test that fails"
         case "fix": "makes it pass"
-        case "check": "evidence"
+        case "update": "versions, fixes"
+        case "check": playbook.ref == "builtin:test-writer" ? "on old code too" : "evidence"
         case "review": "reads the diff"
         case "ship": "a draft PR"
-        default: s.does
+        // “What's outdated”, “Tests only”.
+        default: s.does.prefix(1).lowercased() + s.does.dropFirst()
         }
     }
 

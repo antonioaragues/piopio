@@ -137,7 +137,139 @@ export const BUG_FIXER: Playbook = {
 	],
 };
 
-const BUILT_IN: readonly Playbook[] = [ISSUE_TO_PR, BUG_FIXER];
+const NOTHING = `If there's nothing worth doing, don't invent work: say why in one sentence, and end with one last line,
+"Verdict: nothing to do".`;
+
+const OUTDATED = `Look at the packages that are behind, listed below, and change nothing.
+
+For each one to update, find where this project uses it and whether anything between the two versions could change how it
+behaves here: read the package's own changelog where it's installed, and search the web only for what isn't there. Then
+write a note, a page at most: what to update together, anything the change will have to adapt, and which one is most
+likely to break something and where it would show. Name the new major versions in one line each and leave them there:
+they aren't part of this change.
+
+${NOTHING}
+
+Start with one sentence that says how many packages are behind and whether any looks risky.`;
+
+const SPECIFY_UPDATE = `${SPECIFY}
+
+This is an update of dependencies: one change with every package the notes say to update, and no new major version. In
+"What changes" list each package with its version now and its new one. In "Won't do" name the new major versions, one line
+each. One requirement is the update itself: **critical**, with a command that reads the lock file or the manifest and
+fails today. The rest is that everything **keeps working**.`;
+
+const UPDATE = `Update the packages the approved brief (job.md) names, in this worktree, and nothing else.
+
+Use the project's own package manager, so the lock file is the one it writes: never edit a lock file by hand. Don't move
+any package to a new major version, and don't add or remove one. If something breaks, adapt the project's code to the new
+version; if that takes more than a small change, leave that package as it was and say so at the end. Don't weaken or
+delete a test to get a pass. Keep going until the project's check and the brief's commands pass. Commit your work on this
+branch when they do. Never push: shipping is another station's.`;
+
+/** Dependency keeper (SF2, SF47): one update a week, of what doesn't break what uses it. */
+export const DEPENDENCY_KEEPER: Playbook = {
+	ref: "builtin:dependency-keeper",
+	name: "Dependency keeper",
+	description: "Updates the packages that are behind, once a week, in one pull request. New major versions are only named.",
+	builtIn: true,
+	schedule: { every: "week", day: 1, at: "09:00", what: "Update the dependencies that are behind, in one change" },
+	stations: [
+		{ id: "research", name: "Research", kind: "research", does: "What's outdated", instructions: OUTDATED, gathers: "outdated" },
+		{ id: "specify", name: "Specify", kind: "specify", does: "Writes the brief", instructions: SPECIFY_UPDATE, gate: true },
+		{ id: "update", name: "Update", kind: "implement", does: "Versions and fixes", instructions: UPDATE },
+		{ id: "check", name: "Check", kind: "check", does: "Records evidence, no model", instructions: "" },
+		{ id: "review", name: "Review", kind: "review", does: "Diff against the brief", instructions: REVIEW },
+		{ id: "ship", name: "Ship", kind: "ship", does: "A draft pull request", instructions: "", gate: true },
+	],
+};
+
+const UNTESTED = `Look at the changes to code that came without a test, listed below, and change nothing.
+
+Read each one (the diffs are attached, and the files are here as they are now) and the tests the project has. Leave
+out what a test covers already and what isn't worth one: renames, text, configuration. Then write a note, a page at
+most, with at most three behaviors that deserve a test, the riskiest first: for each, the commit that brought it, the
+file, what it should do, and what would go wrong if it broke. Name the test file where each belongs.
+
+${NOTHING}
+
+Start with one sentence that says the most important thing without a test.`;
+
+const SPECIFY_TESTS = `${SPECIFY}
+
+This job writes tests for code that's there already: it changes no code. Each requirement is one behavior from the notes,
+with a command that runs its new test by file and name, and it's marked (**covers** \`<commit>\`) with the commit that brought
+the behavior. Piopio runs the test on the code from before that commit too, where it should fail. For example:
+
+1. **critical** An empty cart shows a total of 0 (**covers** \`3ef5a45\`). Check: \`pnpm vitest run test/cart.test.ts -t "empty cart"\``;
+
+const WRITE_TESTS = `Write the tests the approved brief (job.md) names, in this worktree, and nothing else.
+
+Change test files only. The code is there already, so each test passes now; make sure it says something: it would fail if
+the behavior broke. Test what the code does for whoever uses it, not how it does it, in the style of the tests next to
+it. If a test shows a bug, don't fix it and don't write the test so that the bug passes: leave that one out and say it at
+the end. Don't change a test that exists. Keep going until the project's check and the brief's commands pass. Commit your
+work on this branch when they do. Never push: shipping is another station's.`;
+
+/** Test writer (SF2, SF47): tests for what was merged without any, shown to fail on the code from before. */
+export const TEST_WRITER: Playbook = {
+	ref: "builtin:test-writer",
+	name: "Test writer",
+	description: "Once a week, writes tests for the changes that were merged without any, and runs them on the code from before too.",
+	builtIn: true,
+	schedule: { every: "week", day: 3, at: "09:00", what: "Write tests for the changes that came without any" },
+	stations: [
+		{ id: "research", name: "Research", kind: "research", does: "What has no test", instructions: UNTESTED, gathers: "untested" },
+		{ id: "specify", name: "Specify", kind: "specify", does: "Writes the brief", instructions: SPECIFY_TESTS, gate: true },
+		{ id: "write", name: "Write tests", kind: "implement", does: "Tests only", instructions: WRITE_TESTS, only: "tests" },
+		{ id: "check", name: "Check", kind: "check", does: "On the old code too", instructions: "" },
+		{ id: "review", name: "Review", kind: "review", does: "Diff against the brief", instructions: REVIEW },
+		{ id: "ship", name: "Ship", kind: "ship", does: "A draft pull request", instructions: "", gate: true },
+	],
+};
+
+const MERGED = `Look at what was merged, listed below, against the project's documentation, and change nothing.
+
+Documentation is the README, the docs folder and any other text written for people who use or work on the project. Read
+each change (the diffs are attached) that could make some of it wrong or leave something out, and the parts of the documentation it touches. Then
+write a note, a page at most: each place that's now wrong or missing, with its file and heading, what it says, what the
+code does, and the commit that changed it. Leave out what no reader would notice.
+
+${NOTHING}
+
+Start with one sentence that says the most important thing the documentation has wrong.`;
+
+const SPECIFY_DOCS = `${SPECIFY}
+
+This job changes documentation only, never code. Each requirement is one place from the notes and what it should say. Where
+a command can show it, give one that fails today, such as a search for the words that have to be there; otherwise say
+what to read. If the project has a command that checks its documentation, it **keeps working**.`;
+
+const WRITE_DOCS = `Change the documentation as the approved brief (job.md) says, in this worktree, and nothing else.
+
+Change documentation files only. Read the code before you write about it: every sentence says what the code does now, not
+what the brief or a commit's title says it does. Write as the text around it does, for the same reader, and as short.
+Don't describe the change itself ("now", "new"): describe how things are. Keep going until the project's check and the
+brief's commands pass. Commit your work on this branch when they do. Never push: shipping is another station's.`;
+
+/** Docs keeper (SF2, SF47): the documentation, after what was merged. */
+export const DOCS_KEEPER: Playbook = {
+	ref: "builtin:docs-keeper",
+	name: "Docs keeper",
+	description: "Once a week, brings the documentation up to date with what was merged since the last time.",
+	builtIn: true,
+	schedule: { every: "week", day: 5, at: "09:00", what: "Bring the documentation up to date with what was merged" },
+	stations: [
+		{ id: "research", name: "Research", kind: "research", does: "What was merged", instructions: MERGED, gathers: "merged" },
+		{ id: "specify", name: "Specify", kind: "specify", does: "Writes the brief", instructions: SPECIFY_DOCS, gate: true },
+		{ id: "write", name: "Write docs", kind: "implement", does: "Docs only", instructions: WRITE_DOCS, only: "docs" },
+		{ id: "check", name: "Check", kind: "check", does: "Records evidence, no model", instructions: "" },
+		{ id: "review", name: "Review", kind: "review", does: "Diff against the brief", instructions: REVIEW },
+		{ id: "ship", name: "Ship", kind: "ship", does: "A draft pull request", instructions: "", gate: true },
+	],
+};
+
+const BUILT_IN: readonly Playbook[] = [ISSUE_TO_PR, BUG_FIXER, DEPENDENCY_KEEPER, TEST_WRITER, DOCS_KEEPER];
 
 /** Triage in a line that isn't Bug fixer's: whether the item is work for this project, of any kind. */
 const TRIAGE_ANY = `Decide whether this item is one piece of work this project should do now. Read only: change nothing.
@@ -196,6 +328,12 @@ const mayReproduce = (p: Playbook) => (p.builtIn ? p.ref : p.from) === BUG_FIXER
 export function partsFor(p: Playbook): { add: Omit<Station, "id">[]; paired?: typeof PAIRED } {
 	return mayReproduce(p) ? { add: [REPRODUCE_TEMPLATE, ...TEMPLATES], paired: PAIRED } : { add: [...TEMPLATES] };
 }
+
+/** The schedule of the built-in playbook a copy began as. */
+const scheduled = (from: string | undefined) => {
+	const schedule = BUILT_IN.find((b) => b.ref === from)?.schedule;
+	return schedule ? { schedule } : {};
+};
 
 /** What's wrong with a line, and the station it's said under. */
 export type LineIssue = { station?: string; text: string };
@@ -300,7 +438,7 @@ export class Playbooks {
 	private read(name: string): Playbook | undefined {
 		const line = readLine(join(this.root, name, "line.json"));
 		if (line?.piopio !== "playbook" || !Array.isArray(line.stations) || lineProblems(line.stations).length) return undefined;
-		return { ref: name, name: line.name ?? name, description: line.description ?? "", stations: line.stations, builtIn: false, ...(line.label ? { label: line.label } : {}), ...(line.from ? { from: line.from } : {}) };
+		return { ref: name, name: line.name ?? name, description: line.description ?? "", stations: line.stations, builtIn: false, ...(line.label ? { label: line.label } : {}), ...(line.from ? { from: line.from } : {}), ...scheduled(line.from) };
 	}
 
 	/** A copy of `ref` you can edit, as a skill in your library: "Issue to PR (piopio)". */

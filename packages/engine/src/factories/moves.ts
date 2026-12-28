@@ -13,6 +13,7 @@
  * While it's there, `factories.*` calls about it go to the server, and what it last said is kept
  * (`factories/<id>/there.json`), to show when it doesn't answer. It never starts here by itself.
  */
+import { nextOf, scheduleWords } from "./schedule.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { join } from "node:path";
@@ -169,6 +170,7 @@ export class FactoryMoves {
 		return [
 			queue === 1 ? "The item in its queue" : queue ? `The ${queue} items in its queue` : "Its queue, empty now",
 			...(f.sources?.github ? [`The issues labeled ${f.sources.github.label}`] : []),
+			...(f.sources?.schedule ? [`Its schedule: ${scheduleWords(f.sources.schedule)}`] : []),
 			"Its stations, their instructions and its limits",
 			...(jobs ? [`Its history: ${jobs === 1 ? "1 job" : `${jobs} jobs`}`] : []),
 		];
@@ -256,6 +258,7 @@ export class FactoryMoves {
 		const last = known?.factory;
 		const at = new Date().toISOString();
 		const label = last ? last.sources?.github?.label : f.sources?.github?.label;
+		const schedule = (last ?? f).sources?.schedule;
 		if (known) this.factories.store.setQueue(id, known.queue);
 		// What matches now is the backlog (SF19): the server may have done part of it.
 		if (label) this.factories.store.setIntake(id, { label, since: at, primed: false, entries: this.factories.store.intake(id)?.entries.filter((e) => e.state === "declined") ?? [] });
@@ -265,7 +268,7 @@ export class FactoryMoves {
 			place: "mac",
 			turn: Math.max(f.turn ?? 0, move?.turn ?? 0) + 1,
 			...(last ? { name: last.name, limits: last.limits, ...(last.look ? { look: last.look } : {}), state: last.state, ...(last.stoppedWhy ? { stoppedWhy: last.stoppedWhy } : {}), ...(last.stoppedAt ? { stoppedAt: last.stoppedAt } : {}), ...(last.failures ? { failures: last.failures } : {}) } : {}),
-			sources: label ? { github: { label, since: at } } : {},
+			sources: { ...(label ? { github: { label, since: at } } : {}), ...(schedule ? { schedule: { ...schedule, next: nextOf(schedule, Date.parse(at)) } } : {}) },
 			updatedAt: at,
 		});
 		this.forget(id);
