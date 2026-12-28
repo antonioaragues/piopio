@@ -98,6 +98,8 @@ Both are also on **Home**, under **Waiting on you**. Press the row to open it. F
 
 A new test counts as proof when it fails without the change and passes with it, each time in a clean copy of the project. If yours has to be built before its tests run, put that command in **Setup**, under **Code** in the project’s settings. Without it, those tests can’t run in a clean copy and the job says they prove nothing.
 
+A check that runs no test isn’t proof either, though the command ends well: the test was skipped, or its name matches none. The requirement stays unproved and the job says which it was. In Go, a skipped test only shows if the command has `-v`.
+
 **Worth a closer look** appears when the change does one of these, with its files:
 
 - Changes what runs on GitHub, what agents are told (such as `AGENTS.md`), or a database’s migrations.

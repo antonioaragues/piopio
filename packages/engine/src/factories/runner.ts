@@ -32,7 +32,6 @@
  * - Before every step: the line isn't stopped, and the job is within its dollars, turns and minutes (SF17, SF28);
  *   a spent day, or a plan that ran out, leaves it where it is until there's more (SF16).
  */
-import { stripVTControlCharacters } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,6 +44,7 @@ import { CRITERIA, TRACKER_NAME } from "./trackers.js";
 import { CI_STATION, errorIn } from "./failures.js";
 import type { Refusal } from "./reservations.js";
 import { outWords, sameConfig, type Factories } from "./service.js";
+import { parseTests, ranNothing, saysNoTests } from "./test-output.js";
 
 /** How one turn of a station's conversation went. */
 export type Turn = { conversation: string; text: string; usd: number; turns: number; ms: number; error?: string; /** It ended because what pays its model ran out (SF16). */ out?: Omit<Extract<Hold, { what: "plan" }>, "what"> };
@@ -165,9 +165,6 @@ const failedOf = (checks: CiState["checks"]) => checks.filter((c) => c.conclusio
 
 /** Rounds Reproduce gets, within the factory's own: a bug that doesn't show after these is yours to look at. */
 const REPRODUCE_ROUNDS = 3;
-/** A runner's words for having found no test to run: it exits with an error, but no test failed. */
-const NO_TESTS = /no tests? (?:files? )?(?:found|ran|were run|matched|collected|to run)|no test files|collected 0 items/i;
-
 /** Why a test that failed on the base isn't proof: the copy it ran in was what's missing, not the change. */
 const NEEDS_MORE = "in a clean copy its test fails with the change too, so failing without it proves nothing; if the project has to be built first, add that to Setup in the project's settings";
 
@@ -1544,14 +1541,14 @@ export class FactoryRunner {
 		const named = tests.some((t) => t.result === "failed");
 		const why =
 			runs[0]!.exit === 0
-				? "it passes without a fix"
+				? (ranNothing(command, last.output) ?? "it passes without a fix")
 				: runs.some((r) => r.timedOut)
 					? `it ran past ${CHECK_TIMEOUT_MS / 60_000} minutes`
 					: last.exit === 0
 						? "it failed once and passed when run again"
 						: last.exit === null || last.exit === 126 || last.exit === 127 || (last.exit === 2 && NO_SCRIPT.test(last.output))
 							? "the command didn't run"
-							: !named && NO_TESTS.test(last.output)
+							: !named && saysNoTests(last.output)
 								? "it found no test to run"
 								: undefined;
 		return { ...(why ? { why } : {}), exit: last.exit ?? -1, ...(tests.length ? { tests } : {}), output, text: last.output, attempts: runs.length };
@@ -1599,7 +1596,8 @@ export class FactoryRunner {
 		const final = attempts.at(-1)!;
 		const output = this.keepRuns(job, name, command, commit, attempts);
 		const tests = parseTests(final.output);
-		const skipped = tests.some((t) => t.result === "skipped") && !tests.some((t) => t.result === "passed");
+		// A test that was skipped, or that no filter matched, isn't a passed one, whatever its runner exits with (SF9).
+		const nothing = final.exit === 0 ? ranNothing(command, final.output) : undefined;
 		return {
 			requirement,
 			how,
@@ -1607,8 +1605,8 @@ export class FactoryRunner {
 			commit,
 			exit: final.exit ?? -1,
 			...(tests.length ? { tests } : {}),
-			// A skipped test isn't a passed one (SF9).
-			result: final.exit === 0 ? (skipped ? "not_covered" : "passed") : "failed",
+			result: final.exit !== 0 ? "failed" : nothing ? "unverified" : "passed",
+			...(nothing ? { why: nothing } : {}),
 			output,
 			attempts: attempts.length,
 		};
@@ -1872,40 +1870,6 @@ export function excuse(e: Evidence, notCovered: ReadonlySet<string>): Evidence {
 	const failed = (e.tests ?? []).filter((t) => t.result === "failed").map((t) => t.name);
 	if (!failed.length || !failed.every((t) => notCovered.has(t))) return e;
 	return { ...e, result: "passed", excused: [...new Set(failed)] };
-}
-
-/** Test names and results from a runner's output, where it reports them (vitest, jest, XCTest, Swift Testing, pytest, go test). */
-export function parseTests(output: string): { name: string; result: "passed" | "failed" | "skipped" }[] {
-	const out: { name: string; result: "passed" | "failed" | "skipped" }[] = [];
-	// In colour when the tool wants it: Vitest colours its output wherever `CI` is set, as it is here.
-	for (const line of stripVTControlCharacters(output).split(/\r?\n/)) {
-		// Swift Testing: "✘ Test parses() failed after 0.01 seconds with 1 issue." (the time isn't part of its name).
-		const testing = /^\S*\s*Test (?:"(.+?)"|([^\s(]+\(.*?\))) (passed|failed|skipped)\b/.exec(line);
-		if (testing) {
-			out.push({ name: (testing[1] ?? testing[2])!, result: testing[3] as "passed" | "failed" | "skipped" });
-			continue;
-		}
-		// pytest's summary: "FAILED tests/test_cart.py::test_empty - assert 1 == 0".
-		const pytest = /^(PASSED|FAILED|SKIPPED)\s+(\S+::\S+)/.exec(line);
-		if (pytest) {
-			out.push({ name: pytest[2]!, result: pytest[1]!.toLowerCase() as "passed" | "failed" | "skipped" });
-			continue;
-		}
-		const vitest = /^\s*([✓✔×✗↓]|PASS|FAIL|SKIP)\s+(.+?)(?:\s+\d+ms)?\s*$/.exec(line);
-		if (vitest) {
-			const mark = vitest[1]!;
-			out.push({ name: vitest[2]!.trim(), result: /[✓✔]|PASS/.test(mark) ? "passed" : /[↓]|SKIP/.test(mark) ? "skipped" : "failed" });
-			continue;
-		}
-		const swift = /Test Case '-\[([^\]]+)\]' (passed|failed|skipped)/.exec(line);
-		if (swift) {
-			out.push({ name: swift[1]!, result: swift[2] as "passed" | "failed" | "skipped" });
-			continue;
-		}
-		const go = /^--- (PASS|FAIL|SKIP): (\S+)/.exec(line);
-		if (go) out.push({ name: go[2]!, result: go[1] === "PASS" ? "passed" : go[1] === "SKIP" ? "skipped" : "failed" });
-	}
-	return out.slice(0, 500);
 }
 
 /**

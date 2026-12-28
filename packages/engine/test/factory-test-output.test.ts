@@ -1,0 +1,99 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { parseTests, ranNothing } from "../src/factories/test-output.js";
+import { setup } from "./factory-line.js";
+
+// What a runner's output says of the tests it ran (docs/spec/56 SF9). The outputs are the runners' own, except where
+// it's noted; node's are made here, by the node that runs these tests.
+
+const dir = mkdtempSync(join(tmpdir(), "piopio-output-"));
+writeFileSync(join(dir, "cart.test.mjs"), `import test, { describe } from "node:test";
+import assert from "node:assert/strict";
+test("charges below 50", () => {});
+test.skip("free above 50", () => {});
+describe("cart", () => { test("adds", () => {}); test("breaks", () => assert.equal(1, 2)); });
+`);
+const { NODE_TEST_CONTEXT: _c, ...env } = process.env;
+const node = (reporter: string, pattern?: string) => {
+	const args = ["--test", `--test-reporter=${reporter}`, ...(pattern ? ["--test-name-pattern", pattern] : []), "cart.test.mjs"];
+	const r = spawnSync(process.execPath, args, { cwd: dir, encoding: "utf8", env });
+	return { command: `node ${args.join(" ")}`, exit: r.status, output: `${r.stdout}${r.stderr}` };
+};
+
+test.each(["spec", "tap"])("node --test (%s) exits 0 with nothing run: a skip and a pattern that matches nothing prove nothing", (reporter) => {
+	const skipped = node(reporter, "free above");
+	expect(skipped.exit).toBe(0);
+	expect(ranNothing(skipped.command, skipped.output)).toBe("it ran no test: 1 skipped");
+	const none = node(reporter, "no such test");
+	expect(none.exit).toBe(0);
+	expect(ranNothing(none.command, none.output)).toBe("it found no test to run");
+	const one = node(reporter, "charges below");
+	expect(one.exit).toBe(0);
+	expect(ranNothing(one.command, one.output)).toBeUndefined();
+});
+
+test.each(["spec", "tap"])("node --test (%s): its tests by name, the same on every run", (reporter) => {
+	const tests = parseTests(node(reporter).output);
+	expect(tests).toEqual(expect.arrayContaining([{ name: "charges below 50", result: "passed" }, { name: "free above 50", result: "skipped" }, { name: "adds", result: "passed" }, { name: "breaks", result: "failed" }]));
+	expect(tests.filter((t) => /ms\)/.test(t.name))).toEqual([]);
+});
+
+test("a plain script run by node --test counts by its exit, as it has no tests to name", () => {
+	expect(ranNothing("node --test plain.test.mjs", "✔ plain.test.mjs (77.131125ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0")).toBeUndefined();
+});
+
+const VITEST = (files: string, tests: string) => ` RUN  v5.0.5 /shop\n\n Test Files  ${files}\n      Tests  ${tests}\n   Start at  13:15:42\n   Duration  224ms`;
+const SWIFT = `◇ Test run started.\n➜ Test two() skipped: "x"\n`;
+const XCTEST = (n: string) => `Test Suite 'Selected tests' passed at 2026-12-28 13:16:00.137.\n\t Executed ${n} (0 unexpected) in 0.002 (0.003) seconds`;
+
+test.each([
+	["vitest, all skipped", VITEST("1 skipped (1)", "2 skipped (2)"), "it ran no test: 2 skipped"],
+	["vitest, one ran", VITEST("1 passed (1)", "1 passed | 1 skipped (2)"), undefined],
+	["vitest, no file", "No test files found, exiting with code 0", "it found no test to run"],
+	["vitest in two packages, one ran", `${VITEST("1 skipped (1)", "2 skipped (2)")}\n${VITEST("1 passed (1)", "3 passed (3)")}`, undefined],
+	["Swift, no match", "Build complete! (5,26 s)\nwarning: No matching test cases were run", "it found no test to run"],
+	["Swift Testing, only skipped", `${SWIFT}✔ Test run with 1 test in 0 suites passed after 0.001 seconds.`, "it ran no test: 1 skipped"],
+	["Swift Testing, one ran, beside an empty XCTest", `${XCTEST("0 tests, with 0 failures")}\n${SWIFT}✔ Test one() passed after 0.001 seconds.\n✔ Test run with 2 tests in 0 suites passed after 0.001 seconds.`, undefined],
+	["XCTest, only skipped", `Test Case '-[ATests.X testS]' skipped (0.002 seconds).\n${XCTEST("1 test, with 1 test skipped and 0 failures")}`, "it ran no test: 1 skipped"],
+	["XCTest, one ran", XCTEST("2 tests, with 1 test skipped and 0 failures"), undefined],
+	["go, no match", "ok  \tx\t0.217s [no tests to run]", "it found no test to run"],
+	["go, one package ran", "ok  \tx\t0.217s [no tests to run]\nok  \ty\t(cached)", undefined],
+	["go -v, only skipped", "=== RUN   TestS\n    a_test.go:4: no\n--- SKIP: TestS (0.00s)\nPASS\nok  \tx\t0.102s", "it ran no test: 1 skipped"],
+	// Written from these runners' formats, not captured.
+	["pytest, only skipped", "============ 1 skipped, 2 deselected in 0.01s ============", "it ran no test: 1 skipped"],
+	["pytest, one ran", "============ 1 passed, 1 skipped in 0.01s ============", undefined],
+	["cargo, no match", "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s", "it found no test to run"],
+	["jest, all skipped", "Tests:       9 skipped, 9 total", "it ran no test: 9 skipped"],
+	["mocha, no match", "\n  0 passing (2ms)\n", "it found no test to run"],
+	["not a test", "On branch main\nnothing to commit", undefined],
+	["no output", "", undefined],
+])("%s", (_name, output, why) => {
+	expect(ranNothing("the check", output)).toBe(why);
+});
+
+test("Swift Testing's totals and suites aren't tests", () => {
+	expect(parseTests(`${SWIFT}✔ Suite "Cart" passed after 0.001 seconds.\n✔ Test adds(x:) with 3 test cases passed after 0.001 seconds.\n✔ Test run with 2 tests in 1 suite passed after 0.001 seconds.`)).toEqual([
+		{ name: "two()", result: "skipped" },
+		{ name: "adds(x:)", result: "passed" },
+	]);
+});
+
+test("Check doesn't count a requirement whose command ran no test, and says why", async () => {
+	const skip = "printf '﹣ later (0.8ms) # SKIP\\nℹ pass 0\\nℹ fail 0\\nℹ skipped 1\\n'";
+	const s = setup({ brief: `## Done when\n1. **critical** The feature. Check: \`test -f feature.txt\`\n2. It stays (**keeps working**). Check: \`${skip}\`` });
+	const job = await s.answer(await s.start(), "approve");
+	expect(job.evidence.find((e) => e.requirement === "2")).toMatchObject({ result: "unverified", why: "it ran no test: 1 skipped", exit: 0 });
+	expect(job.steps.findLast((x) => x.station === "check")?.summary).toMatch(/^1 of 2 proved on /);
+	expect(job.gate?.kind).toBe("ship");
+});
+
+test("a test node names as failing on the base is excused by name, though its time changes", async () => {
+	const s = setup({ check: "printf '✖ export (0.%sms)\\n' $$; exit 1" });
+	await s.runner.checkBase(s.factory.id);
+	expect(s.factories.get(s.factory.id).baseCheck).toMatchObject({ result: "failed", notCovered: [{ test: "export", why: "base" }] });
+	const job = await s.answer(await s.start(), "approve");
+	expect(job.evidence.find((e) => e.requirement === "project")).toMatchObject({ result: "passed", excused: ["export"] });
+});

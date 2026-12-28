@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { parseBrief, straightCommands } from "../src/factories/brief.js";
 import { decisionOf } from "../src/factories/decisions.js";
 import type { Station } from "../src/factories/model.js";
-import { parseTests } from "../src/factories/runner.js";
+import { parseTests } from "../src/factories/test-output.js";
 import { NOBODY, unattendedAnswer } from "../src/factories/unattended.js";
 import { BRIEF, git, setup } from "./factory-line.js";
 

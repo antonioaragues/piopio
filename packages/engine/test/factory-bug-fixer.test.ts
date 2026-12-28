@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { parseBrief, parseTriage, reproductionOf } from "../src/factories/brief.js";
 import { decisionOf } from "../src/factories/decisions.js";
 import { BUG_FIXER, lineProblems } from "../src/factories/playbooks.js";
-import { parseTests } from "../src/factories/runner.js";
+import { parseTests } from "../src/factories/test-output.js";
 import { setup, type Script } from "./factory-line.js";
 
 // Bug fixer (docs/spec/56 SF2, SF6, SF8): Triage · Specify · Reproduce · Fix · Check · Review · Ship. The bug is a
