@@ -123,7 +123,7 @@ struct McpPane: View {
     private func take() {
         guard let target = router.take({ t in
             switch t {
-            case .browser, .computerUse, .mcpServer: true
+            case .browser, .computerUse, .mcpServer, .addMcpServer: true
             default: false
             }
         }) else { return }
@@ -133,6 +133,9 @@ struct McpPane: View {
         case .mcpServer(let name):
             pendingServer = name
             openPending()
+        case .addMcpServer:
+            preset = nil
+            adding = true
         default: break
         }
     }
@@ -664,7 +667,7 @@ private struct McpImportSheet: View {
 
 struct AddMcpServerView: View {
     let engine: EngineController
-    /// Back to the Add connector catalog, when opened from there.
+    /// Back to where it was opened from, if that has a back.
     let back: (() -> Void)?
     /// A popular server picked on the page: its name and command start filled in.
     var preset: McpPreset?

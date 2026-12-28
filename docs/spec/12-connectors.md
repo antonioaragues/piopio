@@ -47,7 +47,7 @@ What you can do at the end of C1, in any chat, notebook, Build session or agent:
 - Engine: `connectors/` (hub, Google Calendar, Outlook, tools, extensions), `connectors.*` methods, `sessions.decide`. Tests against a fake Google/Microsoft server: sign-in, tokens in the Keychain, both calendars in one read, approve and decline, token refresh, disconnect, free time.
 
 **Settings redesign (2026-10-23, `docs/design/settings`)**
-- Per capability, Runs / Asks first / Off (reading runs, changes ask, deleting is off by default; sending and deleting never run on their own); calendars on or off per account; the Add connector catalog and a connect step that sets permissions before signing in. Details in `docs/design/settings/IMPLEMENTATION.md`.
+- Per capability, Runs / Asks first / Off (reading runs, changes ask, deleting is off by default; sending and deleting never run on their own); calendars on or off per account; one page of connected and available apps, where Connect signs in at once with these defaults and then offers Customize (since 2026-12-28, [docs/design/connectors](../design/connectors/README.md); it replaced the Add connector catalog and the connect step before signing in). Details in `docs/design/settings/IMPLEMENTATION.md`.
 
 **Not done yet**
 - **Microsoft's OAuth app is registered (2026-12-09)** and built in (setup.md §8), a public client with PKCE. **Tested 2026-12-10** with a real Outlook.com account: sign-in with no Developer setup, and a draft saved after its approval. "Developer setup…" (or the `PIOPIO_<APP>_CLIENT_ID` / `_CLIENT_SECRET` environment variables) still takes a development client.

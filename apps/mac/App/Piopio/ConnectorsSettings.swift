@@ -3,14 +3,14 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// Settings › Connectors (design handoff c0–c4, docs/spec/12-connectors): connect an app once and any chat, Build
-// session or agent can use it. The page lists connected accounts; each opens its page (what it may do, its calendars);
-// adding happens in a sheet with the catalog and a connect step that sets permissions before signing in.
+// Settings › Connectors (docs/spec/12-connectors, docs/design/connectors): connect an app once and any chat, Build
+// session or agent can use it. One page: the accounts connected, each opening its page (what it may do, its
+// calendars), then every app not connected yet, each with a Connect that signs in with the safe defaults.
 
 /// Signing in to an app: the browser opens; this follows until done or failed.
 @MainActor @Observable final class ConnectorLogin {
     let connector: ConnectorInfo
-    /// Started from the Add connector sheet, which shows the progress itself.
+    /// Started where the progress shows (a Connectors row, a connect step), not in the sign-in sheet.
     let inline: Bool
     var loginId: String?
     var url: URL?
@@ -35,31 +35,25 @@ import SwiftUI
     }
 }
 
-/// What the Add connector sheet opens on.
-enum AddConnectorRoute: Identifiable, Hashable {
-    case catalog
-    case connect(String)
-    var id: String {
-        switch self {
-        case .catalog: "catalog"
-        case .connect(let c): "connect:\(c)"
-        }
-    }
-}
-
-// MARK: - c1 / c0 · Connectors page
+// MARK: - c1 · Connectors page
 
 struct ConnectorsPane: View {
     let engine: EngineController
     @State private var detail: String?
-    @State private var adding: AddConnectorRoute?
-    @State private var highlight: String?
     /// GitHub (docs/spec/45 SA2): a row here, with its own page.
     @State private var gitHub: GitHubStatus?
     @State private var showGitHub = false
     /// A connector a link asked for (SettingsTarget.connector), opened once its accounts are loaded.
     @State private var pendingConnector: String?
     @State private var router = SettingsRouter.shared
+    /// The sign-in a row's Connect started: that row follows it.
+    @State private var connecting: ConnectorLogin?
+    /// The accounts there were when it started, to tell which one it added.
+    @State private var before: Set<String> = []
+    /// The account just connected: its row says what it may do, and offers the next Google app.
+    @State private var justConnected: String?
+    /// Developer setup: an OAuth client of your own, for an app this build can't sign in to.
+    @State private var settingUp: ConnectorInfo?
 
     private var accounts: [(connector: ConnectorInfo, account: ConnectorInfo.Account)] {
         engine.connectors.flatMap { c in c.accounts.map { (c, $0) } }
@@ -70,15 +64,22 @@ struct ConnectorsPane: View {
         accounts.filter { $0.connector.id != "github" }
     }
 
+    /// Apps with no account yet, each with its own Connect. GitHub has its own row.
+    private var available: [ConnectorInfo] { engine.connectors.filter { $0.id != "github" && $0.accounts.isEmpty } }
+
+    private var gitHubConnector: ConnectorInfo? { engine.connectors.first { $0.id == "github" } }
+    /// GitHub's tools in conversations and agents: its connector's account, which uses the same sign-in.
+    private var gitHubTools: (connector: ConnectorInfo, account: ConnectorInfo.Account)? { accounts.first { $0.connector.id == "github" } }
+    /// GitHub is connected once its tools are: signed in for Build alone, it's still available.
+    private var connectedCount: Int { otherAccounts.count + (gitHubTools != nil ? 1 : 0) }
+
     var body: some View {
         Group {
             if showGitHub {
                 GitHubPane(engine: engine, back: { showGitHub = false; Task { gitHub = await engine.gitHubStatus() } },
-                           connectTools: { adding = .connect("github") })
+                           connectTools: { if let c = gitHubConnector { connect(c) } })
             } else if let id = detail, let item = otherAccounts.first(where: { $0.account.id == id }) {
                 ConnectorDetailView(engine: engine, connector: item.connector, account: item.account, back: { detail = nil }, switched: { detail = $0 })
-            } else if accounts.isEmpty, gitHub?.connected != true {
-                empty
             } else {
                 page
             }
@@ -88,23 +89,21 @@ struct ConnectorsPane: View {
         .task {
             await engine.loadConnectors()
             openPending()
-            // Captures: PIOPIO_DEMO_ADD_CONNECTOR=catalog | connect:<id>; PIOPIO_DEMO_CONNECTOR_DETAIL=<account id>.
-            let env = ProcessInfo.processInfo.environment
-            try? await Task.sleep(for: .seconds(1.5))
-            if let id = env["PIOPIO_DEMO_CONNECTOR_DETAIL"] { detail = accounts.first { $0.account.id.hasPrefix(id) }?.account.id }
-            if let route = env["PIOPIO_DEMO_ADD_CONNECTOR"] { adding = route.hasPrefix("connect:") ? .connect(String(route.dropFirst(8))) : .catalog }
-        }
-        .sheet(item: $adding) { route in
-            AddConnectorSheet(engine: engine, start: route) { added in
-                adding = nil
-                guard let added else { return }
-                highlight = added
-                Task { try? await Task.sleep(for: .seconds(2)); withAnimation(.easeOut(duration: 0.6)) { highlight = nil } }
+            // Captures: PIOPIO_DEMO_CONNECTOR_DETAIL=<account id>.
+            if let id = ProcessInfo.processInfo.environment["PIOPIO_DEMO_CONNECTOR_DETAIL"] {
+                try? await Task.sleep(for: .seconds(1.5))
+                detail = accounts.first { $0.account.id.hasPrefix(id) }?.account.id
             }
         }
+        .onChange(of: connecting?.finished) { _, finished in
+            guard finished == true, let login = connecting, login.error == nil else { return }
+            Task { await connected(login) }
+        }
+        // Signing in again from an account's page, or from a conversation while this is open.
         .sheet(isPresented: Binding(get: { engine.connectorLogin.map { !$0.inline } ?? false }, set: { if !$0 { Task { await engine.cancelConnectorLogin() } } })) {
             if let login = engine.connectorLogin { ConnectorSignInSheet(engine: engine, login: login) }
         }
+        .sheet(item: $settingUp) { c in ConnectorSetupSheet(engine: engine, connector: c) }
     }
 
     /// A link's target, if it's this page's: an app's account page, or GitHub's.
@@ -133,89 +132,209 @@ struct ConnectorsPane: View {
         detail = account.id
     }
 
-    /// GitHub's tools in conversations and agents: its connector's account, which uses the same sign-in.
-    private var gitHubTools: (connector: ConnectorInfo, account: ConnectorInfo.Account)? { accounts.first { $0.connector.id == "github" } }
-    /// Signed in, or its tools connected: GitHub is in the Connected list.
-    private var gitHubOn: Bool { gitHub?.connected == true || gitHubTools != nil }
-    private var connectedCount: Int { otherAccounts.count + (gitHubOn ? 1 : 0) }
+    // MARK: Connecting
 
-    // c1
-    private var page: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Connectors", summary: "\(connectedCount) connected · used by conversations, Build and agents") {
-                AddButton(title: "Add connector") { adding = .catalog }
-            }
-            CardTitle("Connected")
-            ListCard {
-                ForEach(Array(otherAccounts.enumerated()), id: \.element.account.id) { i, item in
-                    ConnectorAccountRow(engine: engine, connector: item.connector, account: item.account, highlighted: highlight == item.account.id) { detail = item.account.id }
-                    if i < otherAccounts.count - 1 || gitHubOn { RowDivider() }
-                }
-                if gitHubOn { gitHubRow }
-            }
-            FinePrint("Reading runs on its own; anything that changes something asks you first. Change it per connector.").padding(.top, 12)
-            if !gitHubOn {
-                CardTitle("Not connected").padding(.top, 22)
-                ListCard { gitHubRow }
-            }
+    /// Connect, on a row: straight to the app's sign-in with the safe defaults (permissions.ts); its row follows it.
+    private func connect(_ c: ConnectorInfo) {
+        justConnected = nil
+        before = Set(c.accounts.map(\.id))
+        Task {
+            // Another app's sign-in may still be open; starting this one ends it.
+            await engine.cancelConnectorLogin()
+            await engine.connect(c, inline: true)
+            connecting = engine.connectorLogin
         }
     }
 
-    /// GitHub, once: its sign-in (gh or a token) for Build, and its tools in conversations and agents, which use it.
+    private func cancel() {
+        connecting = nil
+        Task { await engine.cancelConnectorLogin() }
+    }
+
+    /// Signed in: the account moves up to Connected, with a line on what it may do.
+    private func connected(_ login: ConnectorLogin) async {
+        await engine.loadConnectors()
+        let accounts = engine.connectors.first { $0.id == login.connector.id }?.accounts ?? []
+        let added = (accounts.first { !before.contains($0.id) } ?? accounts.first)?.id
+        if engine.connectorLogin === login { await engine.cancelConnectorLogin() }
+        connecting = nil
+        // From GitHub's page, its switch and permissions are already in view.
+        guard let added, !showGitHub, detail == nil else { return }
+        withAnimation(.easeOut(duration: 0.2)) { justConnected = added }
+    }
+
+    /// This page's sign-in to that app, while it's the one open.
+    private func signIn(for c: ConnectorInfo) -> ConnectorLogin? {
+        connecting.flatMap { $0.connector.id == c.id && engine.connectorLogin === $0 ? $0 : nil }
+    }
+
+    /// Calendar, Gmail and Drive sign in with the same Google account: after one, the next one not connected yet.
+    private static let google = ["google-calendar", "gmail", "google-drive"]
+    private func nextGoogle(after id: String) -> ConnectorInfo? {
+        guard Self.google.contains(id) else { return nil }
+        return Self.google.lazy.compactMap { g in engine.connectors.first { $0.id == g && $0.accounts.isEmpty && $0.ready } }.first
+    }
+
+    // MARK: The page
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeader(title: "Connectors", summary: connectedCount == 0
+                ? "Connect once and any conversation or agent can use it."
+                : "\(connectedCount) connected · used by conversations, Build and agents")
+            if engine.connectors.isEmpty {
+                FinePrint(engine.client == nil ? "The engine isn't running." : "Loading…")
+            } else {
+                if connectedCount > 0 {
+                    CardTitle("Connected")
+                    ListCard {
+                        ForEach(Array(otherAccounts.enumerated()), id: \.element.account.id) { i, item in
+                            ConnectorAccountRow(engine: engine, connector: item.connector, account: item.account, highlighted: justConnected == item.account.id) { detail = item.account.id }
+                            if justConnected == item.account.id { connectedNote(item.connector) { detail = item.account.id } }
+                            if i < otherAccounts.count - 1 || gitHubTools != nil { RowDivider() }
+                        }
+                        if let tools = gitHubTools {
+                            gitHubRow
+                            if justConnected == tools.account.id { connectedNote(tools.connector) { showGitHub = true } }
+                        }
+                    }
+                    .padding(.bottom, 22)
+                }
+                if !available.isEmpty || gitHubTools == nil {
+                    CardTitle("Available")
+                    ListCard {
+                        ForEach(Array(available.enumerated()), id: \.element.id) { i, c in
+                            availableRow(c)
+                            if i < available.count - 1 || gitHubTools == nil { RowDivider() }
+                        }
+                        if gitHubTools == nil { gitHubAvailableRow }
+                    }
+                }
+                FinePrint("Reading runs on its own; anything that changes something asks you first. Change it per connector.").padding(.top, 12)
+                HStack(spacing: 4) {
+                    Text("An app that isn't here?").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Button("Add an MCP server…") { openSettings(.tools, .addMcpServer) }
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                }
+                .padding(.top, 4)
+            }
+        }
+        .onDisappear { justConnected = nil }
+    }
+
+    /// Under the account just connected: what it may do, where to change it, and the next Google app.
+    private func connectedNote(_ connector: ConnectorInfo, customize: @escaping () -> Void) -> some View {
+        let next = nextGoogle(after: connector.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.dsGreen)
+                Text("Connected. \(connector.chats ? "Conversations and agents" : "Agents") can use it: it \(ConnectorCatalog.summary(connector)).")
+                    .foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button("Customize", action: customize).buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                Button("Done") { withAnimation(.easeOut(duration: 0.2)) { justConnected = nil } }.buttonStyle(.plain).foregroundStyle(Color.dsFg2)
+            }
+            if let next {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(next.name) can use the same Google account.").foregroundStyle(Color.dsFg2)
+                    Spacer(minLength: 8)
+                    Button("Connect \(next.name)") { connect(next) }.buttonStyle(PillStyle(compact: true))
+                }
+                .padding(.leading, 18)
+            }
+        }
+        .font(.system(size: 12))
+        .padding(.leading, 62).padding(.trailing, 14).padding(.top, 2).padding(.bottom, 12)
+        .background(Color.dsAccentSoft)
+    }
+
+    /// An app with no account: Connect signs in right here; the row says how it's going and why it didn't.
+    private func availableRow(_ c: ConnectorInfo) -> some View {
+        let login = signIn(for: c)
+        let waiting = login.map { !$0.finished } ?? false
+        let failed = login?.finished == true ? login?.error : nil
+        return HStack(spacing: 12) {
+            ConnectorTile(id: c.id, size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(c.name).font(.system(size: 13, weight: .semibold))
+                Group {
+                    if let failed { Text(failed).foregroundStyle(Color.dsAmber).help(failed) }
+                    else if waiting { Text(login?.progress ?? "Finish signing in in your browser. This updates when you're done.") }
+                    else if !c.ready { Text("Sign-in for \(c.name) isn't available in this build yet") }
+                    else { Text(ConnectorCatalog.tagline(c.id)) }
+                }
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            if waiting {
+                ProgressView().controlSize(.small)
+                if let url = login?.url {
+                    Button("Open again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                }
+                Button("Cancel") { cancel() }.buttonStyle(PillStyle(compact: true))
+            } else if !c.ready {
+                Button("Developer setup…") { settingUp = c }.buttonStyle(PillStyle(compact: true))
+            } else {
+                Button(failed != nil ? "Try Again" : "Connect") { connect(c) }.buttonStyle(PillStyle(compact: true))
+                    .accessibilityLabel("Connect \(c.name)")
+            }
+        }
+        .padding(.horizontal, 14).frame(minHeight: 56)
+        // Your own client may be out of date (Calendar's old one, 2026-12-11).
+        .contextMenu { if c.ready && c.ownClient { Button("Developer setup…") { settingUp = c } } }
+    }
+
+    /// GitHub before its tools are on. Signed in (gh or a token), Connect turns them on at once; otherwise it opens
+    /// GitHub's page on its sign-in, which turns them on when it's done.
+    private var gitHubAvailableRow: some View {
+        let signedIn = gitHub?.connected == true
+        let login = gitHubConnector.flatMap { signIn(for: $0) }
+        let waiting = login.map { !$0.finished } ?? false
+        let failed = login?.finished == true ? login?.error : nil
+        return HStack(spacing: 12) {
+            ConnectorTile(id: "github", size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("GitHub").font(.system(size: 13, weight: .semibold))
+                Group {
+                    if let failed { Text(failed).foregroundStyle(Color.dsAmber).help(failed) }
+                    else if waiting { Text(login?.progress ?? "Connecting with your GitHub sign-in…") }
+                    else if signedIn { Text("Signed in as \(gitHub?.login ?? "you") · only Build uses it") }
+                    else { Text("Pull requests and cloning in Build; issues and code in conversations") }
+                }
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            if waiting {
+                ProgressView().controlSize(.small)
+            } else {
+                Button(failed != nil ? "Try Again" : "Connect") { connectGitHub() }.buttonStyle(PillStyle(compact: true))
+                    .accessibilityLabel("Connect GitHub")
+            }
+        }
+        .padding(.horizontal, 14).frame(minHeight: 56)
+        .contextMenu { Button("GitHub Settings…") { showGitHub = true } }
+    }
+
+    private func connectGitHub() {
+        if gitHub?.connected == true, let c = gitHubConnector { connect(c); return }
+        showGitHub = true
+        Task { await engine.signInToGitHub() }
+    }
+
+    /// GitHub, once its tools are on: its sign-in (gh or a token) for Build, and its tools in conversations and agents.
     private var gitHubRow: some View {
         let signedIn = gitHub?.connected == true
         let tools = gitHubTools
-        return SettingsListRow(name: "GitHub", dot: (gitHub?.error != nil && !signedIn) || (tools != nil && !signedIn) || tools?.account.problem != nil ? .dsAmber : nil,
-                               highlighted: tools.map { highlight == $0.account.id } ?? false, open: { showGitHub = true }) {
+        return SettingsListRow(name: "GitHub", dot: !signedIn || tools?.account.problem != nil ? .dsAmber : nil,
+                               highlighted: tools.map { justConnected == $0.account.id } ?? false, open: { showGitHub = true }) {
             ConnectorTile(id: "github", size: 34)
         } subtitle: {
             Text(signedIn
                  ? "Signed in as \(gitHub?.login ?? "you") · \(gitHub?.via == .gh ? "through the GitHub CLI" : "with a token")"
-                 : tools != nil ? "Not signed in: its tools can't reach GitHub" : "Pull requests and cloning in Build; issues and code in conversations")
+                 : "Not signed in: its tools can't reach GitHub")
         } trailing: {
-            Text(!signedIn && tools == nil ? "Sign in" : tools == nil ? "Build" : tools?.connector.chats == true ? "Build, chats & agents" : "Build & agents")
+            Text(tools?.connector.chats == true ? "Build, chats & agents" : "Build & agents")
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-        }
-    }
-
-    // c0
-    private var empty: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsHeader(title: "Connectors", summary: "Connect once and any conversation or agent can use it.") {
-                AddButton(title: "Add connector") { adding = .catalog }
-            }
-            CardTitle("Your apps")
-            if engine.connectors.isEmpty {
-                FinePrint(engine.client == nil ? "The engine isn't running." : "Loading…")
-            } else {
-                ListCard {
-                    // GitHub's connector is the GitHub row below: one sign-in, its page turns on its tools in conversations.
-                    ForEach(Array(engine.connectors.filter { $0.id != "github" }.enumerated()), id: \.element.id) { i, c in
-                        HStack(spacing: 12) {
-                            ConnectorTile(id: c.id, size: 34)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(c.name).font(.system(size: 13, weight: .semibold))
-                                Text(ConnectorCatalog.tagline(c.id)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                            }
-                            Spacer()
-                            Button("Connect") { adding = .connect(c.id) }.buttonStyle(PillStyle(compact: true))
-                        }
-                        .padding(.horizontal, 14).frame(minHeight: 56)
-                        RowDivider()
-                    }
-                    HStack(spacing: 12) {
-                        MemoryTile(symbol: "chevron.left.forwardslash.chevron.right", color: .gray)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("GitHub").font(.system(size: 13, weight: .semibold))
-                            Text("Pull requests and cloning in Build; issues and code in conversations").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                        }
-                        Spacer()
-                        Button("Connect") { showGitHub = true }.buttonStyle(PillStyle(compact: true))
-                    }
-                    .padding(.horizontal, 14).frame(minHeight: 56)
-                }
-            }
-            FinePrint("Reading runs on its own; anything that changes something asks you first.").padding(.top, 12)
         }
     }
 }
@@ -393,27 +512,10 @@ struct CapabilitiesCard: View {
     }
 }
 
-// MARK: - c3 / c4 · Add connector sheet
+// MARK: - Catalog
 
-/// The catalog: apps Piopio connects to today, and the ones coming (shown, not clickable).
+/// What the pages say about each app.
 enum ConnectorCatalog {
-    enum Category: String, CaseIterable { case all = "All", mail = "Calendar & mail", work = "Work & tasks", files = "Files & docs", chat = "Team chat", dev = "Dev & ops" }
-    struct Soon: Identifiable { let id, name, line: String; let category: Category; let color: Color }
-
-    static let soon: [Soon] = [
-        Soon(id: "slack", name: "Slack", line: "Read channels, send messages", category: .chat, color: Color(red: 0.38, green: 0.12, blue: 0.42)),
-        Soon(id: "datadog", name: "Datadog", line: "Monitors, logs and incidents", category: .dev, color: Color(red: 0.39, green: 0.17, blue: 0.64)),
-    ]
-
-    static func category(_ c: ConnectorInfo) -> Category {
-        switch c.category {
-        case "calendar", "email": .mail
-        case "work": .work
-        case "files": .files
-        default: .dev
-        }
-    }
-
     static func tagline(_ id: String) -> String {
         switch id {
         case "google-calendar": "Your day in every briefing"
@@ -426,21 +528,6 @@ enum ConnectorCatalog {
         case "github": "Issues, pull requests and code"
         case "sentry": "Errors and issues"
         default: ""
-        }
-    }
-
-    static func line(_ c: ConnectorInfo) -> String {
-        switch c.id {
-        case "google-calendar": "Read your calendars, find free time, create events"
-        case "outlook": "Calendar and mail: events, messages, drafts"
-        case "gmail": "Search and read mail, write drafts, label and file messages"
-        case "google-drive": "Find and read files and Docs, create and update them"
-        case "linear": "Find, create and update issues, projects and comments"
-        case "notion": "Search, read and write pages and databases"
-        case "atlassian": "Jira issues and Confluence pages: find, create, update"
-        case "github": "Issues, pull requests and code, with your GitHub sign-in"
-        case "sentry": "Find errors and issues, and what caused them"
-        default: c.description
         }
     }
 
@@ -464,147 +551,6 @@ enum ConnectorCatalog {
         let read = reads.allSatisfy { $0.permission == .off } ? "doesn't read" : reads.contains { $0.permission == .ask } ? "asks before reading" : "reads freely"
         let change = changes.allSatisfy { $0.permission == .off } ? "makes no changes" : changes.contains { $0.permission == .runs } ? "makes some changes on its own" : "asks before changes"
         return "\(read), \(change)"
-    }
-}
-
-struct AddConnectorSheet: View {
-    let engine: EngineController
-    let start: AddConnectorRoute
-    /// Closes the sheet; with the account just connected, if any.
-    let done: (String?) -> Void
-    @State private var page: Page = .catalog
-    @State private var fromCatalog = false
-    @State private var category: ConnectorCatalog.Category = .all
-    @State private var query = ""
-    @FocusState private var searching: Bool
-
-    enum Page: Hashable { case catalog, connect(String), mcp }
-
-    var body: some View {
-        Group {
-            switch page {
-            case .catalog: catalogPage.frame(width: 800, height: 620)
-            case .connect(let id):
-                if let c = engine.connectors.first(where: { $0.id == id }) {
-                    ConnectStep(engine: engine, connector: c, back: fromCatalog ? { page = .catalog } : nil, done: done).frame(width: 520)
-                }
-            case .mcp:
-                AddMcpServerView(engine: engine, back: { page = .catalog }, done: { done(nil) }).frame(width: 600)
-            }
-        }
-        .onAppear {
-            switch start {
-            case .catalog: page = .catalog
-            case .connect(let id): page = .connect(id)
-            }
-        }
-    }
-
-    private var catalogPage: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text("Add a connector").font(.system(size: 20, weight: .bold))
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                    TextField("Search apps", text: $query).textFieldStyle(.plain).font(.system(size: 13)).focused($searching)
-                }
-                .padding(.horizontal, 10).frame(height: 30).background(Color.dsChip, in: RoundedRectangle(cornerRadius: 8))
-                Button("Cancel") { done(nil) }.buttonStyle(PillStyle(compact: true)).keyboardShortcut(.cancelAction)
-            }
-            .padding(.horizontal, 18).frame(height: 56)
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(ConnectorCatalog.Category.allCases, id: \.self) { c in
-                        Button { category = c; query = "" } label: {
-                            HStack {
-                                Text(c.rawValue).font(.system(size: 13))
-                                Spacer()
-                                if c != .all { Text("\(count(c))").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                            }
-                            .padding(.horizontal, 10).frame(height: 28)
-                            .background(category == c && query.isEmpty ? Color.dsAccentSoft : .clear, in: RoundedRectangle(cornerRadius: 7))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Spacer()
-                    Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.vertical, 6)
-                    Button { page = .mcp } label: {
-                        Label("Use an MCP server", systemImage: "puzzlepiece.extension").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.accentColor).padding(.horizontal, 10).frame(height: 28)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(10)
-                .frame(width: 190)
-                .background(Color.dsChip.opacity(0.6))
-                Rectangle().fill(Color.dsLine).frame(width: 0.5)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        let available = engine.connectors.filter { matches($0.name, ConnectorCatalog.category($0)) }
-                        let soon = ConnectorCatalog.soon.filter { matches($0.name, $0.category) }
-                        if available.isEmpty && soon.isEmpty { Text("No app matches “\(query)”.").font(.system(size: 13)).foregroundStyle(Color.dsFg3) }
-                        if !available.isEmpty {
-                            section("Available")
-                            LazyVGrid(columns: columns, spacing: 10) { ForEach(available) { c in availableTile(c) } }
-                        }
-                        if !soon.isEmpty {
-                            section("Coming soon")
-                            LazyVGrid(columns: columns, spacing: 10) { ForEach(soon) { s in soonTile(s) } }
-                        }
-                    }
-                    .padding(18)
-                }
-            }
-        }
-        .background(Color.dsWin)
-        .onAppear { searching = true }
-    }
-
-    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 10), count: 3) }
-
-    private func matches(_ name: String, _ c: ConnectorCatalog.Category) -> Bool {
-        query.isEmpty ? (category == .all || category == c) : name.localizedCaseInsensitiveContains(query)
-    }
-
-    private func count(_ c: ConnectorCatalog.Category) -> Int {
-        engine.connectors.filter { ConnectorCatalog.category($0) == c }.count + ConnectorCatalog.soon.filter { $0.category == c }.count
-    }
-
-    private func section(_ title: String) -> some View {
-        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3)
-    }
-
-    private func availableTile(_ c: ConnectorInfo) -> some View {
-        Button { fromCatalog = true; page = .connect(c.id) } label: {
-            tile(name: c.name, line: ConnectorCatalog.line(c)) {
-                ConnectorTile(id: c.id, size: 28)
-            } badge: {
-                if !c.accounts.isEmpty { Label("Connected", systemImage: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2) }
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func soonTile(_ s: ConnectorCatalog.Soon) -> some View {
-        tile(name: s.name, line: s.line) {
-            LetterTile(text: String(s.name.prefix(1)), color: s.color, size: 28)
-        } badge: {
-            SettingsBadge("Soon")
-        }
-        .opacity(0.6)
-    }
-
-    private func tile<Icon: View, B: View>(name: String, line: String, @ViewBuilder icon: () -> Icon, @ViewBuilder badge: () -> B) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .top) { icon(); Spacer(); badge() }
-            Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).padding(.top, 4)
-            Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-        .settingsRows()
-        .contentShape(Rectangle())
     }
 }
 

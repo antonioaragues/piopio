@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Connectors in two clicks</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --side:#f4f4f2; --card:#fff; --chip:rgba(0,0,0,.06); --sel:rgba(0,0,0,.07); --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#85857f; --line:rgba(0,0,0,.08);
+  --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6; --green:#3a8a55; --amber:#b7791f; --track:rgba(0,0,0,.05); --seg:#fff;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --side:#191918; --card:#252524; --chip:rgba(255,255,255,.07); --sel:rgba(255,255,255,.08); --fg:#ececea; --fg2:#a6a6a1; --fg3:#8b8b84; --line:rgba(255,255,255,.09);
+  --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211; --green:#6cc28a; --amber:#e0a955; --track:rgba(255,255,255,.06); --seg:#3a3a38;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+p, h1, h2, h3, ol, ul { margin:0; padding:0; } ol, ul { list-style:none; }
+main { max-width:980px; margin:0 auto; padding:24px 20px 60px; }
+[hidden] { display:none !important; }
+svg.i { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+
+/* The mockup's own controls */
+.bar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.bar button { padding:7px 11px; border-radius:8px; color:var(--fg2); white-space:nowrap; }
+.bar button:hover { background:var(--chip); }
+.bar button[aria-pressed="true"] { background:var(--inv); color:var(--invfg); }
+.bar .sep { width:1px; height:18px; background:var(--line); margin:0 6px; }
+.bar .theme { margin-left:auto; }
+.states { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+.states button { padding:5px 10px; border-radius:8px; font-size:12.5px; color:var(--fg2); }
+.states button:hover { background:var(--chip); }
+.states button[aria-pressed="true"] { background:var(--chip); color:var(--fg); font-weight:500; }
+.about { color:var(--fg2); font-size:14px; margin:12px 2px 16px; min-height:42px; max-width:86ch; }
+.about b { color:var(--fg); font-weight:600; }
+
+/* The Settings window */
+.window { display:flex; height:640px; background:var(--win); border-radius:12px; overflow:hidden; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,.12); position:relative; }
+.sidebar { width:206px; flex:none; background:var(--side); border-right:1px solid var(--line); padding:44px 10px 10px; }
+.lights { position:absolute; top:14px; left:16px; display:flex; gap:8px; } .lights i { width:12px; height:12px; border-radius:50%; background:var(--chip); box-shadow:inset 0 0 0 .5px var(--line); }
+.sidebar h3 { font-size:11px; font-weight:600; color:var(--fg3); margin:14px 10px 4px; }
+.nav { display:flex; align-items:center; gap:9px; padding:5px 10px; border-radius:7px; color:var(--fg); }
+.nav svg { color:var(--fg2); } .nav.on { background:var(--sel); font-weight:500; }
+.pane { flex:1; overflow:auto; padding:40px 34px 34px; }
+.head { display:flex; align-items:flex-start; gap:16px; margin-bottom:20px; }
+.head > div { flex:1; } .head h1 { font-size:20px; font-weight:700; letter-spacing:-.3px; } .head p { color:var(--fg2); margin-top:2px; }
+.add { display:flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:5px 10px; border-radius:7px; } .add:hover { background:var(--chip); }
+.back { color:var(--accent); font-size:12px; display:flex; align-items:center; gap:3px; margin-bottom:10px; }
+.ct { display:flex; align-items:baseline; gap:8px; font-weight:600; margin:0 0 7px; } .ct span { font-weight:400; font-size:12px; color:var(--fg2); }
+.ct + .list, .list + .fine { } .gap { margin-top:22px; }
+.list { background:var(--card); border-radius:10px; box-shadow:0 0 0 1px var(--line); overflow:hidden; }
+.row { display:flex; align-items:center; gap:12px; min-height:56px; padding:8px 14px; border-top:1px solid var(--line); }
+.row:first-child { border-top:0; }
+.row.hi { background:var(--sel); }
+.tile { width:34px; height:34px; flex:none; border-radius:8px; background:var(--chip); display:grid; place-items:center; color:var(--fg2); }
+.tile svg { width:15px; height:15px; stroke-width:1.8; }
+.who { flex:1; } .who b { font-weight:600; display:flex; align-items:center; gap:6px; } .who small { display:block; font-size:12px; color:var(--fg2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.trail { font-size:12px; color:var(--fg2); white-space:nowrap; }
+.chev { color:var(--fg3); font-size:11px; }
+.pill { border-radius:7px; padding:3px 11px; font-size:12px; font-weight:500; background:var(--chip); white-space:nowrap; }
+.pill.primary { background:var(--inv); color:var(--invfg); }
+.pill.big { padding:5px 14px; font-size:13px; }
+.link { color:var(--accent); white-space:nowrap; } .link:hover { text-decoration:underline; }
+.fine { font-size:12px; color:var(--fg2); margin-top:10px; }
+.spin { width:12px; height:12px; flex:none; border-radius:50%; border:1.5px solid var(--line); border-top-color:var(--fg2); animation:spin .9s linear infinite; }
+@keyframes spin { to { rotate:360deg; } }
+@media (prefers-reduced-motion:reduce) { .spin { animation:none; } }
+.note { display:flex; align-items:baseline; gap:10px; padding:10px 14px 12px 60px; border-top:1px solid var(--line); font-size:12px; color:var(--fg2); }
+.note p { flex:1; } .note .acts { display:flex; gap:12px; align-items:baseline; }
+.mark { color:var(--green); font-weight:700; }
+.amber { color:var(--amber); }
+
+/* Today's sheets */
+.scrim { position:absolute; inset:0; background:rgba(0,0,0,.18); display:grid; place-items:center; }
+.sheet { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line), 0 24px 60px rgba(0,0,0,.25); }
+.cat { display:flex; width:660px; height:500px; overflow:hidden; }
+.cat aside { width:170px; border-right:1px solid var(--line); padding:18px 10px; }
+.cat aside .nav { justify-content:space-between; } .cat aside .nav span { color:var(--fg3); font-size:12px; }
+.cat section { flex:1; padding:18px 20px; overflow:hidden; }
+.cat h2, .step h2 { font-size:20px; font-weight:700; letter-spacing:-.3px; }
+.search { margin:12px 0 14px; background:var(--chip); border-radius:7px; padding:6px 10px; color:var(--fg3); display:flex; gap:7px; align-items:center; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.card { background:var(--card); box-shadow:0 0 0 1px var(--line); border-radius:9px; padding:10px; display:flex; gap:10px; align-items:center; }
+.card .tile { width:30px; height:30px; }
+.step { width:460px; padding:22px; }
+.caps .row { min-height:40px; }
+.seg { display:flex; background:var(--track); border-radius:7px; padding:2px; font-size:11.5px; }
+.seg span { padding:2px 8px; border-radius:5px; color:var(--fg2); } .seg span.on { background:var(--seg); color:var(--fg); box-shadow:0 0 0 .5px var(--line), 0 1px 2px rgba(0,0,0,.06); font-weight:500; }
+.foot { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+.toggle { width:28px; height:16px; border-radius:8px; background:var(--chip); position:relative; flex:none; } .toggle::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+.toggle.on { background:var(--inv); } .toggle.on::after { left:14px; } :root[data-theme="dark"] .toggle.on::after { background:var(--invfg); }
+
+/* The journey */
+.journey { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.lane { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:20px; }
+.lane h2 { font-size:15px; font-weight:600; } .lane > p { color:var(--fg2); font-size:12px; margin:2px 0 14px; }
+.lane h3 { font-size:12px; font-weight:600; color:var(--fg2); margin:16px 0 8px; } .lane h3:first-of-type { margin-top:0; }
+.steps li { display:flex; gap:10px; align-items:baseline; padding:4px 0; }
+.steps li i { font-style:normal; width:20px; height:20px; flex:none; border-radius:50%; display:grid; place-items:center; font-size:11px; background:var(--chip); color:var(--fg2); font-weight:600; translate:0 4px; }
+.steps li.out i { background:none; box-shadow:inset 0 0 0 1px var(--line); color:var(--fg3); }
+.steps li.out span { color:var(--fg2); }
+.count { margin-top:8px; font-size:12px; color:var(--fg2); border-top:1px solid var(--line); padding-top:8px; } .count b { color:var(--fg); }
+@media (max-width:760px) { .sidebar { display:none; } .journey { grid-template-columns:1fr; } .cat aside { display:none; } .cat, .step { width:92vw; } .bar .theme { margin-left:0; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar" role="group" aria-label="Screen">
+    <button data-doc="connectors" aria-pressed="true">1 · Connectors</button>
+    <button data-doc="github" aria-pressed="false">2 · GitHub</button>
+    <button data-doc="journey" aria-pressed="false">3 · Clicks, side by side</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button data-mode="today" aria-pressed="false">Today</button>
+    <button data-mode="new" aria-pressed="true">Proposal</button>
+    <button class="theme" id="theme">Dark</button>
+  </div>
+  <div class="states" id="states" role="group" aria-label="State"></div>
+  <p class="about" id="about"></p>
+  <div id="stage"></div>
+</main>
+<script>
+const ICON = {
+  "google-calendar": '<rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/>',
+  outlook: '<rect x="2" y="3.5" width="12" height="9" rx="1.6"/><path d="m2.5 4.5 5.5 4 5.5-4"/>',
+  gmail: '<path d="M2 7.2 8 3l6 4.2V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12z"/><path d="m2.5 7.5 5.5 3.5 5.5-3.5"/>',
+  "google-drive": '<path d="M2 5a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/>',
+  linear: '<path d="m2.5 4 1.2 1.2L6 3M2.5 8.5l1.2 1.2L6 7.5M2.5 13l1.2 1.2L6 12M8 4.2h5.5M8 8.7h5.5M8 13.2h5.5"/>',
+  notion: '<path d="M4 2h5.5L13 5.5V13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M5.5 8h5M5.5 10.5h5M5.5 5.5h2.5"/>',
+  atlassian: '<path d="m8 2 6 3-6 3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3"/>',
+  github: '<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/>',
+  sentry: '<path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3M8 11.3v.2"/>',
+  general: '<circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3"/>',
+  conversations: '<path d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 1 10.5 4v3A1.5 1.5 0 0 1 9 8.5H5.5L3 10.5V8.3A1.5 1.5 0 0 1 2.5 7z"/><path d="M12 6.5a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-.5 1.1v2l-2.3-1.6H8a1.5 1.5 0 0 1-1.5-1.5"/>',
+  models: '<path d="M8 2.5 9.3 6.7 13.5 8 9.3 9.3 8 13.5 6.7 9.3 2.5 8l4.2-1.3z"/>',
+  memory: '<path d="M8 3a3 3 0 0 0-5 2.2A2.8 2.8 0 0 0 3.5 11 2.8 2.8 0 0 0 8 13a2.8 2.8 0 0 0 4.5-2A2.8 2.8 0 0 0 13 5.2 3 3 0 0 0 8 3zM8 3v10"/>',
+  connectors: '<rect x="2" y="2" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/><path d="M4.5 7v2.5a2 2 0 0 0 2 2H9"/>',
+  tools: '<path d="M9.5 3.2a3 3 0 0 0 3.3 4L7.4 12.6a1.4 1.4 0 0 1-2-2l5.4-5.4"/><path d="m2.5 3.5 2 2M2 2l1.5 1.5"/>',
+  skills: '<path d="m8 2 5.5 3v6L8 14l-5.5-3V5zM2.5 5 8 8l5.5-3M8 8v6"/>',
+  permissions: '<path d="M8 2 13 4v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z"/>',
+  mac: '<rect x="2" y="3" width="12" height="8" rx="1.3"/><path d="M6 13.5h4M8 11v2.5"/>',
+  cloud: '<path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6.6 2.7 2.7 0 0 1 .2 5.4z"/>',
+  search: '<circle cx="7" cy="7" r="4"/><path d="m10 10 3.5 3.5"/>',
+};
+const svg = (id) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${ICON[id] || ""}</svg>`;
+const tile = (id) => `<span class="tile">${svg(id)}</span>`;
+
+const APPS = [
+  ["google-calendar", "Google Calendar", "Your day in every briefing"],
+  ["outlook", "Outlook", "Calendar and mail"],
+  ["gmail", "Gmail", "Mail and drafts"],
+  ["google-drive", "Google Drive", "Files and Docs"],
+  ["linear", "Linear", "Issues and projects"],
+  ["notion", "Notion", "Pages and databases"],
+  ["atlassian", "Jira & Confluence", "Jira issues and Confluence pages"],
+  ["github", "GitHub", "Pull requests and cloning in Build; issues and code in conversations"],
+  ["sentry", "Sentry", "Errors and issues"],
+];
+const app = (id) => APPS.find((a) => a[0] === id);
+const ME = "ana@gmail.com";
+
+function windowFrame(pane, over = "") {
+  const groups = [[null, ["general", "conversations"]], ["Thinking", ["models", "memory"]], ["Abilities", ["connectors", "tools", "skills", "permissions"]], ["System", ["mac", "cloud"]]];
+  const names = { general: "General", conversations: "Conversations", models: "Models", memory: "Memory", connectors: "Connectors", tools: "Tools", skills: "Skills & extensions", permissions: "Permissions", mac: "This Mac", cloud: "Cloud" };
+  const side = groups.map(([t, ps]) => (t ? `<h3>${t}</h3>` : "") + ps.map((p) => `<div class="nav${p === "connectors" ? " on" : ""}">${svg(p)}${names[p]}</div>`).join("")).join("");
+  return `<div class="window"><div class="lights"><i></i><i></i><i></i></div><nav class="sidebar">${side}</nav><div class="pane">${pane}</div>${over}</div>`;
+}
+const head = (title, summary, right = "") => `<div class="head"><div><h1>${title}</h1><p>${summary}</p></div>${right}</div>`;
+const addBtn = `<button class="add"><span aria-hidden="true">+</span> Add connector</button>`;
+const connectedRow = (id, sub, trail, hi = false) => `<div class="row${hi ? " hi" : ""}">${tile(id)}<div class="who"><b>${app(id)[1]}</b><small>${sub}</small></div><span class="trail">${trail}</span><span class="chev">›</span></div>`;
+const availRow = (id, right, sub) => `<div class="row">${tile(id)}<div class="who"><b>${app(id)[1]}</b><small>${sub ?? app(id)[2]}</small></div>${right}</div>`;
+const connectBtn = `<button class="pill">Connect</button>`;
+
+/* 1 · Connectors */
+function connectorsToday(state) {
+  const page = head("Connectors", "1 connected · used by conversations, Build and agents", addBtn) +
+    `<p class="ct">Connected</p><div class="list">${connectedRow("google-calendar", `${ME} · reads freely, asks before changes`, "Chats &amp; agents")}</div>
+     <p class="fine">Reading runs on its own; anything that changes something asks you first. Change it per connector.</p>
+     <p class="ct gap">Not connected</p><div class="list">${connectedRow("github", app("github")[2], "Sign in")}</div>`;
+  if (state === "page") return windowFrame(page);
+  if (state === "sheet") {
+    const cats = [["All", 9], ["Calendar &amp; mail", 3], ["Work &amp; tasks", 2], ["Files &amp; docs", 2], ["Team chat", 1], ["Dev &amp; ops", 3]];
+    const cards = APPS.filter((a) => a[0] !== "google-calendar" && a[0] !== "github").map((a) => `<div class="card">${tile(a[0])}<div class="who"><b>${a[1]}</b><small>${a[2]}</small></div></div>`).join("");
+    return windowFrame(page, `<div class="scrim"><div class="sheet cat"><aside>${cats.map(([c, n], i) => `<div class="nav${i === 0 ? " on" : ""}">${c}${i ? `<span>${n}</span>` : ""}</div>`).join("")}</aside>
+      <section><h2>Add a connector</h2><div class="search">${svg("search")}Search apps</div><p class="ct">Available</p><div class="grid">${cards}</div></section></div></div>`);
+  }
+  const caps = [["Search and read mail", "runs"], ["Write drafts", "ask"], ["Send mail", "ask", true]];
+  const seg = (p, noRun) => `<span class="seg">${noRun ? "" : `<span class="${p === "runs" ? "on" : ""}">Runs</span>`}<span class="${p === "ask" ? "on" : ""}">Asks first</span><span>Off</span></span>`;
+  return windowFrame(page, `<div class="scrim"><div class="sheet step">
+    <button class="back">‹ All connectors</button>
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px">${tile("gmail")}<div><h2>Gmail</h2><p style="color:var(--fg2);font-size:12px">Search, read and draft mail. Sending always asks.</p></div></div>
+    <p class="ct">What it can do</p><div class="list caps">${caps.map(([l, p, n]) => `<div class="row"><div class="who">${l}</div>${seg(p, n)}</div>`).join("")}</div>
+    <p class="fine">Safe defaults. You can change these any time.</p>
+    <div class="foot"><button class="pill big">Cancel</button><button class="pill big primary">Sign in with Google…</button></div></div></div>`);
+}
+
+function connectorsNew(state) {
+  const connected = [connectedRow("google-calendar", `${ME} · reads freely, asks before changes`, "Chats &amp; agents")];
+  let avail = ["outlook", "gmail", "google-drive", "linear", "notion", "atlassian", "github", "sentry"];
+  const rows = {};
+  const gh = availRow("github", connectBtn, "Uses the GitHub CLI, already signed in as ana-dev");
+  rows.github = gh;
+  if (state === "signing") {
+    rows.gmail = availRow("gmail", `<span style="display:flex;gap:10px;align-items:center"><span class="spin" aria-hidden="true"></span><button class="link" style="font-size:12px">Open again</button><button class="pill">Cancel</button></span>`, "Finish signing in in your browser. This updates when you're done.");
+  }
+  if (state === "failed") {
+    rows.gmail = availRow("gmail", `<button class="pill">Try Again</button>`, `<span class="amber">Google said no: access was denied in the browser.</span>`);
+  }
+  let note = "";
+  if (state === "done" || state === "google") {
+    avail = avail.filter((a) => a !== "gmail");
+    connected.push(connectedRow("gmail", `${ME} · reads freely, asks before drafts and sending`, "Chats &amp; agents", true));
+    note = state === "done"
+      ? `<div class="note"><span class="mark">✓</span><p>Connected. Any conversation or agent can search and read your mail; it asks before writing a draft, and always before sending.</p><span class="acts"><button class="link">Customize</button><button class="link" style="color:var(--fg2)">Done</button></span></div>`
+      : `<div class="note"><p>Google Drive can use the same account, ${ME}.</p><span class="acts"><button class="pill">Connect Drive</button><button class="link" style="color:var(--fg2)">Not now</button></span></div>`;
+  }
+  const list = (ids) => ids.map((id) => rows[id] ?? availRow(id, connectBtn)).join("");
+  const summary = `${connected.length} connected · used by conversations, Build and agents`;
+  const pane = head("Connectors", state === "empty" ? "Connect once and any conversation or agent can use it." : summary) +
+    (state === "empty" ? "" : `<p class="ct">Connected</p><div class="list">${connected.join("")}${note}</div><p class="ct gap">Available</p>`) +
+    `<div class="list">${list(state === "empty" ? ["google-calendar", ...avail] : avail)}</div>
+     <p class="fine">Reading runs on its own; anything that changes something asks you first. Change it per connector. An app that isn't here? <button class="link">Add an MCP server…</button></p>`;
+  return windowFrame(pane);
+}
+
+/* 2 · GitHub */
+function github(mode) {
+  const account = `<p class="ct">Account</p><div class="list"><div class="row"><span class="mark" style="width:18px">✓</span><div class="who"><span>Signed in as ana-dev</span><small>Through the GitHub CLI (gh).</small></div></div></div>`;
+  const build = `<div class="row" style="min-height:48px"><div class="who"><span>Build</span><small>Pull requests, checks and cloning</small></div><span class="trail">While signed in</span></div>`;
+  const caps = [["Read repositories, code, issues and pull requests", "runs"], ["Create and change issues, pull requests and files", "ask"], ["Delete and merge", "off", true]];
+  const seg = (p, noRun) => `<span class="seg">${noRun ? "" : `<span class="${p === "runs" ? "on" : ""}">Runs</span>`}<span class="${p === "ask" ? "on" : ""}">Asks first</span><span class="${p === "off" ? "on" : ""}">Off</span></span>`;
+  const top = `<button class="back">‹ Connectors</button>` + head("GitHub", "One sign-in for Build, and for your conversations and agents") + account;
+  if (mode === "today") {
+    return windowFrame(top + `<p class="ct gap">Where it's used</p><div class="list">${build}
+      <div class="row" style="min-height:48px"><div class="who"><span>Conversations and agents</span><small>Issues, pull requests and code, with this sign-in</small></div><button class="pill">Turn On…</button></div></div>`);
+  }
+  return windowFrame(top + `<p class="ct gap">Where it's used</p><div class="list">${build}
+      <div class="row" style="min-height:48px"><div class="who"><span>Conversations</span><small>Issues, pull requests and code. Agents can always use it</small></div><span class="toggle on" role="img" aria-label="On"></span></div></div>
+      <p class="ct gap">What it can do</p><div class="list caps">${caps.map(([l, p, n]) => `<div class="row" style="min-height:40px"><div class="who">${l}</div>${seg(p, n)}</div>`).join("")}</div>
+      <p class="fine"><button class="link">Turn Off in Conversations and Agents…</button></p>`);
+}
+
+/* 3 · The journey */
+function journey() {
+  const lane = (title, sub, flows) => `<section class="lane"><h2>${title}</h2><p>${sub}</p>${flows.map(([h, steps, count]) => `<h3>${h}</h3><ol class="steps">${steps.map(([s, out]) => `<li class="${out ? "out" : ""}"><i>${out ? "↗" : "•"}</i><span>${s}</span></li>`).join("")}</ol><p class="count">${count}</p>`).join("")}</section>`;
+  return `<div class="journey">` +
+    lane("Today", "From Settings › Connectors already open.", [
+      ["Your second app, Gmail", [["Add connector"], ["Gmail, in the 800 × 620 catalog"], ["Sign in with Google…, after the permissions table"], ["Choose the account and allow, in the browser", true]], "<b>3 clicks</b> in Piopio, then the browser"],
+      ["GitHub, for conversations too", [["Connect"], ["Sign in with GitHub… (or gh is found)"], ["Enter the code, in the browser", true], ["Turn On…"], ["Connect GitHub, after the permissions table"]], "<b>4 clicks</b> in Piopio, then the browser"],
+      ["Calendar, Gmail and Drive", [["The first: Connect, Sign in with Google…"], ["Each of the other two: Add connector, the app, Sign in with Google…"], ["The browser, three times", true]], "<b>8 clicks</b> in Piopio"],
+    ]) +
+    lane("Proposal", "Same starting point. The permissions are the safe defaults, and can be changed after.", [
+      ["Your second app, Gmail", [["Connect, on Gmail's row"], ["Choose the account and allow, in the browser", true]], "<b>1 click</b> in Piopio, then the browser"],
+      ["GitHub, for conversations too", [["Connect, on GitHub's row: with gh signed in, that's all"], ["Without gh: enter the code, in the browser", true]], "<b>1 click</b> in Piopio; Build, conversations and agents at once"],
+      ["Calendar, Gmail and Drive", [["Connect, on the first one"], ["Connect Drive / Connect Gmail, offered with the same account"], ["The browser picks the account already signed in", true]], "<b>3 clicks</b> in Piopio"],
+    ]) + `</div>`;
+}
+
+const STATES = {
+  connectors: {
+    today: [["page", "One connected", "Once one app is connected, the rest leave the page: they're behind <b>Add connector</b>."],
+            ["sheet", "Add connector", "A catalog with six categories and a search, for seven apps."],
+            ["step", "The app's step", "Before signing in: the permissions table, set to the defaults it says you can change later."]],
+    new: [["one", "One connected", "<b>Available</b> stays on the page, each app with its own <b>Connect</b>. No Add connector sheet: an app that isn't listed is an MCP server, linked below. GitHub sits with the rest; with gh signed in, its subtitle says Connect will use it."],
+          ["signing", "Signing in", "<b>Connect</b> goes straight to the browser with the safe defaults. The row waits, with Open again and Cancel, like the sheet's step does today."],
+          ["failed", "Didn't finish", "A sign-in that fails or is cancelled stays on its row, with the reason and Try Again."],
+          ["done", "Connected", "The app moves up to Connected, highlighted, with one line on what it may do and <b>Customize</b>, which opens its page with the permissions. Done or leaving the page dismisses it."],
+          ["google", "Same Google account", "After a Google app, the line offers the next Google app not yet connected, with the same account. One at a time, so Google's consent page asks for one thing."],
+          ["empty", "Nothing connected", "With nothing connected the page is the same list, without the Connected card: one layout instead of two."]],
+  },
+  github: {
+    today: [["x", "Signed in", "Signed in for Build, but conversations and agents need <b>Turn On…</b>, then the permissions step, then Connect GitHub."]],
+    new: [["x", "Signed in", "Signing in turns on its tools in conversations and agents too, with the safe defaults. The switch and the permissions are already on the page, to turn it off or change it."]],
+  },
+  journey: { today: [["x", "", "Clicks inside Piopio for three journeys. The browser step (↗) is the same in both."]], new: [["x", "", "Clicks inside Piopio for three journeys. The browser step (↗) is the same in both."]] },
+};
+
+const ui = { doc: "connectors", mode: "new", state: "one" };
+function render() {
+  document.querySelectorAll("[data-doc]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.doc === ui.doc));
+  document.querySelectorAll("[data-mode]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.mode === ui.mode); b.hidden = ui.doc === "journey"; });
+  const list = STATES[ui.doc][ui.mode];
+  if (!list.some((s) => s[0] === ui.state)) ui.state = list[0][0];
+  const states = document.getElementById("states");
+  states.innerHTML = list.length > 1 ? list.map(([id, label]) => `<button data-state="${id}" aria-pressed="${id === ui.state}">${label}</button>`).join("") : "";
+  states.hidden = list.length < 2;
+  document.getElementById("about").innerHTML = list.find((s) => s[0] === ui.state)[2];
+  const stage = document.getElementById("stage");
+  stage.innerHTML = ui.doc === "journey" ? journey() : ui.doc === "github" ? github(ui.mode) : ui.mode === "today" ? connectorsToday(ui.state) : connectorsNew(ui.state);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.doc) { ui.doc = b.dataset.doc; render(); }
+  else if (b.dataset.mode) { ui.mode = b.dataset.mode; render(); }
+  else if (b.dataset.state) { ui.state = b.dataset.state; render(); }
+  else if (b.id === "theme") { const dark = document.documentElement.dataset.theme !== "dark"; document.documentElement.dataset.theme = dark ? "dark" : ""; b.textContent = dark ? "Light" : "Dark"; }
+});
+render();
+</script>
+</body>
+</html>

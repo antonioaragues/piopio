@@ -69,6 +69,8 @@ enum SettingsTarget: Hashable {
     case browser
     case computerUse
     case mcpServer(String)
+    /// Tools › adding an MCP server (Connectors' "An app that isn't here?").
+    case addMcpServer
     /// Skills & extensions › one of its four pages.
     case skillsList, subagents, hooks, packages
     /// Memory › About me.

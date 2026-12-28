@@ -4,7 +4,13 @@ Connect the apps you already use, so Piopio can look things up and act in them. 
 
 ## Google, Outlook, GitHub and more
 
-Go to **Settings** › **Connectors**, press **Connect** beside the app and sign in through your browser. You can connect Google Calendar, Gmail, Google Drive, Outlook, GitHub, Linear, Notion, Jira & Confluence and Sentry.
+Go to **Settings** › **Connectors** and press **Connect** beside the app. Your browser opens so you can sign in; when you’re done, the app moves up to **Connected** with a line on what it can do. You can connect Google Calendar, Gmail, Google Drive, Outlook, GitHub, Linear, Notion, Jira & Confluence and Sentry.
+
+After one Google app, Piopio offers the next one you haven’t connected, to sign in with the same Google account.
+
+If you’re signed in to GitHub with the GitHub CLI, **Connect** is all it takes. If not, GitHub’s page opens with a code to enter in your browser. One sign-in covers Build, conversations and agents; to keep GitHub out of conversations, open it and turn off **Conversations**.
+
+If the app you want isn’t listed, it may have an MCP server: press **Add an MCP server…** at the bottom of the page.
 
 If **Jira & Confluence** asks you to sign in again after an update, do it once: Atlassian moved to a new server that doesn’t take earlier sign-ins.
 
@@ -14,7 +20,7 @@ Then ask as usual:
 
 > What do I have on Thursday, and when could I fit in a two-hour meeting?
 
-By default, reading runs without asking, changes and sending ask first, and deleting is off. Open the connected app in **Connectors** to adjust each one. Sending and deleting can never run without asking.
+By default, reading runs without asking, changes and sending ask first, and deleting is off. To adjust each one, press **Customize** right after connecting, or open the app in **Connectors** later. Sending and deleting can never run without asking.
 
 If an app’s sign-in ends, it stops working until you sign in again. **Tools**, in a conversation’s **Summary** column, says which one needs it: open **Tools** and press **Sign In** beside the app. If you don’t need it there, right-click **Sign In** and choose **Turn Off in This Conversation**.
 

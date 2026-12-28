@@ -205,7 +205,7 @@ struct PullRequestBlock: View {
 struct GitHubPane: View {
     let engine: EngineController
     let back: () -> Void
-    /// Adds the GitHub connector (its tools in conversations and agents).
+    /// Turns on the GitHub connector (its tools in conversations and agents) with the safe defaults.
     var connectTools: (() -> Void)?
     @State private var status: GitHubStatus?
     @State private var token = ""
@@ -220,6 +220,16 @@ struct GitHubPane: View {
     }
 
     private var signingIn: GitHubSignIn? { engine.gitHubLogin }
+    /// Its tools being turned on (Connectors follows the sign-in).
+    private var turningOn: Bool { engine.connectorLogin.map { $0.connector.id == "github" && !$0.finished } ?? false }
+    /// Why they didn't come on, if they didn't.
+    private var turnOnError: String? { engine.connectorLogin.flatMap { $0.connector.id == "github" && $0.finished ? $0.error : nil } }
+
+    /// Signed in here: its tools come on too, so one sign-in covers Build, conversations and agents.
+    private func signedIn() async {
+        await reload()
+        if status?.connected == true, tools == nil { connectTools?() }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -264,10 +274,15 @@ struct GitHubPane: View {
                         ToggleRow(title: "Conversations", subtitle: "Issues, pull requests and code. Agents can always use it", last: true, isOn: Binding(get: { tools.connector.chats }, set: { on in
                             Task { try? await engine.configure(ConnectorConfigureParams(connector: tools.connector.id, chats: on)) }
                         }))
-                    } else {
+                    } else if turningOn {
                         SettingRow(title: "Conversations and agents", subtitle: "Issues, pull requests and code, with this sign-in", last: true) {
-                            if let connectTools { Button("Turn On…", action: connectTools).buttonStyle(PillStyle(compact: true)) }
+                            ProgressView().controlSize(.small)
                         }
+                    } else {
+                        ToggleRow(title: "Conversations and agents", subtitle: turnOnError ?? "Issues, pull requests and code, with this sign-in",
+                                  subtitleColor: turnOnError != nil ? .dsAmber : .dsFg2, last: true, isOn: Binding(get: { false }, set: { on in
+                            if on { connectTools?() }
+                        }))
                     }
                 }
             }
@@ -296,7 +311,7 @@ struct GitHubPane: View {
         }
         .onChange(of: signingIn?.finished) { _, finished in
             guard finished == true, signingIn?.error == nil else { return }
-            Task { await reload(); await engine.cancelGitHubSignIn() }
+            Task { await signedIn(); await engine.cancelGitHubSignIn() }
         }
         .onDisappear { if signingIn?.finished != false { Task { await engine.cancelGitHubSignIn() } } }
     }
@@ -307,7 +322,7 @@ struct GitHubPane: View {
         busy = true
         Task {
             defer { busy = false }
-            do { _ = try await engine.setGitHubToken(token); token = ""; error = nil; await reload() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+            do { _ = try await engine.setGitHubToken(token); token = ""; error = nil; await signedIn() } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
         }
     }
 }
