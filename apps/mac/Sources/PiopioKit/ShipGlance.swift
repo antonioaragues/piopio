@@ -75,3 +75,56 @@ public enum CodeSpans {
         return out
     }
 }
+
+/// What's worth a closer look in a finished job (docs/spec/56 SF44), in words: the engine says what the diff touches,
+/// and these are the same on Home's card and on the job's page.
+public enum CloserLook {
+    public static func title(_ what: FactoryLookReason.What) -> String {
+        switch what {
+        case .ci: "Changes what CI runs"
+        case .agents: "Changes what agents are told"
+        case .data: "Changes stored data"
+        case .key: "May hold a key"
+        case .dependency: "Adds a dependency"
+        case .yours: "One of your paths"
+        case .size: "A lot to read at once"
+        }
+    }
+
+    /// Which files, or which dependencies and where; code between backticks. At most three, and how many more.
+    public static func detail(_ reason: FactoryLookReason, _ look: FactoryLook, files: Int) -> String {
+        if reason.what == .size { return "\(look.lines) lines in \(files == 1 ? "1 file" : "\(files) files"). Send Back can ask for parts" }
+        let paths = short(reason.paths)
+        return reason.names.map { "\(short($0)) in \(paths)" } ?? paths
+    }
+
+    private static func short(_ all: [String]) -> String {
+        all.prefix(3).map { "`\($0)`" }.joined(separator: ", ") + (all.count > 3 ? " and \(all.count - 3) more" : "")
+    }
+
+    /// The files the reasons name, once each. Empty when it's only long.
+    public static func paths(_ look: FactoryLook) -> [String] {
+        look.reasons.flatMap(\.paths).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    /// "12 fewer lines", when the existing tests a job changed lose more than they gain.
+    public static func fewerTestLines(_ job: FactoryJob) -> String? {
+        let fewer = (job.diff ?? []).filter { job.testsChanged.contains($0.path) }.reduce(0) { $0 + $1.removed - $1.added }
+        return fewer > 0 ? "\(fewer) fewer line\(fewer == 1 ? "" : "s")" : nil
+    }
+
+    /// A few quiet words for an ordinary change. Nothing when there's something to look at, or nobody looked.
+    public static func quiet(_ job: FactoryJob) -> String? {
+        guard let look = job.look, look.reasons.isEmpty, look.lines <= 100, job.testsChanged.isEmpty else { return nil }
+        return "small, nothing sensitive"
+    }
+
+    /// A folder or file you picked, as the project names it: "src/billing/". Nothing for the project itself or what's outside it.
+    public static func path(of url: URL, in folder: URL) -> String? {
+        let root = folder.resolvingSymlinksInPath().pathComponents
+        let picked = url.resolvingSymlinksInPath()
+        let parts = picked.pathComponents
+        guard parts.count > root.count, Array(parts.prefix(root.count)) == root else { return nil }
+        return parts.dropFirst(root.count).joined(separator: "/") + (url.hasDirectoryPath ? "/" : "")
+    }
+}

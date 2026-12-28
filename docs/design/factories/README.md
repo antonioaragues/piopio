@@ -16,6 +16,13 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 > package glyph that was on the project's row, so it's clear it's a factory. It follows the coordinator, whose threads
 > aren't listed either. The conversations are reached from their job, with a path back; spec 56 §5.1 and §5.2 describe it.
 
+> **What to look at closely (2026-12-28, the user chose A; built).** The finished job's card doesn't tell a large or
+> delicate change from any other. [Risk.html](Risk.html), a working mockup in light and dark, shows today's card and two proposals:
+> **A · one row**, with an eye, for every reason (recommended: what failed or isn't proved keeps its place), and
+> **B · a row each**. It gives reasons, not a level: “low risk” would invite merging unread on rules nobody has measured
+> yet. Code decides from the diff's files, with SF15's paths, a size and yours from Setup. It only informs. Spec 56
+> SF44 describes it as built: your paths are picked with **Add…** and shown under their row, for Setup's narrow column.
+
 > **Merged into spec 56 (2026-12-17), then revised after two reviews.** This proposal set the first version's
 > scope; the spec now holds the decisions (SF1–SF26), and the SF numbers and section references above are from an
 > earlier draft. Where they differ, the spec wins. The main differences:

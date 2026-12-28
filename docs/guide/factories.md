@@ -45,9 +45,19 @@ A job waits for you twice:
 1. **The brief.** It says what will change and how it’ll be checked. Approve it, edit it or decline it. No code changes before that.
 2. **The pull request.** You see the evidence for each requirement and the review. Merge it, send it back with a note or close it.
 
-Both are also on **Home**, under **Waiting on you**. Press the row to open it. For a pull request, what to look at comes first: anything that failed or isn’t proved, the existing tests the job changed, and whether the project moved on since. What’s proved is folded into one line; press it to see each requirement and the command that checked it.
+Both are also on **Home**, under **Waiting on you**. Press the row to open it. For a pull request, what to look at comes first: anything that failed or isn’t proved, what’s worth a closer look, the existing tests the job changed, and whether the project moved on since. What’s proved is folded into one line; press it to see each requirement and the command that checked it.
 
 A new test counts as proof when it fails without the change and passes with it, each time in a clean copy of the project. If yours has to be built before its tests run, put that command in **Setup**, under **Code** in the project’s settings. Without it, those tests can’t run in a clean copy and the job says they prove nothing.
+
+**Worth a closer look** appears when the change does one of these, with its files:
+
+- Changes what runs on GitHub, what agents are told (such as `AGENTS.md`), or a database’s migrations.
+- May hold a key, such as an `.env` or `.pem` file.
+- Adds a dependency. A new version of one you had doesn’t count.
+- Touches a folder or file you chose.
+- Is a lot to read at once: more than 400 lines, without lock files or generated code.
+
+Press **Show These Files** to read only those. It doesn’t stop the job, and a change without it still deserves a read. To add your own folders or change the number of lines, open the factory’s **Setup** and find **Worth a closer look**.
 
 If the pull request’s checks fail on GitHub, the factory runs them again once. If they fail again, the job goes back to be fixed.
 

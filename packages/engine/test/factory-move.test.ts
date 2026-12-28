@@ -234,7 +234,7 @@ test("a server that doesn't answer: what it last said, nothing started here, and
 	const c = s.mac.client;
 	await c.call("factories.move", { id: s.id, to: "server", trust: true });
 	await s.settled((f) => f.place === "server" && !f.move);
-	await c.call("factories.update", { id: s.id, name: "Renamed there" });
+	await c.call("factories.update", { id: s.id, name: "Renamed there", look: { paths: ["billing/"], lines: 300 } });
 	await expect(c.call("factories.startHere", { id: s.id })).rejects.toThrow(/bring it back instead/);
 	await s.down();
 	await s.settled((f) => f.away?.why === "unreachable");
@@ -245,7 +245,7 @@ test("a server that doesn't answer: what it last said, nothing started here, and
 	expect(s.runs()[0]).toBe(false);
 
 	const { factory } = await c.call<{ factory: Factory }>("factories.startHere", { id: s.id });
-	expect(factory).toMatchObject({ place: "mac", name: "Renamed there", state: "stopped", turn: 2 });
+	expect(factory).toMatchObject({ place: "mac", name: "Renamed there", look: { paths: ["billing/"], lines: 300 }, state: "stopped", turn: 2 });
 	expect((await s.get()).queue.map((i) => i.title)).toEqual(["Add the feature"]);
 	// It comes back: this Mac's is the later turn, so the server's goes.
 	await s.up();

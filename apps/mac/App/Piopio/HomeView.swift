@@ -98,6 +98,8 @@ struct HomeView: View {
         guard !openedFirst, let first = engine.needsYou.last else { return }
         openedFirst = true
         if expanded == nil, first.decision?.isReviewed == true { expanded = first.id }
+        // Captures: PIOPIO_DEMO_HOME_ROW=<n> opens that row, counted from the top.
+        if DebugAutomation.enabled, let n = ProcessInfo.processInfo.environment["PIOPIO_DEMO_HOME_ROW"].flatMap(Int.init) { expanded = engine.needsYou.reversed().dropFirst(n - 1).first?.id }
     }
 
     /// Rows before "Show N more".

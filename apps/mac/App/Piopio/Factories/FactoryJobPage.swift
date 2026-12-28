@@ -540,16 +540,30 @@ struct FactoryJobPage: View {
             if let diff = job.diff, !diff.isEmpty {
                 HStack(spacing: 10) {
                     DiffSummaryChip(diff: diff)
-                    Text(diff.map { ($0.path as NSString).lastPathComponent }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
+                    Text((diff.map { ($0.path as NSString).lastPathComponent } + [CloserLook.quiet(job)].compactMap { $0 }).joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
                     Spacer()
                     Button("View Changes") { openDiff(job, title: "The job's changes") }.buttonStyle(.link).font(.system(size: 13))
                 }
             }
-            // 1. The existing tests the job changed, first (SF9).
+            // 1. What's worth a closer look (SF44), and the existing tests the job changed (SF9).
+            if let look = job.look, !look.reasons.isEmpty {
+                let paths = CloserLook.paths(look)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "eye").font(.system(size: 11)).foregroundStyle(Color.dsFg2).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Worth a closer look").font(.system(size: 13, weight: .semibold))
+                        CloserLookRows(look: look, files: job.diff?.count ?? 0, quiet: Color.dsFg2)
+                    }
+                    if !paths.isEmpty { Button("Show These Files") { openDiff(job, title: "Worth a closer look", paths: paths) }.buttonStyle(.link).font(.system(size: 13)) }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
             if !job.testsChanged.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text(job.testsChanged.count == 1 ? "Changed 1 existing test" : "Changed \(job.testsChanged.count) existing tests").font(.system(size: 13, weight: .semibold))
                     Text(job.testsChanged.joined(separator: " · ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(2)
+                    if let fewer = CloserLook.fewerTestLines(job) { Text(fewer).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize() }
                     Spacer()
                     Button("Show the Diff") { openDiff(job, title: "Changes to existing tests", paths: job.testsChanged) }.buttonStyle(.link).font(.system(size: 13))
                 }

@@ -53,6 +53,20 @@ export const FactoryLimits = named("FactoryLimits", Type.Object({
 }));
 export type FactoryLimits = Static<typeof FactoryLimits>;
 
+/** What you set as worth a closer look (SF44): folders and files, and the lines a diff may have before it's a lot to read. */
+export const FactoryLookAt = named("FactoryLookAt", Type.Object({ paths: Type.Array(Type.String()), lines: Type.Integer() }));
+export type FactoryLookAt = Static<typeof FactoryLookAt>;
+
+/** Why a job's diff is worth a closer look (SF44). `names`: the dependencies it adds. */
+export const FactoryLookReason = named("FactoryLookReason", Type.Object({
+	what: literals("ci", "agents", "data", "key", "dependency", "yours", "size"),
+	paths: Type.Array(Type.String()),
+	names: Type.Optional(Type.Array(Type.String())),
+}));
+
+/** What Check saw in the diff: `lines` added and removed, without lock files or generated code. It only informs. */
+export const FactoryLook = named("FactoryLook", Type.Object({ lines: Type.Integer(), reasons: Type.Array(FactoryLookReason) }));
+
 export const FactoryBaseCheck = named("FactoryBaseCheck", Type.Object({
 	commit: Type.String(),
 	at: Type.String(),
@@ -153,6 +167,8 @@ export const Factory = named("Factory", Type.Object({
 	away: Type.Optional(Type.Object({ since: Type.String(), why: literals("unreachable", "gone"), text: Type.String() })),
 	limits: FactoryLimits,
 	keepAwake: Type.Optional(Type.Boolean()),
+	/** What to look at closely before a merge (SF44); none from an engine before it. */
+	look: Type.Optional(FactoryLookAt),
 	/** Open GitHub issues with this label as a source (SF4 a); `since`: when it was turned on. */
 	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })) })),
 	baseCheck: Type.Optional(FactoryBaseCheck),
@@ -273,6 +289,7 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	answers: Type.Optional(Type.Array(Type.Object({ question: Type.String(), answer: Type.String() }))),
 	/** What the job changed against its base, per file (binary files count 0). */
 	diff: Type.Optional(Type.Array(Type.Object({ path: Type.String(), added: Type.Integer(), removed: Type.Integer() }))),
+	look: Type.Optional(FactoryLook),
 	returns: Type.Integer(),
 	pr: Type.Optional(Type.Object({ number: Type.Integer(), url: Type.String(), head: Type.String(), draft: Type.Boolean() })),
 	/** GitHub's checks on the head (SF12): read while it waits for CI, and on the Ship card. */
@@ -407,6 +424,7 @@ export const factoryMethods = {
 			limits: Type.Optional(Type.Partial(FactoryLimits)),
 			bind: Type.Optional(Type.Array(Type.Object({ station: Type.String(), runtime: Type.Optional(Type.String()), outputCap: Type.Optional(Type.Integer()) }))),
 			keepAwake: Type.Optional(Type.Boolean()),
+			look: Type.Optional(FactoryLookAt),
 			/** GitHub issues with this label as a source, or null to stop reading them (SF4 a). */
 			github: Type.Optional(Type.Union([Type.Object({ label: Type.String() }), Type.Null()])),
 			instructions: Type.Optional(Type.Object({ station: Type.String(), text: Type.String() })),

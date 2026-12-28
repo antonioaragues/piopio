@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Factories: what to look at closely</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --card:#fff; --chip:rgba(0,0,0,.06); --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#85857f; --line:rgba(0,0,0,.08);
+  --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6; --green:#3a8a55; --red:#c2493f; --warn:#a86a10;
+  --yolk:#ffd75e; --yedge:#1f1f1e; --ytint:#fff4cf; --yline:rgba(120,88,0,.16); --ytext:#6a5c30; --ywell:rgba(255,255,255,.75); --ybtn:rgba(255,255,255,.6);
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --card:#252524; --chip:rgba(255,255,255,.07); --fg:#ececea; --fg2:#a6a6a1; --fg3:#8b8b84; --line:rgba(255,255,255,.09);
+  --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211; --green:#6cc28a; --red:#ef7d72; --warn:#e5a94e;
+  --yedge:#ffd75e; --ytint:#3d3621; --yline:rgba(255,215,94,.2); --ytext:#cdbf93; --ywell:rgba(0,0,0,.22); --ybtn:rgba(255,255,255,.06);
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+p, h2, h3 { margin:0; }
+code { font:11.5px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap:anywhere; }
+main { max-width:860px; margin:0 auto; padding:24px 20px 60px; }
+
+/* The mockup's own controls */
+.doc, .states { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.doc button, .states button { padding:7px 11px; border-radius:8px; color:var(--fg2); white-space:nowrap; }
+.doc button:hover, .states button:hover { background:var(--chip); }
+.doc button[aria-pressed="true"] { background:var(--inv); color:var(--invfg); }
+.doc .theme { margin-left:auto; }
+.about { color:var(--fg2); font-size:14px; margin:14px 2px 10px; min-height:41px; max-width:80ch; }
+.states { margin-bottom:14px; }
+.states button { padding:5px 10px; font-size:12.5px; }
+.states button[aria-pressed="true"] { background:var(--chip); color:var(--fg); font-weight:500; }
+
+/* Home */
+.pane { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,.1); padding:28px 32px 34px; }
+.pane > h2 { font-size:13px; font-weight:600; margin-bottom:10px; }
+.ask { background:var(--ytint); box-shadow:0 0 0 1px var(--yline); border-radius:12px; padding:13px 14px; }
+.top { display:flex; align-items:center; gap:10px; margin-bottom:11px; }
+.top b { font-weight:600; } .top span { color:var(--ytext); font-size:12px; margin-left:auto; white-space:nowrap; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--yolk); box-shadow:0 0 0 1px var(--yedge); flex:none; }
+.well { background:var(--ywell); border-radius:10px; padding:0 12px; }
+.row { display:flex; align-items:baseline; gap:10px; padding:10px 0; }
+.row + .row, .fold + .row, .row + .fold, .fold + .fold { border-top:1px solid var(--yline); }
+.mark { width:14px; flex:none; text-align:center; font-weight:700; }
+.mark svg { display:block; position:relative; top:2px; }
+.ok { color:var(--green); } .bad { color:var(--red); } .warn { color:var(--warn); }
+.more { flex:1; }
+.more h3 { font-size:13px; font-weight:500; }
+.more p { font-size:12px; color:var(--ytext); margin-top:3px; }
+.more p.fg { font-size:13px; color:var(--fg); }
+.more ul { list-style:none; margin:4px 0 0; padding:0; }
+.more li { display:grid; grid-template-columns:170px 1fr; gap:10px; padding:2px 0; font-size:12px; color:var(--ytext); }
+.more li b { font-weight:400; color:var(--fg); }
+.link { color:var(--accent); font-size:12px; white-space:nowrap; flex:none; }
+.link:hover { text-decoration:underline; }
+.sum { display:flex; flex-wrap:wrap; gap:3px 7px; font-variant-numeric:tabular-nums; align-items:baseline; }
+.sum small { font-size:12px; color:var(--ytext); }
+.fold > button { display:flex; width:100%; align-items:baseline; gap:10px; padding:10px 0; font-weight:500; }
+.fold small { font-weight:400; font-size:12px; color:var(--ytext); }
+.fold .chev { margin-left:auto; color:var(--ytext); transition:rotate .18s; }
+.fold.open .chev { rotate:90deg; }
+.fold ol { margin:0; padding:0 0 9px 46px; } .fold li { padding:3px 0; } .fold li::marker { color:var(--ytext); font-size:12px; }
+.foot { display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin-top:11px; }
+.foot .link { margin-right:auto; }
+.pill { border-radius:8px; padding:5px 11px; font-size:12.5px; font-weight:500; background:var(--ybtn); box-shadow:0 0 0 1px var(--yline); white-space:nowrap; }
+.pill.main { background:var(--inv); color:var(--invfg); box-shadow:none; }
+
+/* Setup */
+.box { background:var(--card); border-radius:10px; box-shadow:0 0 0 1px var(--line); padding:0 14px; margin:8px 0 6px; }
+.set { display:flex; align-items:center; gap:14px; padding:10px 0; } .set + .set { border-top:1px solid var(--line); }
+.set > div:first-child { flex:1; } .set small { display:block; font-size:12px; color:var(--fg2); }
+.set > span { font-size:12px; color:var(--fg3); white-space:nowrap; }
+.chips { display:flex; flex-wrap:wrap; gap:5px; justify-content:flex-end; }
+.chips > * { background:var(--chip); border-radius:6px; padding:3px 8px; font-size:12px; }
+.num { background:var(--chip); border-radius:6px; padding:3px 9px; font-variant-numeric:tabular-nums; }
+.note { font-size:12px; color:var(--fg2); }
+
+/* The rules */
+.rules { margin-top:30px; } .rules h2 { font-size:15px; margin-bottom:4px; } .rules > p { color:var(--fg2); max-width:76ch; margin-bottom:10px; }
+.wrap { overflow-x:auto; }
+table { width:100%; min-width:560px; border-collapse:collapse; } th { text-align:left; font-weight:500; color:var(--fg2); font-size:12px; }
+th, td { padding:7px 14px 7px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+[hidden] { display:none !important; }
+@media (max-width:620px) { .pane { padding:18px 14px 22px; } .more li { grid-template-columns:1fr; gap:0; padding:4px 0; } .row { flex-wrap:wrap; } .row > .more { flex:1 0 calc(100% - 24px); } .row > .link { margin-left:24px; } .top { flex-wrap:wrap; } .top b { flex:1; } .top span { width:100%; margin-left:18px; } .set { flex-wrap:wrap; } }
+</style>
+</head>
+<body>
+<main>
+  <nav class="doc" id="views" aria-label="Proposal"></nav>
+  <p class="about" id="about"></p>
+  <div class="states" id="states" role="group" aria-label="The job"></div>
+  <div class="pane" id="pane"></div>
+
+  <section class="rules">
+    <h2>What sets it off</h2>
+    <p>Code decides, from the files in the diff. No model has a say, and the rules are Piopio’s, not the branch’s, so a job can’t change them. It only tells you: nothing is held back and nothing merges by itself.</p>
+    <div class="wrap"><table>
+      <thead><tr><th>On the card</th><th>When the diff touches</th></tr></thead>
+      <tbody>
+        <tr><td>Changes what CI runs</td><td><code>.github/workflows</code>, <code>.github/actions</code></td></tr>
+        <tr><td>Changes what agents are told</td><td><code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>REVIEW.md</code>, <code>.claude/</code>, <code>.pi/</code></td></tr>
+        <tr><td>Changes stored data</td><td>a <code>migrations</code> folder</td></tr>
+        <tr><td>May hold a key</td><td><code>.env*</code>, <code>*.pem</code>, <code>*.p8</code>, <code>*.key</code></td></tr>
+        <tr><td>Adds a dependency</td><td>a new name in <code>package.json</code>, <code>Package.swift</code> and the like, not a new version of one it had</td></tr>
+        <tr><td>One of your paths</td><td>what you add in Setup</td></tr>
+        <tr><td>A lot to read at once</td><td>more than 400 lines, added and removed. Lock files and generated code don’t count</td></tr>
+        <tr><td>Fewer lines of tests</td><td>existing tests that lose more lines than they gain. Said in the row they already have</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</main>
+<script>
+const eye = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 8s2.6-4.6 7-4.6S15 8 15 8s-2.6 4.6-7 4.6S1 8 1 8Z"/><circle cx="8" cy="8" r="2"/></svg>';
+const doc = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M4 1.8h5L12.5 5.300v8.900h-8.500zM9 1.800v3.500h3.500"/></svg>';
+const views = {
+  now: ["Today", "What the card says now. The change’s size is at the bottom, and a workflow or a new dependency looks like any other file."],
+  a: ["A · One row", "Everything worth a closer look goes in one row, with an eye of its own, after what failed or isn’t proved. An ordinary change gets a few quiet words at the bottom."],
+  b: ["B · A row each", "Each reason is a row like the ones the card has, with its own diff. Easier to act on one by one, but three reasons push the evidence down."],
+  setup: ["Setup", "The same for A and B: a new box in the factory’s Setup, under Always asks. You can add paths of your own and change what counts as large."],
+};
+const jobs = {
+  ordinary: { name:"Ordinary", title:"Cart total ignores quantity", proved:"All 3 proved, and the project’s check passes", files:3, add:41, del:6, small:true, look:[] },
+  sensitive: { name:"Touches something sensitive", title:"Run the checkout tests on every push", proved:"All 3 proved, and the project’s check passes", files:4, add:96, del:31, look:[
+      ["Changes what CI runs", "<code>.github/workflows/test.yml</code>", "Changes what CI runs"],
+      ["Adds a dependency", "<code>start-server-and-test</code> in <code>package.json</code>", "Adds a dependency"]],
+    tests:["1 existing test changed", "<code>checkout.test.ts</code> +3 −15", " · 12 fewer lines"] },
+  large: { name:"Large", title:"Export orders as CSV", proved:"All 3 proved, and the project’s check passes", files:14, add:598, del:44, look:[
+      ["A lot to read at once", "642 lines in 14 files. Send Back can ask for it in parts", "A lot to read at once"]] },
+  all: { name:"Everything at once", title:"Save discount codes with the order", proved:"2 of 3 proved, and the project’s check passes", files:17, add:530, del:62, failed:true, look:[
+      ["Changes stored data", "<code>db/migrations/0042_discounts.sql</code>", "Changes stored data"],
+      ["One of your paths", "<code>billing/total.ts</code>, <code>billing/tax.ts</code>", "Touches billing/"],
+      ["A lot to read at once", "592 lines in 17 files. Send Back can ask for it in parts", "A lot to read at once"]],
+    tests:["2 existing tests changed", "<code>total.test.ts</code> +8 −2 · <code>tax.test.ts</code> +4 −1", ""] },
+};
+const s = { view:"a", job:"sensitive", open:false };
+const link = (t) => `<button class="link" type="button">${t}</button>`;
+const row = (mark, title, more, action) => `<div class="row"><span class="mark">${mark}</span><div class="more"><h3>${title}</h3>${more}</div>${action ? link(action) : ""}</div>`;
+const warn = '<span class="warn">!</span>';
+
+function card(j) {
+  const out = [];
+  if (j.failed) out.push(row(warn, "Not proved: its check passes on the base too", '<p class="fg">3 · A code that has expired is refused</p>', "See Output"));
+  if (s.view === "a" && j.look.length) out.push(row(eye, "Worth a closer look", `<ul>${j.look.map((l) => `<li><b>${l[0]}</b><span>${l[1]}</span></li>`).join("")}</ul>`, "Show These Files"));
+  if (s.view === "b") for (const l of j.look) out.push(row(warn, l[2], `<p>${l[1]}</p>`, l[2].startsWith("A lot") ? "" : "Show the Diff"));
+  if (j.tests) out.push(row(warn, j.tests[0], `<p>${j.tests[1]}${s.view === "now" ? "" : j.tests[2]}</p>`, "Show the Diff"));
+  out.push(`<div class="fold${s.open ? " open" : ""}"><button type="button" id="fold" aria-expanded="${s.open}"><span class="mark ok">✓</span><span>${j.proved} <small>on <code>4d81c0e</code></small></span><span class="chev">›</span></button>${s.open ? `<ol><li>The new behaviour works</li><li>What worked before still does</li>${j.failed ? "" : "<li>An empty order changes nothing</li>"}</ol>` : ""}</div>`);
+  const quiet = s.view !== "now" && j.small ? " · small, nothing sensitive" : "";
+  out.push(`<div class="row"><span class="mark" style="color:var(--ytext)">${doc}</span><div class="more sum"><span>${j.files} files</span><span class="ok">+${j.add}</span><span style="color:var(--ytext)">−${j.del}</span><small>Draft PR #128 · CI passed${quiet}</small></div>${link("View Changes")}</div>`);
+  return `<h2>Waiting on you</h2><div class="ask"><div class="top"><i class="dot"></i><b>Ready to ship · ${j.title}</b><span>shop · 4 min ago</span></div><div class="well">${out.join("")}</div><div class="foot">${link("Open ›")}<button class="pill" type="button">Close PR</button><button class="pill" type="button">Send Back…</button><button class="pill main" type="button">Merge</button></div></div>`;
+}
+const setup = `<h2>Worth a closer look</h2><div class="box">
+  <div class="set"><div>CI, agents’ instructions, stored data, keys and new dependencies<small>In every factory</small></div><span>Always</span></div>
+  <div class="set"><div>Your paths<small>Folders or files you want to read yourself</small></div><div class="chips"><code>billing/</code><code>src/auth/</code><button type="button">Add…</button></div></div>
+  <div class="set"><div>A lot to read at once<small>Lines added and removed, without lock files or generated code</small></div><div><span class="num">400</span> lines</div></div>
+</div><p class="note">The card tells you before you merge. It doesn’t stop the job.</p>`;
+
+function draw(focus) {
+  const buttons = (all, on, group) => Object.entries(all).map(([k, v]) => `<button type="button" data-${group}="${k}" aria-pressed="${k === on}">${v.name ?? v[0]}</button>`).join("");
+  const dark = document.documentElement.dataset.theme === "dark";
+  views_.innerHTML = buttons(views, s.view, "view") + `<button type="button" class="theme" id="theme">${dark ? "Light" : "Dark"}</button>`;
+  about_.textContent = views[s.view][1];
+  states_.innerHTML = buttons(jobs, s.job, "job");
+  states_.hidden = s.view === "setup";
+  pane_.innerHTML = s.view === "setup" ? setup : card(jobs[s.job]);
+  if (focus) document.querySelector(focus)?.focus();
+}
+const [views_, about_, states_, pane_] = ["views", "about", "states", "pane"].map((id) => document.getElementById(id));
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.view) { s.view = b.dataset.view; draw(`[data-view=${s.view}]`); }
+  else if (b.dataset.job) { s.job = b.dataset.job; draw(`[data-job=${s.job}]`); }
+  else if (b.id === "fold") { s.open = !s.open; draw("#fold"); }
+  else if (b.id === "theme") { document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; draw("#theme"); }
+});
+if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+draw();
+</script>
+</body>
+</html>

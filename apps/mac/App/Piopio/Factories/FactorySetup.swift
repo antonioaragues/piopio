@@ -24,6 +24,9 @@ struct FactorySetupView: View {
     @State private var issuesOn = false
     @State private var label = "factory"
     @State private var keepAwake = false
+    /// What to look at closely before a merge (SF44): your paths, and the lines as you type them.
+    @State private var lookPaths: [String] = []
+    @State private var lookLines = ""
     @State private var runtimes: [String: String] = [:]
     @State private var saving = false
     @State private var error: String?
@@ -63,7 +66,7 @@ struct FactorySetupView: View {
 
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
-        limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || runtimes != Self.runtimes(factory)
+        limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || lookChanged || runtimes != Self.runtimes(factory)
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
 
@@ -104,13 +107,19 @@ struct FactorySetupView: View {
                     if width >= 900 {
                         HStack(alignment: .top, spacing: 24) {
                             VStack(alignment: .leading, spacing: 22) { line; baseCheck }.frame(maxWidth: .infinity)
-                            VStack(alignment: .leading, spacing: 22) { sourcesBox; limitsBox; placeBox; asksBox }.frame(width: min(440, width * 0.42))
+                            VStack(alignment: .leading, spacing: 22) { sourcesBox; limitsBox; placeBox; asksBox; lookBox }.frame(width: min(440, width * 0.42))
                         }
                     } else {
-                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; sourcesBox; limitsBox; placeBox; asksBox }
+                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; sourcesBox; limitsBox; placeBox; asksBox; lookBox }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            }
+            // Captures: PIOPIO_DEMO_FACTORY_TAB=setup and PIOPIO_DEMO_FACTORY_ROW=look scrolls to what's worth a closer look.
+            .task {
+                guard DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_ROW"] == "look" else { return }
+                try? await Task.sleep(for: .seconds(1))
+                proxy.scrollTo("look", anchor: .center)
             }
         }
         .onAppear(perform: reset)
@@ -144,6 +153,8 @@ struct FactorySetupView: View {
     private func reset() {
         limits = LimitsDraft(factory.limits)
         keepAwake = factory.keepAwake ?? false
+        lookPaths = factory.look?.paths ?? []
+        lookLines = factory.look.map { "\($0.lines)" } ?? ""
         runtimes = Self.runtimes(factory)
         issuesOn = factory.sources?.github != nil
         label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
@@ -513,6 +524,70 @@ struct FactorySetupView: View {
         }
     }
 
+    // MARK: Worth a closer look (SF44)
+
+    private var lookChanged: Bool { factory.look.map { lookPaths != $0.paths || lookLines.trimmingCharacters(in: .whitespaces) != "\($0.lines)" } ?? false }
+
+    /// Nothing from a server's engine that has none of this yet.
+    @ViewBuilder private var lookBox: some View {
+        if factory.look != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Worth a closer look").font(.system(size: 13, weight: .semibold))
+                VStack(spacing: 0) {
+                    limitRow("CI, agents’ instructions, stored data, keys and new dependencies", note: "in every factory") { Text("Always").font(.system(size: 12)).foregroundStyle(Color.dsFg3).fixedSize() }
+                    Divider()
+                    VStack(spacing: 0) {
+                        limitRow("Your paths", note: "folders or files you want to read yourself") {
+                            Button("Add…", action: addPaths).buttonStyle(PillStyle(kind: .toolbar)).disabled(folder == nil)
+                                .help(folder == nil ? "\(factory.projectName) isn't on this Mac" : "Pick folders or files of \(factory.projectName)")
+                        }
+                        if !lookPaths.isEmpty {
+                            FlowLayout(spacing: 6) { ForEach(lookPaths, id: \.self, content: pathChip) }
+                                .padding(.horizontal, 16).padding(.bottom, 12)
+                        }
+                    }
+                    Divider()
+                    limitRow("A lot to read at once", note: "lines added and removed, without lock files or generated code") {
+                        HStack(spacing: 4) {
+                            field($lookLines, width: 44)
+                            Text("lines").font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize()
+                        }
+                    }
+                }
+                .settingsRows()
+                .id("look")
+                Text("The card tells you before you merge. It doesn’t stop the job.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func pathChip(_ path: String) -> some View {
+        HStack(spacing: 5) {
+            Text(path).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            Button { lookPaths.removeAll { $0 == path } } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg2).contentShape(Rectangle()) }
+                .buttonStyle(.plain).accessibilityLabel("Remove \(path)").help("Remove \(path)")
+        }
+        .padding(.horizontal, 8).frame(height: 24)
+        .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    private var folder: URL? { engine.projects.first { $0.id == factory.project }.map { URL(filePath: $0.path, directoryHint: .isDirectory) } }
+
+    private func addPaths() {
+        guard let folder else { return }
+        let panel = NSOpenPanel()
+        panel.directoryURL = folder
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.showsHiddenFiles = true
+        panel.prompt = "Add"
+        panel.message = "Pick folders or files of \(factory.projectName)."
+        guard panel.runModal() == .OK else { return }
+        let picked = panel.urls.map { CloserLook.path(of: $0, in: folder) }
+        for case let path? in picked where !lookPaths.contains(path) { lookPaths.append(path) }
+        error = picked.contains(nil) ? "Pick something inside \(factory.projectName)." : nil
+    }
+
     // MARK: Save
 
     private var wantedLabel: String { label.trimmingCharacters(in: .whitespaces) }
@@ -529,6 +604,9 @@ struct FactorySetupView: View {
             error = "Each limit is a number."
             return
         }
+        let lines = number(lookLines)
+        if lookChanged, lines == nil { error = "A lot to read at once is a number of lines."; return }
+        let look = lookChanged ? lines.map { FactoryLookAt(paths: lookPaths, lines: Int($0)) } : nil
         let bind = stations.filter { !$0.code }.map { FactoriesUpdateParams.Bind(station: $0.id, runtime: runtimes[$0.id]) }
         saving = true
         Task {
@@ -539,6 +617,7 @@ struct FactorySetupView: View {
                     limits: .init(atOnce: limits.atOnce, perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting), outputCap: Int(cap)),
                     bind: bind,
                     keepAwake: keepAwake,
+                    look: look,
                     github: githubChange
                 ))
                 error = nil

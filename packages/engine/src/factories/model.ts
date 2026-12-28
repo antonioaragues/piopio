@@ -98,6 +98,17 @@ export const LIMIT_RANGE: Record<keyof Limits, { min: number; max: number }> = {
 	outputCap: { min: 1_000, max: 128_000 },
 };
 
+/** What you set in Setup as worth a closer look (SF44): folders and files, and the lines a diff may have before it's a lot to read. */
+export type LookAt = { paths: string[]; lines: number };
+
+/**
+ * Something worth a closer look in a job's diff (SF44): it changes what CI runs, what agents are told or stored data, may
+ * hold a key, adds dependencies (`names`), touches one of your paths, or is a lot to read at once.
+ */
+export type LookReason = { what: "ci" | "agents" | "data" | "key" | "dependency" | "yours" | "size"; paths: string[]; names?: string[] };
+/** What Check saw in the diff. `lines`: added and removed, without lock files or generated code. */
+export type JobLook = { lines: number; reasons: LookReason[] };
+
 /** Per station, what runs it (within what its kind allows): a model id or a coding agent ("claude-code"); none = the project's Build role. */
 export type Binding = { station: string; runtime?: string; outputCap?: number };
 
@@ -164,6 +175,8 @@ export type Factory = {
 	bind: Binding[];
 	/** Keep this Mac awake while a job works (52 PH3). */
 	keepAwake?: boolean;
+	/** What you want to look at closely before a merge (SF44); none, the defaults. */
+	look?: LookAt;
 	/**
 	 * Where its work comes from besides its queue (SF4): open GitHub issues with a label. `since`: when it was turned
 	 * on; issues that already matched then start only when you pick them (SF19).
@@ -365,6 +378,8 @@ export type Job = {
 	evidence: Evidence[];
 	/** What the job changed against its base, per file, as Check last saw it (the Ship card's "3 files +86 −12"). */
 	diff?: { path: string; added: number; removed: number }[];
+	/** What of it is worth a closer look (SF44). None: Check hasn't seen it, or did before there was one. */
+	look?: JobLook;
 	/** Tests that existed on the base and the job changed: first on the Ship card (SF9). */
 	testsChanged: string[];
 	/** Reproduce's test files and the commit they were proved on (SF8): if Fix changes them, the Ship card says so. */

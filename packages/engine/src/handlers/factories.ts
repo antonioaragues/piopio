@@ -4,6 +4,7 @@
  */
 import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
+import { DEFAULT_LOOK } from "../factories/look.js";
 import { sameConfig } from "../factories/service.js";
 import { trialPlan } from "../factories/trial.js";
 import { folderThere } from "../factories/engine-host.js";
@@ -290,6 +291,7 @@ export function factoryView(engine: Engine, factory: Factory): FactoryView {
 	const underWay = move?.state === "waiting" ? engine.factories.underWay(factory.id).length : 0;
 	return {
 		...rest,
+		look: factory.look ?? DEFAULT_LOOK,
 		...(move ? { move: { to: move.to, state: move.state, at: move.at, ...(underWay ? { jobs: underWay } : {}), ...(move.problem ? { problem: move.problem } : {}) } } : {}),
 		projectName,
 		playbook: playbookView(engine.factories.playbooks.get(factory.playbook), bind),

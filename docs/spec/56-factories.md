@@ -146,6 +146,7 @@ code hosts other than GitHub.
 | SF18 | **Where it runs.** On this Mac, saying "runs while this Mac is awake" as automations do, with Keep this Mac awake (52 PH3) as an option; later in your cloud, on a Piopio Server (33) or Build machines in Cloudflare (30 K7), moved with Move to your cloud (55), with coding agents only on a server. Gates reach you on Home's Waiting on you, notifications and the phone (57, SF29). | This Mac FA-0a; cloud FA-5a |
 | SF27 | **A limit on what waits for you.** Waiting jobs release their place (SF17), so without another limit a line turns a long queue into a long list of briefs. When **three** jobs of a factory wait for you (briefs, Ship cards, questions), it starts no new ones: "Waiting for you: 3 decisions before the next job". A job already begun goes on. Finishing what's begun goes before starting more: a job past its brief runs before a new one. Editable per factory. | FA-0a |
 | SF28 | **A ceiling that isn't dollars.** On a plan (Claude Code, Codex) the dollar limits stop nothing, 52 B's plan limits aren't built, and Antigravity's usage can't be read at all. So every job also has **90 minutes of work** and **150 model turns** across its stations, returns included, whatever pays for it; time waiting for you or for CI doesn't count. Each station shows its share. At the ceiling the job waits with its diff kept, as with a spent budget. A coding agent's turns are counted as Piopio receives them, and the time limit holds where they can't be. | FA-0a |
+| SF44 | **What's worth a closer look** (the user chose it on 2026-12-28, [mockup](../design/factories/Risk.html)). A finished job says what in its diff deserves your eyes, and why: it changes what CI runs, what agents are told or stored data; it may hold a key; it adds a dependency (a new name, not a new version); it touches **one of your paths**, set in Setup; or it's **a lot to read at once** (over 400 lines added and removed, editable, without lock files or generated code). Code decides, from the diff's files and with Piopio's rules and yours, never the branch's, so a job can't change what's said of it. It gives reasons, not a level: "low risk" would invite merging unread, on rules nobody has measured. It only informs: nothing stops for it. The reasons stay on the job, to compare later with returns and reverts, before Lights out leans on them (SF15). | FA-0b |
 
 ### Making, trying and seeing
 
@@ -291,6 +292,7 @@ Header: name, project, place, preset, today's spend against the day's limit with
   - **Limits.**
   - **Where it runs**, with Keep this Mac awake.
   - **Always asks**: the brief and shipping, Supervised, which can't be lowered.
+  - **Worth a closer look** (SF44): what's always looked for, your paths, and how many lines are a lot to read.
 
   On an active factory there is **Save**, with "new jobs get your changes". From FA-0b, a draft has **Save draft**,
   **Try one issue…** and **Activate**, and the sources box has **Preview matches**. On narrow windows the two columns
@@ -304,7 +306,7 @@ On the Line tab, in Home's Waiting on you, as notifications and, once 57 is buil
 - **Brief ready** · the brief with its numbered requirements · "about 1 min" · Approve · Edit · Decline. Or **Needs
   clarifying** · the draft question · Post · Edit · Decline; or **Split** · the parts · Accept · Edit.
 - **Ship** (`D-Ship`). In FA-0a it is the last step of the job's timeline. It shows, in this order:
-  1. the existing tests the job changed, each with its diff (SF9);
+  1. what's worth a closer look, with its files (SF44), and the existing tests the job changed, each with its diff (SF9);
   2. the evidence for each requirement on the exact commit, each with its test's name, then the project check;
   3. what isn't covered here, with the command to run yourself (SF30);
   4. the review;
@@ -627,6 +629,15 @@ screens, in `apps/mac/App/Piopio/Factories/` (docs/design/factories/IMPLEMENTATI
   keyboard or mouse in the last 90 seconds, shared between the jobs on screen at once. Reported every half minute
   (`factories.seen`); the engine counts at most two minutes a report and nothing once the job has ended. The job's
   page and the Line's finished jobs show it ("you 6 min").
+
+- **What's worth a closer look** (SF44, 2026-12-28; `factories/look.ts`): Check works it out from `git diff --numstat`
+  each time it runs, so after a return or Update and merge it's about the new diff, and keeps it on the job (`look`).
+  New dependencies come from comparing the manifest on the base and on the job's commit: `package.json`,
+  `Package.swift`, `Cargo.toml`, `go.mod`, `Gemfile` and `requirements*.txt`; others aren't read. It uses the
+  factory's paths and size as they are when Check runs. On Home's card and the job's page it's one row with an eye,
+  after what isn't proved, with **Show These Files**; the decision's text has it in a line, for the phone and
+  notifications. Existing tests that lost more lines than they gained say how many. A change of 100 lines or fewer
+  with no reason and no existing test changed says "small, nothing sensitive". Jobs checked before this say nothing.
 
 FA-0a's scope is built. §10's comparison is postponed (2026-12-20): it's run once more of factories is built, and
 FA-0b doesn't wait for it.

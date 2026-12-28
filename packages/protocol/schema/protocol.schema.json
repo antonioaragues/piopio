@@ -30416,6 +30416,25 @@
 							"keepAwake": {
 								"type": "boolean"
 							},
+							"look": {
+								"type": "object",
+								"required": [
+									"paths",
+									"lines"
+								],
+								"properties": {
+									"paths": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"lines": {
+										"type": "integer"
+									}
+								},
+								"title": "FactoryLookAt"
+							},
 							"sources": {
 								"type": "object",
 								"properties": {
@@ -31226,6 +31245,25 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
 						},
 						"sources": {
 							"type": "object",
@@ -32210,6 +32248,76 @@
 									}
 								}
 							},
+							"look": {
+								"type": "object",
+								"required": [
+									"lines",
+									"reasons"
+								],
+								"properties": {
+									"lines": {
+										"type": "integer"
+									},
+									"reasons": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"what",
+												"paths"
+											],
+											"properties": {
+												"what": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "ci"
+														},
+														{
+															"type": "string",
+															"const": "agents"
+														},
+														{
+															"type": "string",
+															"const": "data"
+														},
+														{
+															"type": "string",
+															"const": "key"
+														},
+														{
+															"type": "string",
+															"const": "dependency"
+														},
+														{
+															"type": "string",
+															"const": "yours"
+														},
+														{
+															"type": "string",
+															"const": "size"
+														}
+													]
+												},
+												"paths": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												},
+												"names": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"title": "FactoryLookReason"
+										}
+									}
+								},
+								"title": "FactoryLook"
+							},
 							"returns": {
 								"type": "integer"
 							},
@@ -33025,6 +33133,25 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
+						},
 						"sources": {
 							"type": "object",
 							"properties": {
@@ -33385,6 +33512,25 @@
 				},
 				"keepAwake": {
 					"type": "boolean"
+				},
+				"look": {
+					"type": "object",
+					"required": [
+						"paths",
+						"lines"
+					],
+					"properties": {
+						"paths": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"lines": {
+							"type": "integer"
+						}
+					},
+					"title": "FactoryLookAt"
 				},
 				"github": {
 					"anyOf": [
@@ -33782,6 +33928,25 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
 						},
 						"sources": {
 							"type": "object",
@@ -34576,6 +34741,25 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
 						},
 						"sources": {
 							"type": "object",
@@ -35464,6 +35648,76 @@
 									}
 								}
 							}
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"lines",
+								"reasons"
+							],
+							"properties": {
+								"lines": {
+									"type": "integer"
+								},
+								"reasons": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"what",
+											"paths"
+										],
+										"properties": {
+											"what": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "ci"
+													},
+													{
+														"type": "string",
+														"const": "agents"
+													},
+													{
+														"type": "string",
+														"const": "data"
+													},
+													{
+														"type": "string",
+														"const": "key"
+													},
+													{
+														"type": "string",
+														"const": "dependency"
+													},
+													{
+														"type": "string",
+														"const": "yours"
+													},
+													{
+														"type": "string",
+														"const": "size"
+													}
+												]
+											},
+											"paths": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"names": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"title": "FactoryLookReason"
+									}
+								}
+							},
+							"title": "FactoryLook"
 						},
 						"returns": {
 							"type": "integer"
@@ -36582,6 +36836,76 @@
 								}
 							}
 						},
+						"look": {
+							"type": "object",
+							"required": [
+								"lines",
+								"reasons"
+							],
+							"properties": {
+								"lines": {
+									"type": "integer"
+								},
+								"reasons": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"what",
+											"paths"
+										],
+										"properties": {
+											"what": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "ci"
+													},
+													{
+														"type": "string",
+														"const": "agents"
+													},
+													{
+														"type": "string",
+														"const": "data"
+													},
+													{
+														"type": "string",
+														"const": "key"
+													},
+													{
+														"type": "string",
+														"const": "dependency"
+													},
+													{
+														"type": "string",
+														"const": "yours"
+													},
+													{
+														"type": "string",
+														"const": "size"
+													}
+												]
+											},
+											"paths": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"names": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"title": "FactoryLookReason"
+									}
+								}
+							},
+							"title": "FactoryLook"
+						},
 						"returns": {
 							"type": "integer"
 						},
@@ -37393,6 +37717,25 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
+						},
 						"sources": {
 							"type": "object",
 							"properties": {
@@ -38059,6 +38402,25 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
 						},
 						"sources": {
 							"type": "object",
@@ -39357,6 +39719,76 @@
 									}
 								}
 							},
+							"look": {
+								"type": "object",
+								"required": [
+									"lines",
+									"reasons"
+								],
+								"properties": {
+									"lines": {
+										"type": "integer"
+									},
+									"reasons": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"what",
+												"paths"
+											],
+											"properties": {
+												"what": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "ci"
+														},
+														{
+															"type": "string",
+															"const": "agents"
+														},
+														{
+															"type": "string",
+															"const": "data"
+														},
+														{
+															"type": "string",
+															"const": "key"
+														},
+														{
+															"type": "string",
+															"const": "dependency"
+														},
+														{
+															"type": "string",
+															"const": "yours"
+														},
+														{
+															"type": "string",
+															"const": "size"
+														}
+													]
+												},
+												"paths": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												},
+												"names": {
+													"type": "array",
+													"items": {
+														"type": "string"
+													}
+												}
+											},
+											"title": "FactoryLookReason"
+										}
+									}
+								},
+								"title": "FactoryLook"
+							},
 							"returns": {
 								"type": "integer"
 							},
@@ -40347,6 +40779,76 @@
 									}
 								}
 							}
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"lines",
+								"reasons"
+							],
+							"properties": {
+								"lines": {
+									"type": "integer"
+								},
+								"reasons": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"what",
+											"paths"
+										],
+										"properties": {
+											"what": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "ci"
+													},
+													{
+														"type": "string",
+														"const": "agents"
+													},
+													{
+														"type": "string",
+														"const": "data"
+													},
+													{
+														"type": "string",
+														"const": "key"
+													},
+													{
+														"type": "string",
+														"const": "dependency"
+													},
+													{
+														"type": "string",
+														"const": "yours"
+													},
+													{
+														"type": "string",
+														"const": "size"
+													}
+												]
+											},
+											"paths": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"names": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"title": "FactoryLookReason"
+									}
+								}
+							},
+							"title": "FactoryLook"
 						},
 						"returns": {
 							"type": "integer"
@@ -41340,6 +41842,76 @@
 									}
 								}
 							}
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"lines",
+								"reasons"
+							],
+							"properties": {
+								"lines": {
+									"type": "integer"
+								},
+								"reasons": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"what",
+											"paths"
+										],
+										"properties": {
+											"what": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "ci"
+													},
+													{
+														"type": "string",
+														"const": "agents"
+													},
+													{
+														"type": "string",
+														"const": "data"
+													},
+													{
+														"type": "string",
+														"const": "key"
+													},
+													{
+														"type": "string",
+														"const": "dependency"
+													},
+													{
+														"type": "string",
+														"const": "yours"
+													},
+													{
+														"type": "string",
+														"const": "size"
+													}
+												]
+											},
+											"paths": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"names": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"title": "FactoryLookReason"
+									}
+								}
+							},
+							"title": "FactoryLook"
 						},
 						"returns": {
 							"type": "integer"
@@ -42345,6 +42917,76 @@
 								}
 							}
 						},
+						"look": {
+							"type": "object",
+							"required": [
+								"lines",
+								"reasons"
+							],
+							"properties": {
+								"lines": {
+									"type": "integer"
+								},
+								"reasons": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"what",
+											"paths"
+										],
+										"properties": {
+											"what": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "ci"
+													},
+													{
+														"type": "string",
+														"const": "agents"
+													},
+													{
+														"type": "string",
+														"const": "data"
+													},
+													{
+														"type": "string",
+														"const": "key"
+													},
+													{
+														"type": "string",
+														"const": "dependency"
+													},
+													{
+														"type": "string",
+														"const": "yours"
+													},
+													{
+														"type": "string",
+														"const": "size"
+													}
+												]
+											},
+											"paths": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											},
+											"names": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"title": "FactoryLookReason"
+									}
+								}
+							},
+							"title": "FactoryLook"
+						},
 						"returns": {
 							"type": "integer"
 						},
@@ -43113,6 +43755,25 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
+						},
 						"sources": {
 							"type": "object",
 							"properties": {
@@ -43806,6 +44467,25 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
 						},
 						"sources": {
 							"type": "object",
@@ -44933,6 +45613,25 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
+						},
 						"sources": {
 							"type": "object",
 							"properties": {
@@ -45600,6 +46299,25 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
+						},
 						"sources": {
 							"type": "object",
 							"properties": {
@@ -46266,6 +46984,25 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
 						},
 						"sources": {
 							"type": "object",

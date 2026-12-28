@@ -20,7 +20,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type Place, type QueueItem } from "./model.js";
+import { lookAt } from "./look.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type LookAt, type Place, type QueueItem } from "./model.js";
 import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -51,6 +52,8 @@ export type FactoryChange = {
 	/** Per station: its runtime and output cap. A station left out keeps its binding. */
 	bind?: Binding[];
 	keepAwake?: boolean;
+	/** What to look at closely before a merge (SF44), whole. */
+	look?: LookAt;
 	/** One station's instructions. A built-in playbook is copied to your library first (SF2). */
 	instructions?: { station: string; text: string };
 	/** GitHub issues with this label as a source (SF4 a), or `null` to stop reading them. */
@@ -201,6 +204,7 @@ export class Factories {
 		}
 		if (change.limits) next.limits = withLimits(f.limits, change.limits);
 		if (change.keepAwake !== undefined) next.keepAwake = change.keepAwake;
+		if (change.look) next.look = lookAt(change.look);
 		if (change.github !== undefined) {
 			const { github: _g, ...others } = f.sources ?? {};
 			if (change.github === null) next.sources = others;

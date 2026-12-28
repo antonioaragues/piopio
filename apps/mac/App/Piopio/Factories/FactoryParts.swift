@@ -466,6 +466,28 @@ struct EvidenceMark: View {
     }
 }
 
+/// Why a job is worth a closer look (SF44), a reason per line with its files, on Home's card and on the job's page.
+struct CloserLookRows: View {
+    let look: FactoryLook
+    let files: Int
+    let quiet: Color
+
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
+            ForEach(look.reasons, id: \.what) { r in
+                GridRow {
+                    Text(CloserLook.title(r.what)).foregroundStyle(Color.dsFg).fixedSize()
+                    Text.withCode(CloserLook.detail(r, look, files: files), size: 12).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
+                        // Takes what the first column leaves; without it the two share the width by halves.
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help((r.names ?? []).isEmpty ? r.paths.joined(separator: "\n") : (r.names ?? []).joined(separator: "\n"))
+                }
+            }
+        }
+        .font(.system(size: 12)).textSelection(.enabled)
+    }
+}
+
 /// "3 files +86 −12", the diff summary in a small box.
 struct DiffSummaryChip: View {
     let diff: [FactoryJob.Diff]

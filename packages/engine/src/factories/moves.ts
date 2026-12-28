@@ -260,7 +260,7 @@ export class FactoryMoves {
 			...plain,
 			place: "mac",
 			turn: Math.max(f.turn ?? 0, move?.turn ?? 0) + 1,
-			...(last ? { name: last.name, limits: last.limits, state: last.state, ...(last.stoppedWhy ? { stoppedWhy: last.stoppedWhy } : {}), ...(last.stoppedAt ? { stoppedAt: last.stoppedAt } : {}) } : {}),
+			...(last ? { name: last.name, limits: last.limits, ...(last.look ? { look: last.look } : {}), state: last.state, ...(last.stoppedWhy ? { stoppedWhy: last.stoppedWhy } : {}), ...(last.stoppedAt ? { stoppedAt: last.stoppedAt } : {}) } : {}),
 			sources: label ? { github: { label, since: at } } : {},
 			updatedAt: at,
 		});

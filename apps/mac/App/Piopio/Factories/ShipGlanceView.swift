@@ -55,12 +55,13 @@ struct ShipGlanceView<Plain: View>: View {
                             .font(.system(size: 12)).foregroundStyle(Color.dsWaitingText)
                     }
                 }
+                if let look = job.look, !look.reasons.isEmpty { closer(look, job) }
                 if !job.testsChanged.isEmpty {
                     row(.unverified, job.testsChanged.count == 1 ? "1 existing test changed" : "\(job.testsChanged.count) existing tests changed", action: ("Show the Diff", { openDiff(job, "Changes to existing tests", job.testsChanged) })) {
                         Text.withCode(job.testsChanged.map { path in
                             let lines = job.diff?.first { $0.path == path }.map { " +\($0.added) −\($0.removed)" } ?? ""
                             return "`\((path as NSString).lastPathComponent)`\(lines)"
-                        }.joined(separator: " · "), size: 12)
+                        }.joined(separator: " · ") + (CloserLook.fewerTestLines(job).map { " · \($0)" } ?? ""), size: 12)
                         .foregroundStyle(Color.dsWaitingText).help(job.testsChanged.joined(separator: "\n"))
                     }
                 }
@@ -93,6 +94,20 @@ struct ShipGlanceView<Plain: View>: View {
             }
             Spacer(minLength: 12)
             if let action { link(action.0, action.1) }
+        }
+        .padding(.vertical, 10)
+    }
+
+    /// What's worth a closer look (SF44): an eye, not "!", since nothing's wrong with it.
+    private func closer(_ look: FactoryLook, _ job: FactoryJob) -> some View {
+        let paths = CloserLook.paths(look)
+        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "eye").font(.system(size: 11)).foregroundStyle(Color.dsWaitingText).frame(width: 14).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Worth a closer look").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
+                CloserLookRows(look: look, files: job.diff?.count ?? 0, quiet: Color.dsWaitingText)
+            }
+            if !paths.isEmpty { link("Show These Files") { openDiff(job, "Worth a closer look", paths) } }
         }
         .padding(.vertical, 10)
     }
@@ -158,7 +173,7 @@ struct ShipGlanceView<Plain: View>: View {
                 }
                 .font(.system(size: 13)).monospacedDigit()
             }
-            Text([FactoryWords.pr(job), FactoryWords.ci(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsWaitingText)
+            Text([FactoryWords.pr(job), FactoryWords.ci(job), CloserLook.quiet(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsWaitingText)
             Spacer(minLength: 12)
             if job.diff?.isEmpty == false { link("View Changes") { openDiff(job, "The job's changes") } }
         }

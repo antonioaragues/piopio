@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import type { Decision, DecisionAnswer } from "@piopio/protocol";
 import type { DecisionSource } from "../decisions.js";
 import { parseBrief } from "./brief.js";
+import { lookLine } from "./look.js";
 import { isRequirement, type Gate, type Job } from "./model.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
@@ -69,6 +70,7 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 		const requirements = parseBrief(brief).requirements;
 		const lines: string[] = [];
 		if (job.testsChanged.length) lines.push(`Changed ${job.testsChanged.length === 1 ? "1 existing test" : `${job.testsChanged.length} existing tests`}: ${job.testsChanged.join(", ")}`);
+		if (job.look?.reasons.length) lines.push(`Worth a closer look: ${lookLine(job.look)}`);
 		const commit = job.evidence[0]?.commit;
 		if (commit) lines.push(`Evidence on ${commit.slice(0, 7)}, run by Piopio:`);
 		for (const e of job.evidence) {

@@ -35,6 +35,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
+import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
 import { listed, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, isRequirement, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
 import { sameConfig, type Factories } from "./service.js";
@@ -1455,18 +1456,16 @@ export class FactoryRunner {
 			const since = (await this.host.git(worktree, ["diff", "--name-only", proved.commit, "HEAD", "--", ...proved.files])).split("\n").filter(Boolean);
 			testsChanged.push(...since.filter((f) => !testsChanged.includes(f)));
 		}
-		const numstat = await this.host.git(worktree, ["diff", "--numstat", `${from.commit}...HEAD`]);
-		const diff = numstat
-			.split("\n")
-			.map((l) => l.split("\t"))
-			.filter((p) => p.length >= 3 && p[2])
-			.map(([a, r, path]) => ({ path: path!, added: Number(a) || 0, removed: Number(r) || 0 }));
+		const files = parseNumstat(await this.host.git(worktree, ["diff", "--numstat", "-M", "-z", `${from.commit}...HEAD`]));
+		const diff = files.map(({ path, added, removed }) => ({ path, added, removed }));
+		const sides = { base: from.commit, head };
+		const look = await closerLook(files, this.factories.get(job.factory).look ?? DEFAULT_LOOK, (path, side) => this.host.git(worktree, ["show", `${sides[side]}:${path}`]).catch(() => ""));
 		const failed = evidence.filter((e) => e.result === "failed");
 		const failure = (e: Evidence) => `${e.requirement} ${e.command}`;
 		// Back from a return with nothing committed and the same failures: another return would end the same way.
 		const before = job.evidence.filter((e) => e.result === "failed" && e.commit === head).map(failure);
 		const stuck = failed.length > 0 && job.steps.some((s) => s.station === station.id && s.status === "sent_back") && failed.every((e) => before.includes(failure(e)));
-		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged, diff });
+		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged, diff, look });
 		const critical = new Set(brief.requirements.filter((r) => r.critical).map((r) => String(r.n)));
 		const unproved = evidence.filter((e) => critical.has(e.requirement) && e.result !== "passed").length;
 		const passing = evidence.filter((e) => isRequirement(e) && e.result === "passed").length;
