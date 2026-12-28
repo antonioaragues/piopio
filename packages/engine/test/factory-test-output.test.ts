@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { parseTests, ranNothing } from "../src/factories/test-output.js";
+import { parseTests, ranNothing, testCounts } from "../src/factories/test-output.js";
 import { setup } from "./factory-line.js";
 
 // What a runner's output says of the tests it ran (docs/spec/56 SF9). The outputs are the runners' own, except where
@@ -41,6 +41,13 @@ test.each(["spec", "tap"])("node --test (%s): its tests by name, the same on eve
 	expect(tests.filter((t) => /ms\)/.test(t.name))).toEqual([]);
 });
 
+test.each(["spec", "tap"])("node --test (%s) counts tests, not suites or files", (reporter) => {
+	const all = node(reporter);
+	expect(testCounts(all.command, all.output)).toEqual({ passed: 2, failed: 1, skipped: 1 });
+	const none = node(reporter, "no such test");
+	expect(testCounts(none.command, none.output)).toEqual({ passed: 0, failed: 0, skipped: 0 });
+});
+
 test("a plain script run by node --test counts by its exit, as it has no tests to name", () => {
 	expect(ranNothing("node --test plain.test.mjs", "✔ plain.test.mjs (77.131125ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0")).toBeUndefined();
 });
@@ -74,6 +81,14 @@ test.each([
 	expect(ranNothing("the check", output)).toBe(why);
 });
 
+test("the counts are the runner's own, and nothing where it gives none", () => {
+	expect(testCounts("x", VITEST("1 passed (1)", "3 passed | 1 skipped (4)"))).toEqual({ passed: 3, failed: 0, skipped: 1 });
+	expect(testCounts("x", `${SWIFT}✘ Test one() failed after 0.001 seconds with 1 issue.\n✘ Test run with 3 tests in 0 suites failed after 0.001 seconds with 1 issue.`)).toEqual({ passed: 1, failed: 1, skipped: 1 });
+	expect(testCounts("x", `Test Case '-[A.X testA]' failed (0.1 seconds).\n${XCTEST("3 tests, with 1 test skipped and 1 failure")}`)).toEqual({ passed: 1, failed: 1, skipped: 1 });
+	expect(testCounts("x", "ok  \tx\t0.2s")).toBeUndefined();
+	expect(testCounts("x", "nothing to commit")).toBeUndefined();
+});
+
 test("Swift Testing's totals and suites aren't tests", () => {
 	expect(parseTests(`${SWIFT}✔ Suite "Cart" passed after 0.001 seconds.\n✔ Test adds(x:) with 3 test cases passed after 0.001 seconds.\n✔ Test run with 2 tests in 1 suite passed after 0.001 seconds.`)).toEqual([
 		{ name: "two()", result: "skipped" },
@@ -85,7 +100,8 @@ test("Check doesn't count a requirement whose command ran no test, and says why"
 	const skip = "printf '﹣ later (0.8ms) # SKIP\\nℹ pass 0\\nℹ fail 0\\nℹ skipped 1\\n'";
 	const s = setup({ brief: `## Done when\n1. **critical** The feature. Check: \`test -f feature.txt\`\n2. It stays (**keeps working**). Check: \`${skip}\`` });
 	const job = await s.answer(await s.start(), "approve");
-	expect(job.evidence.find((e) => e.requirement === "2")).toMatchObject({ result: "unverified", why: "it ran no test: 1 skipped", exit: 0 });
+	expect(job.evidence.find((e) => e.requirement === "2")).toMatchObject({ result: "unverified", why: "it ran no test: 1 skipped", exit: 0, counts: { passed: 0, failed: 0, skipped: 1 } });
+	expect(job.evidence.find((e) => e.requirement === "1")?.counts).toBeUndefined();
 	expect(job.steps.findLast((x) => x.station === "check")?.summary).toMatch(/^1 of 2 proved on /);
 	expect(job.gate?.kind).toBe("ship");
 });

@@ -4044,6 +4044,12 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
         public var result: Result
         public init(name: String, result: Result) { self.name = name; self.result = result }
     }
+    public struct Counts: Codable, Sendable, Hashable {
+        public var passed: Int
+        public var failed: Int
+        public var skipped: Int
+        public init(passed: Int, failed: Int, skipped: Int) { self.passed = passed; self.failed = failed; self.skipped = skipped }
+    }
     public enum Result: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case passed, failed, unverified, notCovered = "not_covered"
         public var description: String { rawValue }
@@ -4055,13 +4061,14 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
     public var commit: String
     public var exit: Int
     public var tests: [Test]?
+    public var counts: Counts?
     public var failedOnBase: Bool?
     public var result: Result
     public var excused: [String]?
     public var why: String?
     public var output: String
     public var attempts: Int
-    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, failedOnBase: Bool? = nil, result: Result, excused: [String]? = nil, why: String? = nil, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.failedOnBase = failedOnBase; self.result = result; self.excused = excused; self.why = why; self.output = output; self.attempts = attempts }
+    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, counts: Counts? = nil, failedOnBase: Bool? = nil, result: Result, excused: [String]? = nil, why: String? = nil, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.counts = counts; self.failedOnBase = failedOnBase; self.result = result; self.excused = excused; self.why = why; self.output = output; self.attempts = attempts }
 }
 
 public struct FactoryFailures: Codable, Sendable, Hashable {

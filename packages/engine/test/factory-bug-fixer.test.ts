@@ -214,7 +214,7 @@ test("Triage declines without asking you, and says why; Re-queue takes the issue
 	await s.runner.kick(s.factory.id);
 	const again = s.factories.jobs(s.factory.id).at(-1)!;
 	expect(again).toMatchObject({ gate: { kind: "brief" } });
-	expect(again.steps[0]).toMatchObject({ station: "triage", summary: "You queued it again · not triaged" });
+	expect(again.steps[0]).toMatchObject({ station: "triage", summary: "Skipped · you queued it again" });
 	expect(s.calls.filter((c) => c === "start:triage")).toHaveLength(1);
 });
 
@@ -222,7 +222,7 @@ test("what you type yourself isn't triaged, and costs nothing there", async () =
 	const s = bugFixer();
 	const job = await s.start("Empty cart shows 1");
 	expect(s.calls).toEqual(["start:specify"]);
-	expect(job.steps[0]).toMatchObject({ station: "triage", summary: "Yours · not triaged" });
+	expect(job.steps[0]).toMatchObject({ station: "triage", summary: "Skipped · you wrote it yourself" });
 });
 
 test("a question: your answer reaches Specify, outside the issue's fence", async () => {

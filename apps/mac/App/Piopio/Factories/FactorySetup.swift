@@ -229,23 +229,10 @@ struct FactorySetupView: View {
             VStack(spacing: 0) {
                 ForEach(Array(missing.enumerated()), id: \.offset) { i, m in
                     if i > 0 { Divider() }
-                    row(mark: "!", Self.missingTitle(m.what), m.text)
+                    row(mark: "!", FactoryWords.lacks(m.what), m.text)
                 }
             }
             .settingsRows()
-        }
-    }
-
-    private static func missingTitle(_ what: FactoryMissing.What) -> String {
-        switch what {
-        case .project: "The project is gone"
-        case .trust: "Trust the project"
-        case .origin: "It needs a repository on GitHub"
-        case .github: "Sign in to GitHub"
-        case .playbook: "The playbook is gone"
-        case .packages: "Its packages can't be listed"
-        case .linear: "Linear can't be used"
-        case .jira: "Jira can't be used"
         }
     }
 

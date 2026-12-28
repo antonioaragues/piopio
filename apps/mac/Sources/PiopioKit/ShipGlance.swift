@@ -46,6 +46,39 @@ public struct ShipGlance: Sendable {
     }
 }
 
+extension FactoryEvidence {
+    /// What its command ran, by the runner's own totals: "3 passed · 1 skipped". The reproduction's test fails on purpose.
+    public var ran: String? {
+        guard let c = counts else { return nil }
+        if requirement == "reproduction", result == .passed, c.failed > 0 { return "\(c.failed) failed, as \(c.failed == 1 ? "it" : "they") should" }
+        let said = [c.failed > 0 ? "\(c.failed) failed" : nil, c.passed > 0 ? "\(c.passed) passed" : nil, c.skipped > 0 ? "\(c.skipped) skipped" : nil].compactMap { $0 }
+        return said.isEmpty ? "no test ran" : said.joined(separator: " · ")
+    }
+
+    /// The tests it names, each once: a runner may say a failed one again at the end.
+    public var named: [Test] {
+        var seen: Set<String> = []
+        return (tests ?? []).filter { seen.insert("\($0.result.rawValue) \($0.name)").inserted }
+    }
+
+    /// Where and how it ran: "On dcc246c · exit 1 · run twice".
+    public var run: String {
+        ["On \(commit.prefix(7))", "exit \(exit)", attempts == 2 ? "run twice" : attempts > 2 ? "run \(attempts) times" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+extension FactoryJob {
+    /// A Triage that had nothing to decide (docs/spec/56 SF3): the item was yours already. It's drawn as skipped, not done.
+    public func skipped(_ station: FactoryStation) -> Bool {
+        station.kind == .triage && ((item.issue == nil && item.automation == nil) || item.requeueOf != nil)
+    }
+
+    /// A Check that left something without proof: it's drawn with "!", not with a tick.
+    public func unproved(_ station: FactoryStation) -> Bool {
+        station.kind == .check && evidence.contains { $0.requirement != "reproduction" && $0.result != .passed }
+    }
+}
+
 /// Text someone else wrote, split into prose and code, to draw the code in mono. Only that: nothing in it becomes a link
 /// or a button (docs/spec/57 §7). Code is what's between backticks, a commit, or a file's path.
 public enum CodeSpans {

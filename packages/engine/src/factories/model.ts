@@ -401,6 +401,8 @@ export type Evidence = {
 	commit: string;
 	exit: number;
 	tests?: { name: string; result: "passed" | "failed" | "skipped" }[];
+	/** How many it ran, by the runner's own totals: some name files or suites among their tests, or nothing. */
+	counts?: { passed: number; failed: number; skipped: number };
 	/** A new test must fail on the base before it counts (SF9); `keeps_working` requirements are exempt. */
 	failedOnBase?: boolean;
 	result: "passed" | "failed" | "unverified" | "not_covered";

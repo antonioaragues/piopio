@@ -336,6 +336,20 @@ enum FactoryWords {
         return parts.joined(separator: " · ")
     }
 
+    /// What a draft lacks to be turned on, as a title (SF19, SF36).
+    static func lacks(_ what: FactoryMissing.What) -> String {
+        switch what {
+        case .project: "The project is gone"
+        case .trust: "Trust the project"
+        case .origin: "It needs a repository on GitHub"
+        case .github: "Sign in to GitHub"
+        case .playbook: "The playbook is gone"
+        case .packages: "Its packages can't be listed"
+        case .linear: "Linear can't be used"
+        case .jira: "Jira can't be used"
+        }
+    }
+
     /// Why a requirement's evidence counts or doesn't (SF9), in the Ship card's words.
     static func evidence(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?) -> String {
         let critical = r?.critical == true ? "critical · " : ""

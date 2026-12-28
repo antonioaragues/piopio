@@ -33568,6 +33568,25 @@
 												}
 											}
 										},
+										"counts": {
+											"type": "object",
+											"required": [
+												"passed",
+												"failed",
+												"skipped"
+											],
+											"properties": {
+												"passed": {
+													"type": "integer"
+												},
+												"failed": {
+													"type": "integer"
+												},
+												"skipped": {
+													"type": "integer"
+												}
+											}
+										},
 										"failedOnBase": {
 											"type": "boolean"
 										},
@@ -39405,6 +39424,25 @@
 											}
 										}
 									},
+									"counts": {
+										"type": "object",
+										"required": [
+											"passed",
+											"failed",
+											"skipped"
+										],
+										"properties": {
+											"passed": {
+												"type": "integer"
+											},
+											"failed": {
+												"type": "integer"
+											},
+											"skipped": {
+												"type": "integer"
+											}
+										}
+									},
 									"failedOnBase": {
 										"type": "boolean"
 									},
@@ -40871,6 +40909,25 @@
 														}
 													]
 												}
+											}
+										}
+									},
+									"counts": {
+										"type": "object",
+										"required": [
+											"passed",
+											"failed",
+											"skipped"
+										],
+										"properties": {
+											"passed": {
+												"type": "integer"
+											},
+											"failed": {
+												"type": "integer"
+											},
+											"skipped": {
+												"type": "integer"
 											}
 										}
 									},
@@ -48400,6 +48457,25 @@
 												}
 											}
 										},
+										"counts": {
+											"type": "object",
+											"required": [
+												"passed",
+												"failed",
+												"skipped"
+											],
+											"properties": {
+												"passed": {
+													"type": "integer"
+												},
+												"failed": {
+													"type": "integer"
+												},
+												"skipped": {
+													"type": "integer"
+												}
+											}
+										},
 										"failedOnBase": {
 											"type": "boolean"
 										},
@@ -49725,6 +49801,25 @@
 														}
 													]
 												}
+											}
+										}
+									},
+									"counts": {
+										"type": "object",
+										"required": [
+											"passed",
+											"failed",
+											"skipped"
+										],
+										"properties": {
+											"passed": {
+												"type": "integer"
+											},
+											"failed": {
+												"type": "integer"
+											},
+											"skipped": {
+												"type": "integer"
 											}
 										}
 									},
@@ -51055,6 +51150,25 @@
 														}
 													]
 												}
+											}
+										}
+									},
+									"counts": {
+										"type": "object",
+										"required": [
+											"passed",
+											"failed",
+											"skipped"
+										],
+										"properties": {
+											"passed": {
+												"type": "integer"
+											},
+											"failed": {
+												"type": "integer"
+											},
+											"skipped": {
+												"type": "integer"
 											}
 										}
 									},
@@ -52396,6 +52510,25 @@
 														}
 													]
 												}
+											}
+										}
+									},
+									"counts": {
+										"type": "object",
+										"required": [
+											"passed",
+											"failed",
+											"skipped"
+										],
+										"properties": {
+											"passed": {
+												"type": "integer"
+											},
+											"failed": {
+												"type": "integer"
+											},
+											"skipped": {
+												"type": "integer"
 											}
 										}
 									},

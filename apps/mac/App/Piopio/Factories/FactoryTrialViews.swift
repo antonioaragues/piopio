@@ -25,10 +25,13 @@ struct FactoryTrialSheet: View {
 
     /// Each model once, with its stations: "Triage, Fix and Review on Sonnet".
     private func runs(_ plan: FactoryTrialPlan) -> String {
+        // What you paste is yours already: Triage has nothing to decide, and no model reads it there.
+        let triage = Set(pasted ? factory.playbook.stations.filter { $0.kind == .triage }.map(\.name) : [])
+        let models = plan.models.filter { !triage.contains($0.station) }
         var order: [String] = []
-        for m in plan.models where !order.contains(m.model) { order.append(m.model) }
+        for m in models where !order.contains(m.model) { order.append(m.model) }
         return order.map { model in
-            let stations = plan.models.filter { $0.model == model }.map(\.station)
+            let stations = models.filter { $0.model == model }.map(\.station)
             return "\(stations.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))) on \(name(model))"
         }.joined(separator: " · ")
     }

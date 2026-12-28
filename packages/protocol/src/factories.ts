@@ -341,6 +341,8 @@ export const FactoryEvidence = named("FactoryEvidence", Type.Object({
 	commit: Type.String(),
 	exit: Type.Integer(),
 	tests: Type.Optional(Type.Array(Type.Object({ name: Type.String(), result: literals("passed", "failed", "skipped") }))),
+	/** How many tests it ran, by the runner's own totals, where it prints them. */
+	counts: Type.Optional(Type.Object({ passed: Type.Integer(), failed: Type.Integer(), skipped: Type.Integer() })),
 	failedOnBase: Type.Optional(Type.Boolean()),
 	result: literals("passed", "failed", "unverified", "not_covered"),
 	/** The project's check: failed tests listed as not covered here, which don't fail the job. */

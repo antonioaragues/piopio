@@ -38,7 +38,7 @@ A draft opens on **Setup**. Look at these before anything else:
 
 **Try One Issue…** does a real run that sends nothing to GitHub. It does spend, within the same limits.
 
-When you’re happy with it, press **Activate…**. Issues that were already open don’t start by themselves: select the ones you want.
+When you’re happy with it, press **Activate…**. If the factory still needs something, such as a repository on GitHub, the button is off and the page says what. Issues that were already open don’t start by themselves: select the ones you want.
 
 ## Have it find its own work
 
@@ -104,8 +104,8 @@ A factory [on your server](#move-it-to-your-server) can’t take issues from Lin
 
 A job waits for you twice, and at a note if [its line](#change-its-steps) has a step that asks:
 
-1. **The brief.** It says what will change and how it’ll be checked. Approve it, edit it or decline it. No code changes before that.
-2. **The pull request.** You see the evidence for each requirement and the review. Merge it, send it back with a note or close it.
+1. **The brief.** It says what will change and how it’ll be checked: each requirement has its command under it, or says that no command checks it. Approve it, edit it or decline it. No code changes before that.
+2. **The pull request.** You see the evidence for each requirement and the review. Press a requirement to see the command that checked it, the tests it ran and its output. Merge it, send it back with a note or close it.
 
 Both are also on **Home**, under **Waiting on you**. Press the row to open it. For a pull request, what to look at comes first: anything that failed or isn’t proved, what’s worth a closer look, the existing tests the job changed, and whether the project moved on since. What’s proved is folded into one line; press it to see each requirement and the command that checked it.
 

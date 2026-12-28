@@ -29,6 +29,45 @@ private func evidence(_ requirement: String, _ result: FactoryEvidence.Result, e
     #expect(ShipGlance([evidence("project", .passed)]).provedLine == "The project's check passes")
 }
 
+@Test func whatACommandRanIsTheRunnersOwnCount() {
+    func ran(_ requirement: String, _ result: FactoryEvidence.Result, _ counts: FactoryEvidence.Counts?) -> String? {
+        var e = evidence(requirement, result)
+        e.counts = counts
+        return e.ran
+    }
+    #expect(ran("1", .passed, .init(passed: 3, failed: 0, skipped: 1)) == "3 passed · 1 skipped")
+    #expect(ran("1", .unverified, .init(passed: 0, failed: 0, skipped: 0)) == "no test ran")
+    #expect(ran("1", .failed, .init(passed: 2, failed: 1, skipped: 0)) == "1 failed · 2 passed")
+    #expect(ran("reproduction", .passed, .init(passed: 0, failed: 1, skipped: 0)) == "1 failed, as it should")
+    // Not a test runner, or one that prints no totals: nothing is claimed.
+    #expect(ran("1", .passed, nil) == nil)
+}
+
+@Test func aTestSaidTwiceIsNamedOnce() {
+    var e = evidence("1", .failed, exit: 1)
+    e.tests = [.init(name: "breaks", result: .failed), .init(name: "adds", result: .passed), .init(name: "breaks", result: .failed)]
+    #expect(e.named.map(\.name) == ["breaks", "adds"])
+    e.attempts = 2
+    #expect(e.run == "On d1cbbec · exit 1 · run twice")
+}
+
+@Test func triageIsSkippedForWhatIsYoursAndCheckIsNotTickedWithoutProof() {
+    let station = { (kind: FactoryStationKind) in FactoryStation(id: kind.rawValue, name: "", kind: kind, does: "", instructions: "", allows: [], code: false) }
+    var j = job(look: nil)
+    #expect(j.skipped(station(.triage)))
+    #expect(!j.skipped(station(.specify)))
+    j.item.issue = .init(repo: "o/shop", number: 1, url: "", author: "ana", trusted: true, labels: [], updatedAt: "", commentsLeftOut: 0)
+    #expect(!j.skipped(station(.triage)))
+    j.item.requeueOf = "j0"
+    #expect(j.skipped(station(.triage)))
+
+    j.evidence = [evidence("1", .passed), evidence("project", .passed), evidence("reproduction", .unverified)]
+    #expect(!j.unproved(station(.check)))
+    j.evidence.append(evidence("2", .unverified))
+    #expect(j.unproved(station(.check)))
+    #expect(!j.unproved(station(.review)))
+}
+
 @Test func codeIsBackticksCommitsAndPaths() {
     #expect(CodeSpans.split("Compares data/municipios.js with `git show HEAD:`. After c9fe16c, HEAD") == [
         .init("Compares "), .init("data/municipios.js", code: true), .init(" with "), .init("git show HEAD:", code: true), .init(". After "), .init("c9fe16c", code: true), .init(", HEAD"),

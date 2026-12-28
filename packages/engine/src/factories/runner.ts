@@ -45,7 +45,7 @@ import { CRITERIA, TRACKER_NAME } from "./trackers.js";
 import { CI_STATION, errorIn } from "./failures.js";
 import type { Refusal } from "./reservations.js";
 import { outWords, sameConfig, type Factories } from "./service.js";
-import { parseTests, ranNothing, saysNoTests } from "./test-output.js";
+import { parseTests, ranNothing, saysNoTests, testCounts, type TestCounts } from "./test-output.js";
 
 /** How one turn of a station's conversation went. */
 export type Turn = { conversation: string; text: string; usd: number; turns: number; ms: number; error?: string; /** It ended because what pays its model ran out (SF16). */ out?: Omit<Extract<Hold, { what: "plan" }>, "what"> };
@@ -1233,7 +1233,7 @@ export class FactoryRunner {
 	private async triage(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal): Promise<"next" | "wait"> {
 		job = this.begin(job, station);
 		if (!(job.item.issue || job.item.automation) || job.item.requeueOf) {
-			this.end(job.id, { status: "done", summary: job.item.requeueOf ? "You queued it again · not triaged" : "Yours · not triaged" });
+			this.end(job.id, { status: "done", summary: job.item.requeueOf ? "Skipped · you queued it again" : job.item.source === "schedule" ? "Skipped · it comes from its schedule" : "Skipped · you wrote it yourself" });
 			return "next";
 		}
 		// On a server this also brings what it reads up to date.
@@ -1511,7 +1511,7 @@ export class FactoryRunner {
 			const files = (await this.host.git(cwd, ["diff", "--name-only", `${job.base!.commit}...HEAD`])).split("\n").filter(Boolean);
 			const others = files.filter((f) => !TEST_FILE.test(f));
 			const proof = await this.failsNow(job, r.command, cwd, project.path, commit, signal);
-			const evidence = row({ commit, exit: proof.exit, tests: proof.tests, output: proof.output, attempts: proof.attempts });
+			const evidence = row({ commit, exit: proof.exit, tests: proof.tests, counts: proof.counts, output: proof.output, attempts: proof.attempts });
 			// A project that keeps its tests beside the code (Rust) can't change test files only: said once, then shown as unproved.
 			if (!proof.why && (!others.length || told)) {
 				const note = others.length ? `it changed ${others.join(", ")} too, so the test isn't the only thing that did` : undefined;
@@ -1539,7 +1539,7 @@ export class FactoryRunner {
 	}
 
 	/** Runs `command` twice where only tests changed: why it doesn't show the bug, or nothing when a test failed both times. */
-	private async failsNow(job: Job, command: string, cwd: string, repo: string, commit: string, signal: AbortSignal): Promise<{ why?: string; exit: number; tests?: Evidence["tests"]; output: string; text: string; attempts: number }> {
+	private async failsNow(job: Job, command: string, cwd: string, repo: string, commit: string, signal: AbortSignal): Promise<{ why?: string; exit: number; tests?: Evidence["tests"]; counts?: TestCounts; output: string; text: string; attempts: number }> {
 		const runs = [await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) })];
 		if (runs[0]!.exit !== 0 && !runs[0]!.timedOut) runs.push(await this.host.run(command, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) }));
 		if (signal.aborted) throw new Error("Stopped.");
@@ -1559,7 +1559,7 @@ export class FactoryRunner {
 							: !named && saysNoTests(last.output)
 								? "it found no test to run"
 								: undefined;
-		return { ...(why ? { why } : {}), exit: last.exit ?? -1, ...(tests.length ? { tests } : {}), output, text: last.output, attempts: runs.length };
+		return { ...(why ? { why } : {}), exit: last.exit ?? -1, ...(tests.length ? { tests } : {}), counts: testCounts(command, last.output), output, text: last.output, attempts: runs.length };
 	}
 
 	/** What Fix is told about the reproduction: the test on its branch and how it fails, or that there isn't a proved one. */
@@ -1605,6 +1605,7 @@ export class FactoryRunner {
 		const output = this.keepRuns(job, name, command, commit, attempts);
 		const tests = parseTests(final.output);
 		// A test that was skipped, or that no filter matched, isn't a passed one, whatever its runner exits with (SF9).
+		const counts = testCounts(command, final.output);
 		const nothing = final.exit === 0 ? ranNothing(command, final.output) : undefined;
 		return {
 			requirement,
@@ -1613,6 +1614,7 @@ export class FactoryRunner {
 			commit,
 			exit: final.exit ?? -1,
 			...(tests.length ? { tests } : {}),
+			...(counts ? { counts } : {}),
 			result: final.exit !== 0 ? "failed" : nothing ? "unverified" : "passed",
 			...(nothing ? { why: nothing } : {}),
 			output,

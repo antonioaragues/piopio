@@ -60,18 +60,22 @@ export function parseTests(output: string): TestResult[] {
 	return out.slice(0, 500);
 }
 
+/** How many tests ran, and how many were skipped, as the runner counts them. */
+export type TestCounts = { passed: number; failed: number; skipped: number };
+
 /**
- * How many tests ran and how many were skipped, by the totals each runner prints; nothing when none printed any. A
- * command may run several (a monorepo's packages, XCTest beside Swift Testing), so they add up.
+ * The tests a command ran, by the totals each runner prints; nothing when none printed any. A command may run several
+ * (a monorepo's packages, XCTest beside Swift Testing), so they add up.
  */
-function totals(command: string, text: string): { ran: number; skipped: number } | undefined {
+export function testCounts(command: string, output: string): TestCounts | undefined {
+	const text = stripVTControlCharacters(output);
 	let found = false;
-	let ran = 0;
-	let skipped = 0;
-	const add = (r: number, s = 0) => {
+	const sum: TestCounts = { passed: 0, failed: 0, skipped: 0 };
+	const add = (passed: number, failed: number, skipped: number) => {
 		found = true;
-		ran += Math.max(0, r);
-		skipped += s;
+		sum.passed += Math.max(0, passed);
+		sum.failed += failed;
+		sum.skipped += skipped;
 	};
 	const count = (line: string, word: string) => Number(new RegExp(`(\\d+) ${word}\\b`).exec(line)?.[1] ?? 0);
 	// node --test: "ℹ pass 1", or "# pass 1" in TAP.
@@ -79,35 +83,35 @@ function totals(command: string, text: string): { ran: number; skipped: number }
 	if (/^(?:ℹ|#) pass \d+\s*$/m.test(text)) {
 		// With a name pattern that matches nothing in a file, node counts the file itself as a test that passed.
 		const files = /--test-(?:name-pattern|only)\b/.test(`${command}\n${text}`) ? parseTests(text).filter((t) => t.result === "passed" && /\.[cm]?[jt]sx?$/.test(t.name)).length : 0;
-		add(node("pass") + node("fail") - files, node("skipped") + node("todo"));
+		add(node("pass") - files, node("fail"), node("skipped") + node("todo"));
 	}
 	for (const [line] of text.matchAll(/^\s*Tests:?\s+\d+ (?:passed|failed|skipped|todo|pending|total)\b.*$/gm)) {
 		// vitest: "Tests  1 passed | 1 skipped (2)"; jest: "Tests:  1 skipped, 1 passed, 2 total".
-		add(count(line, "passed") + count(line, "failed"), count(line, "skipped") + count(line, "todo"));
+		add(count(line, "passed"), count(line, "failed"), count(line, "skipped") + count(line, "todo"));
 	}
 	// XCTest says it for each suite, one inside another: the largest is the whole run.
 	const xctest = [...text.matchAll(/Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?/g)].map((m) => ({ all: Number(m[1]), skipped: Number(m[2] ?? 0) })).sort((a, b) => b.all - a.all)[0];
-	if (xctest) add(xctest.all - xctest.skipped, xctest.skipped);
+	if (xctest) {
+		const failed = new Set([...text.matchAll(/Test Case '-\[([^\]]+)\]' failed/g)].map((m) => m[1])).size;
+		add(xctest.all - xctest.skipped - failed, failed, xctest.skipped);
+	}
 	const testing = [...text.matchAll(/Test run with (\d+) tests?\b/g)];
 	if (testing.length) {
-		// Swift Testing counts the ones it skipped.
-		const left = [...text.matchAll(/^\S*\s*Test (?:".+?"|[^\s(]+\(.*?\)) skipped\b/gm)].length;
-		add(testing.reduce((n, m) => n + Number(m[1]), 0) - left, left);
+		// Swift Testing gives one number for all of them, and a line for each that failed or was skipped.
+		const lines = (result: string) => [...text.matchAll(new RegExp(`^\\S*\\s*Test (?:".+?"|[^\\s(]+\\(.*?\\))(?: with \\d+ test cases?)? ${result}\\b`, "gm"))].length;
+		const [failed, skipped] = [lines("failed"), lines("skipped")];
+		add(testing.reduce((n, m) => n + Number(m[1]), 0) - failed - skipped, failed, skipped);
 	}
-	for (const [line] of text.matchAll(/^test result: .*\d+ passed; \d+ failed;.*$/gm)) add(count(line, "passed") + count(line, "failed"), count(line, "ignored"));
+	for (const [line] of text.matchAll(/^test result: .*\d+ passed; \d+ failed;.*$/gm)) add(count(line, "passed"), count(line, "failed"), count(line, "ignored"));
 	// pytest: "==== 1 skipped, 2 deselected in 0.01s ====".
-	for (const [line] of text.matchAll(/^=*\s*\d+ (?:passed|failed|skipped|deselected|xfailed|xpassed|warnings?|errors?)\b.* in [\d.]+s\b.*$/gm)) add(count(line, "passed") + count(line, "failed") + count(line, "xfailed") + count(line, "xpassed"), count(line, "skipped"));
+	for (const [line] of text.matchAll(/^=*\s*\d+ (?:passed|failed|skipped|deselected|xfailed|xpassed|warnings?|errors?)\b.* in [\d.]+s\b.*$/gm)) add(count(line, "passed") + count(line, "xfailed") + count(line, "xpassed"), count(line, "failed"), count(line, "skipped"));
 	// mocha: "1 passing (5ms)", then "1 pending" and "1 failing" on lines of their own.
 	const mocha = (word: string) => Number(new RegExp(`^\\s*(\\d+) ${word}\\b`, "m").exec(text)?.[1] ?? 0);
-	if (/^\s*\d+ passing \(/m.test(text)) add(mocha("passing") + mocha("failing"), mocha("pending"));
-	// go test: a package that ran nothing says so. One that skipped everything doesn't, without -v.
-	const packages = [...text.matchAll(/^ok\s+\S+\s+(?:\(cached\)|[\d.]+s)(.*)$/gm)];
-	if (packages.length) {
-		const named = [...text.matchAll(/^--- (PASS|FAIL|SKIP): /gm)];
-		const skips = named.filter((m) => m[1] === "SKIP").length;
-		add(named.length ? named.length - skips : packages.filter((m) => !m[1]!.includes("[no tests to run]")).length, skips);
-	}
-	return found ? { ran, skipped } : undefined;
+	if (/^\s*\d+ passing \(/m.test(text)) add(mocha("passing"), mocha("failing"), mocha("pending"));
+	// go test names its tests only with -v.
+	const go = [...text.matchAll(/^--- (PASS|FAIL|SKIP): /gm)].map((m) => m[1]);
+	if (go.length) add(go.filter((r) => r === "PASS").length, go.filter((r) => r === "FAIL").length, go.filter((r) => r === "SKIP").length);
+	return found ? sum : undefined;
 }
 
 /**
@@ -116,11 +120,13 @@ function totals(command: string, text: string): { ran: number; skipped: number }
  */
 export function ranNothing(command: string, output: string): string | undefined {
 	const text = stripVTControlCharacters(output);
-	const t = totals(command, text);
-	const tests = t ? [] : parseTests(text);
-	const ran = t ? t.ran > 0 : tests.some((x) => x.result !== "skipped");
+	const counts = testCounts(command, text);
+	const tests = counts ? [] : parseTests(text);
+	// Without -v, go test says only which packages ran nothing: one that skipped everything looks like one that ran.
+	const go = [...text.matchAll(/^ok\s+\S+\s+(?:\(cached\)|[\d.]+s)(.*)$/gm)];
+	const ran = counts ? counts.passed + counts.failed > 0 : tests.some((t) => t.result !== "skipped") || go.some((m) => !m[1]!.includes("[no tests to run]"));
 	if (ran) return undefined;
-	const skipped = t ? t.skipped : tests.length;
+	const skipped = counts ? counts.skipped : tests.length;
 	if (skipped) return `it ran no test: ${skipped} skipped`;
-	return t || NO_TESTS.test(text) ? "it found no test to run" : undefined;
+	return counts || NO_TESTS.test(text) ? "it found no test to run" : undefined;
 }

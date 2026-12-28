@@ -23,7 +23,7 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 > yet. Code decides from the diff's files, with SF15's paths, a size and yours from Setup. It only informs. Spec 56
 > SF44 describes it as built: your paths are picked with **Add…** and shown under their row, for Setup's narrow column.
 
-> **The check behind each requirement (2026-12-28, proposed; not chosen yet).** You approve a brief that says “a test”,
+> **The check behind each requirement (2026-12-28, the user chose A; built).** You approve a brief that says “a test”,
 > and a row of evidence doesn't say it opens. [Evidence.html](Evidence.html), a working mockup in light and dark, shows
 > today's and two proposals: **A · In place** (recommended), with each command under its requirement in the brief and
 > rows of evidence that open where they are, and **B · Quieter**, with the commands folded and an Output link per row.
