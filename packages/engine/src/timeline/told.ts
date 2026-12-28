@@ -1,8 +1,9 @@
 /**
  * What a coordinator says to you (docs/spec/61 §5.5): `tell_user` reads as an ordinary message, and the rest of its turn
  * folds into the turn's grey line. A turn that told you nothing shows its last text, one a report began too, so what it
- * found is never hidden. What it thinks or says after its last message, with nothing done since, isn't shown: it would
- * leave a "Thought" under the message that never changes.
+ * found is never hidden; except when the report only said a thread needs you, which its card and Threads say already.
+ * What it thinks or says after its last message, with nothing done since, isn't shown: it would leave a "Thought" under
+ * the message that never changes.
  */
 import type { TimelineItem, ToolItem } from "@piopio/protocol";
 import { NOTE_PREFIX } from "../tools/side.js";
@@ -41,6 +42,12 @@ function quiet(item: Answer): Answer | undefined {
 	return copy;
 }
 
+/** A report where every thread only waits for you: none finished, failed or stopped. */
+function onlyNeedsYou(item: TimelineItem): boolean {
+	if (item.kind !== "user" || !item.text.startsWith("[Side] ")) return false;
+	return item.text.split(/(?:^|\n\n)\[Side\] /).filter(Boolean).every((note) => /^“[^\n]*” \([^)\n]*\) needs the user: /.test(note));
+}
+
 /** `coordinator`: the conversation is one now. One that stopped being it still shows what it told you as messages. */
 export function told(items: readonly TimelineItem[], coordinator: boolean): readonly TimelineItem[] {
 	if (!coordinator && !items.some((i) => i.kind === "tool" && i.tool === TELL_USER)) return items;
@@ -53,7 +60,7 @@ export function told(items: readonly TimelineItem[], coordinator: boolean): read
 		const first = turn[0]!;
 		const toldHere = turn.some((i) => toldMessage(i));
 		const byYou = first.kind === "user" && !NOTE_PREFIX.test(first.text);
-		const last = toldHere ? undefined : turn.findLast(says);
+		const last = toldHere || (coordinator && onlyNeedsYou(first)) ? undefined : turn.findLast(says);
 		const lastTool = turn.findLastIndex((i) => i.kind === "tool");
 		const closing = lastTool >= 0 && toldMessage(turn[lastTool]!) ? lastTool : turn.length;
 		for (const [i, item] of turn.entries()) {

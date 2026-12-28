@@ -159,8 +159,11 @@ its own request.
 | Quiet after | 5 woken turns | 20, and it says it paused (CO12) |
 | After a turn you drove in the thread | Quiet | Quiet, and the record's live state still changes |
 
-- An approval or question answered before the window closes is withdrawn from it, as `withdrawNote` does for tasks.
-- The note says whether the thread waits for an approval or for an answer. Today both say "waiting for an approval".
+- An approval isn't reported (2026-12-28). It's yours, Threads and the thread's row show it, and in a real try each one cost
+  a turn that said "nothing new". The record in its context still says the thread needs you. A question, a plan and a
+  plan that ran out are reported; what it writes without `tell_user` on a turn only those began folds away.
+- A question answered before the window closes is withdrawn from it, as `withdrawNote` does for tasks.
+- The note says whether the thread asks a question or proposed a plan, with its words.
 - A turn that ends because its plan or credits ran out ([62](62-use-in-order.md)) isn't reported as failed when the thread goes on
   with the next in the list or waits for its plan. If it asks before going on, the thread needs you, and the note says so.
 - Pending notes are saved (`sidePending`); the window isn't, so after a restart they go out when the engine starts.
@@ -192,6 +195,12 @@ to you. One you discarded has a grey minus, not the green check, there and in th
 
 A line saying they work for the coordinator, and to end with what was done, how it was checked and what's left to decide.
 No side tools (CO13).
+
+In a copy of its own, the line also names that copy and its branch, and says not to switch branches nor touch the main
+folder (2026-12-28: with only the branch's name, threads went to the main folder, whose path the brief had, and made
+their branch again there). The project's absolute path in a brief or a later message becomes `./`. And the sandbox keeps a
+worktree's commands from changing the main folder's branch and index, which are in the git folder they share
+(`sandboxProtected`). Full auto runs without the sandbox, so there only the words keep it.
 
 ### 5.7 The board, removed
 

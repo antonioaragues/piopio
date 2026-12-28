@@ -218,17 +218,22 @@ function real(path: string): string {
 	}
 }
 
-const gitDirs = new Map<string, string | undefined>();
+const gitDirs = new Map<string, { common?: string; worktree: boolean }>();
+
+/** The repository's shared git folder, and whether `cwd` is in a worktree, which has a git folder of its own too. */
+function gitFolders(cwd: string): { common?: string; worktree: boolean } {
+	let found = gitDirs.get(cwd);
+	if (!found) {
+		const r = spawnSync("git", ["rev-parse", "--git-common-dir", "--git-dir"], { cwd, encoding: "utf8", timeout: 5_000 });
+		const [common, own] = (r.status === 0 ? r.stdout.trim().split("\n") : []).map((out) => real(isAbsolute(out) ? out : join(cwd, out)));
+		found = common ? { common, worktree: own !== common } : { worktree: false };
+		gitDirs.set(cwd, found);
+	}
+	return found;
+}
 
 /** The repository's shared git folder when it lies outside `cwd` (a worktree's commits are written there). */
-function gitCommonDir(cwd: string): string | undefined {
-	if (!gitDirs.has(cwd)) {
-		const r = spawnSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", timeout: 5_000 });
-		const out = r.status === 0 ? r.stdout.trim() : "";
-		gitDirs.set(cwd, out ? real(isAbsolute(out) ? out : join(cwd, out)) : undefined);
-	}
-	return gitDirs.get(cwd);
-}
+const gitCommonDir = (cwd: string) => gitFolders(cwd).common;
 
 const homeCaches = () => (process.platform === "darwin" ? HOME_CACHES : [...HOME_CACHES, LINUX_CACHE]);
 
@@ -321,14 +326,19 @@ export function sandboxHidden(options: { home?: string; piopioHome?: string } = 
 /**
  * What in the project sandboxed commands may not write, though it's inside a root: its agent setup (paths.ts
  * `PROJECT_CONTROL`, in the project folder and in the repository's git folder for `.git/hooks`), and the setup folders
- * themselves (`.pi`, `.claude`), so one can't be renamed away and replaced whole.
+ * themselves (`.pi`, `.claude`), so one can't be renamed away and replaced whole. From a worktree, the main folder's
+ * branch and index too: they're in the shared git folder, so `cd <main> && git checkout -b x` would switch the user's
+ * project to another branch (2026-12-28). The worktree's own are in `worktrees/<name>` there.
  */
 export function sandboxProtected(cwd: string): { subpaths: string[]; literals: string[] } {
 	const root = real(cwd);
 	const git = gitCommonDir(cwd);
 	const subpaths = PROJECT_CONTROL.map((entry) => join(root, entry));
 	if (git && git !== join(root, ".git")) subpaths.push(join(git, "hooks"));
-	return { subpaths, literals: PROJECT_CONTROL_DIRS.map((dir) => join(root, dir)) };
+	const literals = PROJECT_CONTROL_DIRS.map((dir) => join(root, dir));
+	// Subpaths, which Linux binds read-only too: a file there is only itself.
+	if (git && gitFolders(cwd).worktree) subpaths.push(...["HEAD", "HEAD.lock", "index", "index.lock"].map((name) => join(git, name)));
+	return { subpaths, literals };
 }
 
 /**
@@ -649,6 +659,8 @@ const OPEN_HINT = `\n\n[Inside Piopio's sandbox \`open\`, scripting other apps a
 
 const DENIED_HINT = `\n\n[Piopio's sandbox stopped a write outside the project, or a read of Piopio's own data or a sign-in file ("Operation not permitted"). If this command really has to do that, run it again with ${OUTSIDE_PROJECT}: true and the user will be asked. Otherwise write inside the project or a temporary folder.]`;
 
+const MAIN_CHECKOUT_HINT = `\n\n[This conversation works in a git worktree, already on its own branch. The command tried to change the branch or the index of the project's main folder, which is the user's, so Piopio stopped it. Run git in the worktree (your working folder, no \`cd\`), on the branch it's on.]`;
+
 const SIGNED_OUT_HINT = `\n\n[Inside Piopio's sandbox gh and git over HTTPS are signed out: the Keychain, where their GitHub sign-in is, is out of reach. Don't ask the user to sign in. If this needs their account (a push, a pull request, a private repository), run it again with ${OUTSIDE_PROJECT}: true and the user will be asked.]`;
 
 /** What to add to a confined command's failure, so the agent knows what stopped it and what to do. */
@@ -656,6 +668,8 @@ export function sandboxHint(output: string): string | undefined {
 	if (/sandbox_apply/.test(output)) return NESTED_HINT;
 	if (/kLS[A-Za-z]+Err|LSOpen|No application knows how to open|Cannot connect to the Docker daemon|docker\.sock/i.test(output)) return OPEN_HINT;
 	if (/no oauth token found|gh auth login|could not read Username|Authentication failed|terminal prompts disabled|Bad credentials|HTTP 401/i.test(output)) return SIGNED_OUT_HINT;
+	// A worktree's own are in .git/worktrees/<name>, which this doesn't match.
+	if (/\.git\/(HEAD|index)(\.lock)?'?: (Operation not permitted|Read-only file system)/.test(output)) return MAIN_CHECKOUT_HINT;
 	if (REFUSED.test(output)) return DENIED_HINT;
 	return undefined;
 }

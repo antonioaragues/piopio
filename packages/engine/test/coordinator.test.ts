@@ -9,6 +9,7 @@ import { enginePaths, type EnginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { StepsView } from "@piopio/runtime";
 import { fold } from "../src/timeline/fold.js";
+import { fromItsCopy } from "../src/sessions/children.js";
 import { coordinatorPrompt } from "../src/tools/coordinator.js";
 import { answerDecision, TestClient } from "./client.js";
 
@@ -261,6 +262,48 @@ test("a question answered before the window closes isn't reported; one that wait
 	expect(reports[0]).not.toContain("needs the user");
 }, 60_000);
 
+test("a command a thread asks to run doesn't wake the coordinator: it's yours, and its record says the thread needs you", async () => {
+	const ctx = await Ctx.start(100);
+	const { id, path } = await ctx.project();
+	const ref = await ctx.add(id);
+	await ctx.client.call("projects.configure", { id, approvalMode: "auto_edit" });
+	await ctx.client.call("sessions.configure", { ref, approvalMode: "auto_edit" });
+	await ctx.ask(ref, `Go\n${call("request_add", { words: "Go" })}\n${start("A", bash("touch made.txt"))}`);
+	const thread = (await until(() => ctx.threads(ref), (t) => t[0]?.side?.state === "needs_you"))[0]!;
+	await pause(600);
+	expect(await ctx.reports(ref)).toEqual([]);
+	expect(ctx.entry(ref).sidePending ?? []).toEqual([]);
+	await ctx.ask(ref, "How is it?");
+	expect(ctx.turns.at(-1)!.system).toMatch(/: A · needs you/);
+	// Allowed, it goes on, in its own copy, and its end is what the coordinator hears.
+	const prompt = ((await ctx.client.call("sessions.open", { ref: thread.ref })) as { state: { prompts: { id: string }[] } }).state.prompts[0]!;
+	await ctx.client.call("sessions.respond", { ref: thread.ref, promptId: prompt.id, response: { decision: "allow" } });
+	const reports = await until(() => ctx.reports(ref), (r) => r.length > 0);
+	expect(reports).toHaveLength(1);
+	expect(reports[0]).toContain("finished");
+	expect(existsSync(join(thread.cwd!, "made.txt"))).toBe(true);
+	expect(existsSync(join(path, "made.txt"))).toBe(false);
+}, 60_000);
+
+test("a thread told the project's own path works in its copy, and is told which it is", async () => {
+	expect(fromItsCopy("Fix /p/app/src/a.ts, then `cd /p/app && node t.mjs`. It's in /p/app.", "/p/app")).toBe("Fix ./src/a.ts, then `cd ./ && node t.mjs`. It's in ./.");
+	expect(fromItsCopy("/p/app-old, /q/p/app, /p/app.zip and /p/app/*", "/p/app/")).toBe("/p/app-old, /q/p/app, /p/app.zip and ./*");
+
+	const ctx = await Ctx.start();
+	const { id, path } = await ctx.project();
+	const ref = await ctx.add(id);
+	await ctx.ask(ref, `Go\n${call("request_add", { words: "Go" })}\n${start("A", bash(`cd ${path} && echo new > made.txt`))}`);
+	const thread = (await until(() => ctx.threads(ref), (t) => t[0]?.side?.state === "done"))[0]!;
+	const told = ctx.turns.find((t) => t.text.includes("You're a thread of this project's coordinator"))!.text;
+	expect(told).toContain(`${thread.cwd}, already on your branch, ${thread.worktree!.branch}`);
+	expect(existsSync(join(thread.cwd!, "made.txt"))).toBe(true);
+	// Told more later, the same.
+	const children = ctx.engine.sessions.children;
+	await children.sideBridge(children["host"].get(ref.id)!).send(thread.ref.id, bash(`touch ${path}/more.txt`));
+	await until(() => existsSync(join(thread.cwd!, "more.txt")), Boolean);
+	expect(existsSync(join(path, "made.txt")) || existsSync(join(path, "more.txt"))).toBe(false);
+}, 60_000);
+
 test("after 20 turns on reports alone it says it paused and isn't woken; your next message clears it. A thread you drive doesn't wake it", async () => {
 	const ctx = await Ctx.start(100);
 	const { id } = await ctx.project();
@@ -391,6 +434,12 @@ test("what you read: tell_user is a message and the rest folds; a turn that told
 	expect(shown([user("u", "hi"), tool("m", "tell_user", { message: "Yes" }), says("b", "Lost", "error")])).toEqual(["user", "Yes", "Lost"]);
 	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), says("b", "It's 3")])).toEqual(["user", "steps", "It's 3"]);
 	expect(shown([user("u", "[Side] “A” (s) finished."), tool("t", "side_read"), says("b", "Nothing new")])).toEqual(["user", "steps", "Nothing new"]);
+	// Only that threads need you, which their cards and Threads say: its words about it fold (2026-12-28).
+	const needs = "[Side] “A” (s) needs the user: it asked them a question there: “Which?”.";
+	expect(shown([user("u", needs), says("b", "Nothing new")])).toEqual(["user", "steps"]);
+	expect(shown([user("u", needs), tool("m", "tell_user", { message: "I'd pick PDF" }), says("b", "ok")])).toEqual(["user", "I'd pick PDF"]);
+	expect(shown([user("u", needs), says("b", "Lost", "error")])).toEqual(["user", "Lost"]);
+	expect(shown([user("u", `${needs}\n\n[Side] “B” (s2) finished.\n\n> Done`), says("b", "B is done")])).toEqual(["user", "B is done"]);
 	// Errors show whatever the turn; an answer that isn't the coordinator's any more reads as it was, with its messages.
 	expect(shown([user("u", "[Side] “A” (s) finished."), says("b", "Lost", "error")])).toEqual(["user", "Lost"]);
 	expect(shown([user("u", "hi"), says("a", "Looking"), tool("t", "read"), says("b", "It's 3")], false)).toEqual(["user", "Looking", "steps", "It's 3"]);

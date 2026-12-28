@@ -187,6 +187,36 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		}
 	});
 
+	// A coordinator's thread told the project's path ran `cd <main> && git checkout -b x` there (2026-12-28).
+	test("from a worktree, the main folder's branch and index can't be changed; its own can, and so can a folder of the main one", () => {
+		const base = realpathSync(mkdtempSync(join(tmpdir(), "pio-tree-")));
+		const main = join(base, "main");
+		const tree = join(base, "tree");
+		const git = (...args: string[]) => spawnSync("git", args, { cwd: main, encoding: "utf8" }).stdout.trim();
+		mkdirSync(join(main, "sub"), { recursive: true });
+		git("init", "-q", "-b", "main");
+		git("config", "user.name", "T");
+		git("config", "user.email", "t@t");
+		writeFileSync(join(main, "sub", "a.txt"), "14\n");
+		git("add", "-A");
+		git("commit", "-qm", "init");
+		git("worktree", "add", "-q", "-b", "side/x", tree);
+		const sh = (cwd: string, command: string) => spawnSync("/bin/sh", ["-c", confine(command, sandboxProfile(cwd), "/bin/sh")], { cwd, encoding: "utf8" });
+		for (const command of [`cd ${main} && git checkout -q -b fix/x`, `git -C ${main} switch -q -c fix/y`, `git -C ${main} symbolic-ref HEAD refs/heads/side/x`, `cd ${main} && git rm -q --cached sub/a.txt`]) {
+			const r = sh(tree, command);
+			expect(r.status, command).not.toBe(0);
+			expect(sandboxHint(r.stderr), `${command}: ${r.stderr}`).toContain("already on its own branch");
+		}
+		expect(git("branch", "--show-current")).toBe("main");
+		expect(git("status", "--short")).toBe("");
+		const own = sh(tree, "echo 30 > sub/a.txt && git add -A && git commit -qm change && git checkout -q -b side/z && git checkout -q side/x");
+		expect(own.status, own.stderr).toBe(0);
+		expect(git("show", "side/x:sub/a.txt")).toBe("30");
+		// The main folder's own conversations, also in a folder of it, switch branches as before.
+		expect(sh(join(main, "sub"), "git checkout -q -b mine").status).toBe(0);
+		expect(git("branch", "--show-current")).toBe("mine");
+	});
+
 	// Re-audit 2026-11-25 (V3): a confined command could plant code that pi, Claude Code or git run later, unconfined.
 	test("the project's agent setup can't be written, created, renamed away or replaced; the rest of the project can", () => {
 		const project = realpathSync(mkdtempSync(join(tmpdir(), "pio-control-")));

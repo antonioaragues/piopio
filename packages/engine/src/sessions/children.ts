@@ -41,6 +41,18 @@ const WAKE_LIMIT = 5;
  */
 const REPORT_WINDOW_MS = 5_000;
 const COORDINATOR_WAKE_LIMIT = 20;
+/**
+ * What a coordinator writes to a thread, with the project's folder said from the thread's own copy: it only knows the
+ * main folder's path, and a thread that reads it there goes to work there (2026-12-28). `/p/app/src/a.ts` is
+ * `./src/a.ts`, and `cd /p/app` is `cd ./`.
+ */
+export function fromItsCopy(text: string, project: string): string {
+	const path = project.replace(/\/+$/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	if (!path) return text;
+	// Not a part of another path: `/q/p/app`, `/p/app-old` and `/p/app.zip` stay as they are.
+	return text.replace(new RegExp(`(?<![\\w./~-])${path}(?![\\w-]|\\.\\w)(/?)`, "g"), "./");
+}
+
 /** How the note Piopio adds to a thread's brief begins; the app hides it from the brief it shows. */
 export const THREAD_NOTE = "(You're a thread of this project's coordinator";
 const COORDINATOR_REPORT_CHARS = 2_000;
@@ -532,7 +544,7 @@ export class Children {
 		const opening = copied
 			? `${brief}\n\n(This is a side conversation that goes on from a copy of “${parent.title}” (${parent.ref.id}): what's above is that conversation so far. It works on its own from here and reports back there.)`
 			: parent.coordinator
-				? `${brief}\n\n${THREAD_NOTE}, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` Commit your work on ${child.worktree.branch}; don't merge it.` : ""} Read that conversation with read_conversation only if you need its background.)`
+				? `${child.worktree ? fromItsCopy(brief, folder) : brief}\n\n${THREAD_NOTE}, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` You work in a copy of the project, ${child.cwd}, already on your branch, ${child.worktree.branch}: use relative paths, run commands there without \`cd\`, and don't create or switch branches. Commit your work on that branch; don't merge it. The project's main folder, ${folder}, is the user's: don't change anything there, whatever the task says.` : ""} Read that conversation with read_conversation only if you need its background.)`
 				: `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
 		if (child.side.state === "queued") child.sideBrief = opening;
 		// A thread you started yourself (a proposal's Start, /side) is a request of yours too, so its next steps can be (§5.3).
@@ -659,8 +671,11 @@ export class Children {
 					let what = "it's waiting for an approval there";
 					if (this.isThread(child)) {
 						const prompt = runtime.snapshot().state.prompts?.[0];
+						// An approval is yours alone, and Threads shows it: a turn of the coordinator's could only say so again
+						// (2026-12-28). Its state in the record says it, whenever it next has a turn.
+						if (prompt?.kind === "approval") continue;
 						const about = prompt?.title.replace(/\s+/g, " ").trim().slice(0, 300);
-						const asks = !prompt || prompt.kind === "approval" ? what : prompt.kind === "plan" ? "it proposed a plan there and waits for their yes" : "it asked them a question there";
+						const asks = !prompt ? what : prompt.kind === "plan" ? "it proposed a plan there and waits for their yes" : "it asked them a question there";
 						what = `${asks}${about ? `: “${about}”` : ""}`;
 					}
 					const note = `[Side] “${child.title}” (${child.ref.id}) needs the user: ${what}.`;
@@ -1161,12 +1176,13 @@ export class Children {
 			send: async (id, message) => {
 				const child = this.ownSide(entry, id);
 				child.sideBy = "parent";
+				const words = entry.coordinator && child.worktree && !child.worktree.finished && child.projectPath ? fromItsCopy(message, child.projectPath) : message;
 				if (child.side!.state === "queued") {
-					child.sideBrief = `${child.sideBrief ?? ""}\n\n${message}`;
+					child.sideBrief = `${child.sideBrief ?? ""}\n\n${words}`;
 					this.host.save();
 					return `Added to ${id}'s brief; it starts when there's room.`;
 				}
-				await this.childSubmit(child, message);
+				await this.childSubmit(child, words);
 				return `Sent to ${id}.`;
 			},
 			read: async (id, from = 0) => {

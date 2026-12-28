@@ -20,13 +20,13 @@ It starts a thread for each piece that stands alone, up to four working at once,
 
 > For the welcome text, keep it under fifty words.
 
-In a project that uses Git, each thread that changes files works in its own copy on its own branch, so they don’t overwrite each other. A thread that only reads may work in the project’s folder, and without Git they all do. In **Read only**, threads change nothing. Threads have the same [permissions](permissions.md) as the coordinator, never wider.
+In a project that uses Git, each thread that changes files works in its own copy on its own branch, so they don’t overwrite each other. The commands Piopio confines, in **Ask** and **Auto-edit**, can’t switch your project’s own folder to another branch from there. A thread that only reads may work in the project’s folder, and without Git they all do. In **Read only**, threads change nothing. Threads have the same [permissions](permissions.md) as the coordinator, never wider.
 
 ## See what needs you
 
 The number on the **Coordinator** row says how many things wait for your answer. The threads aren’t listed in the sidebar. They’re in **Threads**, beside the coordinator’s conversation:
 
-- **Needs you** has their questions and permissions, and you answer right there. A thread that failed or stopped halfway has **Continue**.
+- **Needs you** has their questions and permissions, and you answer right there. The coordinator can’t give a permission for you, so it isn’t told about them. A thread that failed or stopped halfway has **Continue**.
 - **Ready to review** has the finished ones with changes to merge. If Git can’t tell what a thread changed, it’s here too, with **Changes not counted**.
 - **Working** says what each one is doing, and which wait their turn. One whose plan ran out stays here if it goes on with [the next in your list](connect-a-model.md#when-one-runs-out) or waits for its plan, and moves to **Needs you** if it asks first.
 - **Done** has the ones merged, discarded or with nothing to merge.
