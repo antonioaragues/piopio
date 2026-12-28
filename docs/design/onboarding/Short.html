@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · A shorter nest</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --card:#fff; --chip:rgba(0,0,0,.06); --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.08);
+  --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6; --yolk:#ffd75e; --yolkSoft:#fff4cf; --green:#3a8a55; --keep:#eef5ef;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --card:#252524; --chip:rgba(255,255,255,.07); --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.09);
+  --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211; --yolkSoft:#3d3621; --green:#6cc28a; --keep:#233026;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+p, h1, h2, h3, ol, ul { margin:0; padding:0; } ol, ul { list-style:none; }
+main { max-width:1040px; margin:0 auto; padding:24px 20px 60px; }
+[hidden] { display:none !important; }
+
+.bar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.bar button { padding:7px 11px; border-radius:8px; color:var(--fg2); white-space:nowrap; }
+.bar button:hover { background:var(--chip); }
+.bar button[aria-pressed="true"] { background:var(--inv); color:var(--invfg); }
+.bar .sep { width:1px; height:18px; background:var(--line); margin:0 6px; }
+.bar .theme { margin-left:auto; }
+.states { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+.states button { padding:5px 10px; border-radius:8px; font-size:12.5px; color:var(--fg2); }
+.states button:hover { background:var(--chip); }
+.states button[aria-pressed="true"] { background:var(--chip); color:var(--fg); font-weight:500; }
+.about { color:var(--fg2); font-size:14px; margin:12px 2px 14px; min-height:42px; max-width:88ch; }
+.about b { color:var(--fg); font-weight:600; }
+
+/* The flow */
+.flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:14px; }
+.flow .st { padding:5px 10px; border-radius:8px; font-size:12px; background:var(--win); box-shadow:0 0 0 1px var(--line); color:var(--fg2); }
+.flow .st.req { color:var(--fg); font-weight:600; }
+.flow .st.gone { text-decoration:line-through; color:var(--fg3); background:none; box-shadow:0 0 0 1px var(--line) inset; }
+.flow .st.cond { border:1px dashed var(--fg3); box-shadow:none; }
+.flow .st.on { background:var(--inv); color:var(--invfg); box-shadow:none; }
+.flow .arr { color:var(--fg3); font-size:11px; }
+.flow .sum { margin-left:auto; font-size:12px; color:var(--fg2); }
+
+/* The window */
+.window { display:flex; height:600px; background:var(--win); border-radius:12px; overflow:hidden; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,.12); position:relative; }
+.lights { position:absolute; top:14px; left:16px; display:flex; gap:8px; z-index:1; } .lights i { width:12px; height:12px; border-radius:50%; background:var(--chip); box-shadow:inset 0 0 0 .5px var(--line); }
+.left { width:52%; flex:none; padding:56px 44px 22px; display:flex; flex-direction:column; }
+.body { flex:1; display:flex; flex-direction:column; justify-content:center; gap:20px; }
+.big { font-size:44px; font-weight:700; letter-spacing:-1.6px; line-height:1.02; }
+.t { font-size:26px; font-weight:700; letter-spacing:-.6px; line-height:1.12; } .t + p { color:var(--fg2); font-size:14.5px; margin-top:6px; }
+.lead { font-size:16px; color:var(--fg2); line-height:1.5; max-width:400px; }
+.how li { padding:6px 0; } .how b { display:block; font-size:14.5px; } .how span { color:var(--fg2); font-size:13px; }
+.rows .r { display:flex; gap:12px; align-items:baseline; padding:10px 0; border-top:1px solid var(--line); } .rows .r:first-child { border-top:0; }
+.rows .r .ck { width:16px; height:16px; flex:none; border-radius:4px; background:var(--inv); color:var(--invfg); font-size:10px; display:grid; place-items:center; translate:0 3px; }
+.rows .r .ck.off { background:none; box-shadow:inset 0 0 0 1.5px var(--fg3); }
+.rows .r div { flex:1; } .rows .r b { font-weight:600; font-size:14px; } .rows .r small { display:block; color:var(--fg2); font-size:12.5px; } .rows .r em { font-style:normal; color:var(--fg2); font-size:12px; white-space:nowrap; }
+.ways .w { padding:11px 14px; border-radius:12px; box-shadow:0 0 0 1px var(--line); margin-bottom:6px; } .ways .w b { display:block; font-size:14px; } .ways .w span { color:var(--fg2); font-size:12.5px; }
+.ways .w.on { background:var(--yolkSoft); box-shadow:0 0 0 1.5px var(--fg); }
+.trust { background:var(--yolkSoft); border-radius:10px; padding:10px 12px; font-size:12.5px; display:flex; gap:10px; } .trust span { color:var(--fg2); display:block; }
+.notes .n { display:flex; justify-content:space-between; padding:8px 12px; border-radius:8px; background:var(--keep); margin-bottom:5px; font-size:13px; } .notes .n span { color:var(--fg2); font-size:12px; }
+.notes .n.out { background:none; box-shadow:inset 0 0 0 1px var(--line); } .notes .n.out b { text-decoration:line-through; color:var(--fg2); font-weight:400; }
+.notes .n b { font-weight:400; }
+.later { font-size:12.5px; color:var(--fg2); }
+.box { background:var(--card); border-radius:14px; box-shadow:0 0 0 1px var(--line), 0 2px 10px rgba(0,0,0,.04); padding:12px 14px; }
+.box p { font-size:14.5px; } .box .meta { display:flex; justify-content:space-between; margin-top:10px; font-size:12px; color:var(--fg2); } .box .meta span:first-child { background:var(--chip); padding:2px 8px; border-radius:999px; color:var(--fg); }
+.sugg li { padding:6px 10px; border-radius:8px; font-size:13px; } .sugg li span { color:var(--fg2); } .sugg li.on { background:var(--chip); }
+.foot { display:flex; align-items:center; gap:14px; padding-top:14px; }
+.go { background:var(--inv); color:var(--invfg); border-radius:9px; padding:8px 16px; font-weight:600; white-space:nowrap; }
+.lk { color:var(--fg2); white-space:nowrap; } .skip { margin-left:auto; color:var(--fg2); white-space:nowrap; }
+.note { font-size:12px; color:var(--fg2); margin-top:8px; }
+.dots { display:flex; gap:6px; align-items:center; } .dots i { width:6px; height:6px; border-radius:50%; background:var(--line); } .dots i.on { background:var(--fg2); width:16px; border-radius:3px; }
+.foot .dots { margin-left:auto; } .foot .dots + .skip { margin-left:14px; }
+
+/* The nest, simplified: sky, sun, branch, nest, Piopio */
+.right { flex:1; position:relative; overflow:hidden; }
+.sun { position:absolute; width:64px; height:64px; border-radius:50%; background:#f8b84e; right:60px; }
+.cloud { position:absolute; width:90px; height:26px; border-radius:20px; background:rgba(255,255,255,.85); left:40px; top:70px; }
+.branch { position:absolute; left:-20px; right:-20px; bottom:120px; height:10px; background:#9a6b45; border-radius:6px; rotate:-6deg; }
+.nest { position:absolute; left:50%; translate:-50% 0; bottom:112px; width:220px; height:64px; background:#a57348; border-radius:0 0 110px 110px / 0 0 64px 64px; box-shadow:inset 0 6px 0 #8a5c38; }
+.chick { position:absolute; left:50%; translate:-50% 0; bottom:150px; width:120px; height:116px; border-radius:50% 50% 46% 46%; background:var(--yolk); }
+.chick::before, .chick::after { content:""; position:absolute; top:44px; width:10px; height:12px; border-radius:50%; background:#2b2b2b; }
+.chick::before { left:34px; } .chick::after { right:34px; }
+.beak { position:absolute; left:50%; translate:-50% 0; top:62px; width:0; height:0; border-left:8px solid transparent; border-right:8px solid transparent; border-top:10px solid #f08a3c; }
+.cheek { position:absolute; top:62px; width:14px; height:8px; border-radius:50%; background:#f7a0a0; opacity:.7; } .cheek.l { left:18px; } .cheek.r { right:18px; }
+.says { position:absolute; left:28px; top:150px; background:var(--inv); color:var(--invfg); font-size:12px; font-weight:600; padding:5px 10px; border-radius:8px; }
+.item { position:absolute; bottom:158px; width:34px; height:44px; border-radius:5px; }
+@media (max-width:760px) { .left { width:62%; padding:50px 24px 18px; } .big { font-size:34px; } .bar .theme { margin-left:0; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar" role="group" aria-label="Mode">
+    <button data-mode="today" aria-pressed="false">Today · 7 steps</button>
+    <button data-mode="mac" aria-pressed="true">Proposal · a Mac with things</button>
+    <button data-mode="empty" aria-pressed="false">Proposal · an empty Mac</button>
+    <button class="theme" id="theme">Dark</button>
+  </div>
+  <div class="states" id="states" role="group" aria-label="Step"></div>
+  <p class="about" id="about"></p>
+  <div id="flow" class="flow"></div>
+  <div id="stage"></div>
+</main>
+<script>
+const SKIES = ["#fbdfa0", "#f8edcf", "#e0edea", "#d6e9f3", "#cbe4f7"];
+const DARK = ["#3a3022", "#2f2c26", "#24292a", "#20272d", "#1c2430"];
+function nest(i, says, items = []) {
+  const dark = document.documentElement.dataset.theme === "dark";
+  const sky = (dark ? DARK : SKIES)[Math.min(i, 4)];
+  const sunTop = [250, 200, 140, 100, 70][Math.min(i, 4)];
+  const stuff = items.map(([c, l], k) => `<span class="item" style="background:${c};left:calc(50% - ${110 - k * 40}px);rotate:${-12 + k * 9}deg"></span>`).join("");
+  return `<div class="right" style="background:${sky}"><span class="cloud"></span><span class="sun" style="top:${sunTop}px"></span>${says ? `<span class="says">${says}</span>` : ""}
+    <span class="branch"></span>${stuff}<span class="chick"><span class="beak"></span><span class="cheek l"></span><span class="cheek r"></span></span><span class="nest"></span></div>`;
+}
+const dots = (n, at) => `<span class="dots" aria-label="Step ${at + 1} of ${n}">${Array.from({ length: n }, (_, k) => `<i class="${k === at ? "on" : ""}"></i>`).join("")}</span>`;
+function frame(left, right) { return `<div class="window"><div class="lights"><i></i><i></i><i></i></div>${left}${right}</div>`; }
+function leftCol(body, foot) { return `<div class="left"><div class="body">${body}</div><div class="foot">${foot}</div></div>`; }
+
+/* The screens */
+const S = {
+  hello: () => `<p class="big">Pío pío.<br>I’m Piopio.</p>
+    <p class="lead">I live on your Mac and help with what you have there: your files, your code, your apps and the things you keep forgetting.</p>
+    <ul class="how"><li><b>You ask, in your own words</b><span>Type, attach a file, or point me at a folder.</span></li>
+    <li><b>I do the work here, on your Mac</b><span>I read, write, look things up and use your apps.</span></li>
+    <li><b>I check with you first</b><span>Sending or deleting in your apps always waits for your yes.</span></li></ul>`,
+  plans: () => `<div><p class="t">You already pay for a good brain.<br>Let’s use it.</p><p>Each one answered a test message.</p></div>
+    <div class="rows"><div class="r"><span class="ck">✓</span><div><b>Claude Max</b><small>Through Claude Code · no extra cost</small></div><em>answered</em></div>
+    <div class="r"><span class="ck">✓</span><div><b>Ollama</b><small>llama3.2 and qwen2.5, on this Mac</small></div><em>answered</em></div></div>
+    <p class="later" style="text-decoration:underline">Use another account or a key…</p>`,
+  ways: () => `<div><p class="t">First, I need something<br>to think with</p><p>I don’t come with a brain of my own: I use yours. I didn’t find one on this Mac. Which of these sounds like you?</p></div>
+    <div class="ways"><div class="w on"><b>I pay for ChatGPT</b><span>uses your plan · Sign in with your account in the browser, and that’s it.</span></div><div class="w"><b>I pay for Claude</b><span>uses your plan</span></div>
+    <div class="w"><b>I’m starting from zero</b><span>pay for what you use</span></div><div class="w"><b>Nothing may leave my Mac</b><span>free</span></div></div>`,
+  work: () => `<div><p class="t">What are you working on?</p><p>Your folders stay where they are. I only open the ones you choose.</p></div>
+    <div class="rows"><div class="r"><span class="ck">✓</span><div><b>storefront</b></div><em>code · yesterday</em></div>
+    <div class="r"><span class="ck">✓</span><div><b>piano-notes</b></div><em>code · 3 days ago</em></div>
+    <div class="r"><span class="ck off"></span><div><b>client-export</b></div><em>folder · last week</em></div>
+    <div class="r"><span class="ck">✓</span><div><b>Notion</b></div><em>a tool you use in Claude Desktop</em></div></div>
+    <div class="trust"><span class="ck off" style="width:16px;height:16px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--fg3);flex:none"></span><div><b>I know what’s inside, and I trust it</b><span>Claude and Codex only work in folders you trust. You choose how much I ask.</span></div></div>`,
+  know: () => `<div><p class="t">So you don’t have<br>to start over</p><p>Claude Code has notes about you on this Mac. Keep the ones that are true, and I’ll remember them.</p></div>
+    <div class="notes"><div class="n"><b>Likes short answers, in Spanish</b><span>Keep</span></div><div class="n"><b>Uses pnpm, never npm</b><span>Keep</span></div>
+    <div class="n"><b>Asks before every commit</b><span>Keep</span></div><div class="n out"><b>storefront ships on Thursdays</b><span>Leave out</span></div></div>
+    <p class="later">Use Claude or ChatGPT in the browser too? You can bring what they know later, in Settings › Memory.</p>`,
+  start: (project) => `<p class="t">I’m settled in.<br>Where do we start?</p>
+    <div class="box"><p>${project ? "Explain storefront to me: how it’s laid out, how to run it and what looks fragile." : "Help me think something through. Ask me one question at a time, and finish with a draft."}</p><div class="meta"><span>${project ? "storefront" : "Chat"}</span><span>${project ? "Claude Code" : "ChatGPT"}</span></div></div>
+    <ul class="sugg"><li class="${project ? "on" : ""}"><b>${project ? "Explain a project" : "Look at a folder"}</b> <span>· ${project ? "how it’s laid out and what looks fragile" : "you choose it, I tell you what’s in it"}</span></li>
+    <li><b>Sort out some documents</b> <span>· you attach them, I make sense of them</span></li>
+    <li class="${project ? "" : "on"}"><b>Think something through</b> <span>· I ask, you answer, we end with a draft</span></li>
+    <li><b>Brief me every morning</b> <span>· the first one comes right now</span></li></ul>`,
+};
+
+const FLOWS = {
+  today: [["hello", "Hello", "intro"], ["how", "How it works", "intro"], ["want", "What you'd like", "intro"], ["plans", "What I think with", "req"], ["work", "What you're working on", ""], ["know", "What others know", ""], ["start", "Where to start", "req"]],
+  mac: [["hello", "Hello + how it works", "intro"], ["plans", "What I think with", "req"], ["work", "Your folders · if found", "cond"], ["know", "Claude Code's notes · if found", "cond"], ["start", "Where to start", "req"]],
+  empty: [["hello", "Hello + how it works", "intro"], ["ways", "Something to think with", "req"], ["start", "Where to start", "req"]],
+};
+
+const STEPS = {
+  today: [["flow", "The seven", "Three steps introduce before anything happens: Hello, How it works (three lines you click through one by one) and What you’d like a hand with, which only reorders the last step’s suggestions. Then the plans, the only one you can't start without; your folders; what other assistants know; and where to start. The skip link changes meaning on the way: Skip the introduction, then Not now, then Just look around."]],
+  mac: [["hello", "1 · Hello", "Hello and How it works are one step: the three lines sit under the welcome, read at a glance, nothing to click through. No skip here: the next step is the one you need anyway. The dots count only the steps this Mac will show."],
+        ["plans", "2 · Plans", "As today: what it found, each tested with a real message. Not now leaves it for later, and Home's notice says so."],
+        ["work", "3 · Folders", "Only when the scan found folders, projects or tools from other apps. With none, it's left out: the last step's Look at a folder does that job."],
+        ["know", "4 · Notes", "Only when Claude Code has notes about you. Asking Claude or ChatGPT in the browser (copy a question, paste the answer) moves to Settings › Memory: it's a lot for a first run, and it's still a line away."],
+        ["start", "5 · Start", "The four suggestions, all of them: picking one is what the old What you’d like step asked. The first is the one this Mac suits best (a project found: Explain a project)."]],
+  empty: [["hello", "1 · Hello", "The same welcome."],
+          ["ways", "2 · A brain", "Nothing found: the four ways, as today."],
+          ["start", "3 · Start", "No folders, no notes: straight to where to start, with Look at a folder for a folder you have and Think something through selected."]],
+};
+
+const ui = { mode: "mac", step: "hello" };
+function render() {
+  document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === ui.mode));
+  const list = STEPS[ui.mode];
+  if (!list.some((s) => s[0] === ui.step)) ui.step = list[0][0];
+  const states = document.getElementById("states");
+  states.innerHTML = list.length > 1 ? list.map(([id, label]) => `<button data-step="${id}" aria-pressed="${id === ui.step}">${label}</button>`).join("") : "";
+  states.hidden = list.length < 2;
+  document.getElementById("about").innerHTML = list.find((s) => s[0] === ui.step)[2];
+  const flow = FLOWS[ui.mode];
+  document.getElementById("flow").innerHTML = flow.map(([id, label, kind], k) => `${k ? '<span class="arr">→</span>' : ""}<span class="st ${kind === "req" ? "req" : ""} ${kind === "cond" ? "cond" : ""} ${ui.mode !== "today" && id === ui.step ? "on" : ""}">${label}</span>`).join("") +
+    `<span class="sum">${ui.mode === "today" ? "7 steps for everyone" : ui.mode === "mac" ? "3 to 5 steps: dashed ones only when there's something to show" : "3 steps"}</span>`;
+  const stage = document.getElementById("stage");
+  if (ui.mode === "today") { stage.innerHTML = `<img src="nido/steps.png" alt="The six screens of today's nest besides the plans: Hello, How it works, What would you like a hand with, What are you working on, So you don't have to start over, Where do we start" style="width:100%;border-radius:12px;box-shadow:0 0 0 1px var(--line)">`; return; }
+  const ids = flow.map((f) => f[0]);
+  const at = ids.indexOf(ui.step), n = ids.length;
+  const d = dots(n, at);
+  const back = at > 0 ? `<button class="lk">Back</button>` : "";
+  const feet = {
+    hello: `<button class="go">Nice to meet you</button>${d}`,
+    plans: `<button class="go">Think with these</button>${back}${d}<button class="skip">Not now</button>`,
+    ways: `<button class="go">Sign in with ChatGPT</button>${back}${d}<button class="skip">Not now</button>`,
+    work: `<button class="go">Bring these</button>${back}${d}<button class="skip">Not now</button>`,
+    know: `<button class="go">Remember 3</button>${back}${d}<button class="skip">Not now</button>`,
+    start: `<button class="go">Start</button>${back}${d}<button class="skip">Just look around</button>`,
+  };
+  const body = ui.step === "start" ? S.start(ui.mode === "mac") : S[ui.step]();
+  const says = { hello: "", plans: "", ways: "Plenty of room in here.", work: "", know: "I’m all ears.", start: "Pío!" }[ui.step];
+  const items = ui.mode === "mac" ? [["#d9673f", ""], ["#3d6fc2", ""], ["#8bb174", ""]].slice(0, Math.max(0, at - 1)) : [];
+  stage.innerHTML = frame(leftCol(body, feet[ui.step]), nest(at * (4 / Math.max(1, n - 1)), says, items)) +
+    `<p class="note">The nest on the right is a sketch: the app keeps its own drawing, its sky and what drops into it.</p>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.mode) { ui.mode = b.dataset.mode; render(); }
+  else if (b.dataset.step) { ui.step = b.dataset.step; render(); }
+  else if (b.id === "theme") { const dark = document.documentElement.dataset.theme !== "dark"; document.documentElement.dataset.theme = dark ? "dark" : ""; b.textContent = dark ? "Light" : "Dark"; render(); }
+});
+render();
+</script>
+</body>
+</html>

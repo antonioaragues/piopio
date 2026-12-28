@@ -148,3 +148,71 @@ struct ToolChoiceRow: View {
         Task { await thread.setToolsOff(next.sorted()) }
     }
 }
+
+/// Connect an app…, beside a conversation (docs/design/connectors, FromChat): the apps not connected yet, each with
+/// Connect, the same sign-in as Settings › Connectors with the safe defaults. The row follows it; the rest of an app's
+/// setup (permissions, MCP servers) stays a link away in Settings.
+struct ConnectAppPicker: View {
+    let engine: EngineController
+    /// The sign-in this picker's block started, while it's open.
+    let login: ConnectorLogin?
+    let connect: (ConnectorInfo) -> Void
+    let cancel: () -> Void
+    /// GitHub connects with its sign-in for Build: without one, its page in Settings has the ways to sign in.
+    @State private var gitHub: GitHubStatus?
+
+    var body: some View {
+        let apps = engine.connectors.filter { $0.accounts.isEmpty }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Connect an app").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                .padding(.horizontal, 6).padding(.bottom, 4)
+            if apps.isEmpty {
+                Text("Every app is connected.").font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(6)
+            }
+            ForEach(apps) { row($0) }
+            Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.top, 6)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Reading runs on its own; changes ask you first.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    .fixedSize(horizontal: false, vertical: true)
+                SummaryLink("More in Settings…") { openSettings(.connectors) }
+            }
+            .padding(.horizontal, 6).padding(.top, 8)
+        }
+        .padding(10)
+        .frame(width: 320)
+        .task { gitHub = await engine.gitHubStatus() }
+    }
+
+    private func row(_ c: ConnectorInfo) -> some View {
+        let mine = login?.connector.id == c.id ? login : nil
+        let waiting = mine.map { !$0.finished } ?? false
+        let failed = mine?.finished == true ? mine?.error : nil
+        return HStack(spacing: 9) {
+            Image(systemName: ConnectorTile.symbol(c.id)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(c.name).font(.system(size: 13))
+                Group {
+                    if let failed { Text(failed).foregroundStyle(Color.dsAmber).help(failed) }
+                    else if waiting { Text(mine?.progress ?? "Finish signing in in your browser") }
+                    else { Text(ConnectorCatalog.tagline(c.id)) }
+                }
+                .font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if waiting {
+                ProgressView().controlSize(.small)
+                Button("Cancel", action: cancel).buttonStyle(PillStyle(compact: true))
+            } else if c.id == "github", gitHub?.connected != true {
+                Button("Sign In…") { openSettings(.connectors, .gitHub) }.buttonStyle(PillStyle(compact: true))
+                    .help("GitHub connects with your sign-in: Settings has the ways to sign in")
+            } else if !c.ready {
+                Button("Settings…") { openSettings(.connectors) }.buttonStyle(PillStyle(compact: true))
+                    .help("Sign-in for \(c.name) isn't available in this build yet")
+            } else {
+                Button(failed != nil ? "Try Again" : "Connect") { connect(c) }.buttonStyle(PillStyle(compact: true))
+                    .accessibilityLabel("Connect \(c.name)")
+            }
+        }
+        .padding(.horizontal, 6).frame(minHeight: 38)
+    }
+}

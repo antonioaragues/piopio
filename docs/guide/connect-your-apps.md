@@ -6,6 +6,8 @@ Connect the apps you already use, so Piopio can look things up and act in them. 
 
 Go to **Settings** › **Connectors** and press **Connect** beside the app. Your browser opens so you can sign in; when you’re done, the app moves up to **Connected** with a line on what it can do. You can connect Google Calendar, Gmail, Google Drive, Outlook, GitHub, Linear, Notion, Jira & Confluence and Sentry.
 
+You can also connect one without leaving a conversation: in its **Summary** column, open **Tools** and press **Connect an app…**. Once you’ve signed in, the app is on for that conversation and every other.
+
 After one Google app, Piopio offers the next one you haven’t connected, to sign in with the same Google account.
 
 If you’re signed in to GitHub with the GitHub CLI, **Connect** is all it takes. If not, GitHub’s page opens with a code to enter in your browser. One sign-in covers Build, conversations and agents; to keep GitHub out of conversations, open it and turn off **Conversations**.

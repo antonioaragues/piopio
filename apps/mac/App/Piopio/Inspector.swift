@@ -284,6 +284,15 @@ struct ToolsBlock: View {
     @State private var servers: [McpServerInfo] = []
     /// PIOPIO_DEMO_TOOLS_OPEN=1: captures open with Tools unfolded.
     @State private var open = ProcessInfo.processInfo.environment["PIOPIO_DEMO_TOOLS_OPEN"] == "1"
+    /// Connect an app… (docs/design/connectors, FromChat): the apps not connected yet. PIOPIO_DEMO_CONNECT_APP=1 opens it.
+    @State private var picking = ProcessInfo.processInfo.environment["PIOPIO_DEMO_CONNECT_APP"] == "1"
+    /// The sign-in Connect started here; its row, and the + row, follow it.
+    @State private var connecting: ConnectorLogin?
+    /// The app just connected ("connector:<id>"): highlighted for a moment in the list.
+    @State private var added: String?
+
+    /// This block's sign-in, while it's the one open.
+    private var signingIn: ConnectorLogin? { connecting.flatMap { engine.connectorLogin === $0 ? $0 : nil } }
 
     var body: some View {
         let choices = ToolChoices.compute(engine: engine, ref: summary.ref, servers: servers)
@@ -301,8 +310,9 @@ struct ToolsBlock: View {
                     Text("Tools").font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 8)
                     Text("None ·").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                    SummaryLink("Connect…") { openSettings(.connectors) }
-                        .help("Connect apps and MCP servers in Settings")
+                    SummaryLink("Connect…") { picking = true }
+                        .help("Connect an app for this and every conversation")
+                        .popover(isPresented: $picking, arrowEdge: .leading) { picker }
                 }
             } else {
                 // Folded, the head says what needs you; open, each row does.
@@ -316,6 +326,67 @@ struct ToolsBlock: View {
         .task(id: summary.ref.id) {
             servers = await ToolChoices.load(engine: engine, cwd: summary.ref.kind == .build ? summary.cwd : nil)
         }
+        .onChange(of: connecting?.finished) { _, finished in
+            guard finished == true, let login = connecting, login.error == nil else { return }
+            Task { await connected(login) }
+        }
+    }
+
+    private var picker: some View {
+        ConnectAppPicker(engine: engine, login: signingIn, connect: connect, cancel: cancel)
+    }
+
+    /// Connect, in the picker: straight to the app's sign-in with the safe defaults, as Settings › Connectors does.
+    private func connect(_ c: ConnectorInfo) {
+        Task {
+            // Another app's sign-in may still be open; starting this one ends it.
+            await engine.cancelConnectorLogin()
+            await engine.connect(c, inline: true)
+            connecting = engine.connectorLogin
+        }
+    }
+
+    private func cancel() {
+        connecting = nil
+        Task { await engine.cancelConnectorLogin() }
+    }
+
+    /// Signed in: the app comes into the list, on, highlighted for a moment.
+    private func connected(_ login: ConnectorLogin) async {
+        await engine.loadConnectors()
+        if engine.connectorLogin === login { await engine.cancelConnectorLogin() }
+        connecting = nil
+        picking = false
+        open = true
+        withAnimation(.easeOut(duration: 0.2)) { added = "connector:\(login.connector.id)" }
+        try? await Task.sleep(for: .seconds(2))
+        withAnimation(.easeOut(duration: 0.6)) { added = nil }
+    }
+
+    /// The list's last row (option A): a + where the others have their glyph, so it reads as one more of the list. While
+    /// a sign-in it started is open and the picker is closed, it says so, with Cancel.
+    private var connectRow: some View {
+        let waiting = signingIn.map { !$0.finished } ?? false
+        return HStack(spacing: 9) {
+            Button { picking = true } label: {
+                HStack(spacing: 9) {
+                    if waiting {
+                        ProgressView().controlSize(.mini).frame(width: 18)
+                    } else {
+                        Image(systemName: "plus").font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 18)
+                    }
+                    Text(waiting ? "Finish signing in to \(signingIn?.connector.name ?? "it")…" : "Connect an app…")
+                        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    Spacer(minLength: 4)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Connect an app for this and every conversation")
+            .popover(isPresented: $picking, arrowEdge: .leading) { picker }
+            if waiting { Button("Cancel") { cancel() }.buttonStyle(PillStyle(kind: .outline, compact: true)) }
+        }
+        .frame(height: 30)
     }
 
     private func list(switchable: [ToolChoice], unavailable: [ToolChoice], off: Set<String>) -> some View {
@@ -337,17 +408,25 @@ struct ToolsBlock: View {
             }
             if !apps.isEmpty {
                 if headed { BlockSubheading("Apps") }
-                ForEach(apps) { ToolChoiceRow(engine: engine, choice: $0, off: off, thread: thread) }
+                ForEach(apps) { choice in
+                    ToolChoiceRow(engine: engine, choice: choice, off: off, thread: thread)
+                        .padding(.horizontal, 6)
+                        .background(added == choice.id ? Color.dsAccentSoft : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .padding(.horizontal, -6)
+                }
             }
             if !mcp.isEmpty {
                 if headed { BlockSubheading("MCP servers") }
                 ForEach(mcp) { ToolChoiceRow(engine: engine, choice: $0, off: off, thread: thread) }
             }
+            connectRow
+            // Apart from the list, under a hairline: what the switches mean, and where everything else is.
+            Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.top, 8)
             HStack(spacing: 6) {
                 Text("For this \(summary.ref.kind == .build ? "session" : "chat") only.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 SummaryLink("Settings…") { openSettings(.connectors) }
             }
-            .padding(.top, 10)
+            .padding(.top, 8)
             if !unavailable.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(Self.offInSettings(unavailable, chatMcpOff: web && !(engine.settings?.chat.mcp ?? false)))

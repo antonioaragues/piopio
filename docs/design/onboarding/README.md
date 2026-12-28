@@ -1,5 +1,9 @@
 # Onboarding
 
+**2026-12-28 · a shorter nest, proposed and set aside.** [Short.html](Short.html) draws the nest in three to five steps:
+Hello with How it works, the plans, the folders and Claude Code's notes only when the scan found some, and the start
+with all four suggestions in place of What you'd like. The user chose to leave the onboarding as it is for now.
+
 **2026-12-23 · El nido chosen.** After ten days of changes the first run no longer matched the app. Three ways to fix
 it (A, B, C) didn't convince the user, who asked for something progressive and beautiful that says what Piopio is, asks
 what you want, and reuses what you have. The fourth, **El nido**, was approved with its cases for an empty Mac.
