@@ -1162,7 +1162,8 @@ private struct TargetPillBody: View {
             .font(.system(size: 13))
             .foregroundStyle(Color.dsFg)
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(hovering || configuration.isPressed ? Color.dsChip : .clear)
+            // Said as a rectangle: left to itself, macOS rounds a button's background on both sides. The pill clips the outer one.
+            .background(hovering || configuration.isPressed ? Color.dsChip : .clear, in: Rectangle())
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
     }
