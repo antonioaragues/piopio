@@ -2,46 +2,50 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// Issues from Linear (docs/spec/56 SF32, SF34): which issues come in, and what's written there as the job goes: nothing
+/// Issues from Linear or Jira (docs/spec/56 SF32, SF34): which issues come in, and what's written there as the job goes: nothing
 /// unless you turn it on. Done keeps it in Setup; Save there makes it count.
-struct FactoryLinearSheet: View {
+struct FactoryTrackerSheet: View {
     let engine: EngineController
     let factory: Factory
-    let source: FactoryLinear?
-    let done: (FactoryLinear?) -> Void
-    @State private var draft = LinearDraft()
+    let tracker: FactoryTracker
+    let source: FactoryTrackerSource?
+    let done: (FactoryTrackerSource?) -> Void
+    @State private var draft = TrackerDraft()
     @State private var choices: FactoriesTrackerResult?
     @State private var reading = false
-    @State private var previewing: FactoryLinear?
+    @State private var previewing: FactoryTrackerSource?
     @State private var error: String?
+
+    private var place: String { FactoryIssues.place(tracker) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Issues from Linear").font(.system(size: 15, weight: .semibold))
+                Text("Issues from \(place)").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 if let choices { Text(choices.workspace).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
             }
             if let c = choices {
                 VStack(spacing: 0) {
-                    row("Team") { menu($draft.team, c.teams.map { ($0.id, $0.name) }, label: "Team") }
+                    row(tracker == .jira ? "Project" : "Team") { menu($draft.team, c.teams.map { ($0.id, $0.name) }, label: tracker == .jira ? "Project" : "Team") }
                     Divider()
-                    row("Label") { menu($draft.label, any: "Any", labels(c), label: "Label") }
+                    row("Label") {
+                        // Jira doesn't list its labels, so it's typed.
+                        if tracker == .jira { field($draft.label, "Label", width: 140) } else { menu($draft.label, any: "Any", labels(c), label: "Label") }
+                    }
                     Divider()
                     row("State") { menu($draft.state, any: "Any open", c.states.filter { !["completed", "canceled", "duplicate"].contains($0.type) }.map { ($0.id, $0.name) }, label: "State") }
                     Divider()
                     row("Assigned to") { menu($draft.assignee, any: "Anyone", c.people.map { ($0.id, $0.name) }, label: "Assigned to") }
-                    Divider()
-                    row("Leave out estimates over", note: "too big for one job") {
-                        TextField("", text: $draft.estimate, prompt: Text("Any").foregroundStyle(Color.dsFg3)).textFieldStyle(.plain).font(.system(size: 13)).multilineTextAlignment(.trailing)
-                            .padding(.horizontal, 8).frame(width: 56, height: 26)
-                            .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                            .accessibilityLabel("Leave out estimates over")
+                    // A project without story points has nothing to compare; one that was set can still be cleared.
+                    if c.estimates != false || !draft.estimate.isEmpty {
+                        Divider()
+                        row("Leave out estimates over", note: c.estimates == false ? "this project has no story points: clear it" : "too big for one job") { field($draft.estimate, "Leave out estimates over", width: 56) }
                     }
                 }
                 .settingsRows()
                 VStack(spacing: 0) {
-                    row("Move the issue as the job goes", note: "Never backwards, and never what Linear already moved") { toggle($draft.moves, "Move the issue as the job goes") }
+                    row("Move the issue as the job goes", note: "Never backwards, and never what \(place) already moved") { toggle($draft.moves, "Move the issue as the job goes") }
                     if draft.moves {
                         let states = c.states.filter { !["canceled", "duplicate"].contains($0.type) }.map { ($0.id, $0.name) }
                         Divider()
@@ -57,12 +61,12 @@ struct FactoryLinearSheet: View {
                 .settingsRows()
                 if !c.canWrite, draft.moves || draft.comment {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("Creating and changing issues is off for Linear in Settings.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
+                        Text("Creating and changing issues is off for \(place) in Settings.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
                         Button("Connectors…") { openSettings(.connectors) }.buttonStyle(.link).font(.system(size: 12))
                     }
                 }
             } else if error == nil {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading Linear…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }.frame(maxWidth: .infinity, minHeight: 120)
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading \(place)…").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }.frame(maxWidth: .infinity, minHeight: 120)
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             HStack {
@@ -76,11 +80,11 @@ struct FactoryLinearSheet: View {
         .padding(20)
         .frame(width: 520)
         .task {
-            draft = source.map(LinearDraft.init) ?? LinearDraft()
+            draft = source.map(TrackerDraft.init) ?? TrackerDraft()
             await read()
         }
         .onChange(of: draft.team) { old, _ in if !old.isEmpty, choices != nil { Task { await read() } } }
-        .sheet(item: $previewing) { s in FactoryPreviewSheet(engine: engine, factory: factory, source: .linear(s)) { previewing = nil } }
+        .sheet(item: $previewing) { s in FactoryPreviewSheet(engine: engine, factory: factory, source: .tracker(tracker, s)) { previewing = nil } }
     }
 
     /// The team's labels, with the one it has even when it isn't there any more.
@@ -88,9 +92,9 @@ struct FactoryLinearSheet: View {
         (draft.label.isEmpty || c.labels.contains(draft.label) ? c.labels : [draft.label] + c.labels).map { ($0, $0) }
     }
 
-    private func take(_ go: (FactoryLinear) -> Void) {
+    private func take(_ go: (FactoryTrackerSource) -> Void) {
         guard let choices else { return }
-        switch draft.source(choices, account: source?.account) {
+        switch draft.source(choices, account: source?.account, tracker: tracker) {
         case .success(let s): error = nil; go(s)
         case .failure(let p): error = p.text
         }
@@ -100,13 +104,13 @@ struct FactoryLinearSheet: View {
         reading = true
         defer { reading = false }
         do {
-            var c = try await engine.linearChoices(team: draft.team.isEmpty ? nil : draft.team, account: source?.account)
+            var c = try await engine.trackerChoices(tracker, team: draft.team.isEmpty ? nil : draft.team, account: source?.account)
             if !c.teams.contains(where: { $0.id == draft.team }), let first = c.teams.first {
                 draft.team = first.id
-                c = try await engine.linearChoices(team: first.id, account: source?.account)
+                c = try await engine.trackerChoices(tracker, team: first.id, account: source?.account)
             }
             guard !Task.isCancelled else { return }
-            if source == nil, draft.label.isEmpty, c.labels.contains("factory") { draft.label = "factory" }
+            if source == nil, draft.label.isEmpty, choices == nil, tracker == .jira || c.labels.contains("factory") { draft.label = "factory" }
             draft.suggest(c)
             choices = c
             error = nil
@@ -127,6 +131,13 @@ struct FactoryLinearSheet: View {
         .padding(.leading, inset ? 30 : 16).padding(.trailing, 16).padding(.vertical, 9)
     }
 
+    private func field(_ text: Binding<String>, _ label: String, width: CGFloat) -> some View {
+        TextField("", text: text, prompt: Text("Any").foregroundStyle(Color.dsFg3)).textFieldStyle(.plain).font(.system(size: 13)).multilineTextAlignment(.trailing)
+            .padding(.horizontal, 8).frame(width: width, height: 26)
+            .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .accessibilityLabel(label)
+    }
+
     private func toggle(_ on: Binding<Bool>, _ label: String) -> some View {
         Toggle("", isOn: on).toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel(label)
     }
@@ -140,6 +151,6 @@ struct FactoryLinearSheet: View {
     }
 }
 
-extension FactoryLinear: @retroactive Identifiable {
+extension FactoryTrackerSource: @retroactive Identifiable {
     public var id: String { row }
 }

@@ -6,6 +6,8 @@ Connect the apps you already use, so Piopio can look things up and act in them. 
 
 Go to **Settings** › **Connectors**, press **Connect** beside the app and sign in through your browser. You can connect Google Calendar, Gmail, Google Drive, Outlook, GitHub, Linear, Notion, Jira & Confluence and Sentry.
 
+If **Jira & Confluence** asks you to sign in again after an update, do it once: Atlassian moved to a new server that doesn’t take earlier sign-ins.
+
 Then ask as usual:
 
 > Find the last email from the landlord and draft an answer accepting the date.

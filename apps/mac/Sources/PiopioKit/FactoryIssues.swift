@@ -1,24 +1,46 @@
 import Foundation
 
-/// What an issue is called, whichever place it comes from (docs/spec/56 SF31): "#412" on GitHub, "ENG-123" in Linear.
+/// What an issue is called, whichever place it comes from (docs/spec/56 SF31): "#412" on GitHub, "ENG-123" in Linear or Jira.
 /// `ref` is which one it is among all of a factory's, as the engine's `refs` take it.
 public enum FactoryIssues {
+    /// Where issues come from besides GitHub, in the order they're shown.
+    public static let trackers: [FactoryTracker] = [.linear, .jira]
+
+    /// The app whose sign-in reads it, among the connectors: Jira's is Atlassian's.
+    public static func connector(_ tracker: FactoryTracker) -> String { tracker == .jira ? "atlassian" : "linear" }
+
     public static func name(_ number: Int, _ key: String?) -> String { key ?? "#\(number)" }
 
     static func ref(_ tracker: FactoryTracker?, _ number: Int, _ key: String?) -> String {
         tracker.map { "\($0.rawValue):\(name(number, key))" } ?? "#\(number)"
     }
 
-    /// "GitHub", "Linear".
+    /// "GitHub", "Linear", "Jira".
     public static func place(_ tracker: FactoryTracker?) -> String {
         switch tracker {
         case .linear: "Linear"
+        case .jira: "Jira"
         case nil: "GitHub"
         }
     }
 
+    /// "in Linear", "on GitHub".
+    public static func at(_ tracker: FactoryTracker?) -> String { "\(tracker == nil ? "on" : "in") \(place(tracker))" }
+
+    /// Whose people are yours there (SF33): "your workspace".
+    public static func home(_ tracker: FactoryTracker?) -> String {
+        switch tracker {
+        case .linear: "your workspace"
+        case .jira: "your Jira site"
+        case nil: "the repository"
+        }
+    }
+
+    /// What a source narrows down: Linear's teams, Jira's projects.
+    public static func team(_ tracker: FactoryTracker) -> String { tracker == .jira ? "project" : "team" }
+
     /// "Open on GitHub", "Open in Linear".
-    public static func open(_ tracker: FactoryTracker?) -> String { "Open \(tracker == nil ? "on" : "in") \(place(tracker))" }
+    public static func open(_ tracker: FactoryTracker?) -> String { "Open \(at(tracker))" }
 
     /// Refs as the engine takes them: GitHub's by number, a tracker's as they are.
     public static func split(_ refs: some Sequence<String>) -> (numbers: [Int], refs: [String]) {
@@ -26,10 +48,10 @@ public enum FactoryIssues {
         return (all.compactMap { $0.hasPrefix("#") ? Int($0.dropFirst()) : nil }.sorted(), all.filter { !$0.hasPrefix("#") })
     }
 
-    /// Linear's own words for a priority; nothing for none.
-    public static func priority(_ p: Int?) -> String? {
+    /// The tracker's own words for a priority; nothing for none.
+    public static func priority(_ p: Int?, _ tracker: FactoryTracker? = .linear) -> String? {
         switch p {
-        case 1: "Urgent"
+        case 1: tracker == .jira ? "Highest" : "Urgent"
         case 2: "High"
         case 3: "Medium"
         case 4: "Low"
@@ -51,8 +73,7 @@ public extension FactoryMatch {
 }
 public extension FactoryTrial {
     var name: String? { issue.map { FactoryIssues.name($0, key) } }
-    /// GitHub's, or Linear's when it has a key: the only tracker there is.
-    var ref: String? { issue.map { FactoryIssues.ref(key == nil ? nil : .linear, $0, key) } }
+    var ref: String? { issue.map { FactoryIssues.ref(tracker, $0, key) } }
 }
 public extension Factory.Last {
     var name: String { issue.map { FactoryIssues.name($0, key) } ?? "“\(title)”" }
@@ -67,9 +88,16 @@ public extension FactoriesActivateResult.Left {
     var name: String { FactoryIssues.name(number, key) }
 }
 
-public extension FactoryLinear {
+public extension Factory {
+    /// The source it has in a tracker, as it's sent back to change it.
+    func source(_ tracker: FactoryTracker) -> FactoryTrackerSource? {
+        (tracker == .jira ? sources?.jira : sources?.linear).map(FactoryTrackerSource.init)
+    }
+}
+
+public extension FactoryTrackerSource {
     /// The source a factory has, as it's sent back to change it.
-    init(_ s: Factory.Sources.Linear) {
+    init(_ s: FactoryTrackerOn) {
         self.init(
             account: s.account, team: .init(id: s.team.id, name: s.team.name), label: s.label,
             state: s.state.map { .init(id: $0.id, name: $0.name) }, assignee: s.assignee.map { .init(id: $0.id, name: $0.name) }, maxEstimate: s.maxEstimate,
@@ -97,8 +125,8 @@ public extension FactoryLinear {
     }
 }
 
-/// The “Issues from Linear” sheet as you fill it in: ids for its menus, "" for Any.
-public struct LinearDraft: Equatable, Sendable {
+/// The “Issues from Linear” and “Issues from Jira” sheets as you fill it in: ids for its menus, "" for Any.
+public struct TrackerDraft: Equatable, Sendable {
     public var team = ""
     public var label = ""
     public var state = ""
@@ -112,7 +140,7 @@ public struct LinearDraft: Equatable, Sendable {
 
     public init() {}
 
-    public init(_ s: FactoryLinear) {
+    public init(_ s: FactoryTrackerSource) {
         team = s.team.id
         label = s.label ?? ""
         state = s.state?.id ?? ""
@@ -138,23 +166,23 @@ public struct LinearDraft: Equatable, Sendable {
     }
 
     /// The source to save, or what's missing in words.
-    public func source(_ c: FactoriesTrackerResult, account: String?) -> Result<FactoryLinear, Problem> {
-        guard let t = c.teams.first(where: { $0.id == team }) else { return .failure(Problem("Pick a team.")) }
+    public func source(_ c: FactoriesTrackerResult, account: String?, tracker: FactoryTracker = .linear) -> Result<FactoryTrackerSource, Problem> {
+        guard let t = c.teams.first(where: { $0.id == team }) else { return .failure(Problem("Pick a \(FactoryIssues.team(tracker)).")) }
         let label = label.trimmingCharacters(in: .whitespaces)
         let state = c.states.first { $0.id == state }
         let person = c.people.first { $0.id == assignee }
-        if label.isEmpty, state == nil, person == nil { return .failure(Problem("Pick a label, a state or a person: without one it would take every issue of the team.")) }
+        if label.isEmpty, state == nil, person == nil { return .failure(Problem("Pick a label, a state or a person: without one it would take every issue of the \(FactoryIssues.team(tracker)).")) }
         let size = estimate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         let most = Double(size)
         if !size.isEmpty, most == nil || most! <= 0 { return .failure(Problem("The largest estimate is a number above 0.")) }
         func at(_ id: String) -> FactoriesTrackerResult.State? { c.states.first { $0.id == id } }
-        var move: FactoryLinear.Move?
+        var move: FactoryTrackerSource.Move?
         if moves {
-            let m = FactoryLinear.Move(started: at(started).map { .init(id: $0.id, name: $0.name) }, review: at(review).map { .init(id: $0.id, name: $0.name) }, done: at(done).map { .init(id: $0.id, name: $0.name) })
+            let m = FactoryTrackerSource.Move(started: at(started).map { .init(id: $0.id, name: $0.name) }, review: at(review).map { .init(id: $0.id, name: $0.name) }, done: at(done).map { .init(id: $0.id, name: $0.name) })
             if m.started == nil, m.review == nil, m.done == nil { return .failure(Problem("Pick a state to move it to, or turn that off.")) }
             move = m
         }
-        return .success(FactoryLinear(account: account, team: .init(id: t.id, name: t.name), label: label.isEmpty ? nil : label, state: state.map { .init(id: $0.id, name: $0.name) }, assignee: person.map { .init(id: $0.id, name: $0.name) }, maxEstimate: most, move: move, comment: comment ? true : nil))
+        return .success(FactoryTrackerSource(account: account, team: .init(id: t.id, name: t.name), label: label.isEmpty ? nil : label, state: state.map { .init(id: $0.id, name: $0.name) }, assignee: person.map { .init(id: $0.id, name: $0.name) }, maxEstimate: most, move: move, comment: comment ? true : nil))
     }
 
     public struct Problem: Error, Equatable, Sendable {

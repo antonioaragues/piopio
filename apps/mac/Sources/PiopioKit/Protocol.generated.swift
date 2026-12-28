@@ -3618,8 +3618,9 @@ public struct FactoriesPreviewParams: Codable, Sendable, Hashable, Identifiable 
     public var id: String
     public var label: String?
     public var sample: String?
-    public var linear: FactoryLinear?
-    public init(id: String, label: String? = nil, sample: String? = nil, linear: FactoryLinear? = nil) { self.id = id; self.label = label; self.sample = sample; self.linear = linear }
+    public var linear: FactoryTrackerSource?
+    public var jira: FactoryTrackerSource?
+    public init(id: String, label: String? = nil, sample: String? = nil, linear: FactoryTrackerSource? = nil, jira: FactoryTrackerSource? = nil) { self.id = id; self.label = label; self.sample = sample; self.linear = linear; self.jira = jira }
 }
 
 /// The result of `factories.preview`.
@@ -3792,7 +3793,8 @@ public struct FactoriesTrackerResult: Codable, Sendable, Hashable {
     public var states: [State]
     public var labels: [String]
     public var people: [People]
-    public init(workspace: String, canWrite: Bool, teams: [Team], states: [State], labels: [String], people: [People]) { self.workspace = workspace; self.canWrite = canWrite; self.teams = teams; self.states = states; self.labels = labels; self.people = people }
+    public var estimates: Bool?
+    public init(workspace: String, canWrite: Bool, teams: [Team], states: [State], labels: [String], people: [People], estimates: Bool? = nil) { self.workspace = workspace; self.canWrite = canWrite; self.teams = teams; self.states = states; self.labels = labels; self.people = people; self.estimates = estimates }
 }
 
 /// The params of `factories.trial.changed`.
@@ -3870,9 +3872,10 @@ public struct FactoriesUpdateParams: Codable, Sendable, Hashable, Identifiable {
     public var keepAwake: Bool?
     public var look: FactoryLookAt?
     public var github: Nullable<Github>?
-    public var linear: Nullable<FactoryLinear>?
+    public var linear: Nullable<FactoryTrackerSource>?
+    public var jira: Nullable<FactoryTrackerSource>?
     public var instructions: Instructions?
-    public init(id: String, name: String? = nil, limits: Limits? = nil, bind: [Bind]? = nil, keepAwake: Bool? = nil, look: FactoryLookAt? = nil, github: Nullable<Github>? = nil, linear: Nullable<FactoryLinear>? = nil, instructions: Instructions? = nil) { self.id = id; self.name = name; self.limits = limits; self.bind = bind; self.keepAwake = keepAwake; self.look = look; self.github = github; self.linear = linear; self.instructions = instructions }
+    public init(id: String, name: String? = nil, limits: Limits? = nil, bind: [Bind]? = nil, keepAwake: Bool? = nil, look: FactoryLookAt? = nil, github: Nullable<Github>? = nil, linear: Nullable<FactoryTrackerSource>? = nil, jira: Nullable<FactoryTrackerSource>? = nil, instructions: Instructions? = nil) { self.id = id; self.name = name; self.limits = limits; self.bind = bind; self.keepAwake = keepAwake; self.look = look; self.github = github; self.linear = linear; self.jira = jira; self.instructions = instructions }
 }
 
 /// The result of `factories.update`.
@@ -3906,57 +3909,10 @@ public struct Factory: Codable, Sendable, Hashable, Identifiable {
             public var since: String
             public init(label: String, since: String) { self.label = label; self.since = since }
         }
-        public struct Linear: Codable, Sendable, Hashable {
-            public struct Team: Codable, Sendable, Hashable, Identifiable {
-                public var id: String
-                public var name: String
-                public init(id: String, name: String) { self.id = id; self.name = name }
-            }
-            public struct State: Codable, Sendable, Hashable, Identifiable {
-                public var id: String
-                public var name: String
-                public init(id: String, name: String) { self.id = id; self.name = name }
-            }
-            public struct Assignee: Codable, Sendable, Hashable, Identifiable {
-                public var id: String
-                public var name: String
-                public init(id: String, name: String) { self.id = id; self.name = name }
-            }
-            public struct Move: Codable, Sendable, Hashable {
-                public struct Started: Codable, Sendable, Hashable, Identifiable {
-                    public var id: String
-                    public var name: String
-                    public init(id: String, name: String) { self.id = id; self.name = name }
-                }
-                public struct Review: Codable, Sendable, Hashable, Identifiable {
-                    public var id: String
-                    public var name: String
-                    public init(id: String, name: String) { self.id = id; self.name = name }
-                }
-                public struct Done: Codable, Sendable, Hashable, Identifiable {
-                    public var id: String
-                    public var name: String
-                    public init(id: String, name: String) { self.id = id; self.name = name }
-                }
-                public var started: Started?
-                public var review: Review?
-                public var done: Done?
-                public init(started: Started? = nil, review: Review? = nil, done: Done? = nil) { self.started = started; self.review = review; self.done = done }
-            }
-            public var account: String?
-            public var team: Team
-            public var label: String?
-            public var state: State?
-            public var assignee: Assignee?
-            public var maxEstimate: Double?
-            public var move: Move?
-            public var comment: Bool?
-            public var since: String
-            public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil, since: String) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment; self.since = since }
-        }
         public var github: Github?
-        public var linear: Linear?
-        public init(github: Github? = nil, linear: Linear? = nil) { self.github = github; self.linear = linear }
+        public var linear: FactoryTrackerOn?
+        public var jira: FactoryTrackerOn?
+        public init(github: Github? = nil, linear: FactoryTrackerOn? = nil, jira: FactoryTrackerOn? = nil) { self.github = github; self.linear = linear; self.jira = jira }
     }
     public struct StationJob: Codable, Sendable, Hashable {
         public var station: String
@@ -4190,7 +4146,7 @@ public struct FactoryIntakeEntry: Codable, Sendable, Hashable {
 
 public struct FactoryItem: Codable, Sendable, Hashable, Identifiable {
     public enum Source: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case queue, conversation, spec, github, linear
+        case queue, conversation, spec, github, linear, jira
         public var description: String { rawValue }
     }
     public struct Spec: Codable, Sendable, Hashable {
@@ -4400,54 +4356,6 @@ public struct FactoryLimits: Codable, Sendable, Hashable {
     public init(atOnce: Int, perJobUsd: Double, perDayUsd: Double, jobMinutes: Int, jobTurns: Int, waitingForYou: Int, rounds: Int, returns: Int, outputCap: Int) { self.atOnce = atOnce; self.perJobUsd = perJobUsd; self.perDayUsd = perDayUsd; self.jobMinutes = jobMinutes; self.jobTurns = jobTurns; self.waitingForYou = waitingForYou; self.rounds = rounds; self.returns = returns; self.outputCap = outputCap }
 }
 
-public struct FactoryLinear: Codable, Sendable, Hashable {
-    public struct Team: Codable, Sendable, Hashable, Identifiable {
-        public var id: String
-        public var name: String
-        public init(id: String, name: String) { self.id = id; self.name = name }
-    }
-    public struct State: Codable, Sendable, Hashable, Identifiable {
-        public var id: String
-        public var name: String
-        public init(id: String, name: String) { self.id = id; self.name = name }
-    }
-    public struct Assignee: Codable, Sendable, Hashable, Identifiable {
-        public var id: String
-        public var name: String
-        public init(id: String, name: String) { self.id = id; self.name = name }
-    }
-    public struct Move: Codable, Sendable, Hashable {
-        public struct Started: Codable, Sendable, Hashable, Identifiable {
-            public var id: String
-            public var name: String
-            public init(id: String, name: String) { self.id = id; self.name = name }
-        }
-        public struct Review: Codable, Sendable, Hashable, Identifiable {
-            public var id: String
-            public var name: String
-            public init(id: String, name: String) { self.id = id; self.name = name }
-        }
-        public struct Done: Codable, Sendable, Hashable, Identifiable {
-            public var id: String
-            public var name: String
-            public init(id: String, name: String) { self.id = id; self.name = name }
-        }
-        public var started: Started?
-        public var review: Review?
-        public var done: Done?
-        public init(started: Started? = nil, review: Review? = nil, done: Done? = nil) { self.started = started; self.review = review; self.done = done }
-    }
-    public var account: String?
-    public var team: Team
-    public var label: String?
-    public var state: State?
-    public var assignee: Assignee?
-    public var maxEstimate: Double?
-    public var move: Move?
-    public var comment: Bool?
-    public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment }
-}
-
 public struct FactoryLook: Codable, Sendable, Hashable {
     public var lines: Int
     public var reasons: [FactoryLookReason]
@@ -4519,7 +4427,7 @@ public struct FactoryMatch: Codable, Sendable, Hashable {
 
 public struct FactoryMissing: Codable, Sendable, Hashable {
     public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case project, trust, origin, github, playbook, linear
+        case project, trust, origin, github, playbook, linear, jira
         public var description: String { rawValue }
     }
     public var what: What
@@ -4551,7 +4459,7 @@ public struct FactoryMoveModel: Codable, Sendable, Hashable {
 public struct FactoryMoveReview: Codable, Sendable, Hashable {
     public struct Need: Codable, Sendable, Hashable {
         public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-            case server, update, workshop, origin, github, trust, model, project, linear
+            case server, update, workshop, origin, github, trust, model, project, linear, jira
             public var description: String { rawValue }
         }
         public var what: What
@@ -4658,14 +4566,112 @@ public struct FactoryStep: Codable, Sendable, Hashable {
 }
 
 public enum FactoryTracker: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-    case linear
+    case linear, jira
     public var description: String { rawValue }
+}
+
+public struct FactoryTrackerOn: Codable, Sendable, Hashable {
+    public struct Team: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct State: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct Assignee: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct Move: Codable, Sendable, Hashable {
+        public struct Started: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public struct Review: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public struct Done: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public var started: Started?
+        public var review: Review?
+        public var done: Done?
+        public init(started: Started? = nil, review: Review? = nil, done: Done? = nil) { self.started = started; self.review = review; self.done = done }
+    }
+    public var account: String?
+    public var team: Team
+    public var label: String?
+    public var state: State?
+    public var assignee: Assignee?
+    public var maxEstimate: Double?
+    public var move: Move?
+    public var comment: Bool?
+    public var since: String
+    public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil, since: String) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment; self.since = since }
+}
+
+public struct FactoryTrackerSource: Codable, Sendable, Hashable {
+    public struct Team: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct State: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct Assignee: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct Move: Codable, Sendable, Hashable {
+        public struct Started: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public struct Review: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public struct Done: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public var started: Started?
+        public var review: Review?
+        public var done: Done?
+        public init(started: Started? = nil, review: Review? = nil, done: Done? = nil) { self.started = started; self.review = review; self.done = done }
+    }
+    public var account: String?
+    public var team: Team
+    public var label: String?
+    public var state: State?
+    public var assignee: Assignee?
+    public var maxEstimate: Double?
+    public var move: Move?
+    public var comment: Bool?
+    public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment }
 }
 
 public struct FactoryTrial: Codable, Sendable, Hashable {
     public var job: String
     public var title: String
     public var issue: Int?
+    public var tracker: FactoryTracker?
     public var key: String?
     public var status: FactoryJobStatus
     public var done: Bool
@@ -4673,12 +4679,12 @@ public struct FactoryTrial: Codable, Sendable, Hashable {
     public var usd: Double
     public var why: String?
     public var at: String
-    public init(job: String, title: String, issue: Int? = nil, key: String? = nil, status: FactoryJobStatus, done: Bool, earlier: Bool, usd: Double, why: String? = nil, at: String) { self.job = job; self.title = title; self.issue = issue; self.key = key; self.status = status; self.done = done; self.earlier = earlier; self.usd = usd; self.why = why; self.at = at }
+    public init(job: String, title: String, issue: Int? = nil, tracker: FactoryTracker? = nil, key: String? = nil, status: FactoryJobStatus, done: Bool, earlier: Bool, usd: Double, why: String? = nil, at: String) { self.job = job; self.title = title; self.issue = issue; self.tracker = tracker; self.key = key; self.status = status; self.done = done; self.earlier = earlier; self.usd = usd; self.why = why; self.at = at }
 }
 
 public struct FactoryTrialNeed: Codable, Sendable, Hashable {
     public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case project, trust, origin, github, playbook, linear, sandbox, runtime, budget
+        case project, trust, origin, github, playbook, linear, jira, sandbox, runtime, budget
         public var description: String { rawValue }
     }
     public var what: What

@@ -25,10 +25,10 @@ struct FactorySetupView: View {
     /// GitHub issues as a source (SF4 a): on or off, and the label they carry.
     @State private var issuesOn = false
     @State private var label = "factory"
-    /// Linear as a source (SF32): on or off, and its settings, kept while it's off.
-    @State private var linearOn = false
-    @State private var linear: FactoryLinear?
-    @State private var linearSheet = false
+    /// Linear and Jira as sources (SF32): which are on, and each one's settings, kept while it's off.
+    @State private var trackersOn: Set<FactoryTracker> = []
+    @State private var trackers: [FactoryTracker: FactoryTrackerSource] = [:]
+    @State private var trackerSheet: TrackerSheet?
     @State private var signingIn: ConnectorInfo?
     @State private var keepAwake = false
     /// What to look at closely before a merge (SF44): your paths, and the lines as you type them.
@@ -75,7 +75,7 @@ struct FactorySetupView: View {
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
         limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || lookChanged || runtimes != Self.runtimes(factory)
-            || wantedLinear != savedLinear
+            || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) }
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
 
@@ -143,18 +143,18 @@ struct FactorySetupView: View {
         .onAppear(perform: reset)
         .onChange(of: factory) { _, _ in if !changed { reset() } }
         .sheet(isPresented: $previewing) { FactoryPreviewSheet(engine: engine, factory: factory, source: .label(wantedLabel)) { previewing = false } }
-        .sheet(isPresented: $linearSheet) {
-            FactoryLinearSheet(engine: engine, factory: factory, source: linear) { s in
-                linearSheet = false
-                if let s { linear = s; linearOn = true }
+        .sheet(item: $trackerSheet) { sheet in
+            FactoryTrackerSheet(engine: engine, factory: factory, tracker: sheet.id, source: trackers[sheet.id]) { s in
+                trackerSheet = nil
+                if let s { trackers[sheet.id] = s; trackersOn.insert(sheet.id) }
             }
         }
         .sheet(item: $signingIn) { c in
             ConnectStep(engine: engine, connector: c, back: nil) { account in
                 signingIn = nil
-                guard account != nil, linear == nil else { return }
+                guard account != nil, let t = FactoryIssues.trackers.first(where: { FactoryIssues.connector($0) == c.id }), trackers[t] == nil else { return }
                 // One sheet at a time: this one goes first.
-                Task { try? await Task.sleep(for: .milliseconds(400)); linearSheet = true }
+                Task { try? await Task.sleep(for: .milliseconds(400)); trackerSheet = .init(id: t) }
             }
             .frame(width: 480)
         }
@@ -172,10 +172,10 @@ struct FactorySetupView: View {
             }
         }
         .onChange(of: asked.factory, initial: true) { if factory.state == .draft, asked.take(factory.id) { trying = true } }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line or linear opens that sheet.
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line, linear or jira opens that sheet.
         .onAppear {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
-            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if tab == "linear" { linearSheet = true }
+            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if let t = FactoryTracker(rawValue: tab) { trackerSheet = .init(id: t) }
         }
         .sheet(isPresented: $moving) { FactoryMoveSheet(engine: engine, factory: factory, to: factory.place == .server ? .mac : .server) { moving = false } }
         .onAppear { if FactoryMoveDemo.kind == "sheet" || FactoryMoveDemo.kind == "back" { moving = true } }
@@ -190,8 +190,10 @@ struct FactorySetupView: View {
         runtimes = Self.runtimes(factory)
         issuesOn = factory.sources?.github != nil
         label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
-        linearOn = savedLinear != nil
-        linear = savedLinear ?? linear
+        for t in FactoryIssues.trackers {
+            let saved = factory.source(t)
+            if let saved { trackers[t] = saved; trackersOn.insert(t) } else { trackersOn.remove(t) }
+        }
     }
 
     // MARK: What's missing (SF19, SF36)
@@ -217,6 +219,7 @@ struct FactorySetupView: View {
         case .github: "Sign in to GitHub"
         case .playbook: "The playbook is gone"
         case .linear: "Linear can't be used"
+        case .jira: "Jira can't be used"
         }
     }
 
@@ -224,7 +227,7 @@ struct FactorySetupView: View {
 
     /// "your queue, issues labeled factory and Linear's Engineering".
     private static func takes(_ f: Factory) -> String {
-        let from = ["your queue", f.sources?.github.map { "issues labeled \($0.label)" }, f.sources?.linear.map { "Linear's \($0.team.name)" }].compactMap { $0 }
+        let from = ["your queue", f.sources?.github.map { "issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t))'s \($0.team.name)" } }
         return from.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
     }
 
@@ -450,52 +453,56 @@ struct FactorySetupView: View {
                         Toggle("", isOn: $issuesOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
                     }
                 }
-                Divider()
-                linearRow
+                ForEach(FactoryIssues.trackers, id: \.self) { t in
+                    Divider()
+                    trackerRow(t)
+                }
             }
             .settingsRows()
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "sources" ? Color.accentColor : .clear, lineWidth: 1.5))
             .id("sources")
-            if (issuesOn && factory.sources?.github == nil || wantedLinear != nil && savedLinear == nil) && factory.state != .draft {
+            if (issuesOn && factory.sources?.github == nil || FactoryIssues.trackers.contains { wanted($0) != nil && factory.source($0) == nil }) && factory.state != .draft {
                 Text("Issues that match now are only listed: each starts when you pick it. Only new ones start by themselves.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    /// Linear (SF32): through the user's own sign-in, one of the connectors.
-    @ViewBuilder private var linearRow: some View {
-        let connector = engine.connectors.first { $0.id == "linear" }
-        let account = connector?.accounts.first { linear?.account == nil || $0.id == linear?.account }
+    /// Linear or Jira (SF32): through the user's own sign-in, one of the connectors.
+    @ViewBuilder private func trackerRow(_ t: FactoryTracker) -> some View {
+        let name = FactoryIssues.place(t)
+        let on = trackersOn.contains(t)
+        let connector = engine.connectors.first { $0.id == FactoryIssues.connector(t) }
+        let account = connector?.accounts.first { trackers[t]?.account == nil || $0.id == trackers[t]?.account }
         if factory.place == .server {
-            limitRow("Linear", note: "not on your server yet") { EmptyView() }
+            limitRow(name, note: "not on your server yet") { EmptyView() }
         } else if account == nil || account?.problem != nil {
-            limitRow("Linear", note: linearOn ? "your sign-in ended" : "Sign in to use its issues") {
+            limitRow(name, note: on ? "your sign-in ended" : "Sign in to use its issues") {
                 HStack(spacing: 8) {
-                    Button("Sign In…") { signingIn = connector }.buttonStyle(PillStyle(kind: .toolbar)).disabled(connector == nil).accessibilityLabel("Sign in to Linear")
-                    if linearOn { linearSwitch }
+                    Button("Sign In…") { signingIn = connector }.buttonStyle(PillStyle(kind: .toolbar)).disabled(connector == nil).accessibilityLabel("Sign in to \(name)")
+                    if on { trackerSwitch(t) }
                 }
             }
         } else {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Linear").font(.system(size: 13))
-                    Text.withCode(linearOn ? (linear?.row ?? "") : "issues of a team, with a label, a state or a person you pick", size: 12).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    Text(name).font(.system(size: 13))
+                    Text.withCode(on ? (trackers[t]?.row ?? "") : "issues of a \(FactoryIssues.team(t)), with a label, a state or a person you pick", size: 12).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                if linearOn { Button("Edit…") { linearSheet = true }.buttonStyle(.link).font(.system(size: 13)).accessibilityLabel("Edit Linear's issues") }
-                linearSwitch
+                if on { Button("Edit…") { trackerSheet = .init(id: t) }.buttonStyle(.link).font(.system(size: 13)).accessibilityLabel("Edit \(name)'s issues") }
+                trackerSwitch(t)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
         }
     }
 
     /// Turned on for the first time, it asks which issues.
-    private var linearSwitch: some View {
-        Toggle("", isOn: Binding { linearOn } set: { on in
-            if on, linear == nil { linearSheet = true } else { linearOn = on }
+    private func trackerSwitch(_ t: FactoryTracker) -> some View {
+        Toggle("", isOn: Binding { trackersOn.contains(t) } set: { on in
+            if on, trackers[t] == nil { trackerSheet = .init(id: t) } else if on { trackersOn.insert(t) } else { trackersOn.remove(t) }
         })
-        .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel("Linear's issues")
+        .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel("\(FactoryIssues.place(t))'s issues")
     }
 
     // MARK: Limits (SF17, SF27, SF28)
@@ -663,9 +670,10 @@ struct FactorySetupView: View {
 
     private var wantedLabel: String { label.trimmingCharacters(in: .whitespaces) }
 
-    private var savedLinear: FactoryLinear? { factory.sources?.linear.map(FactoryLinear.init) }
-    private var wantedLinear: FactoryLinear? { linearOn ? linear : nil }
-    private var linearChange: Nullable<FactoryLinear>? { wantedLinear == savedLinear ? nil : wantedLinear.map { .value($0) } ?? .null }
+    private struct TrackerSheet: Identifiable { let id: FactoryTracker }
+
+    private func wanted(_ t: FactoryTracker) -> FactoryTrackerSource? { trackersOn.contains(t) ? trackers[t] : nil }
+    private func change(_ t: FactoryTracker) -> Nullable<FactoryTrackerSource>? { wanted(t) == factory.source(t) ? nil : wanted(t).map { .value($0) } ?? .null }
 
     /// The source's change, if any: on with a label, off, or as it was.
     private var githubChange: Nullable<FactoriesUpdateParams.Github>? {
@@ -694,7 +702,8 @@ struct FactorySetupView: View {
                     keepAwake: keepAwake,
                     look: look,
                     github: githubChange,
-                    linear: linearChange
+                    linear: change(.linear),
+                    jira: change(.jira)
                 ))
                 error = nil
                 then?()

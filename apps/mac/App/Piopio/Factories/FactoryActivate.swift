@@ -1,22 +1,27 @@
 import PiopioKit
 import SwiftUI
 
-/// Which source Preview matches looks at: a label or Linear's settings as you type them, or all a factory has.
+/// Which source Preview matches looks at: a label or a tracker's settings as you type them, or all a factory has.
 struct FactoryMatchSource: Hashable {
     var label: String?
-    var linear: FactoryLinear?
+    var tracker: FactoryTracker?
+    var settings: FactoryTrackerSource?
     /// After "issues": "labeled factory", "in Linear: Engineering, labeled factory".
     let words: String
     let place: String
 
     static func label(_ l: String) -> Self { .init(label: l, words: "labeled \(l)", place: "GitHub") }
-    static func linear(_ s: FactoryLinear) -> Self { .init(linear: s, words: "in Linear: \(s.filter)", place: "Linear") }
+    static func tracker(_ t: FactoryTracker, _ s: FactoryTrackerSource) -> Self { .init(tracker: t, settings: s, words: words(t, s), place: FactoryIssues.place(t)) }
+
+    private static func words(_ t: FactoryTracker, _ s: FactoryTrackerSource) -> String { "\(FactoryIssues.at(t)): \(s.filter)" }
 
     static func of(_ f: Factory) -> Self? {
-        let linear = f.sources?.linear.map(FactoryLinear.init)
-        guard let label = f.sources?.github?.label else { return linear.map { .init(words: "in Linear: \($0.filter)", place: "Linear") } }
-        guard let linear else { return .label(label) }
-        return .init(words: "labeled \(label), and in Linear: \(linear.filter)", place: "GitHub or Linear")
+        let label = f.sources?.github?.label
+        let there = FactoryIssues.trackers.compactMap { t in f.source(t).map { (t, $0) } }
+        if there.isEmpty { return label.map(Self.label) }
+        let words = [label.map { "labeled \($0)" }].compactMap { $0 } + there.map { Self.words($0.0, $0.1) }
+        let places = (label == nil ? [] : ["GitHub"]) + there.map { FactoryIssues.place($0.0) }
+        return .init(words: words.joined(separator: ", and "), place: places.formatted(.list(type: .or).locale(Locale(identifier: "en_US"))))
     }
 
     var none: String { label.map { "No open issue has the label \($0)." } ?? "No open issue matches." }
@@ -158,7 +163,7 @@ struct FactoryMatchesList: View {
         reading = true
         defer { reading = false }
         do {
-            let p = try await engine.previewFactory(factory, label: source.label, linear: source.linear)
+            let p = try await engine.previewFactory(factory, label: source.label, linear: source.tracker == .linear ? source.settings : nil, jira: source.tracker == .jira ? source.settings : nil)
             guard !Task.isCancelled else { return }
             preview = p
             failed = nil
@@ -231,7 +236,9 @@ struct FactoryActivateSheet: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
                 fact("Playbook", factory.playbook.stations.map(\.name).joined(separator: " · "))
                 fact("May", "Edit files and run commands in a worktree per job, push its own branch, and open draft pull requests in \(factory.projectName)")
-                if let writes = factory.sources?.linear.flatMap({ FactoryLinear($0).writes }) { fact("In Linear", writes.prefix(1).uppercased() + writes.dropFirst()) }
+                ForEach(FactoryIssues.trackers, id: \.self) { t in
+                    if let writes = factory.source(t)?.writes { fact("In \(FactoryIssues.place(t))", writes.prefix(1).uppercased() + writes.dropFirst()) }
+                }
                 fact("Asks you", "To approve each brief, and to merge")
                 fact("Takes", source.map { "Your queue, and issues \($0.words) from now on" } ?? "What you put in its queue")
                 fact("Spends", "At most \(FactoryWords.usd(factory.limits.perJobUsd)) a job and \(FactoryWords.usd(factory.limits.perDayUsd)) a day, \(factory.limits.atOnce == 1 ? "one job at a time" : "two jobs at once")")

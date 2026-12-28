@@ -130,7 +130,7 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
 | App | Server | Sign-in |
 |---|---|---|
 | Notion | `mcp.notion.com/mcp` | Browser, dynamic client registration; one workspace per sign-in |
-| Jira & Confluence | `mcp.atlassian.com/v1/mcp` | Browser, dynamic client registration; the sites picked on Atlassian's page |
+| Jira & Confluence | `mcp.atlassian.com/v2/mcp?tools=all` | Browser, dynamic client registration; the sites picked on Atlassian's page |
 | Sentry | `mcp.sentry.dev/mcp` | Browser, dynamic client registration |
 | GitHub | `api.githubcopilot.com/mcp/` | No browser: GitHub registers no clients on the spot, so it uses Piopio's GitHub sign-in (the GitHub CLI's, or the token in Settings › Git & GitHub) |
 
@@ -138,6 +138,11 @@ real tools once found (their own schema, the same ask-first rules), unlike the `
   tool does in camelCase too (Atlassian's `getJiraIssue` reads, `createJiraIssue` changes).
 - Who signed in comes from each app's own tool (`notion-get-self`, `atlassianUserInfo`, `whoami`, `get_me`): an id and
   an email, login or name in its answer.
+- **Atlassian's second server** (2026-12-28). The first starts giving the second's tools on 2027-03-01, so Piopio moved before.
+  A sign-in made for the first isn't taken by the second: the app says to sign in again (`refusesFrom`). `tools=all`
+  lists every tool as itself; otherwise most are behind a `discover` and an `execute`, which would hide what a call does
+  from the permissions. The server offers scopes for Trello, Loom, Bitbucket and more, and Piopio asks only to read, search and
+  change Jira and Confluence: nothing that deletes or manages.
 - Notion, Atlassian, Sentry and GitHub are tested against a fake server only (GitHub's token path too); none has been
   tried with a real account yet, so their core lists and who-signed-in may need adjusting on first real use, as
   Linear's did.

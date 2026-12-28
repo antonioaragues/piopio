@@ -2,6 +2,7 @@
  * The engine's `factories.*` methods (docs/spec/56, protocol in packages/protocol/src/factories.ts), one handler each.
  * The rules are in factories/service.ts; this file only turns the engine's records into what the app reads.
  */
+import { TRACKER_NAME, TRACKERS } from "../factories/trackers.js";
 import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, issueView, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { DEFAULT_LOOK } from "../factories/look.js";
@@ -36,7 +37,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.preview": async (params, _call) => {
 			const p = params as Params<"factories.preview">;
 			if (p.sample !== undefined) return { matches: [], lookedAt: new Date().toISOString(), sample: engine.factoryIntake.sample(p.id, p.sample) } satisfies Result<"factories.preview">;
-			return (await engine.factoryIntake.preview(p.id, p.label, p.linear)) satisfies Result<"factories.preview">;
+			return (await engine.factoryIntake.preview(p.id, p.label, { ...(p.linear ? { linear: p.linear } : {}), ...(p.jira ? { jira: p.jira } : {}) })) satisfies Result<"factories.preview">;
 		},
 		"factories.activate": async (params, _call) => {
 			const p = params as Params<"factories.activate">;
@@ -63,10 +64,10 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.update": async (params, _call) => {
 			const { id, ...change } = params as Params<"factories.update">;
-			if (change.linear && engine.hosting) throw new EngineError("INVALID", "A factory on your server can't take Linear's issues yet.");
+			for (const t of TRACKERS) if (change[t] && engine.hosting) throw new EngineError("INVALID", `A factory on your server can't take ${TRACKER_NAME[t]}'s issues yet.`);
 			const factory = f().update(id, change);
 			// A source just turned on is read now: what matches is the backlog (SF19).
-			if ((change.github || change.linear) && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
+			if ((change.github || change.linear || change.jira) && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
 			return { factory: factoryView(engine, factory) } satisfies Result<"factories.update">;
 		},
 		"factories.line": async (params, _call) => {
@@ -109,7 +110,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.tracker": async (params, _call) => {
 			const p = params as Params<"factories.tracker">;
-			return (await engine.linear.choices(p.team, p.account)) satisfies Result<"factories.tracker">;
+			return (await engine.trackers[p.tracker].choices(p.team, p.account)) satisfies Result<"factories.tracker">;
 		},
 		"factories.intake.pick": async (params, _call) => {
 			const p = params as Params<"factories.intake.pick">;
@@ -335,7 +336,7 @@ export function factoryView(engine: Engine, factory: Factory): FactoryView {
 function trialView(engine: Engine, factory: Factory): FactoryView["trial"] {
 	const j = engine.factories.trials(factory.id).at(-1);
 	if (!j) return undefined;
-	return { job: j.id, title: j.item.title, ...issueView(j.item.issue), status: j.status, done: j.gate?.kind === "trial", earlier: !sameConfig(j.config, engine.factories.snapshot(factory.id)), usd: j.usd, ...(j.why ? { why: j.why } : {}), at: j.endedAt ?? j.updatedAt };
+	return { job: j.id, title: j.item.title, ...issueView(j.item.issue), ...(j.item.issue?.tracker ? { tracker: j.item.issue.tracker } : {}), status: j.status, done: j.gate?.kind === "trial", earlier: !sameConfig(j.config, engine.factories.snapshot(factory.id)), usd: j.usd, ...(j.why ? { why: j.why } : {}), at: j.endedAt ?? j.updatedAt };
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {

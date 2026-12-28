@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PiopioKit
 
-/// A factory's issues from Linear (docs/spec/56 SF31, SF32): what they're called, and what its sheet saves.
+/// A factory's issues from Linear and Jira (docs/spec/56 SF31, SF32): what they're called, and what its sheet saves.
 @Suite struct FactoryIssuesTests {
     private let choices = FactoriesTrackerResult(
         workspace: "Shop", canWrite: true, teams: [.init(id: "t1", name: "Engineering"), .init(id: "t2", name: "Design")],
@@ -14,13 +14,14 @@ import Testing
         let e = FactoryIntakeEntry(tracker: .linear, key: "ENG-7", number: 7, title: "x", url: "", author: "Ana", trusted: true, state: .backlog, seenAt: "", updatedAt: "")
         #expect(e.name == "ENG-7" && e.ref == "linear:ENG-7")
         #expect(FactoryIssues.name(7, nil) == "#7")
-        #expect(FactoryIssues.open(nil) == "Open on GitHub" && FactoryIssues.open(.linear) == "Open in Linear")
+        #expect(FactoryIssues.open(nil) == "Open on GitHub" && FactoryIssues.open(.linear) == "Open in Linear" && FactoryIssues.open(.jira) == "Open in Jira")
+        #expect(FactoryIssues.priority(1) == "Urgent" && FactoryIssues.priority(1, .jira) == "Highest")
         let split = FactoryIssues.split(["linear:ENG-7", "#12", "#3"])
         #expect(split.numbers == [3, 12] && split.refs == ["linear:ENG-7"])
     }
 
     @Test func aNewSourceSuggestsTheTeamsStatesAndWritesNothingUnlessYouSaySo() throws {
-        var d = LinearDraft()
+        var d = TrackerDraft()
         d.team = "t1"
         d.label = "factory"
         d.suggest(choices)
@@ -33,12 +34,12 @@ import Testing
         let on = try d.source(choices, account: "a").get()
         #expect(on.move?.review?.name == "In Review" && on.maxEstimate == 5 && on.account == "a")
         #expect(on.row == "Engineering · labeled `factory` · moves the issue as the job goes")
-        #expect(LinearDraft(on) == d)
+        #expect(TrackerDraft(on) == d)
     }
 
     @Test func whatsMissingIsSaid() {
-        func problem(_ change: (inout LinearDraft) -> Void) -> String? {
-            var d = LinearDraft()
+        func problem(_ change: (inout TrackerDraft) -> Void) -> String? {
+            var d = TrackerDraft()
             d.team = "t1"
             d.label = "factory"
             change(&d)
@@ -53,8 +54,18 @@ import Testing
         #expect(problem { $0.moves = true }?.hasPrefix("Pick a state") == true)
     }
 
+    @Test func jiraHasProjectsAndDoesntListItsLabels() throws {
+        let c = FactoriesTrackerResult(workspace: "a@example.com", canWrite: true, teams: [.init(id: "s/APP", name: "App")], states: [], labels: [], people: [])
+        var d = TrackerDraft()
+        guard case .failure(let p) = d.source(c, account: nil, tracker: .jira) else { Issue.record("no project was picked"); return }
+        #expect(p.text == "Pick a project.")
+        d.team = "s/APP"
+        d.label = " factory "
+        #expect(try d.source(c, account: nil, tracker: .jira).get().label == "factory")
+    }
+
     @Test func anotherTeamsStatesGo() {
-        var d = LinearDraft()
+        var d = TrackerDraft()
         d.started = "other"
         d.state = "other"
         d.suggest(choices)

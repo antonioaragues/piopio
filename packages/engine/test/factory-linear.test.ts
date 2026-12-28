@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { NeedsSignIn } from "../src/connectors/hub.js";
 import { decisionOf } from "../src/factories/decisions.js";
 import { FactoryIntake } from "../src/factories/intake.js";
-import type { LinearSource } from "../src/factories/model.js";
+import type { TrackerSource } from "../src/factories/model.js";
 import { FactoryWriteBack } from "../src/factories/write-back.js";
 import { DONE, fakeLinear, PROGRESS, REVIEW, TEAM } from "./fake-linear.js";
 import { setup as line, type Script } from "./factory-line.js";
@@ -15,13 +15,13 @@ import { setup as line, type Script } from "./factory-line.js";
 
 const SOURCE = { team: TEAM, label: "factory" };
 
-async function setup(o: { script?: Script; source?: Omit<LinearSource, "since">; on?: boolean } = {}) {
+async function setup(o: { script?: Script; source?: Omit<TrackerSource, "since">; on?: boolean } = {}) {
 	const l = line(o.script);
 	const lin = fakeLinear();
 	let ms = Date.parse("2026-12-21T12:00:00Z");
 	const prs: { number: number; title: string; body: string; head: string }[] = [];
 	const intake = new FactoryIntake(l.factories, {
-		linear: lin.linear,
+		trackers: { linear: lin.linear, jira: lin.linear },
 		repoOf: async () => "o/shop",
 		issuesLabeled: async () => [],
 		issue: async () => {
@@ -38,7 +38,7 @@ async function setup(o: { script?: Script; source?: Omit<LinearSource, "since">;
 	l.host.tracker = { comment: async (i, body) => void (await lin.linear.comment(i.key!, body)), commentThere: async (i, m) => Boolean(await lin.linear.commentWith(i.key!, m)) };
 	l.host.askedIssue = (f, i) => intake.asked(f, i);
 	l.host.declinedIssue = (f, i, why) => intake.declined(f, i, why);
-	const back = new FactoryWriteBack(l.factories, lin.linear, { on: () => true, log: () => {}, now: () => ms });
+	const back = new FactoryWriteBack(l.factories, { linear: lin.linear, jira: lin.linear }, { on: () => true, log: () => {}, now: () => ms });
 	const id = l.factory.id;
 	if (o.on !== false) {
 		l.factories.update(id, { linear: o.source ?? SOURCE });
@@ -176,7 +176,7 @@ test("a source needs a label, a state or a person; another filter starts a fresh
 	s.factories.update(s.id, { linear: { team: TEAM, label: "bug" } });
 	await s.intake.scan(s.id);
 	expect(s.entries()).toMatchObject({ "ENG-1": ["backlog", expect.any(String)] });
-	expect((await s.intake.preview(s.id, undefined, { team: TEAM, assignee: { id: "u-bo", name: "Bo" } })).matches).toEqual([]);
+	expect((await s.intake.preview(s.id, undefined, { linear: { team: TEAM, assignee: { id: "u-bo", name: "Bo" } } })).matches).toEqual([]);
 	expect((await s.intake.preview(s.id)).matches.map((m) => [m.key, m.status])).toEqual([["ENG-1", "eligible"]]);
 	expect(await s.lin.linear.choices("t-eng")).toMatchObject({ workspace: "Shop", teams: [TEAM], labels: ["bug", "factory"], people: [{ name: "Ana" }, { name: "Bo" }] });
 });

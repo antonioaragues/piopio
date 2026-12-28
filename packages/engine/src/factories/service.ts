@@ -19,12 +19,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
-import { linearFilter, linearSource } from "./linear.js";
+import { trackerFilter, trackerSource, TRACKERS } from "./trackers.js";
 import { EngineError } from "../models.js";
 import { lookAt } from "./look.js";
 import { threeInARow } from "./failures.js";
 import { sameFiles, type SameFiles } from "./same-files.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type Intake, type IssueRef, type LinearSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
 import { ISSUE_TO_PR, lineIssues, partsFor, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -64,7 +64,9 @@ export type FactoryChange = {
 	/** GitHub issues with this label as a source (SF4 a), or `null` to stop reading them. */
 	github?: { label: string } | null;
 	/** Issues from Linear as a source (SF32), or `null` to stop reading them. */
-	linear?: Omit<LinearSource, "since"> | null;
+	linear?: Omit<TrackerSource, "since"> | null;
+	/** The same for Jira. */
+	jira?: Omit<TrackerSource, "since"> | null;
 };
 
 /** A station as the editor sends it (SF45): one the line has, by its `id`, or a new one. */
@@ -187,10 +189,10 @@ export class Factories {
 		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
 		this.projectFor(f.project);
 		const at = this.now();
-		const { github, linear } = f.sources ?? {};
+		const { github, linear, jira } = f.sources ?? {};
 		// The intakes first: were Piopio to quit in between, it's still a draft, and activating it again reads anew.
 		for (const b of backlogs) this.store.setIntake(id, { ...b, since: at, primed: true, lookedAt: at });
-		const next: Factory = { ...f, state: "active", ...(f.sources ? { sources: { ...(github ? { github: { ...github, since: at } } : {}), ...(linear ? { linear: { ...linear, since: at } } : {}) } } : {}), updatedAt: at };
+		const next: Factory = { ...f, state: "active", ...(f.sources ? { sources: { ...(github ? { github: { ...github, since: at } } : {}), ...(linear ? { linear: { ...linear, since: at } } : {}), ...(jira ? { jira: { ...jira, since: at } } : {}) } } : {}), updatedAt: at };
 		this.store.put(next);
 		this.host.changed(id);
 		return next;
@@ -231,19 +233,23 @@ export class Factories {
 				if (!same && f.state !== "draft") this.store.setIntake(id, { label, since: next.sources.github!.since, primed: false, entries: [] });
 			}
 		}
-		if (change.linear !== undefined) {
-			const { linear: had, ...others } = next.sources ?? {};
-			if (change.linear === null) next.sources = others;
-			else {
-				const source = linearSource(change.linear);
-				// Another filter, or turning it on, starts a fresh intake, as with a label.
-				const label = linearFilter(source);
-				const same = had !== undefined && linearFilter(had) === label && had.team.id === source.team.id && had.account === source.account;
-				const since = same ? had.since : this.now();
-				next.sources = { ...others, linear: { ...source, since } };
-				if (!same && f.state !== "draft") this.store.setIntake(id, { tracker: "linear", label, since, primed: false, entries: [] });
+		for (const tracker of TRACKERS) {
+			const wanted = change[tracker];
+			if (wanted === undefined) continue;
+			const { [tracker]: had, ...others } = next.sources ?? {};
+			if (wanted === null) {
+				next.sources = others;
+				continue;
 			}
+			const source = trackerSource(wanted, tracker);
+			// Another filter, or turning it on, starts a fresh intake, as with a label.
+			const label = trackerFilter(source);
+			const same = had !== undefined && trackerFilter(had) === label && had.team.id === source.team.id && had.account === source.account;
+			const since = same ? had.since : this.now();
+			next.sources = { ...others, [tracker]: { ...source, since } };
+			if (!same && f.state !== "draft") this.store.setIntake(id, { tracker, label, since, primed: false, entries: [] });
 		}
+
 		if (change.bind) {
 			const stations = new Set(this.playbooks.get(f.playbook).stations.map((s) => s.id));
 			const bind = new Map(f.bind.map((b) => [b.station, b]));

@@ -66,7 +66,7 @@ struct FactoryJobPage: View {
                             if let note = trialNote(job) { Text(note).font(.system(size: 12)).foregroundStyle(job.earlierDraft == true ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
                             if job.itemChanged != nil, let issue = job.item.issue {
                                 HStack(spacing: 8) {
-                                    Text("\(issue.name) changed \(issue.tracker == nil ? "on GitHub" : "in Linear") since this job started. It goes on with its copy.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
+                                    Text("\(issue.name) changed \(FactoryIssues.at(issue.tracker)) since this job started. It goes on with its copy.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
                                     if !finished(job) { Button("Re-queue…") { requeuing = job }.buttonStyle(.link).font(.system(size: 12)).help("Cancel this job and start a fresh one from the issue as it is now") }
                                 }
                             }

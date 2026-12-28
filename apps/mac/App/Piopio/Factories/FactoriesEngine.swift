@@ -56,8 +56,8 @@ extension EngineController {
     }
 
     /// What matches its GitHub source now, with `label` or its own; or what the rules say of a pasted issue (SF20).
-    func previewFactory(_ id: String, label: String? = nil, linear: FactoryLinear? = nil, sample: String? = nil) async throws -> FactoriesPreviewResult {
-        try await connected().call("factories.preview", FactoriesPreviewParams(id: id, label: label, sample: sample, linear: linear), as: FactoriesPreviewResult.self)
+    func previewFactory(_ id: String, label: String? = nil, linear: FactoryTrackerSource? = nil, jira: FactoryTrackerSource? = nil, sample: String? = nil) async throws -> FactoriesPreviewResult {
+        try await connected().call("factories.preview", FactoriesPreviewParams(id: id, label: label, sample: sample, linear: linear, jira: jira), as: FactoriesPreviewResult.self)
     }
 
     /// Turns a draft on (SF19); of what matches already, only `issues` start, and `trial`: what its trial made joins the
@@ -177,9 +177,9 @@ extension EngineController {
         _ = try await connected().call("factories.intake.pick", FactoriesIntakePickParams(factory: factory, number: e.tracker == nil ? e.number : nil, ref: e.tracker == nil ? nil : e.ref), as: FactoriesIntakePickResult.self)
     }
 
-    /// What Linear's source can be set to (SF32): its teams and people, and a team's states and labels.
-    func linearChoices(team: String?, account: String?) async throws -> FactoriesTrackerResult {
-        try await connected().call("factories.tracker", FactoriesTrackerParams(tracker: .linear, team: team, account: account), as: FactoriesTrackerResult.self)
+    /// What a tracker's source can be set to (SF32): its teams and people, and a team's states and labels.
+    func trackerChoices(_ tracker: FactoryTracker, team: String?, account: String?) async throws -> FactoriesTrackerResult {
+        try await connected().call("factories.tracker", FactoriesTrackerParams(tracker: tracker, team: team, account: account), as: FactoriesTrackerResult.self)
     }
 
     /// A fresh job from the item, an issue with its current text (SF22). `cancel`: one that's still going is cancelled first.

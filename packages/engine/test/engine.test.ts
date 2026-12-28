@@ -3538,6 +3538,23 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		google.close();
 	}, 30_000);
 
+	test("Jira signs in through Atlassian's server, and a factory reads its projects with that sign-in and Settings' say", async () => {
+		const tool = (name: string, ...args: string[]) => ({ name, description: name, inputSchema: { type: "object", properties: Object.fromEntries(args.map((a) => [a, { type: "string" }])) }, annotations: { readOnlyHint: true } });
+		const answers = { atlassianUserInfo: { account_id: "u-7", email: "me@example.com" }, getAccessibleAtlassianResources: [{ id: "s1", name: "shop", url: "https://shop.example" }], listJiraProjects: { values: [{ id: "1", key: "APP", name: "App" }], isLast: true } };
+		const server = await fakeLinear({ tools: [tool("atlassianUserInfo"), tool("getAccessibleAtlassianResources"), tool("listJiraProjects", "cloudId"), { ...tool("transitionJiraIssue", "cloudId", "issueIdOrKey", "transitionId"), annotations: {} }], answers: Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, JSON.stringify(v)])) });
+		const a = await start(undefined, true, { connectorEndpoints: { atlassian: server.endpoints.linear } });
+		const source = { since: "", team: { id: "s1/APP", name: "App" }, label: "factory", comment: true as const };
+		expect(a.engine.trackers.jira.problem(source)).toBe("Jira isn't connected. Sign in to it in Settings › Connectors.");
+		expect(await connect(a, "atlassian")).toEqual({ type: "done" });
+		expect(a.engine.trackers.jira.problem(source)).toBeUndefined();
+		expect((await a.engine.trackers.jira.choices()).teams).toEqual([{ id: "s1/APP", name: "App" }]);
+		await a.client.call("connectors.configure", { connector: "atlassian", permissions: { "atlassian.write": "off" } });
+		expect(a.engine.trackers.jira.problem(source)).toMatch(/is off for Jira/);
+		await a.client.call("connectors.configure", { connector: "atlassian", permissions: { "atlassian.read": "off" } });
+		await expect(a.engine.trackers.jira.choices()).rejects.toThrow(/Reading Jira is off/);
+		server.close();
+	});
+
 	test("Linear signs in through its own server, keeps the workspace's tokens in the Keychain, and its tools ask by kind", async () => {
 		const linear = await fakeLinear();
 		const a = await start(undefined, true, { connectorEndpoints: linear.endpoints });
@@ -3554,9 +3571,9 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		const after = (await a.client.call("connectors.list", {})).connectors.find((c: { id: string }) => c.id === "linear")!;
 		expect(after.accounts).toMatchObject([{ id: "linear:u-42", label: "me@example.com" }]);
 		// A factory's source reads through the same sign-in, and changes nothing there once Settings says so (56 SF32, SF34).
-		await a.engine.linear.move("ENG-1", { id: "s", name: "S" }).catch((error: Error) => expect(error.message).not.toMatch(/is off/));
+		await a.engine.trackers.linear.move("ENG-1", { id: "s", name: "S" }).catch((error: Error) => expect(error.message).not.toMatch(/is off/));
 		await a.client.call("connectors.configure", { connector: "linear", permissions: { "linear.write": "off" } });
-		await expect(a.engine.linear.move("ENG-1", { id: "s", name: "S" })).rejects.toThrow(/is off for Linear/);
+		await expect(a.engine.trackers.linear.move("ENG-1", { id: "s", name: "S" })).rejects.toThrow(/is off for Linear/);
 		await a.client.call("connectors.configure", { connector: "linear", permissions: { "linear.write": "ask" } });
 		// get_user has no hint and reads by its name; save_* changes despite its hint; delete_comment deletes.
 		expect(after.capabilities).toEqual([

@@ -30710,7 +30710,129 @@
 											"since": {
 												"type": "string"
 											}
-										}
+										},
+										"title": "FactoryTrackerOn"
+									},
+									"jira": {
+										"type": "object",
+										"required": [
+											"team",
+											"since"
+										],
+										"properties": {
+											"account": {
+												"type": "string"
+											},
+											"team": {
+												"type": "object",
+												"required": [
+													"id",
+													"name"
+												],
+												"properties": {
+													"id": {
+														"type": "string"
+													},
+													"name": {
+														"type": "string"
+													}
+												}
+											},
+											"label": {
+												"type": "string"
+											},
+											"state": {
+												"type": "object",
+												"required": [
+													"id",
+													"name"
+												],
+												"properties": {
+													"id": {
+														"type": "string"
+													},
+													"name": {
+														"type": "string"
+													}
+												}
+											},
+											"assignee": {
+												"type": "object",
+												"required": [
+													"id",
+													"name"
+												],
+												"properties": {
+													"id": {
+														"type": "string"
+													},
+													"name": {
+														"type": "string"
+													}
+												}
+											},
+											"maxEstimate": {
+												"type": "number"
+											},
+											"move": {
+												"type": "object",
+												"properties": {
+													"started": {
+														"type": "object",
+														"required": [
+															"id",
+															"name"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															}
+														}
+													},
+													"review": {
+														"type": "object",
+														"required": [
+															"id",
+															"name"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															}
+														}
+													},
+													"done": {
+														"type": "object",
+														"required": [
+															"id",
+															"name"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															}
+														}
+													}
+												}
+											},
+											"comment": {
+												"type": "boolean",
+												"const": true
+											},
+											"since": {
+												"type": "string"
+											}
+										},
+										"title": "FactoryTrackerOn"
 									}
 								}
 							},
@@ -30907,6 +31029,19 @@
 									},
 									"issue": {
 										"type": "integer"
+									},
+									"tracker": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "linear"
+											},
+											{
+												"type": "string",
+												"const": "jira"
+											}
+										],
+										"title": "FactoryTracker"
 									},
 									"key": {
 										"type": "string"
@@ -31777,7 +31912,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -31975,6 +32232,19 @@
 								"issue": {
 									"type": "integer"
 								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
+								},
 								"key": {
 									"type": "string"
 								},
@@ -32101,6 +32371,10 @@
 									{
 										"type": "string",
 										"const": "linear"
+									},
+									{
+										"type": "string",
+										"const": "jira"
 									}
 								]
 							},
@@ -32173,6 +32447,10 @@
 											{
 												"type": "string",
 												"const": "linear"
+											},
+											{
+												"type": "string",
+												"const": "jira"
 											}
 										],
 										"title": "FactoryTracker"
@@ -32266,6 +32544,10 @@
 											{
 												"type": "string",
 												"const": "linear"
+											},
+											{
+												"type": "string",
+												"const": "jira"
 											}
 										]
 									},
@@ -32338,6 +32620,10 @@
 													{
 														"type": "string",
 														"const": "linear"
+													},
+													{
+														"type": "string",
+														"const": "jira"
 													}
 												],
 												"title": "FactoryTracker"
@@ -33464,6 +33750,10 @@
 									{
 										"type": "string",
 										"const": "linear"
+									},
+									{
+										"type": "string",
+										"const": "jira"
 									}
 								]
 							},
@@ -34121,7 +34411,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -34318,6 +34730,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -34626,7 +35051,131 @@
 									"const": true
 								}
 							},
-							"title": "FactoryLinear"
+							"title": "FactoryTrackerSource"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"jira": {
+					"anyOf": [
+						{
+							"type": "object",
+							"required": [
+								"team"
+							],
+							"properties": {
+								"account": {
+									"type": "string"
+								},
+								"team": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"label": {
+									"type": "string"
+								},
+								"state": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"assignee": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"maxEstimate": {
+									"type": "number"
+								},
+								"move": {
+									"type": "object",
+									"properties": {
+										"started": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"review": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"done": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								},
+								"comment": {
+									"type": "boolean",
+									"const": true
+								}
+							},
+							"title": "FactoryTrackerSource"
 						},
 						{
 							"type": "null"
@@ -35278,7 +35827,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -35475,6 +36146,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -35692,7 +36376,124 @@
 							"const": true
 						}
 					},
-					"title": "FactoryLinear"
+					"title": "FactoryTrackerSource"
+				},
+				"jira": {
+					"type": "object",
+					"required": [
+						"team"
+					],
+					"properties": {
+						"account": {
+							"type": "string"
+						},
+						"team": {
+							"type": "object",
+							"required": [
+								"id",
+								"name"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"label": {
+							"type": "string"
+						},
+						"state": {
+							"type": "object",
+							"required": [
+								"id",
+								"name"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"assignee": {
+							"type": "object",
+							"required": [
+								"id",
+								"name"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"maxEstimate": {
+							"type": "number"
+						},
+						"move": {
+							"type": "object",
+							"properties": {
+								"started": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"review": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"done": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
+						"comment": {
+							"type": "boolean",
+							"const": true
+						}
+					},
+					"title": "FactoryTrackerSource"
 				}
 			}
 		},
@@ -35724,6 +36525,10 @@
 									{
 										"type": "string",
 										"const": "linear"
+									},
+									{
+										"type": "string",
+										"const": "jira"
 									}
 								],
 								"title": "FactoryTracker"
@@ -36463,7 +37268,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -36661,6 +37588,19 @@
 								"issue": {
 									"type": "integer"
 								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
+								},
 								"key": {
 									"type": "string"
 								},
@@ -36762,6 +37702,10 @@
 									{
 										"type": "string",
 										"const": "linear"
+									},
+									{
+										"type": "string",
+										"const": "jira"
 									}
 								],
 								"title": "FactoryTracker"
@@ -36844,6 +37788,10 @@
 										{
 											"type": "string",
 											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
 										}
 									]
 								},
@@ -36916,6 +37864,10 @@
 												{
 													"type": "string",
 													"const": "linear"
+												},
+												{
+													"type": "string",
+													"const": "jira"
 												}
 											],
 											"title": "FactoryTracker"
@@ -38073,6 +39025,10 @@
 											},
 											{
 												"type": "string",
+												"const": "jira"
+											},
+											{
+												"type": "string",
 												"const": "sandbox"
 											},
 											{
@@ -38229,6 +39185,10 @@
 										{
 											"type": "string",
 											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
 										}
 									]
 								},
@@ -38301,6 +39261,10 @@
 												{
 													"type": "string",
 													"const": "linear"
+												},
+												{
+													"type": "string",
+													"const": "jira"
 												}
 											],
 											"title": "FactoryTracker"
@@ -40561,7 +41525,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -40758,6 +41844,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -41487,7 +42586,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -41684,6 +42905,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -42410,7 +43644,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -42607,6 +43963,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -43333,7 +44702,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -43531,6 +45022,19 @@
 								"issue": {
 									"type": "integer"
 								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
+								},
 								"key": {
 									"type": "string"
 								},
@@ -43699,6 +45203,10 @@
 								{
 									"type": "string",
 									"const": "linear"
+								},
+								{
+									"type": "string",
+									"const": "jira"
 								}
 							]
 						},
@@ -43771,6 +45279,10 @@
 										{
 											"type": "string",
 											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
 										}
 									],
 									"title": "FactoryTracker"
@@ -43825,6 +45337,10 @@
 								{
 									"type": "string",
 									"const": "linear"
+								},
+								{
+									"type": "string",
+									"const": "jira"
 								}
 							],
 							"title": "FactoryTracker"
@@ -43867,6 +45383,10 @@
 											{
 												"type": "string",
 												"const": "linear"
+											},
+											{
+												"type": "string",
+												"const": "jira"
 											}
 										],
 										"title": "FactoryTracker"
@@ -43951,6 +45471,10 @@
 									{
 										"type": "string",
 										"const": "linear"
+									},
+									{
+										"type": "string",
+										"const": "jira"
 									}
 								],
 								"title": "FactoryTracker"
@@ -43993,6 +45517,10 @@
 												{
 													"type": "string",
 													"const": "linear"
+												},
+												{
+													"type": "string",
+													"const": "jira"
 												}
 											],
 											"title": "FactoryTracker"
@@ -44078,6 +45606,10 @@
 						{
 							"type": "string",
 							"const": "linear"
+						},
+						{
+							"type": "string",
+							"const": "jira"
 						}
 					],
 					"title": "FactoryTracker"
@@ -44171,6 +45703,9 @@
 							}
 						}
 					}
+				},
+				"estimates": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -44215,6 +45750,10 @@
 								{
 									"type": "string",
 									"const": "linear"
+								},
+								{
+									"type": "string",
+									"const": "jira"
 								}
 							],
 							"title": "FactoryTracker"
@@ -44411,6 +45950,10 @@
 											{
 												"type": "string",
 												"const": "linear"
+											},
+											{
+												"type": "string",
+												"const": "jira"
 											}
 										]
 									},
@@ -44483,6 +46026,10 @@
 													{
 														"type": "string",
 														"const": "linear"
+													},
+													{
+														"type": "string",
+														"const": "jira"
 													}
 												],
 												"title": "FactoryTracker"
@@ -45663,6 +47210,10 @@
 										{
 											"type": "string",
 											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
 										}
 									]
 								},
@@ -45735,6 +47286,10 @@
 												{
 													"type": "string",
 													"const": "linear"
+												},
+												{
+													"type": "string",
+													"const": "jira"
 												}
 											],
 											"title": "FactoryTracker"
@@ -46917,6 +48472,10 @@
 										{
 											"type": "string",
 											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
 										}
 									]
 								},
@@ -46989,6 +48548,10 @@
 												{
 													"type": "string",
 													"const": "linear"
+												},
+												{
+													"type": "string",
+													"const": "jira"
 												}
 											],
 											"title": "FactoryTracker"
@@ -48182,6 +49745,10 @@
 										{
 											"type": "string",
 											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
 										}
 									]
 								},
@@ -48254,6 +49821,10 @@
 												{
 													"type": "string",
 													"const": "linear"
+												},
+												{
+													"type": "string",
+													"const": "jira"
 												}
 											],
 											"title": "FactoryTracker"
@@ -49986,7 +51557,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -50183,6 +51876,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -50936,7 +52642,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -51133,6 +52961,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -51348,6 +53189,10 @@
 								{
 									"type": "string",
 									"const": "linear"
+								},
+								{
+									"type": "string",
+									"const": "jira"
 								}
 							]
 						},
@@ -51420,6 +53265,10 @@
 										{
 											"type": "string",
 											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
 										}
 									],
 									"title": "FactoryTracker"
@@ -51550,6 +53399,10 @@
 											{
 												"type": "string",
 												"const": "linear"
+											},
+											{
+												"type": "string",
+												"const": "jira"
 											}
 										]
 									},
@@ -52347,7 +54200,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -52544,6 +54519,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -53270,7 +55258,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -53467,6 +55577,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"
@@ -54193,7 +56316,129 @@
 										"since": {
 											"type": "string"
 										}
-									}
+									},
+									"title": "FactoryTrackerOn"
+								},
+								"jira": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryTrackerOn"
 								}
 							}
 						},
@@ -54390,6 +56635,19 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										},
+										{
+											"type": "string",
+											"const": "jira"
+										}
+									],
+									"title": "FactoryTracker"
 								},
 								"key": {
 									"type": "string"

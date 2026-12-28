@@ -144,6 +144,11 @@ export type McpConnector = ConnectorBase & {
 		 * the authorization server's metadata document; `userinfo` says who signed in (OpenID Connect).
 		 */
 		client?: { authServer: string; needsSecret: boolean; userinfo?: string };
+		/**
+		 * Earlier addresses on the same server whose sign-ins the current one refuses: they aren't carried over (hub.ts
+		 * `carryOver`), so the app says to sign in again instead of failing in some other way.
+		 */
+		refusesFrom?: string[];
 		/** Scopes to ask for (Linear: "read write"). */
 		scope?: string;
 		/** Prefix of the tools' names in conversations ("linear" → linear_list_issues). */

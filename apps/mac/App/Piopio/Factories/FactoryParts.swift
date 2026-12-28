@@ -80,7 +80,7 @@ enum FactoryWords {
         case .conversation: "Sent from a conversation at \(time(item.addedAt))"
         case .queue: "You added it at \(time(item.addedAt))"
         case .github: item.issue.map { "GitHub issue #\($0.number) by \($0.author)\($0.trusted ? "" : ", from outside the repository")\($0.commentsLeftOut > 0 ? " · \($0.commentsLeftOut) outside comment\($0.commentsLeftOut == 1 ? "" : "s") left out" : "")" } ?? "A GitHub issue"
-        case .linear: item.issue.map { "Linear issue \($0.name) by \($0.author)\($0.trusted ? "" : ", from outside your workspace")\(leftOut($0).map { " · \($0)" } ?? "")" } ?? "An issue from Linear"
+        case .linear, .jira: item.issue.map { "\(FactoryIssues.place($0.tracker)) issue \($0.name) by \($0.author)\($0.trusted ? "" : ", from outside \(FactoryIssues.home($0.tracker))")\(leftOut($0).map { " · \($0)" } ?? "")" } ?? "An issue from a tracker"
         }
     }
 
@@ -92,7 +92,7 @@ enum FactoryWords {
         let from: String? = switch item.source {
         case .spec: item.spec.map { "from a spec · \($0.phase)" }
         case .github: item.issue.map { i in ["GitHub, by \(i.author)", i.labels.contains { $0.lowercased() == "priority" } ? "priority" : nil, i.commentsLeftOut > 0 ? "\(i.commentsLeftOut) outside comment\(i.commentsLeftOut == 1 ? "" : "s") left out" : nil].compactMap { $0 }.joined(separator: " · ") }
-        case .linear: item.issue.map { i in ["Linear", FactoryIssues.priority(i.priority), leftOut(i)].compactMap { $0 }.joined(separator: " · ") }
+        case .linear, .jira: item.issue.map { i in [FactoryIssues.place(i.tracker), FactoryIssues.priority(i.priority, i.tracker), leftOut(i)].compactMap { $0 }.joined(separator: " · ") }
         case .conversation: "from a conversation"
         case .queue: "added by you"
         }
@@ -160,7 +160,7 @@ enum FactoryWords {
 
     /// Where it takes issues from, besides its queue: "GitHub issues labeled bug", "Linear issues in Engineering".
     static func sources(_ f: Factory) -> [String] {
-        [f.sources?.github.map { "GitHub issues labeled \($0.label)" }, f.sources?.linear.map { "Linear issues in \(FactoryLinear($0).filter)" }].compactMap { $0 }
+        [f.sources?.github.map { "GitHub issues labeled \($0.label)" }].compactMap { $0 } + FactoryIssues.trackers.compactMap { t in f.source(t).map { "\(FactoryIssues.place(t)) issues in \($0.filter)" } }
     }
 
     /// The last thing it did, or why it stopped.

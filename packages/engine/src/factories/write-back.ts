@@ -5,16 +5,15 @@
  * - It compares where each job is with what was written last, so a write that failed, or that a quit cut short, is made
  *   at the next look, and a move the job went past isn't made late.
  * - The state is read before it's moved: never backwards, and never over what someone, or the tracker's own GitHub
- *   integration, did first (linear.ts).
+ *   integration, did first (trackers.ts).
  * - Its record is a file of its own beside the job's (tracker.json): the runner saves the job while this one waits.
  * - A line you stopped writes nothing until you resume it. The factory never assigns, closes or edits an issue.
  */
 import { join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
-import { STATUS_MARK } from "./intake.js";
-import type { LinearIssues } from "./linear.js";
-import { FINISHED, type Factory, type Job, type LinearSource } from "./model.js";
+import { FINISHED, type Factory, type Job, type Tracker, type TrackerSource } from "./model.js";
 import type { Factories } from "./service.js";
+import { STATUS_MARK, TRACKERS, type TrackerAdapter } from "./trackers.js";
 
 type Phase = "started" | "review" | "done";
 type Written = {
@@ -44,7 +43,7 @@ export class FactoryWriteBack {
 
 	constructor(
 		private readonly factories: Factories,
-		private readonly linear: Pick<LinearIssues, "move" | "comment" | "commentWith" | "stateOf">,
+		private readonly trackers: Record<Tracker, Pick<TrackerAdapter, "move" | "comment" | "commentWith" | "stateOf">>,
 		private readonly host: { on(): boolean; log(line: string): void; now?: () => number },
 	) {}
 
@@ -59,7 +58,7 @@ export class FactoryWriteBack {
 			this.again.add(factoryId);
 			return running;
 		}
-		if (!this.source(factoryId)) return Promise.resolve();
+		if (!TRACKERS.some((t) => this.source(factoryId, t))) return Promise.resolve();
 		const run = (async () => {
 			do {
 				this.again.delete(factoryId);
@@ -74,18 +73,18 @@ export class FactoryWriteBack {
 
 	/** Why its last write couldn't be made, for the intake to say. */
 	problem(factoryId: string): string | undefined {
-		if (!this.source(factoryId)) return undefined;
 		for (const job of [...this.factories.jobs(factoryId)].reverse()) {
-			const error = job.item.issue?.tracker && this.due(job) ? this.of(job).error : undefined;
+			const tracker = job.item.issue?.tracker;
+			const error = tracker && this.source(factoryId, tracker) && this.due(job) ? this.of(job).error : undefined;
 			if (error) return `${job.item.issue!.key}: ${error}`;
 		}
 		return undefined;
 	}
 
-	/** Its settings, when there's something to write and this side may write it. */
-	private source(factoryId: string): LinearSource | undefined {
+	/** A tracker's settings, when there's something to write and this side may write it. */
+	private source(factoryId: string, tracker: Tracker): TrackerSource | undefined {
 		const f: Factory | undefined = this.factories.list().find((x) => x.id === factoryId);
-		const s = f?.sources?.linear;
+		const s = f?.sources?.[tracker];
 		// A line that stopped by itself still says where its jobs are; one you stopped does nothing outside (SF16).
 		if (!f || !s || !(s.move || s.comment) || !this.host.on() || !this.factories.runsHere(f.id) || f.state === "draft" || (f.state === "stopped" && !f.failures)) return undefined;
 		return s;
@@ -120,20 +119,21 @@ export class FactoryWriteBack {
 	private async job(id: string): Promise<void> {
 		const source = () => {
 			const job = this.factories.job(id);
-			return { job, s: this.source(job.factory) };
+			return { job, s: job.item.issue?.tracker && this.source(job.factory, job.item.issue.tracker) };
 		};
 		let { job, s } = source();
 		const issue = job.item.issue;
 		if (!s || !issue?.tracker || job.trial || !this.due(job)) return;
 		if (this.now() - (this.failedAt.get(id) ?? -Infinity) < RETRY_MS) return;
 		this.failedAt.delete(id);
+		const tracker = this.trackers[issue.tracker];
 		const account = issue.account ? { account: issue.account } : {};
 		try {
 			const phase = phaseOf(job);
 			if (phase && this.of(job).phase !== phase) {
 				const { from } = this.of(job);
 				const to = s.move?.[phase];
-				const { said, at } = to ? await this.linear.move(issue.key!, to, { ...(from ? { from } : {}), ...account }) : { said: undefined, at: await this.linear.stateOf(issue.key!, issue.account) };
+				const { said, at } = to ? await tracker.move(issue.key!, to, { ...(from ? { from } : {}), ...account }) : { said: undefined, at: await tracker.stateOf(issue.key!, issue.account) };
 				const { from: _f, error: _e, ...w } = this.of(job);
 				this.save(job, { ...w, phase, ...(at ? { from: at } : {}), did: said ? [...w.did, { at: new Date(this.now()).toISOString(), what: said }] : w.did });
 			}
@@ -143,10 +143,10 @@ export class FactoryWriteBack {
 			let w = this.of(job);
 			if (w.body === body && w.comment) return this.clear(job);
 			let comment = w.comment;
-			if (!comment && w.posting) comment = await this.linear.commentWith(issue.key!, STATUS_MARK + job.id, issue.account);
+			if (!comment && w.posting) comment = await tracker.commentWith(issue.key!, STATUS_MARK + job.id, issue.account);
 			if (!comment) this.save(job, (w = { ...w, posting: true }));
-			comment = await this.linear.comment(issue.key!, body, { ...(comment ? { id: comment } : {}), ...account });
-			comment ??= await this.linear.commentWith(issue.key!, STATUS_MARK + job.id, issue.account);
+			comment = await tracker.comment(issue.key!, body, { ...(comment ? { id: comment } : {}), ...account });
+			comment ??= await tracker.commentWith(issue.key!, STATUS_MARK + job.id, issue.account);
 			const { posting: _p, error: _e, ...rest } = this.of(job);
 			this.save(job, { ...rest, ...(comment ? { comment } : { posting: true }), body });
 		} catch (error) {

@@ -53,7 +53,9 @@ import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost, modelOf } from "./factories/engine-host.js";
 import { ModelsOut } from "./factories/models-out.js";
 import { FactoryIntake } from "./factories/intake.js";
+import { JiraIssues } from "./factories/jira.js";
 import { LinearIssues } from "./factories/linear.js";
+import { TRACKER_NAME, type TrackerAccount, type Trackers } from "./factories/trackers.js";
 import { FactoryWriteBack } from "./factories/write-back.js";
 import { FactoryArrivals } from "./factories/arrivals.js";
 import { FactoryMoves } from "./factories/moves.js";
@@ -188,7 +190,8 @@ export class Engine {
 	readonly factoryTrials: TrialHost;
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
-	readonly linear: LinearIssues;
+	/** Linear and Jira, for factories (docs/spec/56 SF31). */
+	readonly trackers: Trackers;
 	readonly factoryWriteBack: FactoryWriteBack;
 	/** Factories between this Mac and your server (docs/spec/56 SF42): this Mac's half, and a server's. */
 	readonly factoryMoves: FactoryMoves;
@@ -366,17 +369,19 @@ export class Engine {
 		this.sessions.trialHost = (repo) => this.factoryTrials.host(repo);
 		const factoryHost = factoryRunnerHost(this, (line) => this.log(line));
 		this.factoryRunner = new FactoryRunner(this.factories, factoryHost);
-		this.linear = new LinearIssues((id) => {
-			const uses = this.connectors.mcpUses("agent").filter((u) => u.def.id === "linear");
+		const signedIn = (tracker: keyof Trackers, connector: string, what: string) => (id?: string): TrackerAccount => {
+			const name = TRACKER_NAME[tracker];
+			const uses = this.connectors.mcpUses("agent").filter((u) => u.def.id === connector);
 			const use = id ? uses.find((u) => u.account.id === id) : uses[0];
-			if (!use) throw new NeedsSignIn(uses.length ? "The Linear workspace it read isn't connected any more. Pick another in Setup, or connect it in Settings › Connectors." : "Linear isn't connected. Sign in to it in Settings › Connectors.");
-			if (this.connectors.permission("linear", "linear.read") === "off") throw new EngineError("INVALID", "Reading Linear is off in Settings › Connectors.");
+			if (!use) throw new NeedsSignIn(uses.length ? `The ${what} it read isn't connected any more. Pick another in Setup, or connect it in Settings › Connectors.` : `${name} isn't connected. Sign in to it in Settings › Connectors.`);
+			if (this.connectors.permission(connector, `${connector}.read`) === "off") throw new EngineError("INVALID", `Reading ${name} is off in Settings › Connectors.`);
 			const trouble = this.connectors.problem(use.account.id);
-			return { id: use.account.id, label: use.account.label, call: use.call, canWrite: this.connectors.permission("linear", "linear.write") !== "off", ...(trouble ? { trouble } : {}) };
-		});
-		this.factoryWriteBack = new FactoryWriteBack(this.factories, this.linear, { on: () => this.factoriesOn(), log: (line) => this.log(line) });
+			return { id: use.account.id, label: use.account.label, call: use.call, tools: use.tools, canWrite: this.connectors.permission(connector, `${connector}.write`) !== "off", ...(trouble ? { trouble } : {}) };
+		};
+		this.trackers = { linear: new LinearIssues(signedIn("linear", "linear", "Linear workspace")), jira: new JiraIssues(signedIn("jira", "atlassian", "Atlassian account")) };
+		this.factoryWriteBack = new FactoryWriteBack(this.factories, this.trackers, { on: () => this.factoriesOn(), log: (line) => this.log(line) });
 		this.factoryIntake = new FactoryIntake(this.factories, {
-			linear: this.linear,
+			trackers: this.trackers,
 			repoOf: async (path) => {
 				const r = await this.github.repoOf(path);
 				return `${r.owner}/${r.name}`;

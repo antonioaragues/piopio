@@ -20,7 +20,7 @@
  * What you do from the Intake screen is here too: **pick** (Undo, for what was skipped or declined), **remove**, which
  * records a queued issue as declined so it can be undone, and **requeue**, which takes an issue's current text (SF22).
  *
- * **Linear** (SF31–SF35) is one more place issues come from, with an intake file of its own (intake-linear.json) and the
+ * **Linear and Jira** (SF31–SF35) are more places issues come from, each with an intake file of its own (intake-linear.json) and the
  * same life here. What's different: it's looked at every five minutes; its filter is a team's, with a label, a state or a
  * person; an estimate over the source's is left out; and a job whose issue ends there before Ship is told so
  * (`itemEnded`), and the runner asks you.
@@ -31,17 +31,17 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Issue, LabeledIssue } from "../github.js";
 import { NeedsSignIn } from "../connectors/hub.js";
 import { EngineError } from "../models.js";
-import { isEnded, linearFilter, type FullTrackerIssue, type LinearIssues, type TrackerIssue } from "./linear.js";
-import { FINISHED, issueId, issueName, type Factory, type FromTracker, type Intake, type IntakeEntry, type IssueId, type IssueRef, type Job, type LinearSource, type Match, type Missing, type Preview, type QueueItem, type Tracker } from "./model.js";
+import { FINISHED, issueId, issueName, type Factory, type FromTracker, type Intake, type IntakeEntry, type IssueId, type IssueRef, type Job, type TrackerSource, type Match, type Missing, type Preview, type QueueItem, type Tracker } from "./model.js";
 import { rankOf, type Factories } from "./service.js";
+import { isEnded, STATUS_MARK, TRACKER_HOME, TRACKER_NAME, TRACKERS, trackerFilter, type FullTrackerIssue, type TrackerAdapter, type TrackerIssue, type Trackers } from "./trackers.js";
 
 export type IntakeHost = {
 	/** owner/name of the project's GitHub repository. */
 	repoOf(path: string): Promise<string>;
 	issuesLabeled(repo: string, label: string): Promise<LabeledIssue[]>;
 	issue(repo: string, number: number): Promise<Issue>;
-	/** Linear, through the user's own sign-in (SF32). */
-	linear?: LinearIssues;
+	/** Linear and Jira, through the user's own sign-ins (SF32). */
+	trackers?: Trackers;
 	openPullRequests(repo: string): Promise<{ number: number; title: string; body: string; head: string }[]>;
 	project(id: string): { name: string; path: string; trusted: boolean } | undefined;
 	/** Whether you're signed in to GitHub: shipping needs it, whatever the sources. No request is made. */
@@ -65,7 +65,8 @@ type OpenPr = { number: number; title: string; body: string; head: string };
 
 /** Where issues come from. */
 type Where = "github" | Tracker;
-const WHERE: readonly Where[] = ["github", "linear"];
+const WHERE: readonly Where[] = ["github", ...TRACKERS];
+const issuesOf = (w: Where): string => (w === "github" ? "GitHub issues" : `${TRACKER_NAME[w]}'s issues`);
 const whereOf = (id: IssueId): Where => (typeof id === "number" ? "github" : (id.split(":")[0] as Tracker));
 /** How an id reads: "#12", "ENG-123". */
 const named = (id: IssueId): string => (typeof id === "number" ? `#${id}` : id.slice(id.indexOf(":") + 1));
@@ -74,8 +75,6 @@ type Found = LabeledIssue & Partial<Pick<TrackerIssue, "tracker" | "key" | "prio
 const from = (i: FromTracker): FromTracker => (i.tracker ? { tracker: i.tracker, key: i.key! } : {});
 /** A tracker is looked at this often (SF32); the timer that asks may be a little early. */
 const TRACKER_EVERY_MS = 5 * 60_000 - 15_000;
-/** Marks the comment Piopio keeps on an issue (SF34), which isn't part of what's asked. */
-export const STATUS_MARK = "piopio:status:";
 const IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
 
 const BACKLOG = "Matched when the source was turned on: it starts only when you pick it";
@@ -113,7 +112,9 @@ export class FactoryIntake {
 
 	/** What a place is filtered by: GitHub's label, or a tracker's filter in words. */
 	private filterOf(f: Factory, where: Where): string | undefined {
-		return where === "github" ? f.sources?.github?.label : f.sources?.linear && linearFilter(f.sources.linear);
+		if (where === "github") return f.sources?.github?.label;
+		const source = f.sources?.[where];
+		return source && trackerFilter(source);
 	}
 
 	/** Every active factory with a source. A stopped line takes no new work (SF16). */
@@ -175,20 +176,23 @@ export class FactoryIntake {
 			out.push({ what: "origin", text: `${(error as Error).message} A factory ships through pull requests, and works with GitHub for now.` });
 		}
 		if (!(await this.host.signedIn())) out.push({ what: "github", text: "You aren't signed in to GitHub: a factory opens its pull requests there. Sign in from Settings." });
-		const linear = f.sources?.linear && this.linear().problem(f.sources.linear);
-		if (linear) out.push({ what: "linear", text: linear });
+		for (const what of TRACKERS) {
+			const text = f.sources?.[what] && this.tracker(what).problem(f.sources[what]);
+			if (text) out.push({ what, text });
+		}
 		return out;
 	}
 
 	/**
 	 * Preview matches (SF20): every open issue the source would take, with this label or the factory's, each with what
 	 * would happen to it. Costs nothing and keeps nothing; a place that can't be read is said in `error`. `label` or
-	 * `linear`: only that place, with the filter you're typing.
+	 * `typed`: only that place, with the filter you're typing.
 	 */
-	async preview(factoryId: string, label?: string, linear?: Omit<LinearSource, "since">): Promise<Preview> {
+	async preview(factoryId: string, label?: string, typed?: Partial<Record<Tracker, Omit<TrackerSource, "since">>>): Promise<Preview> {
 		const f = this.factories.get(factoryId);
-		if (linear || (!label?.trim() && f.sources?.linear)) {
-			const as: Factory = linear ? { ...f, sources: { linear: { ...linear, since: "" } } } : f;
+		const only = TRACKERS.find((t) => typed?.[t]);
+		if (only || (!label?.trim() && TRACKERS.some((t) => f.sources?.[t]))) {
+			const as: Factory = only ? { ...f, sources: { [only]: { ...typed![only]!, since: "" } } } : f;
 			const out: Preview = { label: this.sources(as).map((w) => this.filterOf(as, w)).join("; "), matches: [], lookedAt: this.iso() };
 			for (const w of this.sources(as)) {
 				try {
@@ -254,7 +258,7 @@ export class FactoryIntake {
 				}
 			};
 			const strange = wanted.find((n) => !places.includes(whereOf(n)));
-			if (strange !== undefined) throw new EngineError("INVALID", `This factory doesn't take ${whereOf(strange) === "github" ? "GitHub issues" : "Linear's issues"}.`);
+			if (strange !== undefined) throw new EngineError("INVALID", `This factory doesn't take ${issuesOf(whereOf(strange))}.`);
 			if (!places.length) {
 				const factory = this.factories.activate(factoryId);
 				return { factory, left, ...(await join()) };
@@ -301,14 +305,14 @@ export class FactoryIntake {
 			return this.start(this.factories.takeTrial(factoryId, { title: first.replace(/^#+\s*/, ""), body: rest.join("\n") }));
 		}
 		const where = whereOf(what.issue);
-		if (!this.filterOf(f, where)) throw new EngineError("INVALID", `This draft doesn't take ${where === "github" ? "GitHub issues" : "Linear's issues"}: paste one instead.`);
+		if (!this.filterOf(f, where)) throw new EngineError("INVALID", `This draft doesn't take ${issuesOf(where)}: paste one instead.`);
 		const { repo, issues, prs } = await this.look(f, where);
 		const match = this.matches(f, where, issues, prs).find((m) => issueId(m) === what.issue);
 		if (!match) throw new EngineError("INVALID", `${named(what.issue)} ${this.gone(f, where)} any more. Look at the matches again.`);
 		if (match.status === "skipped") throw new EngineError("INVALID", `${named(what.issue)} would be skipped: ${match.why}.`);
 		const issue = issues.find((i) => issueId(i) === what.issue)!;
 		const full = await this.fullOf(f, repo, issue);
-		const job = this.factories.takeTrial(factoryId, this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }, f.sources?.linear?.account));
+		const job = this.factories.takeTrial(factoryId, this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }, this.accountOf(f, issue)));
 		return this.start(issue.trusted ? job : this.waitForAccept(job));
 	}
 
@@ -328,13 +332,19 @@ export class FactoryIntake {
 	/** Every open issue a place's filter matches (`label`: with this one instead) and every open pull request, now. */
 	private async look(f: Factory, where: Where, label?: string): Promise<{ repo: string; issues: Found[]; prs: OpenPr[] }> {
 		const repo = await this.repo(f);
-		const [issues, prs] = await Promise.all([where === "github" ? this.host.issuesLabeled(repo, label ?? f.sources!.github!.label) : this.linear().issues(f.sources!.linear!), this.host.openPullRequests(repo)]);
+		const [issues, prs] = await Promise.all([where === "github" ? this.host.issuesLabeled(repo, label ?? f.sources!.github!.label) : this.tracker(where).issues(f.sources![where]!), this.host.openPullRequests(repo)]);
 		return { repo: where === "github" ? repo : where, issues, prs };
 	}
 
-	private linear(): LinearIssues {
-		if (!this.host.linear) throw new EngineError("INVALID", "Linear can't be read here.");
-		return this.host.linear;
+	private tracker(which: Tracker): TrackerAdapter {
+		if (!this.host.trackers) throw new EngineError("INVALID", `${TRACKER_NAME[which]} can't be read here.`);
+		return this.host.trackers[which];
+	}
+
+	/** Where in its tracker an issue the factory's source found is, for the calls about it. */
+	private accountOf(f: Factory, i: FromTracker): string | undefined {
+		const source = i.tracker && f.sources?.[i.tracker];
+		return source ? this.tracker(i.tracker!).accountOf(source) : undefined;
 	}
 
 	/** Why an issue isn't among a place's any more. */
@@ -345,13 +355,14 @@ export class FactoryIntake {
 	/** An issue with its text and comments, as its place has it now. */
 	private async full(i: Pick<IssueRef, "repo" | "number" | "tracker" | "key" | "account">): Promise<Issue | FullTrackerIssue> {
 		if (!i.tracker) return this.host.issue(i.repo, i.number);
-		const got = await this.linear().issue(i.key!, i.account);
-		if (!got) throw new Error(`${i.key} can't be found in Linear any more.`);
+		const got = await this.tracker(i.tracker).issue(i.key!, i.account);
+		if (!got) throw new Error(`${i.key} can't be found in ${TRACKER_NAME[i.tracker]} any more.`);
 		return got;
 	}
 
 	private fullOf(f: Factory, repo: string, issue: Found): Promise<Issue | FullTrackerIssue> {
-		return this.full({ repo, number: issue.number, ...from(issue), ...(f.sources?.linear?.account ? { account: f.sources.linear.account } : {}) });
+		const account = this.accountOf(f, issue);
+		return this.full({ repo, number: issue.number, ...from(issue), ...(account ? { account } : {}) });
 	}
 
 	/** What the source would do with each issue, in its place's order: of two with one title, the first is taken. */
@@ -387,7 +398,7 @@ export class FactoryIntake {
 		if (!intake || !entry) throw new EngineError("NOT_FOUND", `${named(id)} isn't in the intake.`);
 		if (entry.state === "taken") throw new EngineError("INVALID", `${named(id)} is taken already.`);
 		const repo = where === "github" ? await this.repo(f) : where;
-		const issue = (where === "github" ? await this.host.issuesLabeled(repo, intake.label) : await this.linear().issues(f.sources!.linear!)).find((i) => issueId(i) === id);
+		const issue = (where === "github" ? await this.host.issuesLabeled(repo, intake.label) : await this.tracker(where).issues(f.sources![where]!)).find((i) => issueId(i) === id);
 		if (!issue) throw new EngineError("INVALID", `${named(id)} ${this.gone(f, where)} any more.`);
 		const before = this.lastJob(factoryId, id);
 		const taken = await this.take(f, repo, issue, { yours: true, seenAt: entry.seenAt, ...(before ? { requeueOf: before.id } : {}) });
@@ -422,7 +433,7 @@ export class FactoryIntake {
 			try {
 				full = await this.full(old);
 			} catch (error) {
-				throw new EngineError("INVALID", `${issueName(old)} couldn't be read ${old.tracker ? "in Linear" : "on GitHub"}, so nothing changed. ${(error as Error).message}`);
+				throw new EngineError("INVALID", `${issueName(old)} couldn't be read ${old.tracker ? `in ${TRACKER_NAME[old.tracker]}` : "on GitHub"}, so nothing changed. ${(error as Error).message}`);
 			}
 			now = this.itemOf(old.repo, full, old.account);
 			// After the wait, not before: another window may have queued it, or a scan taken it.
@@ -590,7 +601,7 @@ export class FactoryIntake {
 		const again = o.requeueOf ?? old?.requeueOf;
 		// Another priority since moves it; otherwise it keeps its place.
 		const keeps = old && rankOf({ issue }) === rankOf(old);
-		const item = this.factories.addItem(f.id, { ...this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }, f.sources?.linear?.account), source: issue.tracker ?? "github", ...(again ? { requeueOf: again } : {}), ...(keeps ? { at: place } : {}) });
+		const item = this.factories.addItem(f.id, { ...this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }, this.accountOf(f, issue)), source: issue.tracker ?? "github", ...(again ? { requeueOf: again } : {}), ...(keeps ? { at: place } : {}) });
 		if (old) this.factories.removeItem(f.id, old.id);
 		// No model reads an outsider's text before you Accept it (SF5).
 		if (!issue.trusted) entry.job = this.askAccept(f.id, item).id;
@@ -620,7 +631,7 @@ export class FactoryIntake {
 		const item = job.item;
 		const issue = item.issue!;
 		const first = job.config.playbook.stations[0]!;
-		const title = `${issueName(issue)} from someone outside ${issue.tracker ? "your workspace" : "the repository"} (${issue.author})`;
+		const title = `${issueName(issue)} from someone outside ${issue.tracker ? TRACKER_HOME[issue.tracker] : "the repository"} (${issue.author})`;
 		return this.factories.saveJob({ ...job, status: "waiting_accept", gate: { id: `g-${randomUUID().slice(0, 8)}`, station: first.id, kind: "accept", title, hash: createHash("sha256").update(`accept\n${issue.key ?? issue.number}\n${item.body}`).digest("hex").slice(0, 16), answers: ["accept", "decline"], at: this.iso() } });
 	}
 
@@ -652,12 +663,13 @@ export class FactoryIntake {
 		const out: IntakeEntry[] = [];
 		const mine = (i: QueueItem) => i.issue?.tracker === where && !there.has(issueId(i.issue));
 		const why = async (i: IssueRef): Promise<string | undefined> => {
-			const now = await this.linear().issue(i.key!, i.account);
-			if (!now) return "can't be found in Linear any more";
-			if (isEnded(now.stateType)) return `was ${now.stateType === "completed" ? "completed" : now.stateType === "duplicate" ? "closed as a duplicate" : "cancelled"} in Linear`;
+			const name = TRACKER_NAME[where];
+			const now = await this.tracker(where).issue(i.key!, i.account);
+			if (!now) return `can't be found in ${name} any more`;
+			if (isEnded(now.stateType)) return `was ${now.stateType === "completed" ? "completed" : now.stateType === "duplicate" ? "closed as a duplicate" : "cancelled"} in ${name}`;
 			// Only a label it had when it was taken: you may have picked another in Setup since.
 			const has = (labels: string[]) => labels.some((l) => l.toLowerCase() === source.label!.toLowerCase());
-			if (source.label && has(i.labels) && !has(now.labels)) return `no longer has the label ${source.label} in Linear`;
+			if (source.label && has(i.labels) && !has(now.labels)) return `no longer has the label ${source.label} in ${name}`;
 			return undefined;
 		};
 		for (const item of this.factories.queue(f.id).filter(mine)) {

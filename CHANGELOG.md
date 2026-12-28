@@ -50,7 +50,7 @@ menus, then checks the result before it answers. It asks before using each app, 
   round the screen. Move the mouse and it stops.
 - **Picks up after a stop:** a conversation cut off by a restart or a crash asks whether to continue where it left off,
   and one that loses its connection goes on when it's back. Settings › This Mac can make them all go on by themselves.
-- **Factories**, experimental: a line that takes a brief, a GitHub issue or an issue from Linear to a draft pull request, with its checks, a
+- **Factories**, experimental: a line that takes a brief, a GitHub issue or an issue from Linear or Jira to a draft pull request, with its checks, a
   budget and your yes at each gate. You merge. Add, move and take out its steps to make the line yours. It waits by itself
   when your main branch fails, the day's budget is spent or a plan runs out, and stops if three jobs fail alike. Move one to your own server and it works with your Mac closed.
 - **A coordinator for a project:** right-click the project and choose Add Coordinator…. Ask for everything in that one

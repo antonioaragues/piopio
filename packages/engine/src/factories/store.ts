@@ -3,7 +3,7 @@
  *
  *   factories.json                         { factories: Factory[] }
  *   factories/<factory>/queue.json         QueueItem[], in the order they'll start
- *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it (intake-linear.json: Linear's)
+ *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it (intake-linear.json, intake-jira.json: Linear's and Jira's)
  *   factories/<factory>/jobs/<job>/        job.json, job.md (the brief), the item's snapshot, evidence outputs, patches
  *
  * Every write is atomic and every read goes through readJsonFile (atomic.ts), so a crash mid-write leaves the last
@@ -98,7 +98,7 @@ export class FactoryStore {
 
 	// ── The intake (SF4 a, SF6) ──
 
-	/** Each place issues come from has its own: intake.json is GitHub's, intake-linear.json Linear's. */
+	/** Each place issues come from has its own: intake.json is GitHub's, intake-linear.json Linear's, intake-jira.json Jira's. */
 	intake(factory: string, where: "github" | Tracker = "github"): Intake | undefined {
 		return readJsonFile<Intake | undefined>(join(this.dir(factory), intakeFile(where)), () => undefined);
 	}

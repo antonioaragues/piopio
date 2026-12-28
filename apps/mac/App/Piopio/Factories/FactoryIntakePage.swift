@@ -12,7 +12,7 @@ struct FactoryIntakeView: View {
     @Binding var item: SidebarItem
     /// What was seen in each place it reads: GitHub, then its trackers.
     @State private var intakes: [FactoryIntake] = []
-    /// Why an issue in Linear couldn't be changed (SF34).
+    /// Why an issue in its tracker couldn't be changed (SF34).
     @State private var unwritten: String?
     @State private var loaded = false
     @State private var looking = false
@@ -30,8 +30,9 @@ struct FactoryIntakeView: View {
     private var changed: [FactoryJob] { detail.jobs.filter { $0.itemChanged != nil && !FactoryWords.finished($0) } }
     /// Issues there's still something to do with: one closed on GitHub has nothing to take.
     private var entries: [FactoryIntakeEntry] { intakes.flatMap(\.entries).filter { $0.closed != true } }
-    private var linear: FactoryIntake? { intakes.first { $0.tracker == .linear } }
-    private var takesIssues: Bool { label != nil || factory.sources?.linear != nil }
+    private var trackers: [FactoryTracker] { FactoryIssues.trackers.filter { factory.source($0) != nil } }
+    private func intake(_ t: FactoryTracker) -> FactoryIntake? { intakes.first { $0.tracker == t } }
+    private var takesIssues: Bool { label != nil || !trackers.isEmpty }
     private var backlog: [FactoryIntakeEntry] { entries.filter { $0.state == .backlog } }
     private var leftOut: [FactoryIntakeEntry] { entries.filter { [.skipped, .declined, .asked].contains($0.state) }.sorted { $0.updatedAt > $1.updatedAt } }
 
@@ -44,9 +45,10 @@ struct FactoryIntakeView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     FactoryQueueField(engine: engine, factory: factory, error: $error)
                     source
-                    if factory.sources?.linear != nil { linearSource }
+                    ForEach(trackers, id: \.self) { t in if let s = factory.source(t) { trackerSource(t, s) } }
                 }
-                linearStrip
+                ForEach(trackers, id: \.self) { trackerStrip($0) }
+                unwrittenStrip
                 if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
                 if !outsiders.isEmpty { accept }
                 queue
@@ -56,8 +58,8 @@ struct FactoryIntakeView: View {
             }
         }
         .task(id: engine.factoriesGeneration) { await load() }
-        .onChange(of: signIn?.finished) { _, finished in
-            guard finished == true, signIn?.error == nil else { return }
+        .onChange(of: signingIn?.finished) { _, finished in
+            guard finished == true, signingIn?.error == nil else { return }
             Task {
                 await engine.loadConnectors()
                 await engine.cancelConnectorLogin()
@@ -102,47 +104,55 @@ struct FactoryIntakeView: View {
         }
     }
 
-    /// What Linear was asked for and when; that it couldn't be read has its own strip.
-    private var linearSource: some View {
+    /// What a tracker was asked for and when; that it couldn't be read has its own strip.
+    private func trackerSource(_ t: FactoryTracker, _ source: FactoryTrackerSource) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            let filter = factory.sources?.linear.map { FactoryLinear($0).filter } ?? ""
+            let what = "\(FactoryIssues.place(t)) issues in \(source.filter)"
+            let i = intake(t)
             if factory.state == .stopped {
-                note("Linear issues in \(filter) · not read while the line is stopped")
-            } else if let l = linear, l.error == nil, let at = l.lookedAt {
-                note("Linear issues in \(filter) · \(open(l)) open · read at \(FactoryWords.time(at))")
+                note("\(what) · not read while the line is stopped")
+            } else if let i, i.error == nil, let at = i.lookedAt {
+                note("\(what) · \(open(i)) open · read at \(FactoryWords.time(at))")
             } else {
-                note("Linear issues in \(filter)")
+                note(what)
             }
             Spacer()
-            if factory.state == .active, label == nil { lookAgain }
+            if factory.state == .active, label == nil, t == trackers.first { lookAgain }
         }
     }
 
-    private var signIn: ConnectorLogin? { engine.connectorLogin.flatMap { $0.connector.id == "linear" ? $0 : nil } }
+    private var signingIn: ConnectorLogin? { FactoryIssues.trackers.lazy.compactMap { signIn($0) }.first }
+    private func signIn(_ t: FactoryTracker) -> ConnectorLogin? { engine.connectorLogin.flatMap { $0.connector.id == FactoryIssues.connector(t) ? $0 : nil } }
 
-    @ViewBuilder private var linearStrip: some View {
-        if factory.state == .active, let l = linear, let why = l.error {
-            let when = l.lookedAt.map { " at \(FactoryWords.time($0))" } ?? ""
-            if l.signIn == true {
-                let waiting = signIn?.finished == false
-                FactoryStrip(symbol: "exclamationmark.triangle", title: "Linear couldn't be read\(when)", note: waiting ? "Finish signing in in your browser." : "Your sign-in ended. Jobs under way go on.", error: signIn?.error) {
+    @ViewBuilder private func trackerStrip(_ t: FactoryTracker) -> some View {
+        if factory.state == .active, let i = intake(t), let why = i.error {
+            let title = "\(FactoryIssues.place(t)) couldn't be read\(i.lookedAt.map { " at \(FactoryWords.time($0))" } ?? "")"
+            if i.signIn == true {
+                let login = signIn(t)
+                let waiting = login?.finished == false
+                FactoryStrip(symbol: "exclamationmark.triangle", title: title, note: waiting ? "Finish signing in in your browser." : "Your sign-in ended. Jobs under way go on.", error: login?.error) {
                     Button(waiting ? "Cancel" : "Sign In Again") {
                         Task {
                             await engine.cancelConnectorLogin()
                             guard !waiting else { return }
                             if engine.connectors.isEmpty { await engine.loadConnectors() }
-                            if let c = engine.connectors.first(where: { $0.id == "linear" }) { await engine.connect(c, inline: true) }
+                            if let c = engine.connectors.first(where: { $0.id == FactoryIssues.connector(t) }) { await engine.connect(c, inline: true) }
                         }
                     }
                     .buttonStyle(PillStyle(kind: waiting ? .outline : .primary))
                 }
             } else {
-                FactoryStrip(symbol: "exclamationmark.triangle", title: "Linear couldn't be read\(when)", note: "\(why) Jobs under way go on.", busy: looking) {
+                FactoryStrip(symbol: "exclamationmark.triangle", title: title, note: "\(why) Jobs under way go on.", busy: looking) {
                     Button("Look Again") { look() }.buttonStyle(PillStyle(kind: .outline))
                 }
             }
-        } else if let unwritten {
-            FactoryStrip(symbol: "exclamationmark.triangle", title: "An issue couldn't be changed in Linear", note: "\(unwritten) It's tried again by itself.") { EmptyView() }
+        }
+    }
+
+    /// A change to an issue that couldn't be made (SF34); what can't be read says so itself.
+    @ViewBuilder private var unwrittenStrip: some View {
+        if let unwritten, factory.state != .active || !trackers.contains(where: { intake($0)?.error != nil }) {
+            FactoryStrip(symbol: "exclamationmark.triangle", title: "An issue couldn't be changed\(trackers.count == 1 ? " \(FactoryIssues.at(trackers[0]))" : "")", note: "\(unwritten) It's tried again by itself.") { EmptyView() }
         }
     }
 
@@ -214,7 +224,7 @@ struct FactoryIntakeView: View {
             FactorySectionHead(title: "Changed since their job started", note: "the job works from its copy")
             rows(changed, key: "changed", id: \.id) { _, job in
                 row(busyKey: "job:\(job.id)", issue: job.item.issue?.name, title: job.item.title,
-                    note: "Changed \(job.item.issue?.tracker == nil ? "on GitHub" : "in Linear") \(job.itemChanged.map(FactoryWords.time) ?? "") · copy from \(FactoryWords.time(job.createdAt))", url: job.item.issue?.url, tracker: job.item.issue?.tracker, tap: { item = .factoryJob(job.id) }) {
+                    note: "Changed \(FactoryIssues.at(job.item.issue?.tracker)) \(job.itemChanged.map(FactoryWords.time) ?? "") · copy from \(FactoryWords.time(job.createdAt))", url: job.item.issue?.url, tracker: job.item.issue?.tracker, tap: { item = .factoryJob(job.id) }) {
                     Button("Re-queue…") { requeuing = job }.help("Cancel this job and start a fresh one from the issue as it is now")
                 }
             }
@@ -317,7 +327,7 @@ struct FactoryIntakeView: View {
     /// Who wrote it, and why it waits: "Gil isn't a member of your workspace."
     private static func outsider(_ i: FactoryItem.Issue?) -> String {
         let who = i?.author ?? "Someone"
-        return "\(who.prefix(1).uppercased())\(who.dropFirst()) isn't \(i?.tracker == nil ? "one of the repository's people" : "a member of your workspace")."
+        return "\(who.prefix(1).uppercased())\(who.dropFirst()) isn't \(i?.tracker == nil ? "one of the repository's people" : i?.tracker == .jira ? "one of your Jira site's people" : "a member of your workspace")."
     }
 
     private func pick(_ e: FactoryIntakeEntry) {

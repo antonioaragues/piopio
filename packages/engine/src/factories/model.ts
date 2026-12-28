@@ -224,22 +224,22 @@ export type Factory = {
 	 * Where its work comes from besides its queue (SF4): open GitHub issues with a label. `since`: when it was turned
 	 * on; issues that already matched then start only when you pick them (SF19).
 	 */
-	sources?: { github?: { label: string; since: string }; linear?: LinearSource };
+	sources?: { github?: { label: string; since: string }; linear?: TrackerSource; jira?: TrackerSource };
 	baseCheck?: BaseCheck;
 	createdAt: string;
 	updatedAt: string;
 };
 
 /** Where issues come from besides GitHub (SF31): read through the app's connector. */
-export type Tracker = "linear";
+export type Tracker = "linear" | "jira";
 
 type Named = { id: string; name: string };
 /**
- * Issues from Linear (SF32): a team's, with a label, a state or a person. `maxEstimate`: a larger one is left out, too
+ * Issues from Linear or Jira (SF32): a team's (a Jira project's, as "site/KEY"), with a label, a state or a person. `maxEstimate`: a larger one is left out, too
  * big for one job. `move`: the state the issue goes to when its job starts, when its pull request opens and when it's
- * merged; `comment`: one comment kept with where the job is. Both write in Linear, and both are off unless you turn them on (SF34).
+ * merged; `comment`: one comment kept with where the job is. Both write in the tracker, and both are off unless you turn them on (SF34).
  */
-export type LinearSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
+export type TrackerSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
 
 /** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), or an issue. */
 export type ItemSource = "queue" | "conversation" | "spec" | "github" | Tracker;

@@ -252,9 +252,9 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		commentThere: (repo, issue, marker) => engine.github.commentThere(repo, issue, marker),
 		tracker: {
 			async comment(issue, body) {
-				await engine.linear.comment(issue.key!, body, { ...(issue.account ? { account: issue.account } : {}) });
+				await engine.trackers[issue.tracker!].comment(issue.key!, body, { ...(issue.account ? { account: issue.account } : {}) });
 			},
-			commentThere: async (issue, marker) => Boolean(await engine.linear.commentWith(issue.key!, marker, issue.account)),
+			commentThere: async (issue, marker) => Boolean(await engine.trackers[issue.tracker!].commentWith(issue.key!, marker, issue.account)),
 		},
 		async endWorktree(job) {
 			const conversations = implementsOf(job);

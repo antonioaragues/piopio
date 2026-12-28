@@ -118,7 +118,7 @@ struct FactoryTrialSheet: View {
             .buttonStyle(.link).font(.system(size: 12))
         case .runtime: Button("Models…") { openSettings(.models) }.buttonStyle(.link).font(.system(size: 12))
         case .github: Button("GitHub…") { openSettings(.connectors, .gitHub) }.buttonStyle(.link).font(.system(size: 12))
-        case .linear: Button("Connectors…") { openSettings(.connectors) }.buttonStyle(.link).font(.system(size: 12))
+        case .linear, .jira: Button("Connectors…") { openSettings(.connectors) }.buttonStyle(.link).font(.system(size: 12))
         case .playbook: Button("Skills…") { openSettings(.skills, .skillsList) }.buttonStyle(.link).font(.system(size: 12))
         case .project, .origin, .sandbox, .budget: EmptyView()
         }

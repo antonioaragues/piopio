@@ -95,6 +95,9 @@ export const FactoryBaseCheck = named("FactoryBaseCheck", Type.Object({
 
 export const FactoryJobStatus = named("FactoryJobStatus", literals("waiting_accept", "queued", "working", "waiting_you", "waiting_ci", "unverified", "shipped", "declined", "cancelled", "failed"));
 
+/** Where an issue that isn't GitHub's comes from. */
+export const FactoryTracker = named("FactoryTracker", literals("linear", "jira"));
+
 /**
  * A factory's last trial, as Setup, All factories and Activate say it (SF21). `done`: it reached its local preview.
  * `earlier`: the factory's setup changed since, so it tried an earlier draft.
@@ -103,6 +106,7 @@ export const FactoryTrial = named("FactoryTrial", Type.Object({
 	job: Type.String(),
 	title: Type.String(),
 	issue: Type.Optional(Type.Integer()),
+	tracker: Type.Optional(FactoryTracker),
 	key: Type.Optional(Type.String()),
 	status: FactoryJobStatus,
 	done: Type.Boolean(),
@@ -140,7 +144,7 @@ export const FactoryMoveReview = named("FactoryMoveReview", Type.Object({
 	to: FactoryPlace,
 	/** What goes, a line each: the queue, the intake, the limits, the stations, the history. */
 	goes: Type.Array(Type.String()),
-	needs: Type.Array(Type.Object({ what: literals("server", "update", "workshop", "origin", "github", "trust", "model", "project", "linear"), text: Type.String() })),
+	needs: Type.Array(Type.Object({ what: literals("server", "update", "workshop", "origin", "github", "trust", "model", "project", "linear", "jira"), text: Type.String() })),
 	jobs: Type.Array(Type.Object({ id: Type.String(), title: Type.String(), status: FactoryJobStatus })),
 	models: Type.Array(FactoryMoveModel),
 	/** The models your server offers, for a station whose own isn't there. */
@@ -198,11 +202,11 @@ export const FactoryFailures = named("FactoryFailures", Type.Object({
 
 const Named = Type.Object({ id: Type.String(), name: Type.String() });
 /**
- * Issues from Linear as a source (SF32): a team's, narrowed by a label, a state or a person. `maxEstimate`: a larger one
+ * Issues from Linear or Jira as a source (SF32): a team's (in Jira a project's), narrowed by a label, a state or a person. `maxEstimate`: a larger one
  * is left out. `move`: the state its issue goes to when the job starts, when its pull request opens and when it's
  * merged; `comment`: one comment kept with where the job is (SF34). `account`: the workspace; the connected one, without it.
  */
-const linearFields = {
+const trackerFields = {
 	account: Type.Optional(Type.String()),
 	team: Named,
 	label: Type.Optional(Type.String()),
@@ -212,8 +216,10 @@ const linearFields = {
 	move: Type.Optional(Type.Object({ started: Type.Optional(Named), review: Type.Optional(Named), done: Type.Optional(Named) })),
 	comment: Type.Optional(Type.Literal(true)),
 };
-export const FactoryLinear = named("FactoryLinear", Type.Object(linearFields));
-export type FactoryLinear = Static<typeof FactoryLinear>;
+export const FactoryTrackerSource = named("FactoryTrackerSource", Type.Object(trackerFields));
+export type FactoryTrackerSource = Static<typeof FactoryTrackerSource>;
+/** The same as the factory has it; `since`: when it was turned on. */
+export const FactoryTrackerOn = named("FactoryTrackerOn", Type.Object({ ...trackerFields, since: Type.String() }));
 
 export const Factory = named("Factory", Type.Object({
 	id: Type.String(),
@@ -242,8 +248,8 @@ export const Factory = named("Factory", Type.Object({
 	keepAwake: Type.Optional(Type.Boolean()),
 	/** What to look at closely before a merge (SF44); none from an engine before it. */
 	look: Type.Optional(FactoryLookAt),
-	/** Open GitHub issues with this label, and Linear's, as sources (SF4 a, SF32); `since`: when each was turned on. */
-	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })), linear: Type.Optional(Type.Object({ ...linearFields, since: Type.String() })) })),
+	/** Open GitHub issues with this label, and Linear's and Jira's, as sources (SF4 a, SF32); `since`: when each was turned on. */
+	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })), linear: Type.Optional(FactoryTrackerOn), jira: Type.Optional(FactoryTrackerOn) })),
 	baseCheck: Type.Optional(FactoryBaseCheck),
 	/** The check on the base is running now. */
 	checkingBase: Type.Boolean(),
@@ -272,14 +278,11 @@ export const Factory = named("Factory", Type.Object({
 }));
 export type Factory = Static<typeof Factory>;
 
-/** Where an issue that isn't GitHub's comes from. */
-export const FactoryTracker = named("FactoryTracker", literals("linear"));
-
 export const FactoryItem = named("FactoryItem", Type.Object({
 	id: Type.String(),
 	title: Type.String(),
 	body: Type.String(),
-	source: literals("queue", "conversation", "spec", "github", "linear"),
+	source: literals("queue", "conversation", "spec", "github", "linear", "jira"),
 	spec: Type.Optional(Type.Object({ file: Type.String(), phase: Type.String() })),
 	conversation: Type.Optional(Type.String()),
 	addedAt: Type.String(),
@@ -468,10 +471,10 @@ export const FactoryMatch = named("FactoryMatch", Type.Object({
 }));
 
 /** Something a draft needs before it can be activated (SF19). `what`: where it's fixed. */
-export const FactoryMissing = named("FactoryMissing", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "linear"), text: Type.String() }));
+export const FactoryMissing = named("FactoryMissing", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "linear", "jira"), text: Type.String() }));
 
 /** What stops a trial (SF21), each with where it's fixed: a draft's own needs, or the sandbox, a station's model, the budget. */
-export const FactoryTrialNeed = named("FactoryTrialNeed", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "linear", "sandbox", "runtime", "budget"), text: Type.String() }));
+export const FactoryTrialNeed = named("FactoryTrialNeed", Type.Object({ what: literals("project", "trust", "origin", "github", "playbook", "linear", "jira", "sandbox", "runtime", "budget"), text: Type.String() }));
 
 /** What a trial runs and may cost, before you start it. */
 export const FactoryTrialPlan = named("FactoryTrialPlan", Type.Object({
@@ -526,7 +529,9 @@ export const factoryMethods = {
 			/** GitHub issues with this label as a source, or null to stop reading them (SF4 a). */
 			github: Type.Optional(Type.Union([Type.Object({ label: Type.String() }), Type.Null()])),
 			/** Issues from Linear as a source, or null to stop reading them (SF32). Another filter starts a fresh intake. */
-			linear: Type.Optional(Type.Union([FactoryLinear, Type.Null()])),
+			linear: Type.Optional(Type.Union([FactoryTrackerSource, Type.Null()])),
+			/** The same for Jira. */
+			jira: Type.Optional(Type.Union([FactoryTrackerSource, Type.Null()])),
 			instructions: Type.Optional(Type.Object({ station: Type.String(), text: Type.String() })),
 		}),
 		result: Type.Object({ factory: Factory }),
@@ -534,10 +539,10 @@ export const factoryMethods = {
 	/**
 	 * Preview matches (SF20): every open issue the source would take, with its label or the one you're typing (`label`),
 	 * from metadata and the code filter. No model, and nothing is kept. `error`: GitHub couldn't be read. `sample`: a
-	 * pasted issue (its title, then its text) and what the filter says of it. `linear`: Linear's only, with these settings.
+	 * pasted issue (its title, then its text) and what the filter says of it. `linear`, `jira`: that place only, with these settings.
 	 */
 	"factories.preview": {
-		params: Type.Object({ id: Type.String(), label: Type.Optional(Type.String()), sample: Type.Optional(Type.String()), linear: Type.Optional(FactoryLinear) }),
+		params: Type.Object({ id: Type.String(), label: Type.Optional(Type.String()), sample: Type.Optional(Type.String()), linear: Type.Optional(FactoryTrackerSource), jira: Type.Optional(FactoryTrackerSource) }),
 		result: Type.Object({
 			label: Type.Optional(Type.String()),
 			matches: Type.Array(FactoryMatch),
@@ -620,7 +625,11 @@ export const factoryMethods = {
 	 * `unwritten`: why the last change to an issue in its tracker couldn't be made (SF34).
 	 */
 	"factories.intake": { params: Type.Object({ factory: Type.String(), look: Type.Optional(Type.Boolean()) }), result: Type.Object({ intake: Type.Optional(FactoryIntake), trackers: Type.Optional(Type.Array(FactoryIntake)), unwritten: Type.Optional(Type.String()) }) },
-	/** What Linear's source can be set to (SF32): the workspace, its teams and people, and `team`'s states and labels. Fails with no sign-in. */
+	/**
+	 * What Linear's or Jira's source can be set to (SF32): the workspace, its teams (Jira's projects) and people, and `team`'s
+	 * states and labels. No labels: the tracker doesn't list them, so it's typed. `estimates` false: it has none to go by.
+	 * Fails with no sign-in.
+	 */
 	"factories.tracker": {
 		params: Type.Object({ tracker: FactoryTracker, team: Type.Optional(Type.String()), account: Type.Optional(Type.String()) }),
 		result: Type.Object({
@@ -631,6 +640,7 @@ export const factoryMethods = {
 			states: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), type: Type.String({ description: "Linear's own: backlog, unstarted, started, completed, canceled" }) })),
 			labels: Type.Array(Type.String()),
 			people: Type.Array(Named),
+			estimates: Type.Optional(Type.Boolean()),
 		}),
 	},
 	/** Takes an issue (`number`, or a tracker's `ref`) from the backlog now, or one that was skipped, declined or asked about (Undo). */
