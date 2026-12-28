@@ -599,7 +599,8 @@ struct AskBox: View {
             .composerMorph()
             .overlay(alignment: .topTrailing) {
                 if let perch {
-                    PiopioPerch(model: perch.model, size: perch.size)
+                    // Its bubble beside it, on its left, as on the New agent page: above, it sat over its head.
+                    PiopioPerch(model: perch.model, size: perch.size, bubbleBeside: true)
                         .padding(.trailing, perch.trailing)
                         .offset(y: -perch.top)
                 }

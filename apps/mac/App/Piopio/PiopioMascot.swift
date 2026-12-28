@@ -72,6 +72,18 @@ final class Piopio {
         hop(); say(job.line, for: 1.6)
     }
 
+    /// Captures: PIOPIO_DEMO_PIOPIO_TAP=<seconds> taps it once that long after it shows, as a click would (its hop and a
+    /// line), so a snapshot can catch the bubble.
+    func demoTap() {
+        guard DebugAutomation.enabled, let wait = ProcessInfo.processInfo.environment["PIOPIO_DEMO_PIOPIO_TAP"].flatMap(Double.init), !demoTapped else { return }
+        demoTapped = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            self?.tap()
+        }
+    }
+    @ObservationIgnored private var demoTapped = false
+
     /// Captures force a mood: PIOPIO_DEMO_MOOD=night (and so on).
     func refreshMood() {
         let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_MOOD"].flatMap(PiopioMood.init(rawValue:))
@@ -175,11 +187,12 @@ final class Piopio {
     }
 }
 
-/// piopio on the box's top edge: the drawing, and its speech bubble above it. Tap it.
+/// piopio on the box's top edge: the drawing, and its speech bubble above it, clear of its head. Tap it.
 struct PiopioPerch: View {
     let model: Piopio
     var size: CGFloat = 47
-    /// The bubble beside it, on its left, instead of above (the New agent page: hats reach where it would go).
+    /// The bubble beside it, on its left, instead of above (Home and the New agent page: hats and the hop reach where it
+    /// would go).
     var bubbleBeside = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Inactive while another app is in front: it holds still, as no one is watching it (and it ran all day there).
@@ -200,22 +213,32 @@ struct PiopioPerch: View {
             }
             .overlay(alignment: bubbleBeside ? .topTrailing : .top) {
                 if let bubble = model.bubble {
-                    Text(bubble)
+                    let text = Text(bubble)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Color.dsInvFg)
                         .fixedSize()
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Color.dsInv, in: Capsule())
-                        .alignmentGuide(.top) { bubbleBeside ? $0[.top] : $0[.bottom] + 2 }
-                        .offset(x: bubbleBeside ? -size - 2 : 0, y: bubbleBeside ? size * 0.18 : 0)
-                        .transition(.scale(scale: 0.6, anchor: bubbleBeside ? .trailing : .bottom).combined(with: .opacity))
-                        .id(bubble)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                    Group {
+                        if bubbleBeside {
+                            text.offset(x: -size - 2, y: size * 0.18)
+                        } else {
+                            // Above, clear of what reaches past its box (the hop it does as it speaks, its tuft, a hat):
+                            // a zero-high frame on the box's top edge, the bubble standing on it. (An alignment guide on
+                            // the bubble didn't reach the overlay through the modifiers after it, so the bubble's top sat
+                            // on the box's top and covered the head.)
+                            text.frame(height: 0, alignment: .bottom).offset(y: -(PiopioDrawing.headroom(size) - 4))
+                        }
+                    }
+                    .transition(.scale(scale: 0.6, anchor: bubbleBeside ? .trailing : .bottom).combined(with: .opacity))
+                    .id(bubble)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
             }
             .contentShape(Circle())
             .onTapGesture { model.tap() }
+            .onAppear { model.demoTap() }
             .onGeometryChange(for: CGPoint.self) { proxy in
                 let f = proxy.frame(in: .named(HomeView.space))
                 return CGPoint(x: f.midX, y: f.midY)
