@@ -146,6 +146,7 @@ export class FactoryMoves {
 		const room = await this.host.call<Room>("factories.room", { repo });
 		if (!room.gitHub) needs.push({ what: "github", text: "Your server isn't signed in to GitHub, so it can't get this project or open its pull requests." });
 		if (!room.trusted) needs.push({ what: "trust", text: `${project.name} isn't trusted on your server: a factory runs its scripts and checks with nobody asked.` });
+		if (this.factories.scenarios(id).length) needs.push({ what: "project", text: "It has scenarios, which your server can't run yet. Delete them in Setup to move it." });
 		if (f.sources?.automations) needs.push({ what: "automations", text: "It takes what your automations find, and those run on this Mac. Turn that source off in Setup to move it." });
 		for (const what of TRACKERS) if (f.sources?.[what]) needs.push({ what, text: `It takes issues from ${TRACKER_NAME[what]}, which your server can't read yet. Turn that source off in Setup to move it.` });
 		review.offered = room.models;

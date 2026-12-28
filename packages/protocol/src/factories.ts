@@ -334,8 +334,31 @@ export const FactoryStep = named("FactoryStep", Type.Object({
 	trial: Type.Optional(Type.Boolean()),
 }));
 
+/** How a scenario's command went on the base (SF11). */
+export const FactoryScenarioTry = named("FactoryScenarioTry", Type.Object({
+	commit: Type.String(),
+	at: Type.String(),
+	result: literals("passed", "failed", "unverified"),
+	observed: Type.Optional(Type.String()),
+	ms: Type.Number(),
+	output: Type.String(),
+}));
+export type FactoryScenarioTry = Static<typeof FactoryScenarioTry>;
+
+/** A check you keep that the agents writing the code never see (SF11). */
+export const FactoryScenario = named("FactoryScenario", Type.Object({
+	id: Type.String({ description: "“S1”" }),
+	name: Type.String(),
+	happens: Type.String(),
+	expected: Type.String({ description: "What an agent is told if it fails, with what was seen" }),
+	command: Type.String(),
+	critical: Type.Optional(Type.Boolean()),
+	tried: Type.Optional(FactoryScenarioTry),
+}));
+export type FactoryScenario = Static<typeof FactoryScenario>;
+
 export const FactoryEvidence = named("FactoryEvidence", Type.Object({
-	requirement: Type.String({ description: "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix" }),
+	requirement: Type.String({ description: "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)" }),
 	how: Type.String(),
 	command: Type.String(),
 	commit: Type.String(),
@@ -344,6 +367,8 @@ export const FactoryEvidence = named("FactoryEvidence", Type.Object({
 	/** How many tests it ran, by the runner's own totals, where it prints them. */
 	counts: Type.Optional(Type.Object({ passed: Type.Integer(), failed: Type.Integer(), skipped: Type.Integer() })),
 	failedOnBase: Type.Optional(Type.Boolean()),
+	/** A scenario of yours (SF11): its name, whether a failure sends the job back, and what it saw. */
+	scenario: Type.Optional(Type.Object({ name: Type.String(), critical: Type.Optional(Type.Boolean()), observed: Type.Optional(Type.String()), told: Type.Optional(Type.String({ description: "What Implement was told of this failure" })), caught: Type.Optional(Type.Boolean({ description: "It failed earlier in this job, and was sent back" })) })),
 	result: literals("passed", "failed", "unverified", "not_covered"),
 	/** The project's check: failed tests listed as not covered here, which don't fail the job. */
 	excused: Type.Optional(Type.Array(Type.String())),
@@ -541,7 +566,7 @@ export const factoryMethods = {
 	/** Every factory (or one project's), and the playbooks a new one can use. */
 	"factories.list": { params: Type.Object({ project: Type.Optional(Type.String()) }), result: Type.Object({ factories: Type.Array(Factory), playbooks: Type.Array(FactoryPlaybook) }) },
 	/** One factory with its queue, in the order jobs will start, and its jobs. `missing`: what a draft needs before Activate. */
-	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)) }) },
+	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)), scenarios: Type.Optional(Type.Array(FactoryScenario)) }) },
 	/** A new draft on a git project (SF19), which runs and reads nothing until it's activated: Issue to PR unless another playbook, Supervised, on this Mac. */
 	"factories.create": {
 		params: Type.Object({ project: Type.String(), playbook: Type.Optional(Type.String()), name: Type.Optional(Type.String()) }),
@@ -702,6 +727,19 @@ export const factoryMethods = {
 	},
 	/** Run Again: the project's check once on the base commit, in its own worktree and the sandbox (SF30). */
 	"factories.checkBase": { params: id, result: Type.Object({ factory: Factory }) },
+	/**
+	 * Writes a scenario's command from your words (SF11), with a model that reads the project and changes nothing; its
+	 * conversation is deleted. Nothing is kept until `factories.scenarios.set`.
+	 */
+	"factories.scenarios.write": { params: Type.Object({ id: Type.String(), happens: Type.String(), expected: Type.String() }), result: Type.Object({ name: Type.Optional(Type.String()), command: Type.String() }) },
+	/** Runs a scenario's command on the base, in a clean copy. */
+	"factories.scenarios.try": { params: Type.Object({ id: Type.String(), command: Type.String() }), result: Type.Object({ tried: FactoryScenarioTry }) },
+	/** Keeps a scenario: a new one without `scenario`, its ID. */
+	"factories.scenarios.set": {
+		params: Type.Object({ id: Type.String(), scenario: Type.Optional(Type.String()), name: Type.Optional(Type.String()), happens: Type.String(), expected: Type.String(), command: Type.String(), critical: Type.Boolean() }),
+		result: Type.Object({ scenario: FactoryScenario }),
+	},
+	"factories.scenarios.remove": { params: Type.Object({ id: Type.String(), scenario: Type.String() }), result: Type.Object({}) },
 	/** Marks a test as not covered here: it can't run in the sandbox, or it's broken on the base; null takes the mark away. */
 	"factories.notCovered": {
 		params: Type.Object({ id: Type.String(), test: Type.String(), why: Type.Union([literals("sandbox", "base"), Type.Null()]), note: Type.Optional(Type.String()) }),

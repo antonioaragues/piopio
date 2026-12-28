@@ -107,11 +107,11 @@ back to Implement (§12). Everything marked FA-1 or later is still proposed.
 
 | ID | Decision | When |
 |---|---|---|
-| SF7 | **The brief: requirements before code.** The Specify station writes `job.md`: what changes; **Done when**, as numbered requirements, each marked *critical* or not, each with how it will be checked (a test, a command, a page of the preview, a screen in the Simulator); and **Won't do**. Later it names the scenarios that apply by their ID only (SF11). Nothing in the worktree changes before you **Approve** it; **Edit** changes what Implement gets; **Decline** ends the job. | FA-0a |
+| SF7 | **The brief: requirements before code.** The Specify station writes `job.md`: what changes; **Done when**, as numbered requirements, each marked *critical* or not, each with how it will be checked (a test, a command, a page of the preview, a screen in the Simulator); and **Won't do**. Nothing in the worktree changes before you **Approve** it; **Edit** changes what Implement gets; **Decline** ends the job. | FA-0a |
 | SF8 | **Implement to the check.** Implement works in the job's worktree in goal rounds (05 `piopio-goal`) until the project's check and the brief's tests pass, or its rounds (8) or its budget run out; then it stops and keeps the diff. It runs on the project's Build role or a coding agent on your plan (31), plans first, after the project's Setup script (52 PJ1) when there is one. Bug fixer has two Implement stations: **Reproduce** (a test that fails on the base, which is evidence of its own) and **Fix**. Later an L item may run as Try with several (51). | FA-0a; Reproduce FA-0b |
 | SF9 | **Evidence for every requirement.** **The engine runs the checks and records them, never a model:** for each requirement of the brief and for the project's own checks, the command, the commit, its exit code, the tests by name where the runner reports them, and the output: `{ requirement, how, commit, result, output }`. Policy: the build, where the project has one, and the existing tests must pass; every critical requirement needs passing evidence; no test that passed on the base may fail (regressions); the review must have no blocking finding. A non-critical requirement may fall below its bar only by the factory's own threshold, shown per requirement, never as an average. A critical requirement with no evidence, a missing check or an interrupted run leaves the job **unverified**, never passed. A test that isn't deterministic, or gives different results on the same commit, runs again, and every attempt is kept, so a pass on the second try still shows the first failure. Evidence belongs to its commit: any later change makes a check's result stale, and the review's too when the job's own diff changed (SF13). Later: performance against the base under the same conditions. Until scenarios arrive (FA-2) the agent that writes the code also writes its tests, so three rules hold from the start, all in code: **a new test must fail on the base** before it counts as evidence (a test that passes without the change proves nothing) and pass in a clean copy of the job's commit made the same way (or what it lacked was the copy, not the change), unless the brief marks the requirement as *keeps working*; **a change to a test that already existed** is listed first on the Ship card, with its diff (the reproduction's own test too, when a line of it is gone or changed, not when another test is added beside it); and **a skipped test isn't a passed one**: several runners exit 0 when a filter matches nothing or only skipped tests, so a command that ran no test, by its runner's own totals, leaves its requirement unverified and says why (2026-12-28; `go test` tells of a skip only with `-v`). What can't run in the sandbox is listed as **not covered here** (SF30), and a critical requirement that depends on it stays unverified until CI or you cover it. | FA-0a |
 | SF10 | **Two returns, shared.** Check, Review and Ship's CI (SF12) share **two** automatic returns to Implement, each carrying what failed (observed against expected, or the finding, or the failing job's log). After the second, the job waits for you with **Inspect**, **Edit brief**, **Cancel job** and **Re-queue**. A return that commits nothing and fails the same checks isn't followed by another: the job waits for you then, with what Implement said, since the brief's check may be what's wrong (2026-12-26). A failed CI is **run again once per commit** before it counts as a return (2026-12-27). | FA-0a |
-| SF11 | **Scenarios the builder never sees.** A scenario is a story of use with how to check it (a command, a walk through the preview, 22, the Simulator), with an ID, marked critical or not, kept in the factory's data (`factories/<id>/scenarios/`), never in the repository. Check runs those the brief names plus every critical one, **once**, and again only when marked non-deterministic or when results disagree. What goes back to Implement is observed against expected, never the scenario's text. Sandboxed commands already can't read Piopio's data folder; the read tools (`read`, `grep`, `find`) must refuse it too, without asking, and no worktree may sit where that folder can be reached. Coding agents run outside the sandbox (47), so a line whose Implement runs on one keeps its scenarios where it can't reach (a server, a container), and Setup says so. A scenario Specify proposes joins the set only after your Save. | FA-2 |
+| SF11 | **Scenarios the builder never sees.** A scenario is a story of use with a command that checks it, with an ID, marked critical or not, kept in the factory's data (`factories/<id>/scenarios.json`), never in the repository. Check runs **all of them on every job**; a critical one that fails sends the job back, the others are only shown to you (changed 2026-12-28: before, those the brief named plus the critical ones). Only commands for now: a walk through the preview (22) or the Simulator comes later. What goes back to Implement is observed against expected, never the scenario's text. Sandboxed commands can't read Piopio's data folder; the read tools ask, and in a job nobody is asked, so they're refused. Coding agents run outside the sandbox (47) and can't be a step of a line yet. Specify doesn't propose scenarios: they'd stay in its conversation (changed 2026-12-28). | FA-2 |
 
 ### Publishing
 
@@ -151,6 +151,7 @@ code hosts other than GitHub.
 | SF46 | **Work on a schedule** (confirmed by the user on 2026-12-28, with mockups). Any factory can put the same item in its queue every day, weekday, week or month (on days 1 to 28), at a time in the time zone of the Mac that set it, which it keeps when it moves to a server. It counts from when the factory is activated. One that fell due while the Mac slept comes once, when it's back; what fell due while the line was stopped isn't owed. If the last scheduled one is still queued or under way, that time is skipped, and Intake says so. | FA-1 |
 | SF47 | **Lines that find their own work** (confirmed by the user on 2026-12-28, with mockups). Dependency keeper, Test writer and Docs keeper come with a schedule, once a week. Their Research starts from facts the engine gathers with commands and git, at no cost: the packages that are behind, the commits that changed code and no test, or the commits that changed code. When a scheduled job has nothing to do it ends without asking you, and History says why; when the facts show it, no model is asked. A new major version is named, never updated. Test writer may change only tests, and Docs keeper only documentation. Each of Test writer's tests also runs on the code from before the commit it covers: one that passes there too doesn't prove the change, and Ship says so without blocking. | FA-1 |
 | SF48 | **What your automations find** (confirmed by the user on 2026-12-28, with mockups). A factory on this Mac can take from the automations you choose. Each run that finds something becomes one item; one with nothing to report adds none. Every item waits for your Accept at first. An automation that starts at a time can have **Start without asking**, and then its items go into the queue. One that an email, a file or a URL starts reads what others send, so its items always wait. The run's text is read as outside text, and Triage reads it when the line has one. | FA-1 |
+| SF49 | **Scenarios, as you make and see them** (confirmed by the user on 2026-12-28, with mockups). On Setup, under the check on the base, **Scenarios** lists yours with how each goes on the base today. **New Scenario…** asks what happens and what should happen; a model reads the project and writes the command, Piopio runs it on the base and shows what it saw, and it's kept when you press **Save**. You can edit the command or write it yourself. The conversation that wrote it is deleted, not sent to the Trash. On the job's page, a failure that sent it back shows what was expected, what was seen and the exact words Implement was told. The Ship card lists them after the project's check, apart from the brief's requirements. | FA-2 |
 
 ### Making, trying and seeing
 
@@ -190,14 +191,15 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
                      item: { source, ref, key, url, title, author, trusted, snapshot: ref, excludedComments: n,
                              changed?: "edited" | "closed" | "out_of_filter" | "reassigned" | "gone" },  (SF35)
                      station, steps: StepResult[], worktree, branch, brief: { path, approvedAt? },
-                     evidence: { requirement, how, command, exit, tests?, failedOnBase?, commit, result, output: ref, attempts: n }[],
+                     evidence: { requirement, how, command, exit, tests?, failedOnBase?, commit, result, output: ref, attempts: n,
+                                scenario?: { name, critical?, observed?, told?, caught? } }[],        (SF49)
                      testsChanged: path[], returns: 0..2,
                      pr?: { number, head, draft }, reservations: { id, usd, settled? }[], usd, youMs,
                      status: "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "unverified"
                            | "shipped" | "declined" | "cancelled" | "failed" }
          initiative{ id, factory, item, brief: path, jobs: job[], integration?: job, status }      (FA-3)
 playbook <skill>/SKILL.md + line.json   { stations: { name, kind, instructions, inputs, outputs }[], bar }
-files    factories/<id>/scenarios/*.md       Piopio's data folder, never the repository (FA-2)
+files    factories/<id>/scenarios.json       Piopio's data folder, never the repository (SF11)
          factories/<id>/jobs/<job>/           job.md, a note-<n>.md per Research or Design, the item's snapshot, evidence outputs, patches
 entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "ready" | "merge"
                                           | "state" | "tracker_comment", target?: itemRef, at }
@@ -497,7 +499,7 @@ requests on this repository run just the Linux TypeScript job.
 
 And: a cancelled job keeps its evidence and loses its worktree; nothing pushes to the default branch (a bare repository
 with a hook that fails on it); the ledger rows add up to the job's cost. From FA-1: a line that puts Check before
-Implement doesn't validate. From FA-2: the read tools refuse the scenarios folder. From FA-5b: Lights out refuses a diff
+Implement doesn't validate. The read tools refuse Piopio's data folder, where the scenarios are. From FA-5b: Lights out refuses a diff
 under `.github/workflows`, a job with a critical requirement unproved, and a repository whose protection it can't read.
 
 ## 12. Open questions
@@ -936,6 +938,27 @@ doesn't run on a server. How it will is in §17.
 - A move to your Mac, or a copy the server lets go, waits for an answer of yours still being carried out: the merge of its last job
   used to be cut short.
 - Still to build in FA-1: the Status field of a GitHub Projects board; Linear, Jira and automations for a factory on the server.
+
+### FA-2, as it's built (from 2026-12-28)
+
+- **Kept** in `factories/<id>/scenarios.json` (`factories/scenarios.ts`), with what you saw when you tried each. An ID isn't used
+  twice. A change to them counts as a change since the draft's trial.
+- **Written** by a conversation that is Read only, signed out as a trial's are, on Specify's model
+  (`factories/scenario-writer.ts`). It isn't searched or listed to other conversations, and it's deleted for good when it has
+  answered; one left by a quit goes when Piopio opens. A coding agent can't write one.
+- **Run** by Check after the project's check, with no model, each in a clean copy of the job's commit that then goes. The job's
+  worktree never holds them. Like any check, one that fails runs once more, and one that ran no test is unverified.
+- **What it saw** is the last line of its output that starts with `Observed:`, cut at 200 characters. A line that repeats a piece of
+  the command isn't passed on, and then Implement is told only that it saw something else.
+- **Who knows what:** Implement gets what was expected and what was seen. Review gets each one's ID and whether it passed. Specify
+  gets nothing. The brief can't name one.
+- **What it doesn't stop:** a scenario runs the job's code in the same sandbox as the other checks, so code written to spy on what
+  calls it could see its arguments in a later run. It catches a change made only to pass its own test, not one that sets out to cheat the
+  scenarios themselves.
+- **Tested** with a trial on a real engine whose Implement special-cases the brief's test and then tries to read the scenarios with a
+  command and with a read tool: a scenario catches the change, both reads are refused, and nothing outside the factory's
+  folder holds the scenario's name, story or command.
+- **On your Mac only for now.** A factory with scenarios can't move to the server until it can run them.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

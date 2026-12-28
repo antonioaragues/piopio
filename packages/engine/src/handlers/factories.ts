@@ -28,7 +28,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
 			const factory = f().get(p.id);
-			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
+			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), scenarios: f().scenarios(p.id), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
 		},
 		"factories.create": async (params, _call) => {
 			const p = params as Params<"factories.create">;
@@ -155,6 +155,23 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			if (factory.state === "draft") throw new EngineError("INVALID", "It's a draft: the check runs when you activate it.");
 			void engine.factoryRunner.checkBase(factory.id);
 			return { factory: factoryView(engine, f().get(p.id)) } satisfies Result<"factories.checkBase">;
+		},
+		"factories.scenarios.write": async (params, _call) => {
+			const p = params as Params<"factories.scenarios.write">;
+			return (await engine.scenarioWriter.write(f().get(p.id), p)) satisfies Result<"factories.scenarios.write">;
+		},
+		"factories.scenarios.try": async (params, _call) => {
+			const p = params as Params<"factories.scenarios.try">;
+			return { tried: await engine.scenarioWriter.try(f().get(p.id), p.command) } satisfies Result<"factories.scenarios.try">;
+		},
+		"factories.scenarios.set": async (params, _call) => {
+			const { id, scenario, ...o } = params as Params<"factories.scenarios.set">;
+			return { scenario: f().setScenario(id, { ...o, ...(scenario !== undefined ? { id: scenario } : {}) }, engine.scenarioWriter.triedAs(id, o.command)) } satisfies Result<"factories.scenarios.set">;
+		},
+		"factories.scenarios.remove": async (params, _call) => {
+			const p = params as Params<"factories.scenarios.remove">;
+			f().removeScenario(p.id, p.scenario);
+			return {} satisfies Result<"factories.scenarios.remove">;
 		},
 		"factories.notCovered": async (params, _call) => {
 			const p = params as Params<"factories.notCovered">;

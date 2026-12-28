@@ -3286,6 +3286,8 @@ export const SLOW_METHODS = [
 	"factories.move",
 	"factories.move.review",
 	"factories.preview",
+	"factories.scenarios.try",
+	"factories.scenarios.write",
 	"factories.tracker",
 	"factories.trial",
 	"factories.startHere",

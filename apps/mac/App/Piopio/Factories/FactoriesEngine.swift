@@ -132,6 +132,28 @@ extension EngineController {
         await loadFactories()
     }
 
+    /// The branch its jobs start from, as its scenarios and check name it.
+    func factoryBase(_ f: Factory) -> String { projects.first { $0.id == f.project }?.branch ?? "main" }
+
+    /// Scenarios (SF49): a model writes the check, Piopio tries it on the base, and it's kept once you save it.
+    func writeFactoryScenario(_ id: String, happens: String, expected: String) async throws -> FactoriesScenariosWriteResult {
+        try await connected().call("factories.scenarios.write", FactoriesScenariosWriteParams(id: id, happens: happens, expected: expected))
+    }
+
+    func tryFactoryScenario(_ id: String, command: String) async throws -> FactoryScenarioTry {
+        try await connected().call("factories.scenarios.try", FactoriesScenariosTryParams(id: id, command: command), as: FactoriesScenariosTryResult.self).tried
+    }
+
+    func setFactoryScenario(_ id: String, scenario: String?, name: String?, happens: String, expected: String, command: String, critical: Bool) async throws {
+        _ = try await connected().call("factories.scenarios.set", FactoriesScenariosSetParams(id: id, scenario: scenario, name: name, happens: happens, expected: expected, command: command, critical: critical), as: FactoriesScenariosSetResult.self)
+        await loadFactories()
+    }
+
+    func removeFactoryScenario(_ id: String, _ scenario: String) async throws {
+        _ = try await connected().call("factories.scenarios.remove", FactoriesScenariosRemoveParams(id: id, scenario: scenario), as: Empty.self)
+        await loadFactories()
+    }
+
     /// Marks a test as not covered here (it can't run in the sandbox, or it's broken on the base); nil takes the mark away.
     func markFactoryTest(_ id: String, test: String, why: FactoriesNotCoveredParams.Why?, note: String? = nil) async throws {
         _ = try await connected().call("factories.notCovered", FactoriesNotCoveredParams(id: id, test: test, why: why, note: note), as: FactoriesNotCoveredResult.self)

@@ -127,6 +127,21 @@ If the pull request’s checks fail on GitHub, the factory runs them again once.
 
 An issue written by someone outside the repository waits too, before any model reads it, until you accept it. In Linear, that’s anyone who isn’t a member of your workspace: a guest, or a customer whose request became an issue. In Jira, it’s anyone without an Atlassian account, and everyone in a service project.
 
+## Keep checks the agents don't see
+
+The agent that writes the code also writes its test, so it could make a change that only passes that test. A **scenario** is a check of yours that it never sees.
+
+1. On **Setup**, under **The check, on the base**, press **New Scenario…**.
+2. Write what happens and what should happen, such as “Someone buys three things that add up to 50 €” and “Shipping is free from 50 €”.
+3. Press **Write It**. A model reads the project and writes the command that checks it, and Piopio runs it on the project as it is now. Read what it saw. You can change the command, or write your own.
+4. Leave **Critical** on if a failure should send the job back, then press **Save**.
+
+A scenario that fails today is fine when it describes something you’re about to ask for.
+
+Every job runs all of them, in a copy of its own. When a critical one fails, the job goes back, and the agent is told only what you wrote under **What should happen** and what was seen. The job’s page shows you those words. One that isn’t critical is only shown to you, with the rest of the evidence, before you merge.
+
+Scenarios stay on your Mac, never in the repository. For now, a factory that has any can’t move to your server.
+
 ## See how it's going
 
 **Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.
@@ -149,7 +164,7 @@ If a step finds something wrong with the job itself, such as a check that can’
 On [your own server](server.md) a factory takes issues and works with your Mac closed. It can’t go to Cloudflare. In **Settings › Cloud**, your server says **Ready for factories**, or what it needs.
 
 1. Open the factory, then **Setup**. Beside **This Mac, while it’s awake**, press **Move…**.
-2. Read what goes, and solve what’s missing there: signing your server in to GitHub, trusting the project, or another model for a step whose own is only on your Mac.
+2. Read what goes, and solve what’s missing there: deleting its [scenarios](#keep-checks-the-agents-dont-see), signing your server in to GitHub, trusting the project, or another model for a step whose own is only on your Mac.
 3. If jobs are under way, wait for them to finish or cancel them. While it waits, the factory takes nothing new.
 4. Press **Move to Your Server**.
 

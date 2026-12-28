@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
+import { scenarioFrom, type Scenario, type ScenarioTry } from "./scenarios.js";
 import { trackerFilter, trackerSource, TRACKERS } from "./trackers.js";
 import { EngineError } from "../models.js";
 import { lookAt } from "./look.js";
@@ -213,6 +214,33 @@ export class Factories {
 		const f = this.mine(id);
 		if (f.state !== "draft") throw new EngineError("INVALID", "Only a draft can be discarded: stop the line instead.");
 		this.store.remove(id);
+		this.host.changed(id);
+	}
+
+	/** Your scenarios (SF11). Check reads them as they are when it runs, so a change reaches the jobs under way too. */
+	scenarios(id: string): Scenario[] {
+		this.get(id);
+		return this.store.scenarios(id).list;
+	}
+
+	/** Keeps one: a new one without `id`. `tried`: how that very command went on the base. */
+	setScenario(id: string, input: Parameters<typeof scenarioFrom>[0] & { id?: string }, tried?: ScenarioTry): Scenario {
+		this.mine(id);
+		const { next, list } = this.store.scenarios(id);
+		const old = input.id === undefined ? undefined : list.find((s) => s.id === input.id);
+		if (input.id !== undefined && !old) throw new EngineError("NOT_FOUND", `No scenario ${input.id}.`);
+		const made = scenarioFrom(input);
+		const was = tried ?? (old?.command === made.command ? old.tried : undefined);
+		const scenario: Scenario = { id: old?.id ?? `S${next}`, ...made, ...(was ? { tried: was } : {}) };
+		this.store.setScenarios(id, { next: old ? next : next + 1, list: old ? list.map((s) => (s === old ? scenario : s)) : [...list, scenario] });
+		this.host.changed(id);
+		return scenario;
+	}
+
+	removeScenario(id: string, scenario: string): void {
+		this.mine(id);
+		const { next, list } = this.store.scenarios(id);
+		this.store.setScenarios(id, { next, list: list.filter((s) => s.id !== scenario) });
 		this.host.changed(id);
 	}
 

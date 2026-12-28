@@ -11,6 +11,7 @@ struct FactorySetupView: View {
     let factory: Factory
     /// What a draft needs before Activate (SF19): said here, and Activate stays disabled.
     let missing: [FactoryMissing]
+    let scenarios: [FactoryScenario]
     @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
     /// The part to open on (“limits”, “line”), taken once.
@@ -126,11 +127,11 @@ struct FactorySetupView: View {
                 Group {
                     if width >= 900 {
                         HStack(alignment: .top, spacing: 24) {
-                            VStack(alignment: .leading, spacing: 22) { line; baseCheck }.frame(maxWidth: .infinity)
+                            VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox }.frame(maxWidth: .infinity)
                             VStack(alignment: .leading, spacing: 22) { sourcesBox; limitsBox; placeBox; asksBox; lookBox }.frame(width: min(440, width * 0.42))
                         }
                     } else {
-                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; sourcesBox; limitsBox; placeBox; asksBox; lookBox }
+                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; sourcesBox; limitsBox; placeBox; asksBox; lookBox }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -345,6 +346,8 @@ struct FactorySetupView: View {
         if factory.place == .server, let command = factory.baseCheck?.command, !command.isEmpty { return command }
         return engine.projects.first { $0.id == factory.project }?.check?.command
     }
+
+    @ViewBuilder private var scenariosBox: some View { if factory.place == .mac { FactoryScenariosBox(engine: engine, factory: factory, scenarios: scenarios) } }
 
     // MARK: The check on the base (SF30)
 

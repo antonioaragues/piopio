@@ -33,6 +33,7 @@
  *   a spent day, or a plan that ran out, leaves it where it is until there's more (SF16).
  */
 import { outsideText } from "@piopio/pi-extensions";
+import { observedIn, scenarioKey, TOLD_OF_SCENARIOS, toldOf, type ScenarioTry } from "./scenarios.js";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -138,6 +139,8 @@ export type RunnerHost = {
 
 /** How long a command of Check may take, and Implement's own check after a round. */
 const CHECK_TIMEOUT_MS = 20 * 60_000;
+/** You're waiting for this one. */
+const TRY_TIMEOUT_MS = 10 * 60_000;
 /** With no check at all on a pushed head, CI counts as none after this long (a workflow may take a moment to appear). */
 /** After its failed jobs are run again, GitHub can go on showing the old result for a moment: that isn't a new failure. */
 const CI_AGAIN_MS = 10 * 60_000;
@@ -954,6 +957,7 @@ export class FactoryRunner {
 			...(head !== job.gate!.head ? ["its branch has other commits"] : []),
 			...((await this.host.git(job.worktree, ["status", "--porcelain"])).trim() ? ["its worktree has changes nobody committed"] : []),
 			...(sameConfig(job.config, this.factories.snapshot(job.factory)) ? [] : ["the factory's setup changed"]),
+			...(sameScenarios(job.evidence, this.factories.scenarios(job.factory)) ? [] : ["your scenarios changed"]),
 			...(item && (item.title !== job.item.title || item.body !== job.item.body) ? ["the issue changed"] : []),
 			...(hash(`trial\n${job.gate!.head}\n${brief}`) !== job.gate!.hash ? ["the brief changed"] : []),
 		];
@@ -1668,6 +1672,15 @@ export class FactoryRunner {
 				else if (!on && e.result === "passed") evidence.push({ ...e, result: "unverified", why: `there's no code from before ${r.covers} to run it on` });
 				else evidence.push(e.failedOnBase === false ? { ...e, why: `it passes on the code from before ${r.covers} too, so it doesn't show that change` } : e);
 			}
+			// Yours (SF11), in a clean copy that goes: the job's worktree never holds them. All of them, on every job.
+			for (const s of this.factories.scenarios(job.factory)) {
+				const e = await this.runRecorded(job, s.id, s.expected, s.command, await cleanCopy(), project.path, head, signal, `scenario-${s.id}`);
+				if (signal.aborted) throw new Error("Stopped.");
+				const observed = observedIn(lastRun(this.factories.readFile(job, e.output) ?? ""), s.command);
+				const was = job.evidence.find((x) => x.requirement === s.id);
+				const caught = was?.scenario?.told || was?.scenario?.caught;
+				evidence.push({ ...e, scenario: { name: s.name, ...(s.critical ? { critical: true as const } : {}), ...(observed ? { observed } : {}), ...(caught ? { caught: true as const } : {}) } });
+			}
 		} finally {
 			await clean?.then((c) => c.remove()).catch(() => undefined);
 			await base?.remove().catch(() => undefined);
@@ -1701,24 +1714,28 @@ export class FactoryRunner {
 		const diff = files.map(({ path, added, removed }) => ({ path, added, removed }));
 		const sides = { base: from.commit, head };
 		const look = await closerLook(files, this.factories.get(job.factory).look ?? DEFAULT_LOOK, (path, side) => this.host.git(worktree, ["show", `${sides[side]}:${path}`]).catch(() => ""));
-		const failed = evidence.filter((e) => e.result === "failed");
+		// A scenario that isn't critical is only shown.
+		const failed = evidence.filter((e) => e.result === "failed" && (!e.scenario || e.scenario.critical));
+		const scenarios = evidence.filter((e) => e.scenario);
+		for (const e of failed) if (e.scenario) e.scenario.told = toldOf(e);
 		const failure = (e: Evidence) => `${e.requirement} ${e.command}`;
 		// Back from a return with nothing committed and the same failures: another return would end the same way.
 		const before = job.evidence.filter((e) => e.result === "failed" && e.commit === head).map(failure);
 		const stuck = failed.length > 0 && job.steps.some((s) => s.station === station.id && s.status === "sent_back") && failed.every((e) => before.includes(failure(e)));
 		job = this.factories.saveJob({ ...this.factories.job(job.id), evidence, testsChanged, diff, look });
-		const critical = new Set(brief.requirements.filter((r) => r.critical).map((r) => String(r.n)));
+		const critical = new Set([...brief.requirements.filter((r) => r.critical).map((r) => String(r.n)), ...scenarios.filter((e) => e.scenario!.critical && e.result !== "failed").map((e) => e.requirement)]);
 		const unproved = evidence.filter((e) => critical.has(e.requirement) && e.result !== "passed").length;
 		const passing = evidence.filter((e) => isRequirement(e) && e.result === "passed").length;
-		const summary = `${passing} of ${brief.requirements.length} proved on ${head.slice(0, 7)}${failed.length ? ` · ${failed.length} failed` : ""}${unproved ? ` · ${unproved} critical unverified` : ""}`;
+		const summary = `${passing} of ${brief.requirements.length} proved on ${head.slice(0, 7)}${counted(evidence.filter((e) => !e.scenario && e.result === "failed").length, "failed")}${counted(scenarios.filter((e) => e.result === "failed").length, "scenario")}${unproved ? ` · ${unproved} critical unverified` : ""}`;
 		if (!failed.length) {
 			this.end(job.id, { status: "done", summary });
 			return "next";
 		}
 		this.end(job.id, { status: "sent_back", summary });
-		const what = failed.map((e) => `- ${e.requirement === "project" ? "The project's check" : `Requirement ${e.requirement}`}: \`${e.command}\` exited ${e.exit}.\n${tail(this.factories.readFile(job, e.output) ?? "", 1_500)}`).join("\n\n");
-		const error = errorIn(this.factories.readFile(job, failed[0]!.output) ?? "");
-		return stuck ? this.returnsUsed(job, station, `${station.name} failed again, and ${this.fixer(job, station.id).name} changed nothing`, what, error) : this.sendBack(job, station, what, error);
+		const what = failed.map((e) => e.scenario ? `- ${toldOf(e)}` : `- ${e.requirement === "project" ? "The project's check" : `Requirement ${e.requirement}`}: \`${e.command}\` exited ${e.exit}.\n${tail(this.factories.readFile(job, e.output) ?? "", 1_500)}`).join("\n\n");
+		const first = failed[0]!;
+		const error = first.scenario ? { text: `${first.requirement} · ${first.scenario.name}`, clear: true } : errorIn(this.factories.readFile(job, first.output) ?? "");
+		return stuck ? this.returnsUsed(job, station, `${station.name} failed again, and ${this.fixer(job, station.id).name} changed nothing`, what, error) : this.sendBack(job, station, failed.some((e) => e.scenario) ? `${what}\n\n${TOLD_OF_SCENARIOS}` : what, error);
 	}
 
 	private async requirementEvidence(job: Job, r: Requirement, head: string, repo: string, base: { path: string; cleanCopy(): Promise<string> } | undefined, signal: AbortSignal, notCovered: Set<string>): Promise<Evidence> {
@@ -1743,6 +1760,24 @@ export class FactoryRunner {
 		// Beside the run that passed, so See Output shows why it isn't proof.
 		appendFileSync(join(this.dir(job), e.output), `\n\n${runs.map((a, i) => `$ ${r.command}   # in a clean copy with the change, attempt ${i + 1}, exit ${a.exit ?? "none"}${a.timedOut ? ", timed out" : ""}\n${a.output}`).join("\n\n")}`);
 		return { ...e, result: "unverified", why: NEEDS_MORE };
+	}
+
+	/** How a scenario's command goes on the base as it is now, in a clean copy, as Check will run it. Nothing is kept. */
+	async tryScenario(factoryId: string, command: string, signal: AbortSignal): Promise<ScenarioTry> {
+		const f = this.factories.get(factoryId);
+		const project = this.host.project(f.project);
+		if (!project) throw new EngineError("INVALID", "Its project isn't here any more.");
+		if (!command.trim()) throw new EngineError("INVALID", "It needs a command that checks it.");
+		const commit = await this.host.tip(project.path, project.branch);
+		const copy = await this.host.baseWorktree(project.path, commit, signal);
+		try {
+			const run = await this.host.run(command, copy.path, project.path, { timeoutMs: TRY_TIMEOUT_MS, signal });
+			const observed = observedIn(run.output, command) ?? (run.timedOut ? `it was still going after ${TRY_TIMEOUT_MS / 60_000} minutes` : undefined);
+			const nothing = run.exit === 0 && ranNothing(command, run.output);
+			return { commit, at: this.iso(), result: run.exit !== 0 ? "failed" : nothing ? "unverified" : "passed", ...(observed ? { observed } : {}), ms: run.ms, output: tail(run.output, 4_000) };
+		} finally {
+			await copy.remove().catch(() => undefined);
+		}
 	}
 
 	/** One of the shared automatic returns to Implement (SF10), or a wait for you once they're used. */
@@ -1884,6 +1919,17 @@ export function excuse(e: Evidence, notCovered: ReadonlySet<string>): Evidence {
 	return { ...e, result: "passed", excused: [...new Set(failed)] };
 }
 
+const counted = (n: number, what: "failed" | "scenario") => (!n ? "" : what === "failed" ? ` · ${n} failed` : ` · ${n} scenario${n === 1 ? "" : "s"} failed`);
+
+/** The output of the last attempt kept in an evidence file. */
+const lastRun = (kept: string) => kept.slice(Math.max(0, kept.lastIndexOf("   # attempt ")));
+
+/** Whether a trial's evidence is on your scenarios as they are now. */
+const sameScenarios = (evidence: readonly Evidence[], now: readonly { id: string; expected: string; command: string; critical?: true }[]) => {
+	const ran = evidence.filter((e) => e.scenario).map((e) => scenarioKey({ id: e.requirement, expected: e.how, command: e.command, ...e.scenario }));
+	return ran.length === now.length && now.every((s) => ran.includes(scenarioKey(s)));
+};
+
 /**
  * What Check found on the commit Review reads, for Review: it can't run anything itself. Nothing when Check hasn't run
  * on it (a line of your own may review first).
@@ -1893,6 +1939,8 @@ function checkedText(job: Job, head: string): string {
 	if (!evidence.some((e) => e.requirement !== "reproduction")) return "";
 	const said = { passed: "passed", failed: "failed", unverified: "not proved", not_covered: "can't run here" } as const;
 	const each = evidence.map((e) => {
+		// What it checks stays with you: what Review says can go back to Implement.
+		if (e.scenario) return `- Scenario ${e.requirement}, which only the person sees: ${said[e.result]}`;
 		const what = e.requirement === "project" ? "The project's check" : e.requirement === "reproduction" ? "The bug, before the fix" : `Requirement ${e.requirement}`;
 		const result = e.requirement === "reproduction" && e.result === "passed" ? `its test failed, as it should, on ${e.commit.slice(0, 7)}` : said[e.result];
 		const why = e.why ?? (e.failedOnBase === false ? "it passes without the change too" : e.excused?.length ? `${e.excused.length} known failures aside` : "");

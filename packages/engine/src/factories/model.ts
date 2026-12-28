@@ -393,7 +393,8 @@ export type StepResult = {
 export type Evidence = {
 	/**
 	 * The requirement's number in the brief, "project" for the project's own check, or "reproduction" for Reproduce's
-	 * test (SF8), which passes as evidence by failing before the fix, on the commit that holds only the test.
+	 * test (SF8), which passes as evidence by failing before the fix, on the commit that holds only the test. "S1": a
+	 * scenario of yours (SF11), whose `how` is what should happen.
 	 */
 	requirement: string;
 	how: string;
@@ -405,6 +406,11 @@ export type Evidence = {
 	counts?: { passed: number; failed: number; skipped: number };
 	/** A new test must fail on the base before it counts (SF9); `keeps_working` requirements are exempt. */
 	failedOnBase?: boolean;
+	/**
+	 * A scenario's: its name and what its command saw. Only you see them; one that isn't critical sends nothing back.
+	 * `told`: what Implement was told of this failure. `caught`: it failed earlier in the job, and was sent back.
+	 */
+	scenario?: { name: string; critical?: true; observed?: string; told?: string; caught?: true };
 	result: "passed" | "failed" | "unverified" | "not_covered";
 	/** The project's check: tests that failed and are listed as not covered here (SF30), so they don't fail the job. */
 	excused?: string[];

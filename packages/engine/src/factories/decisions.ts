@@ -85,8 +85,8 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 		const commit = job.evidence[0]?.commit;
 		if (commit) lines.push(`Evidence on ${commit.slice(0, 7)}, run by Piopio:`);
 		for (const e of job.evidence) {
-			const text = e.requirement === "project" ? "The project's check" : e.requirement === "reproduction" ? (e.result === "passed" ? `A test showed the bug before the fix, on ${e.commit.slice(0, 7)}` : "No test was proved to show the bug") : `${e.requirement} · ${requirements.find((r) => String(r.n) === e.requirement)?.text ?? e.how}`;
-			const why = e.why ? ` (${e.why})` : e.result === "unverified" && e.failedOnBase === false ? " (passes on the base too)" : e.excused?.length ? ` (${e.excused.length} not covered here)` : e.result === "failed" ? ` (exit ${e.exit})` : "";
+			const text = e.scenario ? `Scenario ${e.requirement} · ${e.scenario.name}` : e.requirement === "project" ? "The project's check" : e.requirement === "reproduction" ? (e.result === "passed" ? `A test showed the bug before the fix, on ${e.commit.slice(0, 7)}` : "No test was proved to show the bug") : `${e.requirement} · ${requirements.find((r) => String(r.n) === e.requirement)?.text ?? e.how}`;
+			const why = e.scenario && e.result === "failed" ? ` (${e.scenario.observed ? `observed: ${e.scenario.observed}` : `exit ${e.exit}`}${e.scenario.critical ? "" : ", not critical"})` : e.why ? ` (${e.why})` : e.result === "unverified" && e.failedOnBase === false ? " (passes on the base too)" : e.excused?.length ? ` (${e.excused.length} not covered here)` : e.result === "failed" ? ` (exit ${e.exit})` : "";
 			lines.push(`${mark[e.result]} ${text}${why}`);
 		}
 		for (const n of factories.get(job.factory).baseCheck?.notCovered ?? []) lines.push(`! Not covered here · ${n.test} (${n.why === "sandbox" ? "can't run in the sandbox" : "broken on the base"})`);

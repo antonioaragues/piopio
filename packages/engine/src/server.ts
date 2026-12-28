@@ -1,5 +1,6 @@
 /** Local Engine: Engine Protocol over a Unix domain socket. */
 import { FactoryResults } from "./factories/results.js";
+import { ScenarioWriter } from "./factories/scenario-writer.js";
 import type { WorkshopProjects } from "./workshop/projects.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { join, resolve } from "node:path";
@@ -192,6 +193,7 @@ export class Engine {
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
 	readonly factoryResults: FactoryResults;
+	readonly scenarioWriter: ScenarioWriter;
 	/** Linear and Jira, for factories (docs/spec/56 SF31). */
 	readonly trackers: Trackers;
 	readonly factoryWriteBack: FactoryWriteBack;
@@ -407,6 +409,8 @@ export class Engine {
 			carry: (job, item) => this.factoryRunner.carry(job, item),
 			log: (line) => this.log(line),
 		});
+		// Writing your scenarios and trying them (56 SF11).
+		this.scenarioWriter = new ScenarioWriter(this, (line) => this.log(line));
 		// What your automations find, as work for a factory (56 SF48).
 		this.factoryResults = new FactoryResults(this.factories, this.factoryIntake, {
 			automation: (id) => this.automations.find(id),
@@ -878,6 +882,7 @@ export class Engine {
 		this.log(`piopio-engine ${ENGINE_VERSION} listening on ${socket}${this.options.faux ? " (faux models)" : ""}`);
 		// From the process's start; the app logs its side (category "startup").
 		this.log(`Startup: listening at ${Math.round(performance.now())} ms (models ${Math.round(modelsMs)} ms)`);
+		void this.scenarioWriter.clean();
 		// Factories (docs/spec/56): a job that was working when Piopio quit starts again at its station; the line goes on,
 		// and pull requests at Ship are read for their merge every two minutes.
 		if (!this.factoriesNotHere()) {

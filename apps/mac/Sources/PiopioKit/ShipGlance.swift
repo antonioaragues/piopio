@@ -5,24 +5,31 @@ import Foundation
 public struct ShipGlance: Sendable {
     /// Evidence that isn't proof: what failed first, then what nothing proves, then what can't run here.
     public let look: [FactoryEvidence]
-    /// What passed, in the brief's order; the project's check last.
+    /// What passed, in the brief's order; then the project's check, and your scenarios last.
     public let proved: [FactoryEvidence]
     /// The commit the evidence is about.
     public let commit: String?
     private let requirements: Int
+    private let scenarios: String?
 
     public init(_ evidence: [FactoryEvidence]) {
-        let order = { (e: FactoryEvidence) in (e.requirement == "project" ? 1 : 0, Int(e.requirement) ?? 0) }
-        let weight = { (e: FactoryEvidence) in e.result == .failed ? 0 : e.result == .unverified ? 1 : 2 }
+        let order = FactoryScenarios.order
+        let weight = { (e: FactoryEvidence) in e.scenario != nil && e.scenario?.critical != true ? 3 : e.result == .failed ? 0 : e.result == .unverified ? 1 : 2 }
         proved = evidence.filter { $0.result == .passed }.sorted { order($0) < order($1) }
         look = evidence.filter { $0.result != .passed }.sorted { weight($0) == weight($1) ? order($0) < order($1) : weight($0) < weight($1) }
         commit = evidence.first { $0.requirement != "reproduction" }?.commit
         requirements = evidence.count { Int($0.requirement) != nil }
+        scenarios = FactoryScenarios.passing(evidence).map { "\($0.replacing(" pass", with: "")) scenarios pass" }
     }
 
     /// "9 of 10 proved, and the project's check passes". Nothing when nothing passed.
     public var provedLine: String? {
         guard !proved.isEmpty else { return nil }
+        let ours = proved.contains { $0.scenario == nil }
+        return [ours ? provedOfTheJob : nil, scenarios].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var provedOfTheJob: String {
         let passed = proved.count { Int($0.requirement) != nil }
         let check = proved.contains { $0.requirement == "project" }
         if requirements == 0 { return check ? "The project's check passes" : "A test showed the bug before the fix" }
@@ -32,7 +39,10 @@ public struct ShipGlance: Sendable {
 
     /// Why a piece of evidence wants a look, as a short heading.
     public static func heading(_ e: FactoryEvidence) -> String {
-        switch (e.requirement, e.result) {
+        if let s = e.scenario {
+            return e.result == .failed ? (s.critical == true ? "A scenario fails" : "A scenario that isn't critical fails") : "A scenario proves nothing here"
+        }
+        return switch (e.requirement, e.result) {
         case ("reproduction", _): "No test was proved to show the bug"
         case ("project", .failed): "The project's check failed"
         case ("project", .unverified): "The project's check proves nothing here"

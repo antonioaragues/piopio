@@ -49,7 +49,7 @@ const trialNote = (kind: Station["kind"]) =>
 	`This is a trial run: nothing is published. ${kind === "implement" ? "Commit your work on this branch as usual, but don't" : "Don't"} push, open a pull request or post anything; commands have no sign-ins and reach only package registries, GitHub and the sites the project already allows.`;
 
 /** Sends `text` and waits for the turn it starts (after any queued Setup) to end. */
-async function turnOf(runtime: Runtime, conversation: string, text: string, signal: AbortSignal, attachment?: { name: string; text: string }): Promise<Turn> {
+export async function turnOf(runtime: Runtime, conversation: string, text: string, signal: AbortSignal, attachment?: { name: string; text: string }): Promise<Turn> {
 	const before = runtime.snapshot();
 	const assistants = before.items.filter((i) => i.kind === "assistant").length;
 	const costBefore = before.state.usage.costUsd;

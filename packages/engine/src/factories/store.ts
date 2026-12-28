@@ -4,6 +4,7 @@
  *   factories.json                         { factories: Factory[] }
  *   factories/<factory>/queue.json         QueueItem[], in the order they'll start
  *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it (intake-linear.json, intake-jira.json: Linear's and Jira's)
+ *   factories/<factory>/scenarios.json     Scenarios: your checks the code's agents never see (SF11)
  *   factories/<factory>/jobs/<job>/        job.json, job.md (the brief), the item's snapshot, evidence outputs, patches
  *
  * Every write is atomic and every read goes through readJsonFile (atomic.ts), so a crash mid-write leaves the last
@@ -12,6 +13,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
+import type { Scenarios } from "./scenarios.js";
 import type { Factory, Intake, Job, QueueItem, Tracker } from "./model.js";
 
 const intakeFile = (where: "github" | Tracker) => (where === "github" ? "intake.json" : `intake-${where}.json`);
@@ -106,6 +108,17 @@ export class FactoryStore {
 	setIntake(factory: string, intake: Intake): void {
 		mkdirSync(this.dir(factory), { recursive: true });
 		writeFileAtomic(join(this.dir(factory), intakeFile(intake.tracker ?? "github")), `${JSON.stringify(intake, null, "\t")}\n`);
+	}
+
+	// ── Scenarios (SF11) ──
+
+	scenarios(factory: string): Scenarios {
+		return readJsonFile<Scenarios>(join(this.dir(factory), "scenarios.json"), () => ({ next: 1, list: [] }));
+	}
+
+	setScenarios(factory: string, scenarios: Scenarios): void {
+		mkdirSync(this.dir(factory), { recursive: true });
+		writeFileAtomic(join(this.dir(factory), "scenarios.json"), `${JSON.stringify(scenarios, null, "\t")}\n`);
 	}
 
 	// ── Jobs ──

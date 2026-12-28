@@ -34,6 +34,11 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 > eleven sheets: the line with its steps, the Add menu, a broken rule under its step, a step, the other factories that
 > use the line, a note waiting for you, and Reproduce being taken out and put back. Spec 56 SF45 has the decisions.
 
+> **Scenarios (2026-12-28, chosen by the user; built).** Checks of your own that the agents writing the code never see were
+> drawn in the conversation, in four pictures: the list in Setup, the sheet that writes one and shows how it goes on the
+> base, a job one of them sent back, with the exact words Implement was told, and the Ship card, where they come last.
+> Spec 56 SF11 and SF49 have the decisions.
+
 > **Merged into spec 56 (2026-12-17), then revised after two reviews.** This proposal set the first version's
 > scope; the spec now holds the decisions (SF1–SF26), and the SF numbers and section references above are from an
 > earlier draft. Where they differ, the spec wins. The main differences:

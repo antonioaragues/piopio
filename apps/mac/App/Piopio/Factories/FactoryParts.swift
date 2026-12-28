@@ -333,6 +333,8 @@ enum FactoryWords {
         let unverified = reqs.filter { $0.result == .unverified }.count
         if unverified > 0 { parts.append("\(unverified) unverified") }
         if notCovered > 0 { parts.append("\(notCovered) not covered") }
+        let scenarios = job.evidence.count { $0.scenario != nil && $0.result == .failed }
+        if scenarios > 0 { parts.append("\(scenarios) \(scenarios == 1 ? "scenario" : "scenarios") failed") }
         return parts.joined(separator: " · ")
     }
 
@@ -352,6 +354,7 @@ enum FactoryWords {
 
     /// Why a requirement's evidence counts or doesn't (SF9), in the Ship card's words.
     static func evidence(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?) -> String {
+        if e.scenario != nil { return FactoryScenarios.evidence(e) }
         let critical = r?.critical == true ? "critical · " : ""
         let second = e.attempts > 1 && e.result == .passed ? " · passed on the second try" : ""
         if e.requirement == "reproduction" {

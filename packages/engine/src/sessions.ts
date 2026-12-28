@@ -86,6 +86,7 @@ import type { Watchdog } from "./watchdog.js";
 import type { GitHub } from "./github.js";
 import { agentBridge, automationsExtension } from "./automations/tools.js";
 import type { FactoryMaker } from "./factories/tools.js";
+import { SCENARIO_STATION } from "./factories/scenarios.js";
 import { trialNetwork, TRIAL_TOOLS } from "./factories/trial.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
@@ -1169,7 +1170,7 @@ export class Sessions {
 		const off = () => this.chat?.settings.get().memory.pastChats === false;
 		const mine = (id: string) => {
 			const e = this.entries.get(id);
-			return e && id !== entry.ref.id && !e.temporary && scopeOf(e) === scope ? e : undefined;
+			return e && id !== entry.ref.id && !e.temporary && e.factory?.station !== SCENARIO_STATION && scopeOf(e) === scope ? e : undefined;
 		};
 		// This conversation's model now (it can change between turns), and whether another's content may reach it.
 		const here = () => (this.entries.get(entry.ref.id) ?? entry).model ?? this.hub.defaultModel;
@@ -1214,7 +1215,7 @@ export class Sessions {
 	outsideView(allows: { project: (folder: string) => boolean; loose: boolean }) {
 		const folderOf = (e: CatalogEntry) => (e.ref.kind === "build" ? (e.projectPath ?? e.cwd) : e.ref.kind === "thread" ? e.projectPath : undefined);
 		const visible = (e: CatalogEntry | undefined): e is CatalogEntry => {
-			if (!e || (e.ref.kind !== "build" && e.ref.kind !== "thread") || e.temporary || e.parent || e.helper) return false;
+			if (!e || (e.ref.kind !== "build" && e.ref.kind !== "thread") || e.temporary || e.parent || e.helper || e.factory?.station === SCENARIO_STATION) return false;
 			const folder = folderOf(e);
 			return folder ? allows.project(folder) : e.ref.kind === "thread" && allows.loose;
 		};
@@ -1536,6 +1537,9 @@ export class Sessions {
 			if (mine(entry.sessionFile)) rmSync(entry.sessionFile, { force: true });
 			const folder = this.chatFolder(entry);
 			if (folder) rmSync(folder, { recursive: true, force: true });
+		} else if (mine(entry.sessionFile) && entry.factory?.station === SCENARIO_STATION) {
+			// It holds the scenario it wrote, which nothing else may (docs/spec/56 SF11): not even the Trash.
+			rmSync(entry.sessionFile, { force: true });
 		} else if (mine(entry.sessionFile) && existsSync(entry.sessionFile)) moveToTrash(entry.sessionFile, this.piOverrides.trashDir ?? join(homedir(), ".Trash"));
 		if (entry.ref.kind === "agent") {
 			this.agentHost?.memory.builtin.dropBanks(`${entry.ref.id}/`);
@@ -1627,7 +1631,8 @@ export class Sessions {
 			...(params.app ? { app: params.app } : {}),
 			...(params.temporary ? { temporary: { expiresAt: new Date(Date.parse(now) + TEMPORARY_MS).toISOString() } } : {}),
 		};
-		if (entry.temporary) this.search.skip(ref.id, true);
+		// One that writes a scenario (docs/spec/56 SF11) is deleted once it answers, and nothing can find it until then.
+		if (entry.temporary || entry.factory?.station === SCENARIO_STATION) this.search.skip(ref.id, true);
 		this.entries.set(ref.id, entry);
 		this.save();
 		this.changed(entry);

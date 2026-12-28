@@ -39,6 +39,8 @@
 			"factories.move",
 			"factories.move.review",
 			"factories.preview",
+			"factories.scenarios.try",
+			"factories.scenarios.write",
 			"factories.startHere",
 			"factories.tracker",
 			"factories.trial",
@@ -33523,7 +33525,7 @@
 									"properties": {
 										"requirement": {
 											"type": "string",
-											"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
+											"description": "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)"
 										},
 										"how": {
 											"type": "string"
@@ -33589,6 +33591,31 @@
 										},
 										"failedOnBase": {
 											"type": "boolean"
+										},
+										"scenario": {
+											"type": "object",
+											"required": [
+												"name"
+											],
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"critical": {
+													"type": "boolean"
+												},
+												"observed": {
+													"type": "string"
+												},
+												"told": {
+													"type": "string",
+													"description": "What Implement was told of this failure"
+												},
+												"caught": {
+													"type": "boolean",
+													"description": "It failed earlier in this job, and was sent back"
+												}
+											}
 										},
 										"result": {
 											"anyOf": [
@@ -34348,6 +34375,86 @@
 							}
 						},
 						"title": "FactoryMissing"
+					}
+				},
+				"scenarios": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"happens",
+							"expected",
+							"command"
+						],
+						"properties": {
+							"id": {
+								"type": "string",
+								"description": "“S1”"
+							},
+							"name": {
+								"type": "string"
+							},
+							"happens": {
+								"type": "string"
+							},
+							"expected": {
+								"type": "string",
+								"description": "What an agent is told if it fails, with what was seen"
+							},
+							"command": {
+								"type": "string"
+							},
+							"critical": {
+								"type": "boolean"
+							},
+							"tried": {
+								"type": "object",
+								"required": [
+									"commit",
+									"at",
+									"result",
+									"ms",
+									"output"
+								],
+								"properties": {
+									"commit": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									},
+									"result": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "passed"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											},
+											{
+												"type": "string",
+												"const": "unverified"
+											}
+										]
+									},
+									"observed": {
+										"type": "string"
+									},
+									"ms": {
+										"type": "number"
+									},
+									"output": {
+										"type": "string"
+									}
+								},
+								"title": "FactoryScenarioTry"
+							}
+						},
+						"title": "FactoryScenario"
 					}
 				}
 			}
@@ -39379,7 +39486,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
+										"description": "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)"
 									},
 									"how": {
 										"type": "string"
@@ -39445,6 +39552,31 @@
 									},
 									"failedOnBase": {
 										"type": "boolean"
+									},
+									"scenario": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"critical": {
+												"type": "boolean"
+											},
+											"observed": {
+												"type": "string"
+											},
+											"told": {
+												"type": "string",
+												"description": "What Implement was told of this failure"
+											},
+											"caught": {
+												"type": "boolean",
+												"description": "It failed earlier in this job, and was sent back"
+											}
+										}
 									},
 									"result": {
 										"anyOf": [
@@ -40867,7 +40999,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
+										"description": "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)"
 									},
 									"how": {
 										"type": "string"
@@ -40933,6 +41065,31 @@
 									},
 									"failedOnBase": {
 										"type": "boolean"
+									},
+									"scenario": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"critical": {
+												"type": "boolean"
+											},
+											"observed": {
+												"type": "string"
+											},
+											"told": {
+												"type": "string",
+												"description": "What Implement was told of this failure"
+											},
+											"caught": {
+												"type": "boolean",
+												"description": "It failed earlier in this job, and was sent back"
+											}
+										}
 									},
 									"result": {
 										"anyOf": [
@@ -48412,7 +48569,7 @@
 									"properties": {
 										"requirement": {
 											"type": "string",
-											"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
+											"description": "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)"
 										},
 										"how": {
 											"type": "string"
@@ -48478,6 +48635,31 @@
 										},
 										"failedOnBase": {
 											"type": "boolean"
+										},
+										"scenario": {
+											"type": "object",
+											"required": [
+												"name"
+											],
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"critical": {
+													"type": "boolean"
+												},
+												"observed": {
+													"type": "string"
+												},
+												"told": {
+													"type": "string",
+													"description": "What Implement was told of this failure"
+												},
+												"caught": {
+													"type": "boolean",
+													"description": "It failed earlier in this job, and was sent back"
+												}
+											}
 										},
 										"result": {
 											"anyOf": [
@@ -49759,7 +49941,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
+										"description": "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)"
 									},
 									"how": {
 										"type": "string"
@@ -49825,6 +50007,31 @@
 									},
 									"failedOnBase": {
 										"type": "boolean"
+									},
+									"scenario": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"critical": {
+												"type": "boolean"
+											},
+											"observed": {
+												"type": "string"
+											},
+											"told": {
+												"type": "string",
+												"description": "What Implement was told of this failure"
+											},
+											"caught": {
+												"type": "boolean",
+												"description": "It failed earlier in this job, and was sent back"
+											}
+										}
 									},
 									"result": {
 										"anyOf": [
@@ -51108,7 +51315,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
+										"description": "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)"
 									},
 									"how": {
 										"type": "string"
@@ -51174,6 +51381,31 @@
 									},
 									"failedOnBase": {
 										"type": "boolean"
+									},
+									"scenario": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"critical": {
+												"type": "boolean"
+											},
+											"observed": {
+												"type": "string"
+											},
+											"told": {
+												"type": "string",
+												"description": "What Implement was told of this failure"
+											},
+											"caught": {
+												"type": "boolean",
+												"description": "It failed earlier in this job, and was sent back"
+											}
+										}
 									},
 									"result": {
 										"anyOf": [
@@ -52468,7 +52700,7 @@
 								"properties": {
 									"requirement": {
 										"type": "string",
-										"description": "The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix"
+										"description": "The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)"
 									},
 									"how": {
 										"type": "string"
@@ -52534,6 +52766,31 @@
 									},
 									"failedOnBase": {
 										"type": "boolean"
+									},
+									"scenario": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"critical": {
+												"type": "boolean"
+											},
+											"observed": {
+												"type": "string"
+											},
+											"told": {
+												"type": "string",
+												"description": "What Implement was told of this failure"
+											},
+											"caught": {
+												"type": "boolean",
+												"description": "It failed earlier in this job, and was sent back"
+											}
+										}
 									},
 									"result": {
 										"anyOf": [
@@ -54451,6 +54708,243 @@
 					"title": "Factory"
 				}
 			}
+		},
+		"factories.scenarios.write.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"happens",
+				"expected"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"happens": {
+					"type": "string"
+				},
+				"expected": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.scenarios.write.result": {
+			"type": "object",
+			"required": [
+				"command"
+			],
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"command": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.scenarios.try.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"command"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"command": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.scenarios.try.result": {
+			"type": "object",
+			"required": [
+				"tried"
+			],
+			"properties": {
+				"tried": {
+					"type": "object",
+					"required": [
+						"commit",
+						"at",
+						"result",
+						"ms",
+						"output"
+					],
+					"properties": {
+						"commit": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						},
+						"result": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "passed"
+								},
+								{
+									"type": "string",
+									"const": "failed"
+								},
+								{
+									"type": "string",
+									"const": "unverified"
+								}
+							]
+						},
+						"observed": {
+							"type": "string"
+						},
+						"ms": {
+							"type": "number"
+						},
+						"output": {
+							"type": "string"
+						}
+					},
+					"title": "FactoryScenarioTry"
+				}
+			}
+		},
+		"factories.scenarios.set.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"happens",
+				"expected",
+				"command",
+				"critical"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"scenario": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"happens": {
+					"type": "string"
+				},
+				"expected": {
+					"type": "string"
+				},
+				"command": {
+					"type": "string"
+				},
+				"critical": {
+					"type": "boolean"
+				}
+			}
+		},
+		"factories.scenarios.set.result": {
+			"type": "object",
+			"required": [
+				"scenario"
+			],
+			"properties": {
+				"scenario": {
+					"type": "object",
+					"required": [
+						"id",
+						"name",
+						"happens",
+						"expected",
+						"command"
+					],
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": "“S1”"
+						},
+						"name": {
+							"type": "string"
+						},
+						"happens": {
+							"type": "string"
+						},
+						"expected": {
+							"type": "string",
+							"description": "What an agent is told if it fails, with what was seen"
+						},
+						"command": {
+							"type": "string"
+						},
+						"critical": {
+							"type": "boolean"
+						},
+						"tried": {
+							"type": "object",
+							"required": [
+								"commit",
+								"at",
+								"result",
+								"ms",
+								"output"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								},
+								"result": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "passed"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "unverified"
+										}
+									]
+								},
+								"observed": {
+									"type": "string"
+								},
+								"ms": {
+									"type": "number"
+								},
+								"output": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryScenarioTry"
+						}
+					},
+					"title": "FactoryScenario"
+				}
+			}
+		},
+		"factories.scenarios.remove.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"scenario"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"scenario": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.scenarios.remove.result": {
+			"type": "object",
+			"properties": {}
 		},
 		"factories.notCovered.params": {
 			"type": "object",

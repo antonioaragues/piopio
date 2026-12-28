@@ -43,9 +43,13 @@ struct ShipGlanceView<Plain: View>: View {
                     row(.unverified, "\(FactoryWords.fixer(job.stations, from: job.gate?.station)) said") { Text.withCode(said).foregroundStyle(Color.dsFg) }
                 }
                 ForEach(glance.look, id: \.requirement) { e in
-                    row(e.result, ShipGlance.heading(e), action: e.output.isEmpty ? nil : ("See Output", { open(e, job) })) {
+                    row(FactoryScenarios.mark(e), ShipGlance.heading(e), action: e.output.isEmpty ? nil : ("See Output", { open(e, job) })) {
+                        if let s = e.scenario {
+                            Text.withCode("\(e.requirement) · \(s.name)").foregroundStyle(Color.dsFg)
+                            Text(FactoryScenarios.evidence(e)).font(.system(size: 12)).foregroundStyle(Color.dsWaitingText)
+                        }
                         if let r = brief?.requirement(e.requirement) { Text.withCode("\(r.n) · \(r.text)").foregroundStyle(Color.dsFg) }
-                        if let why = e.why { Text.withCode(why, size: 12).foregroundStyle(Color.dsWaitingText) }
+                        if e.scenario == nil, let why = e.why { Text.withCode(why, size: 12).foregroundStyle(Color.dsWaitingText) }
                     }
                 }
                 ForEach(factory(job)?.baseCheck?.notCovered ?? [], id: \.test) { n in
@@ -140,11 +144,11 @@ struct ShipGlanceView<Plain: View>: View {
     private func requirement(_ e: FactoryEvidence, _ job: FactoryJob) -> some View {
         let isOpen = opened.contains(e.requirement)
         let r = brief?.requirement(e.requirement)
-        let title = e.requirement == "project" ? "The project's check" : e.requirement == "reproduction" ? "The bug, before the fix" : r?.text ?? e.how
+        let title = e.requirement == "project" ? "The project's check" : e.requirement == "reproduction" ? "The bug, before the fix" : e.scenario?.name ?? r?.text ?? e.how
         return VStack(alignment: .leading, spacing: 4) {
             Button { withAnimation(.snappy(duration: 0.18)) { if isOpen { opened.remove(e.requirement) } else { opened.insert(e.requirement) } } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(Int(e.requirement) == nil ? "" : e.requirement).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dsWaitingText).frame(width: 16, alignment: .trailing)
+                    Text(Int(e.requirement) == nil && e.scenario == nil ? "" : e.requirement).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dsWaitingText).frame(width: 16, alignment: .trailing)
                     Text.withCode(title).foregroundStyle(Color.dsFg).lineLimit(isOpen ? nil : 1).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     // Opened, the line under it says so.

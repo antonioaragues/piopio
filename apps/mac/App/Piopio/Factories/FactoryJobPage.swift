@@ -248,7 +248,11 @@ struct FactoryJobPage: View {
                                 // While it works, its card has the link.
                                 if job.status != .working { conversations(job, station) }
                             }
-                        case .ahead: aheadLine(job, station)
+                        case .ahead:
+                            VStack(alignment: .leading, spacing: 8) {
+                                aheadLine(job, station)
+                                if station.kind == .check, !finished(job) { toldOfScenarios(job) }
+                            }
                         }
                     }
                     .padding(.bottom, 14)
@@ -440,7 +444,7 @@ struct FactoryJobPage: View {
                 Text("\(gate.title) · waits for you").font(.system(size: 13, weight: .semibold))
                 Text("Check and Review share \(job.limits.returns) automatic sends back to \(fixer), and both are used. What failed last:")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                evidenceRows(job, only: { $0.result == .failed })
+                evidenceRows(job, only: { $0.result == .failed && FactoryScenarios.mark($0) == .failed })
                 answers {
                     cancelButton(job)
                     if gate.answers.contains("requeue") { Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle()).help("Cancel it, and put a fresh job from the item first in the queue") }
@@ -765,10 +769,14 @@ struct FactoryJobPage: View {
 
     private func evidenceRows(_ job: FactoryJob, only: (FactoryEvidence) -> Bool) -> some View {
         // The reproduction first (the bug, before the fix), then the brief's requirements, then the project's check.
-        let order = { (e: FactoryEvidence) in (e.requirement == "project" ? 1 : 0, Int(e.requirement) ?? 0) }
-        let rows = job.evidence.filter(only).sorted { order($0) < order($1) }
+        // Yours come last, under their own line (SF49).
+        let rows = FactoryScenarios.sorted(job.evidence.filter(only))
         return VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { i, e in
+                if e.scenario != nil, i > 0, rows[i - 1].scenario == nil, let passing = FactoryScenarios.passing(rows) {
+                    Text("Scenarios · \(passing), never shown to the agents that write the code").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10).padding(.bottom, 2)
+                }
                 evidenceRow(e)
                 if i < rows.count - 1 { Divider() }
             }
@@ -778,7 +786,7 @@ struct FactoryJobPage: View {
     /// A requirement and what its command found. It opens in place: the command, the tests it names and its output.
     @ViewBuilder private func evidenceRow(_ e: FactoryEvidence) -> some View {
         let r = brief?.requirement(e.requirement)
-        let title = e.requirement == "project" ? "Project check" : e.requirement == "reproduction" ? "The bug, before the fix" : "\(e.requirement) · \(r?.text ?? e.how)"
+        let title = e.requirement == "project" ? "Project check" : e.requirement == "reproduction" ? "The bug, before the fix" : "\(e.requirement) · \(e.scenario?.name ?? r?.text ?? e.how)"
         let isOpen = opened.contains(e.requirement)
         VStack(alignment: .leading, spacing: 0) {
             if e.command.isEmpty {
@@ -794,10 +802,10 @@ struct FactoryJobPage: View {
 
     private func evidenceLine(_ e: FactoryEvidence, _ r: FactoryBrief.Requirement?, _ title: String, isOpen: Bool?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            EvidenceMark(result: e.result)
+            EvidenceMark(result: FactoryScenarios.mark(e))
             VStack(alignment: .leading, spacing: 2) {
                 Text(Inline.attributed(title)).font(.system(size: 13)).foregroundStyle(Color.dsFg).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Text(FactoryWords.evidence(e, r)).font(.system(size: 12)).foregroundStyle(e.result == .passed ? Color.dsFg2 : e.result == .failed ? Color.dsRed : Color.dsWarn).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Text(FactoryWords.evidence(e, r)).font(.system(size: 12)).foregroundStyle(e.result == .passed ? Color.dsFg2 : FactoryScenarios.mark(e) == .failed ? Color.dsRed : Color.dsWarn).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             if let ran = e.ran { Text(ran).font(.system(size: 12)).foregroundStyle(Color.dsFg2).monospacedDigit().fixedSize() }
@@ -836,6 +844,19 @@ struct FactoryJobPage: View {
         .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// A scenario that failed at Check while the job works on it again: what it saw, and all Implement was told of it.
+    @ViewBuilder private func toldOfScenarios(_ job: FactoryJob) -> some View {
+        let failed = FactoryScenarios.sentBack(job.evidence)
+        if !failed.isEmpty {
+            card {
+                Text("Sent back: \(FactoryWords.proved(job).replacing(" · ", with: ", "))").font(.system(size: 13, weight: .semibold))
+                evidenceRows(job, only: { e in failed.contains(e) })
+                Text("What \(fixer) was told").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                field { Text(failed.compactMap(\.scenario?.told).joined(separator: "\n")).font(.system(size: 13)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+            }
+        }
     }
 
     @ViewBuilder private var notCoveredRows: some View {

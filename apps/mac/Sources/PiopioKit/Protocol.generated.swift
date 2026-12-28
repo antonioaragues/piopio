@@ -3372,7 +3372,8 @@ public struct FactoriesGetResult: Codable, Sendable, Hashable {
     public var queue: [FactoryItem]
     public var jobs: [FactoryJob]
     public var missing: [FactoryMissing]?
-    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing }
+    public var scenarios: [FactoryScenario]?
+    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil, scenarios: [FactoryScenario]? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing; self.scenarios = scenarios }
 }
 
 /// The params of `factories.intake`.
@@ -3708,6 +3709,59 @@ public struct FactoriesRoomResult: Codable, Sendable, Hashable {
     public var trusted: Bool
     public var models: [String]
     public init(why: String? = nil, gitHub: Bool, trusted: Bool, models: [String]) { self.why = why; self.gitHub = gitHub; self.trusted = trusted; self.models = models }
+}
+
+/// The params of `factories.scenarios.remove`.
+public struct FactoriesScenariosRemoveParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var scenario: String
+    public init(id: String, scenario: String) { self.id = id; self.scenario = scenario }
+}
+
+/// The params of `factories.scenarios.set`.
+public struct FactoriesScenariosSetParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var scenario: String?
+    public var name: String?
+    public var happens: String
+    public var expected: String
+    public var command: String
+    public var critical: Bool
+    public init(id: String, scenario: String? = nil, name: String? = nil, happens: String, expected: String, command: String, critical: Bool) { self.id = id; self.scenario = scenario; self.name = name; self.happens = happens; self.expected = expected; self.command = command; self.critical = critical }
+}
+
+/// The result of `factories.scenarios.set`.
+public struct FactoriesScenariosSetResult: Codable, Sendable, Hashable {
+    public var scenario: FactoryScenario
+    public init(scenario: FactoryScenario) { self.scenario = scenario }
+}
+
+/// The params of `factories.scenarios.try`.
+public struct FactoriesScenariosTryParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var command: String
+    public init(id: String, command: String) { self.id = id; self.command = command }
+}
+
+/// The result of `factories.scenarios.try`.
+public struct FactoriesScenariosTryResult: Codable, Sendable, Hashable {
+    public var tried: FactoryScenarioTry
+    public init(tried: FactoryScenarioTry) { self.tried = tried }
+}
+
+/// The params of `factories.scenarios.write`.
+public struct FactoriesScenariosWriteParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var happens: String
+    public var expected: String
+    public init(id: String, happens: String, expected: String) { self.id = id; self.happens = happens; self.expected = expected }
+}
+
+/// The result of `factories.scenarios.write`.
+public struct FactoriesScenariosWriteResult: Codable, Sendable, Hashable {
+    public var name: String?
+    public var command: String
+    public init(name: String? = nil, command: String) { self.name = name; self.command = command }
 }
 
 /// The params of `factories.seen`.
@@ -4050,11 +4104,21 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
         public var skipped: Int
         public init(passed: Int, failed: Int, skipped: Int) { self.passed = passed; self.failed = failed; self.skipped = skipped }
     }
+    public struct Scenario: Codable, Sendable, Hashable {
+        public var name: String
+        public var critical: Bool?
+        public var observed: String?
+        /// What Implement was told of this failure
+        public var told: String?
+        /// It failed earlier in this job, and was sent back
+        public var caught: Bool?
+        public init(name: String, critical: Bool? = nil, observed: String? = nil, told: String? = nil, caught: Bool? = nil) { self.name = name; self.critical = critical; self.observed = observed; self.told = told; self.caught = caught }
+    }
     public enum Result: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case passed, failed, unverified, notCovered = "not_covered"
         public var description: String { rawValue }
     }
-    /// The brief's number, or “project” for the project's check, or “reproduction” for the test that failed before the fix
+    /// The brief's number, or “project” for the project's check, “reproduction” for the test that failed before the fix, or a scenario's ID (“S1”)
     public var requirement: String
     public var how: String
     public var command: String
@@ -4063,12 +4127,13 @@ public struct FactoryEvidence: Codable, Sendable, Hashable {
     public var tests: [Test]?
     public var counts: Counts?
     public var failedOnBase: Bool?
+    public var scenario: Scenario?
     public var result: Result
     public var excused: [String]?
     public var why: String?
     public var output: String
     public var attempts: Int
-    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, counts: Counts? = nil, failedOnBase: Bool? = nil, result: Result, excused: [String]? = nil, why: String? = nil, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.counts = counts; self.failedOnBase = failedOnBase; self.result = result; self.excused = excused; self.why = why; self.output = output; self.attempts = attempts }
+    public init(requirement: String, how: String, command: String, commit: String, exit: Int, tests: [Test]? = nil, counts: Counts? = nil, failedOnBase: Bool? = nil, scenario: Scenario? = nil, result: Result, excused: [String]? = nil, why: String? = nil, output: String, attempts: Int) { self.requirement = requirement; self.how = how; self.command = command; self.commit = commit; self.exit = exit; self.tests = tests; self.counts = counts; self.failedOnBase = failedOnBase; self.scenario = scenario; self.result = result; self.excused = excused; self.why = why; self.output = output; self.attempts = attempts }
 }
 
 public struct FactoryFailures: Codable, Sendable, Hashable {
@@ -4541,6 +4606,33 @@ public struct FactoryPlaybook: Codable, Sendable, Hashable {
     public var schedule: FactorySchedule?
     public var stations: [FactoryStation]
     public init(ref: String, name: String, description: String, builtIn: Bool, label: String? = nil, schedule: FactorySchedule? = nil, stations: [FactoryStation]) { self.ref = ref; self.name = name; self.description = description; self.builtIn = builtIn; self.label = label; self.schedule = schedule; self.stations = stations }
+}
+
+public struct FactoryScenario: Codable, Sendable, Hashable, Identifiable {
+    /// “S1”
+    public var id: String
+    public var name: String
+    public var happens: String
+    /// What an agent is told if it fails, with what was seen
+    public var expected: String
+    public var command: String
+    public var critical: Bool?
+    public var tried: FactoryScenarioTry?
+    public init(id: String, name: String, happens: String, expected: String, command: String, critical: Bool? = nil, tried: FactoryScenarioTry? = nil) { self.id = id; self.name = name; self.happens = happens; self.expected = expected; self.command = command; self.critical = critical; self.tried = tried }
+}
+
+public struct FactoryScenarioTry: Codable, Sendable, Hashable {
+    public enum Result: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case passed, failed, unverified
+        public var description: String { rawValue }
+    }
+    public var commit: String
+    public var at: String
+    public var result: Result
+    public var observed: String?
+    public var ms: Double
+    public var output: String
+    public init(commit: String, at: String, result: Result, observed: String? = nil, ms: Double, output: String) { self.commit = commit; self.at = at; self.result = result; self.observed = observed; self.ms = ms; self.output = output }
 }
 
 public struct FactorySchedule: Codable, Sendable, Hashable {
@@ -9424,6 +9516,10 @@ public enum ProtocolTypes {
         "factories.resume": FactoriesResumeParams.self,
         "factories.retire": FactoriesRetireParams.self,
         "factories.room": FactoriesRoomParams.self,
+        "factories.scenarios.remove": FactoriesScenariosRemoveParams.self,
+        "factories.scenarios.set": FactoriesScenariosSetParams.self,
+        "factories.scenarios.try": FactoriesScenariosTryParams.self,
+        "factories.scenarios.write": FactoriesScenariosWriteParams.self,
         "factories.seen": FactoriesSeenParams.self,
         "factories.start": FactoriesStartParams.self,
         "factories.startAnyway": FactoriesStartAnywayParams.self,
@@ -9771,6 +9867,10 @@ public enum ProtocolTypes {
         "factories.resume": FactoriesResumeResult.self,
         "factories.retire": Empty.self,
         "factories.room": FactoriesRoomResult.self,
+        "factories.scenarios.remove": Empty.self,
+        "factories.scenarios.set": FactoriesScenariosSetResult.self,
+        "factories.scenarios.try": FactoriesScenariosTryResult.self,
+        "factories.scenarios.write": FactoriesScenariosWriteResult.self,
         "factories.seen": Empty.self,
         "factories.start": Empty.self,
         "factories.startAnyway": FactoriesStartAnywayResult.self,
