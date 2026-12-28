@@ -91,9 +91,10 @@ private struct Dock: View {
         VStack(spacing: 8) {
             ForEach(state?.queue ?? []) { q in
                 HStack(spacing: 8) {
-                    Text("Next: \(q.text ?? "a message")").lineLimit(1)
+                    Text(q.note.map { "\($0) · read next" } ?? "Next: \(q.text ?? "a message")").lineLimit(1)
                     Spacer()
-                    Button("Remove") { Task { await store.removeQueued(q.id, in: ref) } }.foregroundStyle(Color.fg2).frame(minHeight: 44)
+                    // A report isn't yours to remove.
+                    if q.note == nil { Button("Remove") { Task { await store.removeQueued(q.id, in: ref) } }.foregroundStyle(Color.fg2).frame(minHeight: 44) }
                 }
                 .font(.footnote).padding(.horizontal, 8)
             }

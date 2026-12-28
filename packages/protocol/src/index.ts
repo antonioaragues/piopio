@@ -570,7 +570,7 @@ export const PromptResponse = named("PromptResponse", Type.Object({
 export type PromptResponse = Static<typeof PromptResponse>;
 export type SessionStatus = Static<typeof SessionStatus>;
 
-export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()) }));
+export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()), note: Type.Optional(Type.String({ description: "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed" })) }));
 export type QueuedInput = Static<typeof QueuedInput>;
 
 /** What fills the context: pi's total spread over categories by their estimated shares, so they add up to `tokens`. */

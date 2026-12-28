@@ -155,7 +155,8 @@ private struct ComposerMorph: ViewModifier {
 }
 
 extension View {
-    /// Marks the composer whose place the start page's card moves into (one on screen at a time).
+    /// Marks the composer whose place the start page's card moves into (one on screen at a time: a column's has no
+    /// `composerSpace`).
     func composerMorph() -> some View { modifier(ComposerMorph()) }
 }
 

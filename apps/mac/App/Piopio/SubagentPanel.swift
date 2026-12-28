@@ -117,7 +117,9 @@ struct SubagentConversation: View {
                 .allowsHitTesting(false)
             VStack(spacing: 8) {
                 if !thread.isFollowing { JumpToLatestButton { thread.scrollToLatest() } }
-                Composer(engine: engine, thread: thread)
+                // Not the box the start page's card moves into: that's the conversation's, on screen at the same time, and
+                // two in that place leave one of them out of it.
+                Composer(engine: engine, thread: thread).environment(\.composerSpace, nil)
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 12)

@@ -27,7 +27,7 @@ In a project that uses Git, each thread that changes files works in its own copy
 The number on the **Coordinator** row says how many things wait for your answer. The threads aren’t listed in the sidebar. They’re in **Threads**, beside the coordinator’s conversation:
 
 - **Needs you** has their questions and permissions, and you answer right there. The coordinator can’t give a permission for you, so it isn’t told about them. A thread that failed or stopped halfway has **Continue**.
-- **Ready to review** has the finished ones with changes to merge. If Git can’t tell what a thread changed, it’s here too, with **Changes not counted**. Each one says whether the coordinator checked the work. That’s its word, so review what matters to you.
+- **Ready to review** has the finished ones with changes to merge. If Git can’t tell what a thread changed, it’s here too, with **Changes not counted**. Each one says whether the coordinator checked the work, and how. That’s its word, so review what matters to you.
 - **Working** says what each one is doing, and which wait their turn. One whose plan ran out stays here if it goes on with [the next in your list](connect-a-model.md#when-one-runs-out) or waits for its plan, and moves to **Needs you** if it asks first.
 - **Done** has the ones merged, discarded or with nothing to merge.
 
@@ -35,7 +35,7 @@ Press a thread’s title, there or in the conversation, to open it in the same p
 
 ## Review and merge
 
-When a thread finishes, the coordinator is asked to check the work before it tells you it’s done. The rest of what it does folds into one line you can open.
+When a thread finishes, the coordinator is asked to check the work before it tells you it’s done. The rest of what it does folds into one line you can open. If it’s busy when a thread finishes, a line above the box says it reads that next.
 
 Press **Review** to see everything a thread changed. Press a line to say what you’d do differently, and the thread gets it. When the coordinator names a file that a finished thread changed, press it to see that change. If several threads changed the file, choose which one to see, or the project’s own. **Merge** brings all its changes into the project, and **Discard Changes…**, in its **…** menu, removes them for good. You can also tell the coordinator to merge one.
 

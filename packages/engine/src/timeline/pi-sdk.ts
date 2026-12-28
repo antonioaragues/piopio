@@ -1,6 +1,7 @@
 /** Maps pi-coding-agent `AgentSessionEvent`s onto the timeline builder. */
 import { sdkUser, type ContentBlock } from "../input.js";
 import { contentText, customText, describeModelError, toUsage, type PiContentBlock, type PiMessage, type PiUsage, type TimelineBuilder } from "@piopio/runtime";
+import { queuedInput } from "./queued.js";
 
 /** A session's messages for `TimelineBuilder.reset`: each user message as its words, with its files as chips. */
 export function sdkMessages(messages: readonly PiMessage[]): PiMessage[] {
@@ -89,8 +90,8 @@ export class SdkEventMapper {
 				const followUp = (event.followUp as string[] | undefined) ?? [];
 				b.setState({
 					queue: [
-						...steering.map((text, i) => ({ id: `steer:${i}`, mode: "steer" as const, text })),
-						...followUp.map((text, i) => ({ id: `follow:${i}`, mode: "followUp" as const, text })),
+						...steering.map((text, i) => queuedInput(`steer:${i}`, "steer", text)),
+						...followUp.map((text, i) => queuedInput(`follow:${i}`, "followUp", text)),
 					],
 				});
 				break;

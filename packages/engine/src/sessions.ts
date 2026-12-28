@@ -44,6 +44,7 @@ import type { Apps, MakeContext } from "./apps.js";
 import { earlierExtension, type EarlierMessage } from "./tools/earlier.js";
 import { historySdkExtension } from "./tools/history.js";
 import { recallExtension, type RecallBridge } from "./tools/recall.js";
+import { queuedNote } from "./timeline/queued.js";
 import { sideExtension } from "./tools/side.js";
 import { Coordinators } from "./sessions/coordinators.js";
 import { broughtInNote, consultExtension, handedTo, handNote, otherAgentsSection } from "./consult.js";
@@ -103,7 +104,7 @@ import { TEMPORARY_TITLE, type CatalogEntry } from "./sessions/catalog-entry.js"
 import { PullRequests } from "./sessions/pull-requests.js";
 import { SessionUsage } from "./sessions/usage.js";
 import { LearnCards } from "./sessions/learn.js";
-import { Children, FOREIGN_WAIT_MS, forgetCount, THREAD_NOTE } from "./sessions/children.js";
+import { Children, FOREIGN_WAIT_MS, forgetCount, reader, THREAD_NOTE } from "./sessions/children.js";
 import { Agents } from "./sessions/agents.js";
 import { CONTINUE_PREFIX, continuationNote, staysAfterStop, TurnMarks } from "./sessions/turn-marks.js";
 import { GIVE_UP_MS, NetworkWait } from "./sessions/network-wait.js";
@@ -714,12 +715,22 @@ export class Sessions {
 		if (entry) await this.whenOut.beforeSending(entry).catch((error: unknown) => this.log(`“${entry.title}”: ${(error as Error).message}`));
 	}
 
+	private async keepNotes(ref: ContainerRef, texts: readonly string[]): Promise<void> {
+		const runtime = reader(await this.runtime(ref));
+		for (const text of texts) {
+			const note = queuedNote(text);
+			if (note) await runtime?.sideNote(text, note);
+		}
+	}
+
 	/** Dismiss (PU6): Interrupted no more, and what was queued comes back unsent, for the composer. */
 	dismissInterruption(ref: ContainerRef): string[] {
 		const entry = this.entry(ref);
-		const queued = (entry.interruptedQueue ?? []).map((q) => q.text);
+		const cut = (entry.interruptedQueue ?? []).map((q) => q.text);
+		// Reports that waited aren't words for the composer: they stay as notes, read on the next turn.
+		const queued = cut.filter((text) => !queuedNote(text));
 		const ranOut = entry.interrupted?.reason === "limit";
-		if (!entry.interrupted && queued.length === 0) return [];
+		if (!entry.interrupted && cut.length === 0) return [];
 		this.log(`${named(entry)}: Not now${queued.length ? ` (${queued.length} queued back to the composer)` : ""}.`);
 		delete entry.interrupted;
 		delete entry.interruptedQueue;
@@ -728,6 +739,7 @@ export class Sessions {
 		this.networkWait.done(ref.id);
 		this.save();
 		this.changed(entry);
+		if (cut.length > queued.length) void this.keepNotes(ref, cut).catch((error: unknown) => this.log(`${named(entry)}: its reports weren't kept: ${(error as Error).message}`));
 		if (ranOut) void this.children.sideGaveUp(entry).catch(() => undefined);
 		return queued;
 	}

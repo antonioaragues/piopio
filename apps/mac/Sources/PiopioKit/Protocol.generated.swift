@@ -7238,7 +7238,9 @@ public struct QueuedInput: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var mode: Mode
     public var text: String?
-    public init(id: String, mode: Mode, text: String? = nil) { self.id = id; self.mode = mode; self.text = text }
+    /// A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed
+    public var note: String?
+    public init(id: String, mode: Mode, text: String? = nil, note: String? = nil) { self.id = id; self.mode = mode; self.text = text; self.note = note }
 }
 
 /// The params of `projects.readFile`.

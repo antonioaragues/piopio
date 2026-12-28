@@ -41,18 +41,26 @@ struct Composer: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(thread.queue, id: \.id) { item in
                 HStack(spacing: 8) {
-                    Text(item.mode == .steer ? "Steering" : "Queued").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    Text(item.text ?? "Queued message").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    if let note = item.note {
+                        // A report, not your words: nothing to edit or remove (docs/spec/61 §5.4).
+                        Text("\(note) · \(engine.coordinated(by: thread.ref.id) == nil ? "read next" : "the coordinator reads it next")")
+                            .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(note)
+                    } else {
+                        Text(item.mode == .steer ? "Steering" : "Queued").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        Text(item.text ?? "Queued message").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    }
                     Spacer()
-                    if let queued = item.text {
+                    if item.note == nil, let queued = item.text {
                         Button("Edit") { text = queued; focused = true; Task { await thread.removeQueued(item.id) } }
                             .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .help("Put it back in the box")
                         Text("·").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     }
-                    Button("Remove") { Task { await thread.removeQueued(item.id) } }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                        .help("Remove from queue").accessibilityLabel("Remove queued message")
+                    if item.note == nil {
+                        Button("Remove") { Task { await thread.removeQueued(item.id) } }
+                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                            .help("Remove from queue").accessibilityLabel("Remove queued message")
+                    }
                 }
                 .padding(.horizontal, 16)
             }
@@ -393,6 +401,13 @@ struct Composer: View {
         }
     }
 
+    /// The box's name for VoiceOver, which finds two beside each other: a conversation's and its thread's or subagent's.
+    private var boxName: String {
+        if engine.coordinated(by: thread.ref.id) != nil { return "Message the coordinator" }
+        guard let me = engine.buildSessions.first(where: { $0.ref.id == thread.ref.id }) else { return "Message" }
+        return engine.isThread(me) ? "Reply to this thread" : me.parent != nil ? "Message this subagent" : "Message"
+    }
+
     private var field: some View {
         VStack(alignment: .leading, spacing: 8) {
             if thread.editing != nil {
@@ -414,7 +429,7 @@ struct Composer: View {
                 if fieldText.wrappedValue.isEmpty {
                     Text(placeholder).foregroundStyle(Color.dsFg3).lineLimit(1).padding(.top, 1).padding(.leading, 5).allowsHitTesting(false)
                 }
-                TextEditor(text: fieldText).accessibilityLabel("Message")
+                TextEditor(text: fieldText).accessibilityLabel(boxName)
                     .scrollContentBackground(.hidden)
                     .focused($focused)
                     .frame(minHeight: 22, maxHeight: 180)

@@ -214,26 +214,42 @@ struct ThreadReviewBar: View {
     var finished: () -> Void = {}
     @State private var discarding = false
 
+    /// How the coordinator checked it.
+    private var checked: String? { thread.side?.checked }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("\(thread.side?.state == .stopped ? "Stopped · " : "")\(thread.side?.files.map { "\($0) file\($0 == 1 ? "" : "s") changed" } ?? "Changes not counted") · \(thread.side?.checked == nil ? "Not checked yet" : "Checked by the coordinator")")
+            Text("\(thread.side?.state == .stopped ? "Stopped · " : "")\(thread.side?.files.map { "\($0) file\($0 == 1 ? "" : "s") changed" } ?? "Changes not counted") · \(checked == nil ? "Not checked yet" : "Checked by the coordinator")")
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                .help(thread.side?.checked ?? "The coordinator hasn't said it checked this work")
+                .help(checked == nil ? "The coordinator hasn't said it checked this work" : "What the coordinator says, not a guarantee")
+            if let checked {
+                Text("“\(checked)”").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true).help(checked)
+            }
             ThreadActions { act in
                 Menu {
                     Button("Discard Changes…", role: .destructive) { discarding = true }
                 } label: { Image(systemName: "ellipsis") }
                     .menuStyle(.button).buttonStyle(IconButtonStyle(size: 24)).menuIndicator(.hidden).fixedSize()
                     .accessibilityLabel("More")
-                Button("Review") { review(thread.ref.id) }.buttonStyle(PillStyle(compact: true)).help("See everything it changed")
-                Button("Merge") { finish(act, .merge) }.buttonStyle(PillStyle(kind: .outline, compact: true))
-                    .help("Bring its changes into \(thread.worktree?.base ?? "the project")")
                     .alert("Discard what “\(thread.title)” changed?", isPresented: $discarding) {
                         Button("Discard", role: .destructive) { finish(act, .discard) }
                         Button("Cancel", role: .cancel) {}
                     } message: { Text("Removes its copy and its branch, with everything it changed. This can't be undone.") }
+                // What comes next stands out, on the right: Review until it's checked, then Merge.
+                if checked == nil { mergeButton(act); reviewButton } else { reviewButton; mergeButton(act) }
             }
         }
+    }
+
+    private var reviewButton: some View {
+        Button("Review") { review(thread.ref.id) }.buttonStyle(PillStyle(kind: checked == nil ? .outline : .secondary, compact: true))
+            .help("See everything it changed")
+    }
+
+    private func mergeButton(_ act: ThreadRunner) -> some View {
+        Button("Merge") { finish(act, .merge) }.buttonStyle(PillStyle(kind: checked == nil ? .secondary : .outline, compact: true))
+            .help("Bring its changes into \(thread.worktree?.base ?? "the project")")
     }
 
     private func finish(_ act: ThreadRunner, _ action: FinishParams.Action) {

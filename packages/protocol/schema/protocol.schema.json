@@ -2610,6 +2610,10 @@
 							},
 							"text": {
 								"type": "string"
+							},
+							"note": {
+								"type": "string",
+								"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 							}
 						},
 						"title": "QueuedInput"
@@ -10593,6 +10597,10 @@
 											},
 											"text": {
 												"type": "string"
+											},
+											"note": {
+												"type": "string",
+												"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 											}
 										},
 										"title": "QueuedInput"
@@ -13623,6 +13631,10 @@
 													},
 													"text": {
 														"type": "string"
+													},
+													"note": {
+														"type": "string",
+														"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 													}
 												},
 												"title": "QueuedInput"
@@ -16648,6 +16660,10 @@
 									},
 									"text": {
 										"type": "string"
+									},
+									"note": {
+										"type": "string",
+										"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 									}
 								},
 								"title": "QueuedInput"
@@ -25572,6 +25588,10 @@
 														},
 														"text": {
 															"type": "string"
+														},
+														"note": {
+															"type": "string",
+															"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 														}
 													},
 													"title": "QueuedInput"
@@ -28602,6 +28622,10 @@
 																},
 																"text": {
 																	"type": "string"
+																},
+																"note": {
+																	"type": "string",
+																	"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 																}
 															},
 															"title": "QueuedInput"
@@ -67157,6 +67181,10 @@
 									},
 									"text": {
 										"type": "string"
+									},
+									"note": {
+										"type": "string",
+										"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 									}
 								},
 								"title": "QueuedInput"
@@ -70231,6 +70259,10 @@
 											},
 											"text": {
 												"type": "string"
+											},
+											"note": {
+												"type": "string",
+												"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 											}
 										},
 										"title": "QueuedInput"
@@ -106827,6 +106859,10 @@
 														},
 														"text": {
 															"type": "string"
+														},
+														"note": {
+															"type": "string",
+															"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 														}
 													},
 													"title": "QueuedInput"
@@ -109857,6 +109893,10 @@
 																},
 																"text": {
 																	"type": "string"
+																},
+																"note": {
+																	"type": "string",
+																	"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
 																}
 															},
 															"title": "QueuedInput"

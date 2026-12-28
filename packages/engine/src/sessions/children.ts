@@ -79,7 +79,7 @@ export const FOREIGN_WAIT_MS = 45_000;
 const NEEDS_APPROVAL = "needs your approval";
 
 /** A conversation that reads its children's reports: one of Piopio's own or a coding agent's. */
-const reader = (runtime: Runtime): BuildRuntime | CodingAgentRuntime | undefined => {
+export const reader = (runtime: Runtime): BuildRuntime | CodingAgentRuntime | undefined => {
 	const inner = innerOf(runtime);
 	return inner instanceof BuildRuntime || inner instanceof CodingAgentRuntime ? inner : undefined;
 };
@@ -554,7 +554,7 @@ export class Children {
 		const opening = copied
 			? `${brief}\n\n(This is a side conversation that goes on from a copy of “${parent.title}” (${parent.ref.id}): what's above is that conversation so far. It works on its own from here and reports back there.)`
 			: parent.coordinator
-				? `${child.worktree ? fromItsCopy(brief, folder) : brief}\n\n${THREAD_NOTE}, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` You work in a copy of the project, ${child.cwd}, already on your branch, ${child.worktree.branch}: use relative paths, run commands there without \`cd\`, and don't create or switch branches. Commit your work on that branch; don't merge it. The project's main folder, ${folder}, is the user's: don't change anything there, whatever the task says.` : ""} Read that conversation with read_conversation only if you need its background.)`
+				? `${child.worktree ? fromItsCopy(brief, folder) : brief}\n\n${THREAD_NOTE}, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` You work in a copy of the project, ${child.cwd}, already on your branch, ${child.worktree.branch}: use relative paths, run commands there without \`cd\`, and don't create or switch branches. Commit your work on that branch once its checks pass (\`npm test && git commit …\`, so a failed check commits nothing); don't merge it.${process.platform === "darwin" ? " Change files with your edit tool; this Mac's commands are the BSD ones, so it's \`sed -i ''\`, not \`sed -i\`." : ""} The project's main folder, ${folder}, is the user's: don't change anything there, whatever the task says.` : ""} Read that conversation with read_conversation only if you need its background.)`
 				: `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
 		if (child.side.state === "queued") child.sideBrief = opening;
 		// A thread you started yourself (a proposal's Start, /side) is a request of yours too, so its next steps can be (§5.3).

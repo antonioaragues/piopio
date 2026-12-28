@@ -527,6 +527,28 @@ test("a finished thread says how many files it changed; Merge brings in all of t
 	expect(merged.side!.paths).toBeUndefined();
 }, 60_000);
 
+test("a report that waits while the coordinator works isn't yours to edit or lose: not with Remove, nor with Stop", async () => {
+	const ctx = await Ctx.start(100);
+	const { id } = await ctx.project();
+	const ref = await ctx.add(id);
+	const queue = async () => ((await ctx.client.call("sessions.open", { ref })) as { state: { queue: { id: string; note?: string; text?: string }[] } }).state.queue;
+	await ctx.say(ref, `Go\n${call("request_add", { words: "Go" })}\n${start("Help", "one")}\n${bash("sleep 20")}`);
+	const [report] = await until(queue, (q) => q.length === 1);
+	expect(report!.note).toBe("“Help” finished");
+	await expect(ctx.client.call("sessions.queue.remove", { ref, queueId: report!.id })).rejects.toThrow(/report/);
+	// Yours, beside it, is yours to take back; the report stays.
+	await ctx.say(ref, "And this");
+	const mine = (await until(queue, (q) => q.length === 2)).find((q) => q.text === "And this")!;
+	expect(mine.note).toBeUndefined();
+	await ctx.client.call("sessions.queue.remove", { ref, queueId: mine.id });
+	expect((await until(queue, (q) => q.length === 1))[0]!.note).toBe("“Help” finished");
+	await ctx.client.call("sessions.abort", { ref });
+	const items = await until(() => ctx.items(ref), (xs) => xs.some((i) => i.kind === "system" && i.text?.includes("“Help” finished")));
+	expect(items.some((i) => i.text?.includes("Not sent"))).toBe(false);
+	expect(await queue()).toEqual([]);
+	expect(await ctx.reports(ref)).toEqual([]);
+}, 60_000);
+
 test("a thread that ended without its changes counted is counted when the engine starts", async () => {
 	const ctx = await Ctx.start(60_000);
 	const { id } = await ctx.project();

@@ -95,8 +95,9 @@ any works. Under it are your own conversations. The coordinator doesn't read, st
 - **A file the coordinator names** opens the change of the thread that has it, not merged yet: the project still has the old
   file (2026-12-28). With several threads, a menu asks which, or the original. A file only a thread has is a link too.
 - **Each box says who it writes to:** "Message the coordinator…" and, in a thread, "Reply to this thread…".
-- **Ready to review says whether the coordinator checked it** ("Checked by the coordinator", with how in its tooltip, or
-  "Not checked yet"). It's the coordinator's word (`side_checked`), not a proof, and Merge doesn't wait for it.
+- **Ready to review says whether the coordinator checked it** ("Checked by the coordinator", with how under it, or
+  "Not checked yet"). It's the coordinator's word (`side_checked`), not a proof, and Merge doesn't wait for it. The button
+  that stands out is Review until it's checked, then Merge.
 - **A thread that failed or stopped halfway** has Leave It beside Continue: it stops asking, and what it did stays.
 
 ### 4.3 Its words
@@ -172,6 +173,10 @@ its own request.
 - The note says whether the thread asks a question or proposed a plan, with its words.
 - A turn that ends because its plan or credits ran out ([62](62-use-in-order.md)) isn't reported as failed when the thread goes on
   with the next in the list or waits for its plan. If it asks before going on, the thread needs you, and the note says so.
+- A report that comes while the coordinator works waits in its queue, and it isn't yours: the box shows "“Help” finished ·
+  the coordinator reads it next", without Edit or Remove (`QueuedInput.note`; 2026-12-28, it showed the raw note with both).
+  Stop, or dismissing an interruption, keeps it as a note for the next turn. The same goes for any side conversation's
+  report and a background task's result.
 - Pending notes are saved (`sidePending`); the window isn't, so after a restart they go out when the engine starts.
 - The setting that says whether side conversations' reports wake a conversation (`sideWake`) doesn't apply here: a
   coordinator that isn't told can't coordinate.
@@ -207,6 +212,9 @@ folder (2026-12-28: with only the branch's name, threads went to the main folder
 their branch again there). The project's absolute path in a brief or a later message becomes `./`. And the sandbox keeps a
 worktree's commands from changing the main folder's branch and index, which are in the git folder they share
 (`sandboxProtected`). Full auto runs without the sandbox, so there only the words keep it.
+
+The line also says to commit once its checks pass, and on a Mac that its commands are the BSD ones (2026-12-28: two threads
+tried GNU's `sed -i` first).
 
 ### 5.7 The board, removed
 

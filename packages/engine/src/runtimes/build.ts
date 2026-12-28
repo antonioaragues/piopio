@@ -42,6 +42,7 @@ import { skillSource } from "../tools/chat-resources.js";
 import type { WebOptions } from "../tools/web.js";
 import { buildPromptExtension } from "../tools/build-prompt.js";
 import { coordinatorExtension } from "../tools/coordinator.js";
+import { queuedInput, queuedNote } from "../timeline/queued.js";
 import { NOTE_PREFIX, sideExtension, type SideBridge } from "../tools/side.js";
 import { automationsExtension, type PiopioAutomationsBridge } from "../automations/tools.js";
 import { factoriesExtension, type FactoryMaker } from "../factories/tools.js";
@@ -1070,7 +1071,7 @@ export class BuildRuntime implements Runtime {
 	}
 
 	private showWaiting(): void {
-		this.builder.setState({ queue: this.waiting.map((input, i) => ({ id: `wait:${i}`, mode: "followUp" as const, text: BuildRuntime.words(input) })) });
+		this.builder.setState({ queue: this.waiting.map((input, i) => queuedInput(`wait:${i}`, "followUp", BuildRuntime.words(input))) });
 		this.emitter.emit(this.builder.flush());
 	}
 
@@ -1108,14 +1109,19 @@ export class BuildRuntime implements Runtime {
 
 	/** Withdraws one queued message (`steer:<n>`, `follow:<n>`, or `wait:<n>` during a compaction). */
 	async removeQueued(queueId: string): Promise<void> {
+		const mine = (text: string) => {
+			if (queuedNote(text)) throw new EngineError("INVALID", "That's a report, not a message of yours: it's read next.");
+		};
 		const [kind, n] = queueId.split(":");
 		const i = Number(n);
 		if (kind === "wait") {
 			if (!(i >= 0 && i < this.waiting.length)) throw new EngineError("NOT_FOUND", "That message is no longer queued.");
+			mine(BuildRuntime.words(this.waiting[i]!));
 			this.waiting.splice(i, 1);
 			this.showWaiting();
 			return;
 		}
+		mine((kind === "steer" ? this.session.getSteeringMessages() : this.session.getFollowUpMessages())[i] ?? "");
 		const { steering, followUp } = this.session.clearQueue();
 		const list = kind === "steer" ? steering : followUp;
 		const found = i >= 0 && i < list.length;
@@ -1161,16 +1167,22 @@ export class BuildRuntime implements Runtime {
 
 	/**
 	 * Stop: pi's abort keeps queued messages for the next prompt, which would send them along with whatever the user
-	 * writes next. Stop drops them and says which, so nothing goes out that the user didn't see go.
+	 * writes next. Stop drops them and says which, so nothing goes out that the user didn't see go. Reports aren't the
+	 * user's to lose: they stay as notes, read on the next turn.
 	 */
 	async abort(): Promise<void> {
 		this.broker.cancelAll();
 		const { steering, followUp } = this.session.clearQueue();
-		const dropped = [...this.waiting.splice(0).map(BuildRuntime.words), ...steering, ...followUp];
+		const queued = [...this.waiting.splice(0).map(BuildRuntime.words), ...steering, ...followUp];
+		const dropped = queued.filter((t) => !queuedNote(t));
 		await this.session.abort();
-		if (dropped.length === 0) return;
+		if (queued.length === 0) return;
+		for (const text of queued) {
+			const note = queuedNote(text);
+			if (note) await this.sideNote(text, note);
+		}
 		const quote = (t: string) => `“${t.length > 80 ? `${t.slice(0, 79)}…` : t}”`;
-		this.builder.system(`sys:${Date.now()}`, "info", `Stopped. Not sent: ${dropped.map(quote).join(", ")}`);
+		if (dropped.length) this.builder.system(`sys:${Date.now()}`, "info", `Stopped. Not sent: ${dropped.map(quote).join(", ")}`);
 		this.builder.setState({ queue: [] });
 		this.emitter.emit(this.builder.flush());
 	}
