@@ -3374,7 +3374,8 @@ public struct FactoriesGetResult: Codable, Sendable, Hashable {
     public var missing: [FactoryMissing]?
     public var scenarios: [FactoryScenario]?
     public var figures: FactoryFigures?
-    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil, scenarios: [FactoryScenario]? = nil, figures: FactoryFigures? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing; self.scenarios = scenarios; self.figures = figures }
+    public var rules: FactoryRules?
+    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil, scenarios: [FactoryScenario]? = nil, figures: FactoryFigures? = nil, rules: FactoryRules? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing; self.scenarios = scenarios; self.figures = figures; self.rules = rules }
 }
 
 /// The params of `factories.intake`.
@@ -3724,7 +3725,38 @@ public struct FactoriesRoomResult: Codable, Sendable, Hashable {
     public var models: [String]
     /// It runs scenarios (SF11): a server from before them would lose them
     public var scenarios: Bool?
-    public init(why: String? = nil, gitHub: Bool, trusted: Bool, models: [String], scenarios: Bool? = nil) { self.why = why; self.gitHub = gitHub; self.trusted = trusted; self.models = models; self.scenarios = scenarios }
+    /// Its Review follows your rules (SF54)
+    public var rules: Bool?
+    public init(why: String? = nil, gitHub: Bool, trusted: Bool, models: [String], scenarios: Bool? = nil, rules: Bool? = nil) { self.why = why; self.gitHub = gitHub; self.trusted = trusted; self.models = models; self.scenarios = scenarios; self.rules = rules }
+}
+
+/// The params of `factories.rules.remove`.
+public struct FactoriesRulesRemoveParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var rule: String
+    public init(id: String, rule: String) { self.id = id; self.rule = rule }
+}
+
+/// The params of `factories.rules.set`.
+public struct FactoriesRulesSetParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var rule: String?
+    public var text: String
+    public var sends: Bool?
+    public init(id: String, rule: String? = nil, text: String, sends: Bool? = nil) { self.id = id; self.rule = rule; self.text = text; self.sends = sends }
+}
+
+/// The result of `factories.rules.set`.
+public struct FactoriesRulesSetResult: Codable, Sendable, Hashable {
+    public var rule: FactoryRule
+    public init(rule: FactoryRule) { self.rule = rule }
+}
+
+/// The params of `factories.rules.take`.
+public struct FactoriesRulesTakeParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var rules: JSONValue
+    public init(id: String, rules: JSONValue) { self.id = id; self.rules = rules }
 }
 
 /// The params of `factories.scenarios.remove`.
@@ -4493,6 +4525,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var baseMoved: BaseMoved?
     public var reviewStands: String?
     public var merged: Merged?
+    public var rules: [FactoryJobRule]?
     public var reverted: Reverted?
     public var mergedBy: String?
     public var itemChanged: String?
@@ -4511,7 +4544,24 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: String
     public var updatedAt: String
     public var endedAt: String?
-    public init(id: String, factory: String, item: FactoryItem, trial: Bool? = nil, earlierDraft: Bool? = nil, carried: Carried? = nil, initiative: Initiative? = nil, partOf: PartOf? = nil, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, notes: [Note]? = nil, nothing: Bool? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, look: FactoryLook? = nil, sameFiles: [SameFile]? = nil, mainFailing: FactoryMainFailing? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, reverted: Reverted? = nil, mergedBy: String? = nil, itemChanged: String? = nil, itemEnded: String? = nil, itemKept: Bool? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.trial = trial; self.earlierDraft = earlierDraft; self.carried = carried; self.initiative = initiative; self.partOf = partOf; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.notes = notes; self.nothing = nothing; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.look = look; self.sameFiles = sameFiles; self.mainFailing = mainFailing; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.reverted = reverted; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.itemEnded = itemEnded; self.itemKept = itemKept; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
+    public init(id: String, factory: String, item: FactoryItem, trial: Bool? = nil, earlierDraft: Bool? = nil, carried: Carried? = nil, initiative: Initiative? = nil, partOf: PartOf? = nil, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, notes: [Note]? = nil, nothing: Bool? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, look: FactoryLook? = nil, sameFiles: [SameFile]? = nil, mainFailing: FactoryMainFailing? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, rules: [FactoryJobRule]? = nil, reverted: Reverted? = nil, mergedBy: String? = nil, itemChanged: String? = nil, itemEnded: String? = nil, itemKept: Bool? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.trial = trial; self.earlierDraft = earlierDraft; self.carried = carried; self.initiative = initiative; self.partOf = partOf; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.notes = notes; self.nothing = nothing; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.look = look; self.sameFiles = sameFiles; self.mainFailing = mainFailing; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.rules = rules; self.reverted = reverted; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.itemEnded = itemEnded; self.itemKept = itemKept; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
+}
+
+public struct FactoryJobRule: Codable, Sendable, Hashable, Identifiable {
+    public enum Result: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case holds, broken, unsaid
+        public var description: String { rawValue }
+    }
+    public var id: String
+    public var text: String
+    public var sends: Bool?
+    public var file: Bool?
+    public var result: Result
+    public var path: String?
+    public var line: Int?
+    public var what: String?
+    public var caught: Bool?
+    public init(id: String, text: String, sends: Bool? = nil, file: Bool? = nil, result: Result, path: String? = nil, line: Int? = nil, what: String? = nil, caught: Bool? = nil) { self.id = id; self.text = text; self.sends = sends; self.file = file; self.result = result; self.path = path; self.line = line; self.what = what; self.caught = caught }
 }
 
 public enum FactoryJobStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -4663,9 +4713,10 @@ public struct FactoryPack: Codable, Sendable, Hashable {
     public var intake: JSONValue?
     public var jobs: [JSONValue]
     public var playbook: JSONValue?
+    public var rules: JSONValue?
     public var scenarios: JSONValue?
     public var conversations: [String]?
-    public init(factory: [String: JSONValue], queue: [JSONValue], intake: JSONValue? = nil, jobs: [JSONValue], playbook: JSONValue? = nil, scenarios: JSONValue? = nil, conversations: [String]? = nil) { self.factory = factory; self.queue = queue; self.intake = intake; self.jobs = jobs; self.playbook = playbook; self.scenarios = scenarios; self.conversations = conversations }
+    public init(factory: [String: JSONValue], queue: [JSONValue], intake: JSONValue? = nil, jobs: [JSONValue], playbook: JSONValue? = nil, rules: JSONValue? = nil, scenarios: JSONValue? = nil, conversations: [String]? = nil) { self.factory = factory; self.queue = queue; self.intake = intake; self.jobs = jobs; self.playbook = playbook; self.rules = rules; self.scenarios = scenarios; self.conversations = conversations }
 }
 
 public struct FactoryPairedText: Codable, Sendable, Hashable {
@@ -4724,6 +4775,26 @@ public struct FactoryPlaybook: Codable, Sendable, Hashable {
     public var schedule: FactorySchedule?
     public var stations: [FactoryStation]
     public init(ref: String, name: String, description: String, builtIn: Bool, label: String? = nil, schedule: FactorySchedule? = nil, stations: [FactoryStation]) { self.ref = ref; self.name = name; self.description = description; self.builtIn = builtIn; self.label = label; self.schedule = schedule; self.stations = stations }
+}
+
+public struct FactoryRule: Codable, Sendable, Hashable, Identifiable {
+    /// “R1”
+    public var id: String
+    public var text: String
+    /// Breaking it sends the job back; without it, you're told at Ship
+    public var sends: Bool?
+    public var at: String
+    /// Look back proposed it, from this many jobs
+    public var from: Int?
+    /// In how many jobs it caught something
+    public var caught: Int?
+    public init(id: String, text: String, sends: Bool? = nil, at: String, from: Int? = nil, caught: Int? = nil) { self.id = id; self.text = text; self.sends = sends; self.at = at; self.from = from; self.caught = caught }
+}
+
+public struct FactoryRules: Codable, Sendable, Hashable {
+    public var list: [FactoryRule]
+    public var file: [String]
+    public init(list: [FactoryRule], file: [String]) { self.list = list; self.file = file }
 }
 
 public struct FactoryScenario: Codable, Sendable, Hashable, Identifiable {
@@ -9635,6 +9706,9 @@ public enum ProtocolTypes {
         "factories.retire": FactoriesRetireParams.self,
         "factories.reverted": FactoriesRevertedParams.self,
         "factories.room": FactoriesRoomParams.self,
+        "factories.rules.remove": FactoriesRulesRemoveParams.self,
+        "factories.rules.set": FactoriesRulesSetParams.self,
+        "factories.rules.take": FactoriesRulesTakeParams.self,
         "factories.scenarios.remove": FactoriesScenariosRemoveParams.self,
         "factories.scenarios.set": FactoriesScenariosSetParams.self,
         "factories.scenarios.try": FactoriesScenariosTryParams.self,
@@ -9987,6 +10061,9 @@ public enum ProtocolTypes {
         "factories.retire": Empty.self,
         "factories.reverted": FactoriesRevertedResult.self,
         "factories.room": FactoriesRoomResult.self,
+        "factories.rules.remove": Empty.self,
+        "factories.rules.set": FactoriesRulesSetResult.self,
+        "factories.rules.take": Empty.self,
         "factories.scenarios.remove": Empty.self,
         "factories.scenarios.set": FactoriesScenariosSetResult.self,
         "factories.scenarios.try": FactoriesScenariosTryResult.self,

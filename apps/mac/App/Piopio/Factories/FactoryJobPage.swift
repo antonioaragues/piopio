@@ -571,6 +571,7 @@ struct FactoryJobPage: View {
                 Text("Check and Review share \(job.limits.returns) automatic sends back to \(fixer), and both are used. What failed last:")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 evidenceRows(job, only: { $0.result == .failed && FactoryScenarios.mark($0) == .failed })
+                if let rules = job.rules, !FactoryRuleWords.broken(rules).isEmpty { FactoryJobRules(rules: rules) }
                 answers {
                     cancelButton(job)
                     if gate.answers.contains("requeue") { Button("Re-queue") { answer("requeue") }.buttonStyle(PillStyle()).help("Cancel it, and put a fresh job from the item first in the queue") }
@@ -800,6 +801,7 @@ struct FactoryJobPage: View {
                     Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
                 }
             }
+            if let rules = job.rules { FactoryJobRules(rules: rules) }
             // 5. The pull request: its CI, the base, and comments from the repository's people (SF12, SF13).
             ciRows(job)
             if let moved = job.baseMoved, moved.commits > 0 {

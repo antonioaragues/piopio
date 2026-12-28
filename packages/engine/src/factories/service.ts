@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
+import { caughtBy, rulesFrom, withRule, type Rule, type Rules } from "./rules.js";
 import { scenarioFrom, type Scenario, type ScenarioTry } from "./scenarios.js";
 import { trackerFilter, trackerSource, TRACKERS } from "./trackers.js";
 import { EngineError } from "../models.js";
@@ -245,6 +246,49 @@ export class Factories {
 		const { next, list } = this.store.scenarios(id);
 		this.store.setScenarios(id, { next, list: list.filter((s) => s.id !== scenario) });
 		this.host.changed(id);
+	}
+
+	/**
+	 * The factory as its rules are kept here: a server keeps a copy for each factory it has, and the Mac its own, by
+	 * project, also for the factories that are on the server (SF54).
+	 */
+	private ruled(id: string): Factory {
+		return { ...this.get(id), place: this.host.place ?? "mac" };
+	}
+
+	/** Your rules for Review, and in how many jobs of the project each caught something. `there`: those a server has. */
+	rules(id: string, there: readonly Pick<Job, "rules">[] = []): (Rule & { caught: number })[] {
+		const f = this.ruled(id);
+		const caught = caughtBy([...this.store.list().filter((o) => o.project === f.project).flatMap((o) => this.jobs(o.id)), ...there]);
+		return this.store.rules(f).list.map((r) => ({ ...r, caught: caught.get(r.id) ?? 0 }));
+	}
+
+	rulesKept(id: string): Rules {
+		return this.store.rules(this.ruled(id));
+	}
+
+	setRule(id: string, input: { rule?: string; text: string; sends?: boolean; from?: number }): Rule {
+		const f = this.ruled(id);
+		const { rule: old, ...rest } = input;
+		const { rules, rule } = withRule(this.store.rules(f), { ...rest, ...(old !== undefined ? { id: old } : {}) }, this.now());
+		this.keepRules(f, rules);
+		return rule;
+	}
+
+	removeRule(id: string, rule: string): void {
+		const f = this.ruled(id);
+		const { next, list } = this.store.rules(f);
+		this.keepRules(f, { next, list: list.filter((r) => r.id !== rule) });
+	}
+
+	/** On a server: the Mac's rules, whole. */
+	takeRules(id: string, rules: unknown): void {
+		this.keepRules(this.ruled(id), rulesFrom(rules));
+	}
+
+	private keepRules(f: Factory, rules: Rules): void {
+		this.store.setRules(f, rules);
+		for (const o of this.store.list()) if (o.project === f.project) this.host.changed(o.id);
 	}
 
 	/** Changes for new jobs ("new jobs get your changes"); tighter limits reach every job (SF1). */

@@ -14,6 +14,7 @@ import type { DecisionSource } from "../decisions.js";
 import { parseBrief, part } from "./brief.js";
 import { lookLine } from "./look.js";
 import { fixerOf, isRequirement, issueName, type Factory, type Gate, type Job } from "./model.js";
+import { ruleAt } from "./rules.js";
 import { sameFilesLine } from "./same-files.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
@@ -115,6 +116,7 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 			if (job.baseMoved?.commits) lines.push(`! Base moved · ${job.baseMoved.commits} commit${job.baseMoved.commits === 1 ? "" : "s"}: Update and merge merges it in and runs Check again`);
 			if (job.prComments?.length) lines.push(`${job.prComments.length} comment${job.prComments.length === 1 ? "" : "s"} on the pull request: ${job.prComments.map((c) => c.author).filter((a, i, all) => all.indexOf(a) === i).join(", ")}`);
 		}
+		for (const r of job.rules ?? []) if (r.result === "broken") lines.push(`! ${r.file ? "A rule of REVIEW.md" : "Your rule"} “${r.text}”${ruleAt(r) ? `: ${ruleAt(r)}` : ""}`);
 		// What Implement answered last: it may be the brief's check that's wrong.
 		if (gate.said) lines.push("", `${fixerOf(job.config.playbook.stations, gate.station)?.name ?? "Implement"} said:`, gate.said);
 		return { type: "evidence", body: lines.join("\n") };

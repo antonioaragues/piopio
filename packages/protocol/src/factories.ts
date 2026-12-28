@@ -184,6 +184,8 @@ export const FactoryPack = named("FactoryPack", Type.Object({
 	intake: Type.Optional(Type.Unknown()),
 	jobs: Type.Array(Type.Unknown()),
 	playbook: Type.Optional(Type.Unknown()),
+	/** Your rules for Review (SF54), as they're kept. */
+	rules: Type.Optional(Type.Unknown()),
 	/** Your scenarios (SF11), as they're kept. */
 	scenarios: Type.Optional(Type.Unknown()),
 	/** Conversations its jobs had there, to fetch one by one (`factories.conversation`). */
@@ -425,6 +427,34 @@ export const FactoryPart = named("FactoryPart", Type.Object({
 }));
 export type FactoryPart = Static<typeof FactoryPart>;
 
+/** A rule of yours for Review (SF54), kept in Piopio for every factory of the project. */
+export const FactoryRule = named("FactoryRule", Type.Object({
+	id: Type.String({ description: "“R1”" }),
+	text: Type.String(),
+	sends: Type.Optional(Type.Boolean({ description: "Breaking it sends the job back; without it, you're told at Ship" })),
+	at: Type.String(),
+	from: Type.Optional(Type.Integer({ description: "Look back proposed it, from this many jobs" })),
+	caught: Type.Optional(Type.Integer({ description: "In how many jobs it caught something" })),
+}));
+export type FactoryRule = Static<typeof FactoryRule>;
+
+/** Your rules, and what the repository's own `REVIEW.md` lists, which only tells you. */
+export const FactoryRules = named("FactoryRules", Type.Object({ list: Type.Array(FactoryRule), file: Type.Array(Type.String()) }));
+export type FactoryRules = Static<typeof FactoryRules>;
+
+/** What Review said of a rule in a job. `file`: it's from `REVIEW.md`. `caught`: it sent the job back once, and holds now. */
+export const FactoryJobRule = named("FactoryJobRule", Type.Object({
+	id: Type.String(),
+	text: Type.String(),
+	sends: Type.Optional(Type.Boolean()),
+	file: Type.Optional(Type.Boolean()),
+	result: literals("holds", "broken", "unsaid"),
+	path: Type.Optional(Type.String()),
+	line: Type.Optional(Type.Integer()),
+	what: Type.Optional(Type.String()),
+	caught: Type.Optional(Type.Boolean()),
+}));
+
 const FactoryPeriod = named("FactoryPeriod", Type.Object({
 	ended: Type.Integer(),
 	shipped: Type.Integer(),
@@ -504,6 +534,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	reviewStands: Type.Optional(Type.String()),
 	/** The merge commit, once Piopio merged it (SF12). */
 	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
+	/** What Review said of each rule (SF54), the last time it ran. */
+	rules: Type.Optional(Type.Array(FactoryJobRule)),
 	/** Its merge was undone (SF52): by which commit and pull request, or because you marked it (`byYou`). */
 	reverted: Type.Optional(Type.Object({ at: Type.String(), sha: Type.Optional(Type.String()), pr: Type.Optional(Type.Integer()), byYou: Type.Optional(Type.Boolean()) })),
 	/** Who merged it on GitHub, when it wasn't merged from Piopio. */
@@ -621,7 +653,7 @@ export const factoryMethods = {
 	/** Every factory (or one project's), and the playbooks a new one can use. */
 	"factories.list": { params: Type.Object({ project: Type.Optional(Type.String()) }), result: Type.Object({ factories: Type.Array(Factory), playbooks: Type.Array(FactoryPlaybook) }) },
 	/** One factory with its queue, in the order jobs will start, and its jobs. `missing`: what a draft needs before Activate. */
-	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)), scenarios: Type.Optional(Type.Array(FactoryScenario)), figures: Type.Optional(FactoryFigures) }) },
+	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)), scenarios: Type.Optional(Type.Array(FactoryScenario)), figures: Type.Optional(FactoryFigures), rules: Type.Optional(FactoryRules) }) },
 	/** A new draft on a git project (SF19), which runs and reads nothing until it's activated: Issue to PR unless another playbook, Supervised, on this Mac. */
 	"factories.create": {
 		params: Type.Object({ project: Type.String(), playbook: Type.Optional(Type.String()), name: Type.Optional(Type.String()) }),
@@ -765,6 +797,11 @@ export const factoryMethods = {
 	"factories.items.remove": { params: Type.Object({ factory: Type.String(), item: Type.String() }), result: Type.Object({}) },
 	/** Moves an item to `index` in the queue. */
 	"factories.items.move": { params: Type.Object({ factory: Type.String(), item: Type.String(), index: Type.Integer() }), result: Type.Object({}) },
+	/** Keeps a rule for Review (SF54) for every factory of this one's project: a new one without `rule`. */
+	"factories.rules.set": { params: Type.Object({ id: Type.String(), rule: Type.Optional(Type.String()), text: Type.String(), sends: Type.Optional(Type.Boolean()) }), result: Type.Object({ rule: FactoryRule }) },
+	"factories.rules.remove": { params: Type.Object({ id: Type.String(), rule: Type.String() }), result: Type.Object({}) },
+	/** On a server: its Mac's rules for a factory that's there, whole. */
+	"factories.rules.take": { params: Type.Object({ id: Type.String(), rules: Type.Unknown() }), result: Type.Object({}) },
 	/** You say a shipped job's merge was undone by hand, or that it wasn't (SF52). */
 	"factories.reverted": { params: Type.Object({ job: Type.String(), reverted: Type.Boolean() }), result: Type.Object({ job: FactoryJob }) },
 	"factories.jobs": { params: Type.Object({ factory: Type.String() }), result: Type.Object({ jobs: Type.Array(FactoryJob) }) },
@@ -846,7 +883,7 @@ export const factoryMethods = {
 	/** On a server: whether a factory of this repository could run there, and what's missing. */
 	"factories.room": {
 		params: Type.Object({ repo: Type.String() }),
-		result: Type.Object({ why: Type.Optional(Type.String()), gitHub: Type.Boolean(), trusted: Type.Boolean(), models: Type.Array(Type.String()), scenarios: Type.Optional(Type.Boolean({ description: "It runs scenarios (SF11): a server from before them would lose them" })) }),
+		result: Type.Object({ why: Type.Optional(Type.String()), gitHub: Type.Boolean(), trusted: Type.Boolean(), models: Type.Array(Type.String()), scenarios: Type.Optional(Type.Boolean({ description: "It runs scenarios (SF11): a server from before them would lose them" })), rules: Type.Optional(Type.Boolean({ description: "Its Review follows your rules (SF54)" })) }),
 	},
 	/**
 	 * On a server: a factory that comes from a Mac. It clones the project and runs its check there, and starts nothing.

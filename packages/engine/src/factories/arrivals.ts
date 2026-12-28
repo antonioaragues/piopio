@@ -12,12 +12,13 @@ import { EngineError } from "../models.js";
 import type { FactoryIntake } from "./intake.js";
 import { FINISHED, type Factory, type Intake, type Job, type QueueItem } from "./model.js";
 import type { Playbook } from "./model.js";
+import { rulesFrom, type Rules } from "./rules.js";
 import { scenariosFrom, type Scenarios } from "./scenarios.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
 
 /** A factory between two engines: protocol's FactoryPack, as records. */
-export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; jobs: Job[]; playbook?: Playbook; scenarios?: Scenarios; conversations?: string[] };
+export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; jobs: Job[]; playbook?: Playbook; scenarios?: Scenarios; rules?: Rules; conversations?: string[] };
 /** What the project needs there that isn't in its repository. */
 export type ProjectSetup = { check?: string; setup?: string; archive?: string; network?: "filtered" | "off"; hosts?: string[] };
 
@@ -45,6 +46,7 @@ export function packed(factories: Factories, id: string): Pack {
 		jobs: factories.store.jobsOf(id).filter((j) => FINISHED.has(j.status)).map(({ worktree: _w, ...j }) => j),
 		...(playbook.builtIn ? {} : { playbook }),
 		scenarios: factories.store.scenarios(id),
+		rules: factories.rulesKept(id),
 	};
 }
 
@@ -64,7 +66,10 @@ export function unpacked(factories: Factories, pack: Pack, as: Pick<Factory, "pr
 	if (pack.intake) factories.store.setIntake(id, pack.intake);
 	if (scenarios) factories.store.setScenarios(id, scenarios);
 	const { baseCheck: _b, move: _m, boundThere: _t, ...factory } = pack.factory;
-	return factories.put({ ...factory, playbook, ...as });
+	const arrived = factories.put({ ...factory, playbook, ...as });
+	// The Mac's own are the ones that count: what comes back with a factory is only its copy.
+	if (as.place === "server" && pack.rules) factories.store.setRules(arrived, rulesFrom(pack.rules));
+	return arrived;
 }
 
 /** Every file of a job's folder but its record, which goes with the factory. */

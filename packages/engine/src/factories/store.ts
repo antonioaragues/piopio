@@ -5,14 +5,16 @@
  *   factories/<factory>/queue.json         QueueItem[], in the order they'll start
  *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it (intake-linear.json, intake-jira.json: Linear's and Jira's)
  *   factories/<factory>/scenarios.json     Scenarios: your checks the code's agents never see (SF11)
+ *   factories/rules/<project>.json         your rules for Review (SF54); on a server, factories/<factory>/rules.json
  *   factories/<factory>/jobs/<job>/        job.json, job.md (the brief), the item's snapshot, evidence outputs, patches
  *
  * Every write is atomic and every read goes through readJsonFile (atomic.ts), so a crash mid-write leaves the last
  * good copy. Jobs are read once at start and kept in memory; each change writes its job.json.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
+import type { Rules } from "./rules.js";
 import type { Scenarios } from "./scenarios.js";
 import type { Factory, Intake, Job, QueueItem, Tracker } from "./model.js";
 
@@ -119,6 +121,23 @@ export class FactoryStore {
 	setScenarios(factory: string, scenarios: Scenarios): void {
 		mkdirSync(this.dir(factory), { recursive: true });
 		writeFileAtomic(join(this.dir(factory), "scenarios.json"), `${JSON.stringify(scenarios, null, "\t")}\n`);
+	}
+
+	// ── Your rules for Review (SF54) ──
+
+	/** On the Mac they're a project's, whatever its factories; on a server, a copy beside the factory they came with. */
+	private rulesFile(f: Factory): string {
+		return f.place === "server" ? join(this.dir(f.id), "rules.json") : join(this.home, "factories", "rules", `${f.project.replace(/[^\w.-]/g, "_")}.json`);
+	}
+
+	rules(factory: Factory): Rules {
+		return readJsonFile<Rules>(this.rulesFile(factory), () => ({ next: 1, list: [] }));
+	}
+
+	setRules(factory: Factory, rules: Rules): void {
+		const file = this.rulesFile(factory);
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileAtomic(file, `${JSON.stringify(rules, null, "\t")}\n`);
 	}
 
 	// ── Jobs ──

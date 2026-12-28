@@ -13,6 +13,8 @@ struct FactorySetupView: View {
     let missing: [FactoryMissing]
     /// Nothing from a server that doesn't run them yet.
     let scenarios: [FactoryScenario]?
+    /// Nothing from a server that can't follow them yet.
+    let rules: FactoryRules?
     /// Its engine can approve briefs by itself (SF51): not a server's that needs an update.
     let canBeHandsOff: Bool
     @Binding var tab: FactoryTab
@@ -132,11 +134,11 @@ struct FactorySetupView: View {
                 Group {
                     if width >= 900 {
                         HStack(alignment: .top, spacing: 24) {
-                            VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox }.frame(maxWidth: .infinity)
+                            VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox }.frame(maxWidth: .infinity)
                             VStack(alignment: .leading, spacing: 22) { sourcesBox; limitsBox; placeBox; asksBox; lookBox }.frame(width: min(440, width * 0.42))
                         }
                     } else {
-                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; sourcesBox; limitsBox; placeBox; asksBox; lookBox }
+                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox; sourcesBox; limitsBox; placeBox; asksBox; lookBox }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -149,7 +151,7 @@ struct FactorySetupView: View {
             }
             // Captures: PIOPIO_DEMO_FACTORY_TAB=setup and PIOPIO_DEMO_FACTORY_ROW=look scrolls to what's worth a closer look; `asks`, to when it asks.
             .task {
-                guard DebugAutomation.enabled, let to = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_ROW"], ["look", "asks"].contains(to) else { return }
+                guard DebugAutomation.enabled, let to = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_ROW"], ["look", "asks", "rules"].contains(to) else { return }
                 try? await Task.sleep(for: .seconds(1))
                 proxy.scrollTo(to, anchor: .center)
             }
@@ -354,6 +356,9 @@ struct FactorySetupView: View {
     }
 
     @ViewBuilder private var scenariosBox: some View { if let scenarios { FactoryScenariosBox(engine: engine, factory: factory, scenarios: scenarios) } }
+
+    /// Not until the page has read them.
+    @ViewBuilder private var rulesBox: some View { if rules != nil || !canBeHandsOff { FactoryRulesBox(engine: engine, factory: factory, rules: rules) } }
 
     // MARK: The check on the base (SF30)
 

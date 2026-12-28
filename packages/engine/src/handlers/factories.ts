@@ -4,7 +4,7 @@
  */
 import { APP_REFRESH } from "../automations/model.js";
 import { TRACKER_NAME, TRACKERS } from "../factories/trackers.js";
-import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, Params, Result } from "@piopio/protocol";
+import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, FactoryRules, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, issueView, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { DEFAULT_LOOK } from "../factories/look.js";
 import { lineCheck, sameConfig } from "../factories/service.js";
@@ -17,6 +17,7 @@ import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
 import { jobFiles, type Pack } from "../factories/arrivals.js";
 import { figures } from "../factories/figures.js";
+import { rulesInFile } from "../factories/rules.js";
 import { roomFor } from "../factories/move-host.js";
 import { serverOnly } from "./sessions.js";
 
@@ -30,7 +31,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
 			const factory = f().get(p.id);
-			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), scenarios: f().scenarios(p.id), figures: figures(f().jobs(p.id), Date.now()), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
+			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), scenarios: f().scenarios(p.id), figures: figures(f().jobs(p.id), Date.now()), rules: await rulesView(engine, factory), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
 		},
 		"factories.create": async (params, _call) => {
 			const p = params as Params<"factories.create">;
@@ -60,6 +61,24 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			return { job: jobView(f().get(p.id), job, engine) } satisfies Result<"factories.trial">;
 		},
 		"factories.trial.changed": async (params, _call) => ({ changed: await engine.factoryIntake.changed((params as Params<"factories.trial.changed">).id) }) satisfies Result<"factories.trial.changed">,
+		"factories.rules.set": async (params, _call) => {
+			const { id, ...rule } = params as Params<"factories.rules.set">;
+			const kept = f().setRule(id, rule);
+			void engine.factoryMoves.rulesChanged(id);
+			return { rule: kept } satisfies Result<"factories.rules.set">;
+		},
+		"factories.rules.remove": async (params, _call) => {
+			const p = params as Params<"factories.rules.remove">;
+			f().removeRule(p.id, p.rule);
+			void engine.factoryMoves.rulesChanged(p.id);
+			return {} satisfies Result<"factories.rules.remove">;
+		},
+		"factories.rules.take": async (params, _call) => {
+			serverOnly(engine);
+			const p = params as Params<"factories.rules.take">;
+			f().takeRules(p.id, p.rules);
+			return {} satisfies Result<"factories.rules.take">;
+		},
 		"factories.reverted": async (params, _call) => {
 			const p = params as Params<"factories.reverted">;
 			const job = f().setReverted(p.job, p.reverted);
@@ -393,6 +412,13 @@ function initiativeView(job: Job, engine: Engine): FactoryJob["initiative"] {
 			return { ...p, state: approved ? engine.factories.partState(job, p) : "waiting", ...(part ? { status: part.status, station: part.config.playbook.stations.find((s) => s.id === part.station)?.name ?? part.station, ...(part.pr ? { pr: part.pr.number } : {}) } : {}) };
 		}),
 	};
+}
+
+/** Your rules for Review and the repository's own (SF54), and whether its line has a Review to read them. */
+export async function rulesView(engine: Engine, factory: Factory, there: readonly FactoryJob[] = []): Promise<FactoryRules> {
+	const project = engine.projects.list().find((p) => p.id === factory.project && !p.missing);
+	const file = project ? await engine.github.git(project.path, ["show", `${project.branch ?? "main"}:REVIEW.md`]).catch(() => "") : "";
+	return { list: engine.factories.rules(factory.id, there as unknown as Pick<Job, "rules">[]), file: rulesInFile(file).map((r) => r.text) };
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {

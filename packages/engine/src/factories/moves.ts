@@ -17,7 +17,7 @@ import { nextOf, scheduleWords } from "./schedule.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { join } from "node:path";
-import type { Factory as FactoryView, FactoryFigures, FactoryJob, FactoryMoveReview, FactoryPack } from "@piopio/protocol";
+import type { Factory as FactoryView, FactoryFigures, FactoryJob, FactoryMoveReview, FactoryPack, FactoryRules } from "@piopio/protocol";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { EngineError } from "../models.js";
 import { packed, unpacked, type Pack, type ProjectSetup } from "./arrivals.js";
@@ -28,8 +28,8 @@ import { TRACKER_NAME, TRACKERS } from "./trackers.js";
 import type { Scenario } from "./scenarios.js";
 import type { Factories } from "./service.js";
 
-type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios?: boolean };
-type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; figures?: FactoryFigures; at: string };
+type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios?: boolean; rules?: boolean };
+type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; figures?: FactoryFigures; /** Its copy of your rules, or nothing from a server that can't have one. */ rules?: FactoryRules; at: string };
 
 export type MovesHost = {
 	/** The server this Mac is paired with; `worker`: a Cloudflare cloud, which runs no factories. */
@@ -44,6 +44,8 @@ export type MovesHost = {
 	there(model: string, offered: string[]): { model: string; changed: boolean };
 	/** This Mac's own view of a factory. */
 	view(factory: Factory): FactoryView;
+	/** Your rules for Review as the app reads them, with what they caught in `there` too (SF54). */
+	rules(factory: Factory, there: FactoryJob[]): Promise<FactoryRules>;
 	/** The app reads it again. */
 	changed(factory: string): void;
 	/** Follow what the server says, from now on: a factory is there. */
@@ -60,7 +62,7 @@ const lost = (error: unknown) => error instanceof EngineError && error.code === 
 const NEEDS_UPDATE = "Your server needs an update to run factories. Choose Update in Settings › Cloud.";
 
 /** Calls this Mac answers itself, whatever side the factory is on. */
-const OWN = new Set(["factories.list", "factories.create", "factories.move", "factories.move.review", "factories.move.cancel", "factories.startHere", "factories.seen"]);
+const OWN = new Set(["factories.list", "factories.create", "factories.move", "factories.move.review", "factories.move.cancel", "factories.startHere", "factories.seen", "factories.rules.set", "factories.rules.remove"]);
 /** Calls that only read, which what it last said can answer. */
 const LAST_KNOWN = new Set(["factories.get", "factories.jobs", "factories.job"]);
 
@@ -148,6 +150,7 @@ export class FactoryMoves {
 		if (!room.gitHub) needs.push({ what: "github", text: "Your server isn't signed in to GitHub, so it can't get this project or open its pull requests." });
 		if (!room.trusted) needs.push({ what: "trust", text: `${project.name} isn't trusted on your server: a factory runs its scripts and checks with nobody asked.` });
 		if (this.factories.scenarios(id).length && !room.scenarios) needs.push({ what: "update", text: "It has scenarios, and your server needs an update to run them. Choose Update in Settings › Cloud." });
+		if (this.factories.rulesKept(id).list.length && !room.rules) needs.push({ what: "update", text: "It has rules for Review, and your server needs an update to follow them. Choose Update in Settings › Cloud." });
 		if (f.sources?.automations) needs.push({ what: "automations", text: "It takes what your automations find, and those run on this Mac. Turn that source off in Setup to move it." });
 		for (const what of TRACKERS) if (f.sources?.[what]) needs.push({ what, text: `It takes issues from ${TRACKER_NAME[what]}, which your server can't read yet. Turn that source off in Setup to move it.` });
 		review.offered = room.models;
@@ -561,7 +564,9 @@ export class FactoryMoves {
 					const got = await this.host.call<Omit<Known, "at">>("factories.get", { id });
 					this.answers();
 					this.gone.delete(id);
-					this.keep(id, { factory: got.factory, queue: got.queue, jobs: got.jobs, ...(got.scenarios ? { scenarios: got.scenarios } : {}), at: new Date().toISOString() });
+					// Changed while it didn't answer.
+					if (got.rules && !this.sameRules(id, got.rules)) await this.sendRules(id);
+					this.keep(id, { factory: got.factory, queue: got.queue, jobs: got.jobs, ...(got.scenarios ? { scenarios: got.scenarios } : {}), ...(got.figures ? { figures: got.figures } : {}), ...(got.rules ? { rules: got.rules } : {}), at: new Date().toISOString() });
 				} catch (error) {
 					if (lost(error)) this.silent();
 					else if ((error as EngineError).code === "NOT_FOUND" && this.isThere(id)) this.lostThere(this.factories.get(id));
@@ -572,6 +577,22 @@ export class FactoryMoves {
 		await run;
 		this.host.changed(id);
 		return this.lastKnown(id);
+	}
+
+	/** Whether the server's copy of your rules is what this Mac has. */
+	private sameRules(id: string, there: FactoryRules): boolean {
+		const of = (list: readonly { id: string; text: string; sends?: boolean }[]) => JSON.stringify(list.map((r) => [r.id, r.text, r.sends ?? false]));
+		return of(there.list) === of(this.factories.rulesKept(id).list);
+	}
+
+	/** Your rules changed: the factories of the project that are there get them now, or once the server answers. */
+	async rulesChanged(factory: string): Promise<void> {
+		const { project } = this.factories.get(factory);
+		await Promise.all(this.factories.list().filter((f) => f.project === project && this.isThere(f.id)).map((f) => this.sendRules(f.id)));
+	}
+
+	private async sendRules(id: string): Promise<void> {
+		await this.host.call("factories.rules.take", { id, rules: this.factories.rulesKept(id) }).catch((error: unknown) => this.host.log(`Factory ${id}: its server didn't get your rules: ${(error as Error).message}`));
 	}
 
 	private file(id: string): string {
@@ -652,7 +673,7 @@ export class FactoryMoves {
 			if (!away && !job) this.lostThere(f);
 			const known = this.lastKnown(id);
 			if (LAST_KNOWN.has(method)) {
-				if (method === "factories.get") return { factory: this.view(f), queue: known?.queue ?? [], jobs: known?.jobs ?? [], ...(known?.scenarios ? { scenarios: known.scenarios } : {}), ...(known?.figures ? { figures: known.figures } : {}) };
+				if (method === "factories.get") return { factory: this.view(f), queue: known?.queue ?? [], jobs: known?.jobs ?? [], ...(known?.scenarios ? { scenarios: known.scenarios } : {}), ...(known?.figures ? { figures: known.figures } : {}), ...(known?.rules ? { rules: await this.host.rules(f, known.jobs) } : {}) };
 				if (method === "factories.jobs") return { jobs: known?.jobs ?? [] };
 				const found = known?.jobs.find((j) => j.id === job);
 				if (found) return { job: found };
@@ -669,9 +690,9 @@ export class FactoryMoves {
 		const view = result.factory as FactoryView | undefined;
 		if (!view) return result;
 		const known = this.lastKnown(id);
-		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], ...(result.scenarios ? { scenarios: result.scenarios as Scenario[] } : {}), ...(result.figures ? { figures: result.figures as FactoryFigures } : {}), at: new Date().toISOString() });
+		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], ...(result.scenarios ? { scenarios: result.scenarios as Scenario[] } : {}), ...(result.figures ? { figures: result.figures as FactoryFigures } : {}), ...(result.rules ? { rules: result.rules as FactoryRules } : {}), at: new Date().toISOString() });
 		else if (known) this.keep(id, { ...known, factory: view });
-		return { ...result, factory: this.view(this.factories.get(id), view) };
+		return { ...result, factory: this.view(this.factories.get(id), view), ...(result.rules ? { rules: await this.host.rules(f, (result.jobs ?? []) as FactoryJob[]) } : {}) };
 	}
 
 	/** Your time with jobs there goes there; the rest is this Mac's (`factories.seen`). */

@@ -454,6 +454,49 @@ test("Hands-off works there too, and a merge undone on GitHub shows on the Mac w
 	await c.call("factories.stop", { id: s.id });
 }, 60_000);
 
+test("your rules for Review are followed there, and stay this Mac's to change, also while it doesn't answer (SF54)", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	type Rules = { rules: { list: { id: string; text: string; caught?: number }[]; file: string[] } };
+	const rules = async () => (await c.call<Rules>("factories.get", { id: s.id })).rules.list;
+	const kept = () => s.there.engine.factories.rulesKept(s.id).list.map((r) => r.text);
+	await c.call("factories.rules.set", { id: s.id, text: "Features say ON", sends: true });
+	await c.call("factories.rules.set", { id: s.id, text: "Nothing is loud" });
+
+	// A server from before them says nothing of them: it asks for an update rather than losing them.
+	const call = s.mac.engine.factoryMoves["host"].call;
+	s.mac.engine.factoryMoves["host"].call = (async (method: string, params: unknown) => {
+		const said = (await call(method, params)) as Record<string, unknown>;
+		if (method === "factories.room") delete said.rules;
+		return said;
+	}) as typeof call;
+	expect((await c.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" })).review.needs).toContainEqual({ what: "update", text: "It has rules for Review, and your server needs an update to follow them. Choose Update in Settings › Cloud." });
+	s.mac.engine.factoryMoves["host"].call = call;
+
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	expect(kept()).toEqual(["Features say ON", "Nothing is loud"]);
+	await c.call("factories.rules.remove", { id: s.id, rule: "R2" });
+	await expect.poll(kept, { timeout: 10_000 }).toEqual(["Features say ON"]);
+
+	// It doesn't get this one, and does once it answers again.
+	s.mac.engine.factoryMoves["host"].call = (async (method: string, params: unknown) => {
+		if (method === "factories.rules.take") throw new EngineError("ENGINE_UNAVAILABLE", "gone");
+		return call(method, params);
+	}) as typeof call;
+	await c.call("factories.rules.set", { id: s.id, text: "No new globals" });
+	expect(kept()).toEqual(["Features say ON"]);
+	expect((await rules()).map((r) => r.id)).toEqual(["R1", "R3"]);
+	s.mac.engine.factoryMoves["host"].call = call;
+	await s.mac.engine.factoryMoves["read"](s.id);
+	expect(kept()).toEqual(["Features say ON", "No new globals"]);
+
+	await c.call("factories.move", { id: s.id, to: "mac" });
+	await s.settled((f) => f.place === "mac" && !f.move);
+	expect((await rules()).map((r) => r.text)).toEqual(["Features say ON", "No new globals"]);
+	await expect(c.call("factories.rules.take", { id: s.id, rules: { next: 1, list: [] } })).rejects.toThrow();
+}, 60_000);
+
 test("a queued job of an initiative that was lost with its server doesn't start here", async () => {
 	const s = await both();
 	const c = s.mac.client;

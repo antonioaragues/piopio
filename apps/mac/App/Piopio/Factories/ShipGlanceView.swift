@@ -67,6 +67,7 @@ struct ShipGlanceView<Plain: View>: View {
                             .font(.system(size: 12)).foregroundStyle(Color.dsWaitingText)
                     }
                 }
+                if let rules = job.rules, !FactoryRuleWords.broken(rules).isEmpty { FactoryJobRules(rules: rules, quiet: Color.dsWaitingText).padding(.vertical, 10) }
                 if let look = job.look, !look.reasons.isEmpty { closer(look, job) }
                 if !job.testsChanged.isEmpty {
                     row(.unverified, job.testsChanged.count == 1 ? "1 existing test changed" : "\(job.testsChanged.count) existing tests changed", action: ("Show the Diff", { openDiff(job, "Changes to existing tests", job.testsChanged) })) {

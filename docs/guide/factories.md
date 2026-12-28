@@ -165,6 +165,19 @@ Every job runs all of them, in a copy of its own. When a critical one fails, the
 
 Scenarios are kept in Piopio, never in the repository. If the factory [moves to your server](#move-it-to-your-server), they go with it.
 
+## Tell Review what you look for
+
+Most factories have a **Review** step, where another agent reads the change. Your rules tell it what matters to you, such as “Prices are written with money(), never by hand”.
+
+1. On **Setup**, under **Your rules for Review**, press **New Rule…**.
+2. Write it in one line.
+3. Turn on **Send the job back** if a change that breaks it should be fixed before you see it. Leave it off to be told before you merge.
+4. Press **Save**.
+
+Review checks each job against every rule. The job’s page shows the ones it breaks, with the file and the line, and how many hold. In Setup, each rule says in how many jobs it caught something. Press one to change or delete it.
+
+Your rules are for every factory of the project. They’re kept in Piopio, not in the repository, so a job can’t change them. If the repository has a `REVIEW.md`, Review reads the rules it lists too, but those only tell you.
+
 ## See how it's going
 
 **Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.

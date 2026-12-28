@@ -34305,6 +34305,60 @@
 									}
 								}
 							},
+							"rules": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"id",
+										"text",
+										"result"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"text": {
+											"type": "string"
+										},
+										"sends": {
+											"type": "boolean"
+										},
+										"file": {
+											"type": "boolean"
+										},
+										"result": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "holds"
+												},
+												{
+													"type": "string",
+													"const": "broken"
+												},
+												{
+													"type": "string",
+													"const": "unsaid"
+												}
+											]
+										},
+										"path": {
+											"type": "string"
+										},
+										"line": {
+											"type": "integer"
+										},
+										"what": {
+											"type": "string"
+										},
+										"caught": {
+											"type": "boolean"
+										}
+									},
+									"title": "FactoryJobRule"
+								}
+							},
 							"reverted": {
 								"type": "object",
 								"required": [
@@ -34877,6 +34931,58 @@
 						}
 					},
 					"title": "FactoryFigures"
+				},
+				"rules": {
+					"type": "object",
+					"required": [
+						"list",
+						"file"
+					],
+					"properties": {
+						"list": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"text",
+									"at"
+								],
+								"properties": {
+									"id": {
+										"type": "string",
+										"description": "“R1”"
+									},
+									"text": {
+										"type": "string"
+									},
+									"sends": {
+										"type": "boolean",
+										"description": "Breaking it sends the job back; without it, you're told at Ship"
+									},
+									"at": {
+										"type": "string"
+									},
+									"from": {
+										"type": "integer",
+										"description": "Look back proposed it, from this many jobs"
+									},
+									"caught": {
+										"type": "integer",
+										"description": "In how many jobs it caught something"
+									}
+								},
+								"title": "FactoryRule"
+							}
+						},
+						"file": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					},
+					"title": "FactoryRules"
 				}
 			}
 		},
@@ -40684,6 +40790,60 @@
 								}
 							}
 						},
+						"rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"text",
+									"result"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"sends": {
+										"type": "boolean"
+									},
+									"file": {
+										"type": "boolean"
+									},
+									"result": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "holds"
+											},
+											{
+												"type": "string",
+												"const": "broken"
+											},
+											{
+												"type": "string",
+												"const": "unsaid"
+											}
+										]
+									},
+									"path": {
+										"type": "string"
+									},
+									"line": {
+										"type": "integer"
+									},
+									"what": {
+										"type": "string"
+									},
+									"caught": {
+										"type": "boolean"
+									}
+								},
+								"title": "FactoryJobRule"
+							}
+						},
 						"reverted": {
 							"type": "object",
 							"required": [
@@ -42456,6 +42616,60 @@
 								"method": {
 									"type": "string"
 								}
+							}
+						},
+						"rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"text",
+									"result"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"sends": {
+										"type": "boolean"
+									},
+									"file": {
+										"type": "boolean"
+									},
+									"result": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "holds"
+											},
+											{
+												"type": "string",
+												"const": "broken"
+											},
+											{
+												"type": "string",
+												"const": "unsaid"
+											}
+										]
+									},
+									"path": {
+										"type": "string"
+									},
+									"line": {
+										"type": "integer"
+									},
+									"what": {
+										"type": "string"
+									},
+									"caught": {
+										"type": "boolean"
+									}
+								},
+								"title": "FactoryJobRule"
 							}
 						},
 						"reverted": {
@@ -48999,6 +49213,104 @@
 			"type": "object",
 			"properties": {}
 		},
+		"factories.rules.set.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"text"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"rule": {
+					"type": "string"
+				},
+				"text": {
+					"type": "string"
+				},
+				"sends": {
+					"type": "boolean"
+				}
+			}
+		},
+		"factories.rules.set.result": {
+			"type": "object",
+			"required": [
+				"rule"
+			],
+			"properties": {
+				"rule": {
+					"type": "object",
+					"required": [
+						"id",
+						"text",
+						"at"
+					],
+					"properties": {
+						"id": {
+							"type": "string",
+							"description": "“R1”"
+						},
+						"text": {
+							"type": "string"
+						},
+						"sends": {
+							"type": "boolean",
+							"description": "Breaking it sends the job back; without it, you're told at Ship"
+						},
+						"at": {
+							"type": "string"
+						},
+						"from": {
+							"type": "integer",
+							"description": "Look back proposed it, from this many jobs"
+						},
+						"caught": {
+							"type": "integer",
+							"description": "In how many jobs it caught something"
+						}
+					},
+					"title": "FactoryRule"
+				}
+			}
+		},
+		"factories.rules.remove.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"rule"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"rule": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.rules.remove.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"factories.rules.take.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"rules"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"rules": {}
+			}
+		},
+		"factories.rules.take.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"factories.reverted.params": {
 			"type": "object",
 			"required": [
@@ -50324,6 +50636,60 @@
 								"method": {
 									"type": "string"
 								}
+							}
+						},
+						"rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"text",
+									"result"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"sends": {
+										"type": "boolean"
+									},
+									"file": {
+										"type": "boolean"
+									},
+									"result": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "holds"
+											},
+											{
+												"type": "string",
+												"const": "broken"
+											},
+											{
+												"type": "string",
+												"const": "unsaid"
+											}
+										]
+									},
+									"path": {
+										"type": "string"
+									},
+									"line": {
+										"type": "integer"
+									},
+									"what": {
+										"type": "string"
+									},
+									"caught": {
+										"type": "boolean"
+									}
+								},
+								"title": "FactoryJobRule"
 							}
 						},
 						"reverted": {
@@ -51960,6 +52326,60 @@
 									}
 								}
 							},
+							"rules": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"id",
+										"text",
+										"result"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"text": {
+											"type": "string"
+										},
+										"sends": {
+											"type": "boolean"
+										},
+										"file": {
+											"type": "boolean"
+										},
+										"result": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "holds"
+												},
+												{
+													"type": "string",
+													"const": "broken"
+												},
+												{
+													"type": "string",
+													"const": "unsaid"
+												}
+											]
+										},
+										"path": {
+											"type": "string"
+										},
+										"line": {
+											"type": "integer"
+										},
+										"what": {
+											"type": "string"
+										},
+										"caught": {
+											"type": "boolean"
+										}
+									},
+									"title": "FactoryJobRule"
+								}
+							},
 							"reverted": {
 								"type": "object",
 								"required": [
@@ -53591,6 +54011,60 @@
 								"method": {
 									"type": "string"
 								}
+							}
+						},
+						"rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"text",
+									"result"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"sends": {
+										"type": "boolean"
+									},
+									"file": {
+										"type": "boolean"
+									},
+									"result": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "holds"
+											},
+											{
+												"type": "string",
+												"const": "broken"
+											},
+											{
+												"type": "string",
+												"const": "unsaid"
+											}
+										]
+									},
+									"path": {
+										"type": "string"
+									},
+									"line": {
+										"type": "integer"
+									},
+									"what": {
+										"type": "string"
+									},
+									"caught": {
+										"type": "boolean"
+									}
+								},
+								"title": "FactoryJobRule"
 							}
 						},
 						"reverted": {
@@ -55226,6 +55700,60 @@
 								"method": {
 									"type": "string"
 								}
+							}
+						},
+						"rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"text",
+									"result"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"sends": {
+										"type": "boolean"
+									},
+									"file": {
+										"type": "boolean"
+									},
+									"result": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "holds"
+											},
+											{
+												"type": "string",
+												"const": "broken"
+											},
+											{
+												"type": "string",
+												"const": "unsaid"
+											}
+										]
+									},
+									"path": {
+										"type": "string"
+									},
+									"line": {
+										"type": "integer"
+									},
+									"what": {
+										"type": "string"
+									},
+									"caught": {
+										"type": "boolean"
+									}
+								},
+								"title": "FactoryJobRule"
 							}
 						},
 						"reverted": {
@@ -56872,6 +57400,60 @@
 								"method": {
 									"type": "string"
 								}
+							}
+						},
+						"rules": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"text",
+									"result"
+								],
+								"properties": {
+									"id": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"sends": {
+										"type": "boolean"
+									},
+									"file": {
+										"type": "boolean"
+									},
+									"result": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "holds"
+											},
+											{
+												"type": "string",
+												"const": "broken"
+											},
+											{
+												"type": "string",
+												"const": "unsaid"
+											}
+										]
+									},
+									"path": {
+										"type": "string"
+									},
+									"line": {
+										"type": "integer"
+									},
+									"what": {
+										"type": "string"
+									},
+									"caught": {
+										"type": "boolean"
+									}
+								},
+								"title": "FactoryJobRule"
 							}
 						},
 						"reverted": {
@@ -64108,6 +64690,10 @@
 				"scenarios": {
 					"type": "boolean",
 					"description": "It runs scenarios (SF11): a server from before them would lose them"
+				},
+				"rules": {
+					"type": "boolean",
+					"description": "Its Review follows your rules (SF54)"
 				}
 			}
 		},
@@ -64148,6 +64734,7 @@
 							"items": {}
 						},
 						"playbook": {},
+						"rules": {},
 						"scenarios": {},
 						"conversations": {
 							"type": "array",
@@ -64311,6 +64898,7 @@
 							"items": {}
 						},
 						"playbook": {},
+						"rules": {},
 						"scenarios": {},
 						"conversations": {
 							"type": "array",

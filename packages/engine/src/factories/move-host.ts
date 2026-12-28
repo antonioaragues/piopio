@@ -1,6 +1,6 @@
 /** What a factory's move needs of the engine around it (docs/spec/56 SF42): on this Mac (moves.ts) and on a server (arrivals.ts). */
 import type { SessionPack } from "@piopio/protocol";
-import { factoryView } from "../handlers/factories.js";
+import { factoryView, rulesView } from "../handlers/factories.js";
 import { serverProject } from "../handlers/sessions.js";
 import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
@@ -39,7 +39,7 @@ export function arrivalsHost(engine: Engine, log: (line: string) => void): Arriv
 }
 
 /** On a server: whether a factory of `repo` could run here, and what's missing. */
-export async function roomFor(engine: Engine, repo: string): Promise<{ why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios: boolean }> {
+export async function roomFor(engine: Engine, repo: string): Promise<{ why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios: boolean; rules: boolean }> {
 	const why = engine.factoriesNotHere();
 	let trusted = false;
 	for (const p of engine.projects.list()) {
@@ -47,7 +47,7 @@ export async function roomFor(engine: Engine, repo: string): Promise<{ why?: str
 		const r = await engine.github.repoOf(p.path).catch(() => undefined);
 		if (r && `${r.owner}/${r.name}`.toLowerCase() === repo.toLowerCase()) trusted = p.trust === "trusted";
 	}
-	return { ...(why ? { why } : {}), gitHub: Boolean(await engine.github.token()), trusted, models: [`${engine.hub.defaultModel.provider}/${engine.hub.defaultModel.id}`], scenarios: true };
+	return { ...(why ? { why } : {}), gitHub: Boolean(await engine.github.token()), trusted, models: [`${engine.hub.defaultModel.provider}/${engine.hub.defaultModel.id}`], scenarios: true, rules: true };
 }
 
 export function movesHost(engine: Engine, log: (line: string) => void): MovesHost {
@@ -78,6 +78,7 @@ export function movesHost(engine: Engine, log: (line: string) => void): MovesHos
 			return { model: `${got.model.provider}/${got.model.id}`, changed: got.changed };
 		},
 		view: (factory) => factoryView(engine, factory),
+		rules: (factory, there) => rulesView(engine, factory, there),
 		changed: (factory) => {
 			engine.factories.announce(factory);
 			void engine.decisions?.refresh("factory");

@@ -45,6 +45,7 @@ import { corrected, edited } from "./corrections.js";
 import { asksAnyway, SAYS_WHAT_IT_TOUCHES, TRIAGE_ASKS } from "./hands-off.js";
 import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
 import { logArgs, mayBeReverted, parseLog, revertOf } from "./reverts.js";
+import { ruled, rulesInFile, rulesPrompt, sendsBack, toldOfRules } from "./rules.js";
 import { gather, DOC_FILE, TEST_FILE } from "./gather.js";
 import { firstLine, listed, nothingToDo, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, fixerOf, isRequirement, issueId, issueName, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Hold, type IssueId, type IssueRef, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
@@ -2080,19 +2081,30 @@ export class FactoryRunner {
 		}
 		const diff = await this.host.git(worktree, ["diff", `${base.commit}...HEAD`]);
 		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
-		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}\n\nThe diff is attached; read any file in this worktree you need.`;
+		// Read as they are now, as scenarios are: a rule you add reaches the jobs under way.
+		const own = this.factories.rulesKept(job.factory).list;
+		const file = rulesInFile(await this.host.git(worktree, ["show", `${base.commit}:REVIEW.md`]).catch(() => ""));
+		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
 		if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
 		writeFileSync(join(this.dir(job), "review.md"), `${turn.text.trim()}\n`);
 		const verdict = /verdict:\s*(ship|send back)\s*\.?\s*$/i.exec(turn.text.trim())?.[1]?.toLowerCase();
-		if (verdict === "ship") {
+		if (own.length || file.length) {
+			const changed = new Set((await this.host.git(worktree, ["diff", "--name-only", "-z", `${base.commit}...HEAD`])).split("\0").filter(Boolean));
+			job = this.factories.saveJob({ ...this.factories.job(job.id), rules: ruled(turn.text, own, file, changed, job.rules) });
+		} else if (job.rules) {
+			const { rules: _r, ...rest } = this.factories.job(job.id);
+			job = this.factories.saveJob(rest);
+		}
+		const broken = (job.rules ?? []).filter(sendsBack);
+		if (verdict === "ship" && !broken.length) {
 			this.end(job.id, { status: "done", summary: "Nothing blocking" });
 			return "next";
 		}
-		this.end(job.id, { status: "sent_back", summary: verdict ? "Found something blocking" : "Ended without a verdict" });
-		return this.sendBack(job, station, verdict ? turn.text.trim() : "The review ended without a verdict: make sure the diff does what the brief says.");
+		this.end(job.id, { status: "sent_back", summary: broken.length ? (broken.length === 1 ? "Broke a rule of yours" : `Broke ${broken.length} rules of yours`) : verdict ? "Found something blocking" : "Ended without a verdict" });
+		return this.sendBack(job, station, broken.length ? `${toldOfRules(broken)}\n\n${turn.text.trim()}` : verdict ? turn.text.trim() : "The review ended without a verdict: make sure the diff does what the brief says.");
 	}
 
 	// ── Ship (SF12, SF14) ──

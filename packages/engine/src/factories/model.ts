@@ -12,6 +12,7 @@
  *   Stop reach a job that has started; everything else applies to new jobs.
  * - Only Implement edits files and only Ship writes to the remote (SF3): `KIND_ALLOWS` is the one place that says so.
  */
+import type { JobRule } from "./rules.js";
 
 /** The eight kinds a station can be (SF3). The kind sets what the station may do; its name may differ (Reproduce, Fix). */
 export type StationKind = "triage" | "research" | "specify" | "design" | "implement" | "check" | "review" | "ship";
@@ -542,6 +543,8 @@ export type Job = {
 	mergedBy?: string;
 	/** Its merge was undone (SF52): when, by which commit and pull request, or because you said so. */
 	reverted?: { at: string; sha?: string; pr?: number; byYou?: true };
+	/** What Review said of each of your rules (SF54), the last time it ran. */
+	rules?: JobRule[];
 	/** What you put right in it (SF51): the brief as you changed it, and what you said when you sent it back. */
 	corrections?: Correction[];
 	/** When its issue changed on GitHub after the job was made (SF5): the job works from its copy; Re-queue takes the new text. */

@@ -154,6 +154,17 @@ extension EngineController {
         await loadFactories()
     }
 
+    /// Your rules for Review (SF54), for every factory of the project.
+    func setFactoryRule(_ id: String, rule: String?, text: String, sends: Bool) async throws {
+        _ = try await connected().call("factories.rules.set", FactoriesRulesSetParams(id: id, rule: rule, text: text, sends: sends), as: FactoriesRulesSetResult.self)
+        await loadFactories()
+    }
+
+    func removeFactoryRule(_ id: String, _ rule: String) async throws {
+        _ = try await connected().call("factories.rules.remove", FactoriesRulesRemoveParams(id: id, rule: rule), as: Empty.self)
+        await loadFactories()
+    }
+
     /// You say its merge was undone by hand, or that it wasn't (SF52).
     func markFactoryJob(_ job: String, reverted: Bool) async throws {
         _ = try await connected().call("factories.reverted", FactoriesRevertedParams(job: job, reverted: reverted), as: FactoriesRevertedResult.self)

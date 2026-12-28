@@ -38,7 +38,7 @@ struct FactoryPage: View {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .history: FactoryHistoryView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], scenarios: detail?.scenarios, canBeHandsOff: detail.map { $0.figures != nil } ?? true, tab: $tab, item: $item, row: $setupRow) { left in
+                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], scenarios: detail?.scenarios, rules: detail?.rules, canBeHandsOff: detail.map { $0.figures != nil } ?? true, tab: $tab, item: $item, row: $setupRow) { left in
                             // Selected issues GitHub couldn't give in full: they didn't start.
                             error = FactoryWords.left(left)
                             tab = .line
@@ -62,7 +62,7 @@ struct FactoryPage: View {
         .background(Color.dsWin)
         .task(id: engine.factoriesGeneration) { await load() }
         // Captures: PIOPIO_DEMO_FACTORY_TAB=intake, history or setup opens on that tab; linear, jira, schedule or automations, on Setup with its sheet.
-        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap({ FactoryTab(rawValue: FactoryTracker(rawValue: $0) != nil || ["schedule", "automations", "scenario"].contains($0) ? "setup" : $0) }) { tab = t } }
+        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap({ FactoryTab(rawValue: FactoryTracker(rawValue: $0) != nil || ["schedule", "automations", "scenario", "rule"].contains($0) ? "setup" : $0) }) { tab = t } }
         .confirmationDialog("Discard this draft?", isPresented: $confirmDiscard) {
             Button("Discard Draft", role: .destructive) {
                 Task {

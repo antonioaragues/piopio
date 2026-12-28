@@ -176,6 +176,7 @@ code hosts other than GitHub.
 | SF51 | **Hands-off, as you see and run it** (confirmed by the user on 2026-12-28, with mockups). You choose it in Setup, under **When it asks you**, for new jobs; Supervised stays the default. The factory approves its own brief, and code decides when it asks you all the same: a critical requirement has no command that proves it; there are no requirements; no test will show the bug (Bug fixer); the brief doesn't say which files it will change, or says it will change CI, stored data, what agents are told, a file that may hold a key or one of your paths. Questions, splits, plans and an outsider's item ask as always, and so does a step of your own line that you set to ask. What it changes without having said so shows at Ship under **Worth a closer look** (SF44). Ship shows the brief you haven't read, before the evidence. Merging is always yours. | FA-4 |
 | SF52 | **Reverted merges** (confirmed with SF51). A merge is reverted when the base branch's history undoes it within 7 days: GitHub's Revert button or `git revert`, by commit or by pull request number. One undone by hand leaves no mark, so you can say it in History, and take that back. | FA-4 |
 | SF53 | **History's figures** (confirmed with SF51): the last 4 weeks beside the 4 before. Shipped, your time per shipped job, right first time ("7 of 11": nothing sent it back, neither a step, CI nor you), cost per shipped job and reverted; then why jobs went back, and what didn't ship and its cost. Always with how many jobs, since a percentage of three says nothing. No streaks and no leaderboard (34). | FA-4 |
+| SF54 | **Your rules for Review** (confirmed by the user on 2026-12-28, with mockups). What you look for in a change, one line each, in Setup under Scenarios, for every factory of the project. Each either **sends the job back** or **tells you** at Ship, with where it's broken. **They're kept in Piopio, not in `REVIEW.md`**, which departs from 49 (RL1): a job can't change them, and nobody else who can commit can. A repository's own `REVIEW.md` is read too, from the base commit, and only tells. A rule sends a job back only when Review names a file of the diff that breaks it, whatever its verdict. On a server they're a copy: the Mac's are the ones that count. Only this much of 49 is built; reviewing ordinary conversations stays apart. | FA-4 |
 
 ## 4. The model
 
@@ -205,6 +206,7 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
                      job is the initiative; each part becomes an ordinary job, whose item says { of: job, n })
 playbook <skill>/SKILL.md + line.json   { stations: { name, kind, instructions, inputs, outputs }[], bar }
 files    factories/<id>/scenarios.json       Piopio's data folder, never the repository (SF11)
+         factories/rules/<project>.json      your rules for Review (SF54); on a server, factories/<id>/rules.json
          factories/<id>/jobs/<job>/           job.md, a note-<n>.md per Research or Design, the item's snapshot, evidence outputs, patches
 entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "ready" | "merge"
                                           | "state" | "tracker_comment", target?: itemRef, at }
@@ -1009,9 +1011,15 @@ It comes in three parts: when it asks you with the figures, then your rules for 
   count once it ships, but only its jobs count as jobs. Your Send Backs count from this version on: before, they weren't kept.
 - **What you put right** (`corrections.ts`) stays with the job: the lines you changed in a brief or a note, and your words when you
   sent it back. It's what SF25 will learn from.
+- **Your rules** (`rules.ts`, SF54) are added to Review's message with the ones the base's `REVIEW.md` lists (its list items). Review ends
+  with a `## Rules` part, a line for each; one it says nothing of shows as that, never as holding. The job keeps what was said of each
+  (`rules`), and Setup counts in how many jobs of the project each caught something. Like scenarios, they're read when Review runs, so a
+  new one reaches the jobs under way. The server gets them with the factory and again each time they change; were it not answering,
+  once it does.
 - **On your server too.** An older server's engine asks for every brief and has no figures, and Setup says it needs an update.
 - **Tested** with the pretend GitHub, here and on a server: from the item to the merge with one question, each reason to ask, and a
-  merge undone on the base. **Not yet:** a real model's `## Touches`, and a real week.
+  merge undone on the base; and a rule broken, sent back for and fixed. **Not yet:** a real model's `## Touches` or `## Rules`, and a real
+  week.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 
