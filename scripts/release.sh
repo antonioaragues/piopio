@@ -174,7 +174,10 @@ ditto "$app" "$stage/Piopio.app"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
 hdiutil create -quiet -volname "Piopio $version" -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg"
-codesign --force --sign "$identity" ${PIOPIO_SIGN_IDENTITY:+--timestamp} "$dmg"
+# A secure timestamp only with a Developer ID: ad hoc (PIOPIO_SIGN_IDENTITY="-") has no certificate to stamp.
+dmg_flags=(--force --sign "$identity")
+[[ "$identity" != "-" ]] && dmg_flags+=(--timestamp)
+codesign "${dmg_flags[@]}" "$dmg"
 
 if [[ -n "${PIOPIO_NOTARY_PROFILE:-}" ]]; then
 	[[ "$identity" != "-" ]] || { echo "release: notarization needs PIOPIO_SIGN_IDENTITY (a Developer ID)" >&2; exit 1; }
