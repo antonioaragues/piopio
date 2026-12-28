@@ -76,7 +76,7 @@ export function fakeSlack() {
 				default:
 					return answer({ ok: true });
 			}
-		}) as never,
+		}) as unknown as typeof fetch,
 	};
 	return slack;
 }
