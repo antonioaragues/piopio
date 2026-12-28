@@ -337,8 +337,26 @@ test("scenarios go with it: written, tried and run there, where they catch a che
 	await expect.poll(() => s.there.engine.factories.list().length, { timeout: 10_000 }).toBe(0);
 	expect(s.mac.engine.factories.store.scenarios(s.id)).toMatchObject({ next: 4, list: [{ id: "S1" }, { id: "S3", name: "It's still on tomorrow" }] });
 	// Nothing outside the factory's own folder holds one, on either side: neither a conversation nor the Trash.
-	const holding = (dir: string): string[] =>
-		readdirSync(dir, { withFileTypes: true, recursive: true }).filter((e) => e.isFile() && readFileSync(join(e.parentPath, e.name)).includes("secret-7731")).map((e) => join(e.parentPath, e.name));
+	const has = (path: string): boolean => {
+		try {
+			return readFileSync(path).includes("secret-7731");
+		} catch (error) {
+			// git's own lock files come and go while this reads: one that's gone holds nothing.
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+			throw error;
+		}
+	};
+	const files = (dir: string): string[] => {
+		for (let n = 0; ; n++) {
+			try {
+				return readdirSync(dir, { withFileTypes: true, recursive: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+			} catch (error) {
+				// A folder of git's went while it was listed: listed again.
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT" || n === 20) throw error;
+			}
+		}
+	};
+	const holding = (dir: string): string[] => files(dir).filter(has);
 	expect(holding(s.there.home)).toEqual([]);
 	expect(holding(s.mac.engine.options.paths.home).filter((p) => !p.includes(`/factories/${s.id}/`))).toEqual([]);
 	await c.call("factories.stop", { id: s.id });
