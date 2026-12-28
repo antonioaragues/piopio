@@ -522,7 +522,7 @@ struct TitleField: View {
     let onSubmit: () -> Void
 
     var body: some View {
-        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.dsFg3))
+        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.dsFg2))
             .textFieldStyle(.plain)
             .font(TitleFont.font)
             .tracking(TitleFont.tracking)
@@ -582,7 +582,7 @@ private struct CardText: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                Text(placeholder).font(.system(size: 15)).foregroundStyle(Color.dsFg3).padding(.leading, 5).allowsHitTesting(false)
+                Text(placeholder).font(.system(size: 15)).foregroundStyle(Color.dsFg2).padding(.leading, 5).allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
             TextEditor(text: $text)

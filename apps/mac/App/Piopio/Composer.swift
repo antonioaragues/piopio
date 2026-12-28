@@ -427,7 +427,7 @@ struct Composer: View {
             }
             ZStack(alignment: .topLeading) {
                 if fieldText.wrappedValue.isEmpty {
-                    Text(placeholder).foregroundStyle(Color.dsFg3).lineLimit(1).padding(.top, 1).padding(.leading, 5).allowsHitTesting(false)
+                    Text(placeholder).foregroundStyle(Color.dsFg2).lineLimit(1).padding(.top, 1).padding(.leading, 5).allowsHitTesting(false)
                 }
                 TextEditor(text: fieldText).accessibilityLabel(boxName)
                     .scrollContentBackground(.hidden)

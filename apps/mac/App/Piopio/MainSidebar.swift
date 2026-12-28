@@ -178,7 +178,7 @@ struct MainSidebar: View {
             .help(isCollapsed ? "Show \(section.title)" : "Hide \(section.title)")
             if let add {
                 Button(action: add) {
-                    Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Color.dsFg3).frame(width: 20, height: 20).contentShape(Rectangle())
+                    Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Color.dsFg2).frame(width: 20, height: 20).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(addHelp)
@@ -205,7 +205,7 @@ struct MainSidebar: View {
                     Text(text)
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
                 }
-                .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 Spacer(minLength: 0)
                 if waiting { SidebarDot(status: .waiting) }
             }
@@ -335,7 +335,7 @@ struct MainSidebar: View {
                         if showAll { showingEarlier.remove(project.id) } else { showingEarlier.insert(project.id) }
                     } label: {
                         Text(showAll ? "Hide earlier conversations" : "\(earlier.count) earlier conversation\(earlier.count == 1 ? "" : "s")")
-                            .font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                            .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .padding(.leading, 8).frame(height: 26).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -465,7 +465,7 @@ struct MainSidebar: View {
                 Image(systemName: "shippingbox").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 17)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(FactoryWords.short(f)).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
-                    Text(line).font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+                    Text(line).font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 4)
@@ -492,7 +492,7 @@ struct MainSidebar: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(s.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).help(s.title)
                     // Started by an outside agent (docs/spec/41 §7).
-                    if let startedBy = s.startedBy { Text("from \(startedBy.client)").font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                    if let startedBy = s.startedBy { Text("from \(startedBy.client)").font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(1) }
                 }
                 if s.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
                 Spacer(minLength: 4)
@@ -629,7 +629,7 @@ struct MainSidebar: View {
                         if agent.agent?.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
                         Spacer(minLength: 4)
                         if agent.agent?.draft != true {
-                            Text(running ? "now" : Self.shortTime(lastTalk(agent))).font(.system(size: 11)).foregroundStyle(Color.dsFg3).monospacedDigit().fixedSize()
+                            Text(running ? "now" : Self.shortTime(lastTalk(agent))).font(.system(size: 11)).foregroundStyle(Color.dsFg2).monospacedDigit().fixedSize()
                         }
                     }
                     HStack(spacing: 6) {
@@ -893,7 +893,7 @@ private struct SearchButton: View {
                     HStack(spacing: 0) {
                         name
                         Spacer(minLength: 6)
-                        Text("⌘K").font(.system(size: 11)).foregroundStyle(Color.dsFg3).fixedSize()
+                        Text("⌘K").font(.system(size: 11)).foregroundStyle(Color.dsFg2).fixedSize()
                     }
                     name.frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1102,11 +1102,11 @@ private struct ProjectRow: View {
                             if glance.waiting { SidebarDot(status: .waiting).help("A conversation here needs you") }
                             else if glance.running { SidebarDot(status: .running) }
                             if !showsPlus, glance.live > 0 {
-                                Text("\(glance.live) open").font(.system(size: 12)).foregroundStyle(Color.dsFg3).help("Running, waiting on you, or used in the last 3 days")
+                                Text("\(glance.live) open").font(.system(size: 12)).foregroundStyle(Color.dsFg2).help("Running, waiting on you, or used in the last 3 days")
                             }
                         }
                     } else if !showsPlus, let branch = project.branch {
-                        Text(branch).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        Text(branch).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     }
                     // Room for the settings and the +, only while they show: "2 open" sits at the edge.
                     if showsPlus { Color.clear.frame(width: settings == nil ? 22 : 50, height: 1) }
@@ -1190,7 +1190,7 @@ private struct ProjectsAddMenu: View {
                 }
             }
         } label: {
-            Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Color.dsFg3).frame(width: 20, height: 20).contentShape(Rectangle())
+            Image(systemName: "plus").font(.system(size: 11)).foregroundStyle(Color.dsFg2).frame(width: 20, height: 20).contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help("New project or open a folder")

@@ -132,7 +132,7 @@ struct ModelPicker: View {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     if hasAgents, !sections.isEmpty { part("Models", "Piopio's agent runs them") }
                     ForEach(sections) { section in
-                        Text(section.title).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        Text(section.title).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 3)
                         ForEach(section.models) { model in row(model, in: section.id) }
                     }

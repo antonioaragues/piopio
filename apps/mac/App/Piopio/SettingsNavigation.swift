@@ -91,8 +91,9 @@ struct SettingsLink: Hashable {
     }
 }
 
-/// The link Settings should show next. Settings reads `page` when it opens or the link changes; the page that owns
-/// `target` takes it (and clears it) when it appears.
+/// The link Settings should show next. Settings takes `page` when it opens or the link changes (taking clears it, so
+/// a link already followed doesn't win over the page you went to after); the page that owns `target` takes it (and
+/// clears it) when it appears.
 @MainActor @Observable final class SettingsRouter {
     static let shared = SettingsRouter()
     private(set) var page: SettingsPage?
@@ -104,6 +105,12 @@ struct SettingsLink: Hashable {
         page = link.page
         target = link.target
         serial += 1
+    }
+
+    /// The page a link asked for, once.
+    func takePage() -> SettingsPage? {
+        defer { page = nil }
+        return page
     }
 
     /// The pending target if it's one of `accepted`; it's cleared, so a page takes it once.

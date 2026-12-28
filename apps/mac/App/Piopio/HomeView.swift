@@ -138,7 +138,7 @@ struct HomeView: View {
     private func top(_ perch: AskBox.Perch) -> some View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 Text(piopio.mood.greeting(name: Self.firstName, date: .now)).font(.system(size: 28, weight: .semibold)).tracking(-0.8).foregroundStyle(Color.dsFg)
             }
             AskBox(engine: engine, item: $item, perch: perch, temporary: $temporary, asks: true)
@@ -247,7 +247,7 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     // A dot only for what failed.
                     if line.failed == true { Circle().fill(StatusTone.failed.dot).frame(width: 6, height: 6).accessibilityLabel("Failed") }
-                    Text(Self.clock(line.at)).font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3)
+                    Text(Self.clock(line.at)).font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg2)
                         .frame(minWidth: 38, alignment: .trailing)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 11)
@@ -264,7 +264,7 @@ struct HomeView: View {
         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
             // Past midnight: what's next tomorrow, under a divider.
             if row.tomorrow == true, i == 0 || rows[i - 1].tomorrow != true {
-                Text("Tomorrow").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg3).padding(.leading, 12).padding(.top, 10).padding(.bottom, 2)
+                Text("Tomorrow").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2).padding(.leading, 12).padding(.top, 10).padding(.bottom, 2)
             }
             timelineRow(row)
         }
@@ -293,7 +293,7 @@ struct HomeView: View {
                 (Text(label).foregroundStyle(past ? Color.dsFg3 : Color.dsFg).fontWeight(now ? .semibold : .regular) + Text(mark).foregroundStyle(Color.dsFg3))
                     .font(.system(size: 13)).lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                Text(origin).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                Text(origin).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(now ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -558,7 +558,7 @@ struct AskBox: View {
             }
             VStack(alignment: .leading, spacing: 14) {
                 if !asking.isEmpty { AskingTokens(engine: engine) }
-                TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.dsFg3), axis: .vertical)
+                TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.dsFg2), axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15))
                     .lineLimit(1...6)
@@ -732,6 +732,7 @@ struct AskBox: View {
             HStack(spacing: 5) {
                 Image(systemName: workOn.choice == .worktree ? WorkOnChoice.worktree.symbol : WorkOnChoice.branch.symbol).font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                 Text(label).lineLimit(1).truncationMode(.middle)
+                PickerChevron()
             }
         }
         .buttonStyle(TargetPillStyle())
@@ -750,7 +751,14 @@ struct AskBox: View {
     }
 
     private var targetButton: some View {
-        Button { picking = true } label: { Text(project?.name ?? targetLabel).lineLimit(1) }
+        // What it is, as in the picker, and a ⌄: it opens a list (docs/design/polish).
+        Button { picking = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: project != nil ? "folder" : agent != nil ? "person.crop.circle" : "bubble.left").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                Text(project?.name ?? agent?.title ?? targetLabel).lineLimit(1)
+                PickerChevron()
+            }
+        }
         .buttonStyle(TargetPillStyle()).fixedSize()
         .help("Where this goes: Piopio, a project, or an agent")
         .accessibilityLabel("Where this goes: \(targetLabel)")
@@ -1102,7 +1110,7 @@ struct TargetPicker: View {
     }
 
     private func header(_ title: String) -> some View {
-        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg3).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
+        Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
     }
 
     private func row(_ title: String, detail: String? = nil, trailing: String? = nil, symbol: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -1111,10 +1119,10 @@ struct TargetPicker: View {
                 Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 16)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(Color.dsFg3).lineLimit(1).truncationMode(.middle) }
+                    if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle) }
                 }
                 Spacer()
-                if let trailing { Text(trailing).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                if let trailing { Text(trailing).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 if on { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg2) }
             }
             .padding(.horizontal, 12).padding(.vertical, 5).contentShape(Rectangle())
@@ -1149,6 +1157,13 @@ extension View {
 }
 
 /// A half of the pill that says where the start box sends (docs/design/home 3a), 13pt; the pill draws the grey.
+/// The ⌄ at the end of a pill that opens a picker.
+private struct PickerChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color.dsFg2).accessibilityHidden(true)
+    }
+}
+
 private struct TargetPillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { TargetPillBody(configuration: configuration) }
 }

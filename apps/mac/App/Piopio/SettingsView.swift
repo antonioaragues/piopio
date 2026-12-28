@@ -5,16 +5,26 @@ import SwiftUI
 /// Settings (docs/spec/45): four groups of pages in the sidebar, each page a column of boxed cards.
 struct SettingsView: View {
     let engine: EngineController
-    // PIOPIO_DEMO_SETTINGS_SECTION=<page> picks the first page (captures); old page names still work.
-    @State private var page: SettingsPage = SettingsPage(demo: ProcessInfo.processInfo.environment["PIOPIO_DEMO_SETTINGS_SECTION"] ?? "") ?? .models
+    @State private var page: SettingsPage
     @State private var router = SettingsRouter.shared
+    /// The page you were on, which Settings opens on next time (docs/design/polish).
+    @AppStorage("settingsPage") private var lastPage = ""
+
+    init(engine: EngineController) {
+        self.engine = engine
+        // PIOPIO_DEMO_SETTINGS_SECTION=<page> picks the first page (captures); old page names still work. With nothing
+        // to think with yet, Models comes first, wherever you left it.
+        let demo = SettingsPage(demo: ProcessInfo.processInfo.environment["PIOPIO_DEMO_SETTINGS_SECTION"] ?? "")
+        let left = UserDefaults.standard.string(forKey: "settingsPage").flatMap(SettingsPage.init(rawValue:))
+        _page = State(initialValue: demo ?? (engine.needsKey ? .models : left ?? .models))
+    }
 
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(SettingsPage.groups.enumerated()), id: \.offset) { _, group in
                     if let title = group.title {
-                        Text(title).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                        Text(title).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4)
                     }
                     ForEach(group.pages) { p in
@@ -75,7 +85,8 @@ struct SettingsView: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         // A link from elsewhere (SettingsLink): its page; the page itself takes the target.
-        .onChange(of: router.serial, initial: true) { if let p = router.page { page = p } }
+        .onChange(of: router.serial, initial: true) { if let p = router.takePage() { page = p } }
+        .onChange(of: page, initial: true) { _, p in lastPage = p.rawValue }
     }
 }
 
