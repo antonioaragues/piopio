@@ -250,6 +250,12 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		},
 		comment: (repo, issue, body) => engine.github.comment(repo, issue, body),
 		commentThere: (repo, issue, marker) => engine.github.commentThere(repo, issue, marker),
+		tracker: {
+			async comment(issue, body) {
+				await engine.linear.comment(issue.key!, body, { ...(issue.account ? { account: issue.account } : {}) });
+			},
+			commentThere: async (issue, marker) => Boolean(await engine.linear.commentWith(issue.key!, marker, issue.account)),
+		},
 		async endWorktree(job) {
 			const conversations = implementsOf(job);
 			const conversation = conversations[0];
@@ -284,8 +290,8 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 		hold: () => engine.hub.budget.holdReason(),
 		off: () => !engine.factoriesOn(),
 		leftoverJobs: () => engine.factoryReservations.leftoverJobs(),
-		declinedIssue: (factory, number, why) => engine.factoryIntake.declined(factory, number, why),
-		askedIssue: (factory, number) => engine.factoryIntake.asked(factory, number),
+		declinedIssue: (factory, issue, why) => engine.factoryIntake.declined(factory, issue, why),
+		askedIssue: (factory, issue) => engine.factoryIntake.asked(factory, issue),
 		requeue: async (job) => void (await engine.factoryIntake.requeue(job, { cancel: true })),
 		takeLeftover: (job) => engine.factoryReservations.takeLeftover(job),
 		log,

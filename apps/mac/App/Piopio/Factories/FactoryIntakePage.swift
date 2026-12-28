@@ -10,7 +10,10 @@ struct FactoryIntakeView: View {
     let detail: FactoriesGetResult
     @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
-    @State private var intake: FactoryIntake?
+    /// What was seen in each place it reads: GitHub, then its trackers.
+    @State private var intakes: [FactoryIntake] = []
+    /// Why an issue in Linear couldn't be changed (SF34).
+    @State private var unwritten: String?
     @State private var loaded = false
     @State private var looking = false
     @State private var busy: Set<String> = []
@@ -26,7 +29,9 @@ struct FactoryIntakeView: View {
     private var outsiders: [FactoryJob] { detail.jobs.filter { $0.status == .waitingAccept } }
     private var changed: [FactoryJob] { detail.jobs.filter { $0.itemChanged != nil && !FactoryWords.finished($0) } }
     /// Issues there's still something to do with: one closed on GitHub has nothing to take.
-    private var entries: [FactoryIntakeEntry] { (intake?.entries ?? []).filter { $0.closed != true } }
+    private var entries: [FactoryIntakeEntry] { intakes.flatMap(\.entries).filter { $0.closed != true } }
+    private var linear: FactoryIntake? { intakes.first { $0.tracker == .linear } }
+    private var takesIssues: Bool { label != nil || factory.sources?.linear != nil }
     private var backlog: [FactoryIntakeEntry] { entries.filter { $0.state == .backlog } }
     private var leftOut: [FactoryIntakeEntry] { entries.filter { [.skipped, .declined, .asked].contains($0.state) }.sorted { $0.updatedAt > $1.updatedAt } }
 
@@ -39,7 +44,9 @@ struct FactoryIntakeView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     FactoryQueueField(engine: engine, factory: factory, error: $error)
                     source
+                    if factory.sources?.linear != nil { linearSource }
                 }
+                linearStrip
                 if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
                 if !outsiders.isEmpty { accept }
                 queue
@@ -49,6 +56,14 @@ struct FactoryIntakeView: View {
             }
         }
         .task(id: engine.factoriesGeneration) { await load() }
+        .onChange(of: signIn?.finished) { _, finished in
+            guard finished == true, signIn?.error == nil else { return }
+            Task {
+                await engine.loadConnectors()
+                await engine.cancelConnectorLogin()
+                look()
+            }
+        }
         .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text) }
         .factoryRequeue($requeuing) { job in act("job:\(job.id)") { try await engine.requeueFactoryJob(job.id, cancel: true) } }
     }
@@ -60,25 +75,74 @@ struct FactoryIntakeView: View {
             if let label {
                 if factory.state == .stopped {
                     note("GitHub issues labeled \(label) · not read while the line is stopped")
-                } else if let error = intake?.error {
-                    Text("GitHub couldn't be read\(intake?.lookedAt.map { " at \(FactoryWords.time($0))" } ?? ""). \(error)")
+                } else if let error = github?.error {
+                    Text("GitHub couldn't be read\(github?.lookedAt.map { " at \(FactoryWords.time($0))" } ?? ""). \(error)")
                         .font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
-                } else if let at = intake?.lookedAt {
-                    note("GitHub issues labeled \(label) · \(entries.count) open · read at \(FactoryWords.time(at))")
+                } else if let at = github?.lookedAt {
+                    note("GitHub issues labeled \(label) · \(open(github)) open · read at \(FactoryWords.time(at))")
                 } else {
                     note(loaded ? "GitHub issues labeled \(label) · not read yet" : "GitHub issues labeled \(label)")
                 }
                 Spacer()
-                if factory.state == .active {
-                    if looking { ProgressView().controlSize(.mini) } else {
-                        Button("Look Again") { look() }.buttonStyle(.link).font(.system(size: 12))
-                    }
-                }
-            } else {
+                if factory.state == .active { lookAgain }
+            } else if !takesIssues {
                 note("Only what you add comes in.")
                 Button("Take GitHub Issues…") { tab = .setup }.buttonStyle(.link).font(.system(size: 12))
                 Spacer()
             }
+        }
+    }
+
+    private var github: FactoryIntake? { intakes.first { $0.tracker == nil } }
+    private func open(_ i: FactoryIntake?) -> Int { (i?.entries ?? []).count { $0.closed != true } }
+
+    @ViewBuilder private var lookAgain: some View {
+        if looking { ProgressView().controlSize(.mini) } else {
+            Button("Look Again") { look() }.buttonStyle(.link).font(.system(size: 12))
+        }
+    }
+
+    /// What Linear was asked for and when; that it couldn't be read has its own strip.
+    private var linearSource: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            let filter = factory.sources?.linear.map { FactoryLinear($0).filter } ?? ""
+            if factory.state == .stopped {
+                note("Linear issues in \(filter) · not read while the line is stopped")
+            } else if let l = linear, l.error == nil, let at = l.lookedAt {
+                note("Linear issues in \(filter) · \(open(l)) open · read at \(FactoryWords.time(at))")
+            } else {
+                note("Linear issues in \(filter)")
+            }
+            Spacer()
+            if factory.state == .active, label == nil { lookAgain }
+        }
+    }
+
+    private var signIn: ConnectorLogin? { engine.connectorLogin.flatMap { $0.connector.id == "linear" ? $0 : nil } }
+
+    @ViewBuilder private var linearStrip: some View {
+        if factory.state == .active, let l = linear, let why = l.error {
+            let when = l.lookedAt.map { " at \(FactoryWords.time($0))" } ?? ""
+            if l.signIn == true {
+                let waiting = signIn?.finished == false
+                FactoryStrip(symbol: "exclamationmark.triangle", title: "Linear couldn't be read\(when)", note: waiting ? "Finish signing in in your browser." : "Your sign-in ended. Jobs under way go on.", error: signIn?.error) {
+                    Button(waiting ? "Cancel" : "Sign In Again") {
+                        Task {
+                            await engine.cancelConnectorLogin()
+                            guard !waiting else { return }
+                            if engine.connectors.isEmpty { await engine.loadConnectors() }
+                            if let c = engine.connectors.first(where: { $0.id == "linear" }) { await engine.connect(c, inline: true) }
+                        }
+                    }
+                    .buttonStyle(PillStyle(kind: waiting ? .outline : .primary))
+                }
+            } else {
+                FactoryStrip(symbol: "exclamationmark.triangle", title: "Linear couldn't be read\(when)", note: "\(why) Jobs under way go on.", busy: looking) {
+                    Button("Look Again") { look() }.buttonStyle(PillStyle(kind: .outline))
+                }
+            }
+        } else if let unwritten {
+            FactoryStrip(symbol: "exclamationmark.triangle", title: "An issue couldn't be changed in Linear", note: "\(unwritten) It's tried again by itself.") { EmptyView() }
         }
     }
 
@@ -93,11 +157,11 @@ struct FactoryIntakeView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         StatusDot(status: .waiting)
-                        FactoryIssueTitle(number: job.item.issue?.number, title: job.item.title, size: 14, weight: .semibold)
+                        FactoryIssueTitle(name: job.item.issue?.name, title: job.item.title, size: 14, weight: .semibold)
                         Spacer(minLength: 8)
                         Text(FactoryWords.time(job.item.addedAt)).font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                     }
-                    Text("\(job.item.issue?.author ?? "Someone") isn't one of the repository's people. What they wrote:").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    Text("\(Self.outsider(job.item.issue)) What they wrote:").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     // Shown as plain text: nothing in it is drawn, followed or run.
                     Text(verbatim: job.item.body.isEmpty ? "(No text.)" : job.item.body)
                         .font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(8)
@@ -106,7 +170,7 @@ struct FactoryIntakeView: View {
                         .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     HStack(spacing: 8) {
                         if job.item.body.count > 600 || job.item.body.split(separator: "\n", omittingEmptySubsequences: false).count > 8 { Button("Read All") { reading = FactoryReading(title: job.item.title, text: job.item.body) }.buttonStyle(.link).font(.system(size: 12)) }
-                        if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Link("Open on GitHub", destination: url).font(.system(size: 12)) }
+                        if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Link(FactoryIssues.open(job.item.issue?.tracker), destination: url).font(.system(size: 12)) }
                         Spacer()
                         Button("Decline") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "decline") } }.buttonStyle(PillStyle()).help("It isn't taken again; Undo is under Left out")
                         Button("Accept") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "accept") } }.buttonStyle(PillStyle(kind: .primary)).help("A model reads it now, as text from outside")
@@ -129,7 +193,7 @@ struct FactoryIntakeView: View {
                 Text("Nothing waits to start.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
             } else {
                 rows(detail.queue, key: "queue", id: \.id) { i, entry in
-                    row(busyKey: "item:\(entry.id)", number: entry.issue?.number, title: entry.title, note: FactoryWords.queued(entry), url: entry.issue?.url) {
+                    row(busyKey: "item:\(entry.id)", issue: entry.issue?.name, title: entry.title, note: FactoryWords.queued(entry) + (i == 0 && entry.issue?.priority == 1 ? " · first in the queue" : ""), url: entry.issue?.url, tracker: entry.issue?.tracker) {
                         if i > 0 { Button("Move Up") { act("item:\(entry.id)") { try await engine.moveFactoryItem(factory: factory.id, item: entry.id, to: i - 1) } } }
                         Button("Remove") { act("item:\(entry.id)") { try await engine.removeFactoryItem(factory: factory.id, item: entry.id) } }
                             .help(entry.issue == nil ? "Take it out of the queue" : "It isn't taken again; Undo is under Left out")
@@ -149,8 +213,8 @@ struct FactoryIntakeView: View {
         VStack(alignment: .leading, spacing: 8) {
             FactorySectionHead(title: "Changed since their job started", note: "the job works from its copy")
             rows(changed, key: "changed", id: \.id) { _, job in
-                row(busyKey: "job:\(job.id)", number: job.item.issue?.number, title: job.item.title,
-                    note: "Changed on GitHub \(job.itemChanged.map(FactoryWords.time) ?? "") · copy from \(FactoryWords.time(job.createdAt))", url: job.item.issue?.url, tap: { item = .factoryJob(job.id) }) {
+                row(busyKey: "job:\(job.id)", issue: job.item.issue?.name, title: job.item.title,
+                    note: "Changed \(job.item.issue?.tracker == nil ? "on GitHub" : "in Linear") \(job.itemChanged.map(FactoryWords.time) ?? "") · copy from \(FactoryWords.time(job.createdAt))", url: job.item.issue?.url, tracker: job.item.issue?.tracker, tap: { item = .factoryJob(job.id) }) {
                     Button("Re-queue…") { requeuing = job }.help("Cancel this job and start a fresh one from the issue as it is now")
                 }
             }
@@ -162,8 +226,8 @@ struct FactoryIntakeView: View {
     private var backlogSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             FactorySectionHead(title: "Matched before it was on", note: "they start only when you pick them")
-            rows(backlog, key: "backlog", id: \.number) { _, e in
-                row(busyKey: "issue:\(e.number)", number: e.number, title: e.title, note: "By \(e.author)\(e.trusted ? "" : ", an outsider: waits for your Accept")", url: e.url) {
+            rows(backlog, key: "backlog", id: \.ref) { _, e in
+                row(busyKey: "issue:\(e.ref)", issue: e.name, title: e.title, note: "\(e.tracker.map { "\(FactoryIssues.place($0)) · by" } ?? "By") \(e.author)\(e.trusted ? "" : ", an outsider: waits for your Accept")", url: e.url, tracker: e.tracker) {
                     Button("Take It") { pick(e) }.help(e.trusted ? "Put it in the queue" : "Read it, then accept or decline it")
                 }
             }
@@ -174,13 +238,13 @@ struct FactoryIntakeView: View {
 
     private var leftOutSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            FactorySectionHead(title: "Left out", note: "still open on GitHub")
-            rows(leftOut, key: "left", id: \.number) { _, e in
-                row(busyKey: "issue:\(e.number)", number: e.number, title: e.title, note: FactoryWords.leftOut(e), url: e.url) {
+            FactorySectionHead(title: "Left out", note: leftOut.contains { $0.tracker != nil } ? "still open" : "still open on GitHub")
+            rows(leftOut, key: "left", id: \.ref) { _, e in
+                row(busyKey: "issue:\(e.ref)", issue: e.name, title: e.title, note: FactoryWords.leftOut(e), url: e.url, tracker: e.tracker) {
                     if e.state == .asked {
                         Button("Take It Now") { pick(e) }.help("Start without waiting for an answer on the issue")
                     } else {
-                        Button("Undo") { pick(e) }.help(e.state == .skipped ? "Take it anyway" : "Take it again")
+                        Button(e.state == .skipped ? "Take It Anyway" : "Undo") { pick(e) }.help(e.state == .skipped ? "Put it in the queue, whatever the reason" : "Take it again")
                     }
                 }
             }
@@ -205,10 +269,10 @@ struct FactoryIntakeView: View {
         .settingsRows()
     }
 
-    private func row(busyKey: String, number: Int?, title: String, note: String, url: String?, tap: (() -> Void)? = nil, @ViewBuilder actions: () -> some View) -> some View {
+    private func row(busyKey: String, issue: String?, title: String, note: String, url: String?, tracker: FactoryTracker? = nil, tap: (() -> Void)? = nil, @ViewBuilder actions: () -> some View) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                FactoryIssueTitle(number: number, title: title)
+                FactoryIssueTitle(name: issue, title: title)
                 Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1).help(note)
             }
             .contentShape(Rectangle())
@@ -219,7 +283,7 @@ struct FactoryIntakeView: View {
                 .buttonStyle(.plain).foregroundStyle(Color.dsFg2).font(.system(size: 12)).fixedSize()
                 .disabled(busy.contains(busyKey))
             if let url = url.flatMap(FactoryWords.link) {
-                Link(destination: url) { Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(Color.dsFg3) }.help("Open on GitHub").accessibilityLabel("Open on GitHub")
+                Link(destination: url) { Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(Color.dsFg3) }.help(FactoryIssues.open(tracker)).accessibilityLabel(FactoryIssues.open(tracker))
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -228,10 +292,11 @@ struct FactoryIntakeView: View {
     // MARK: Actions
 
     private func load() async {
-        if factory.state != .draft, label != nil {
-            do { intake = try await engine.factoryIntake(factory.id) } catch { self.error = error.localizedDescription }
+        if factory.state != .draft, takesIssues {
+            do { show(try await engine.factoryIntake(factory.id)) } catch { self.error = error.localizedDescription }
         } else {
-            intake = nil
+            intakes = []
+            unwritten = nil
         }
         loaded = true
     }
@@ -240,12 +305,23 @@ struct FactoryIntakeView: View {
         looking = true
         Task {
             defer { looking = false }
-            do { intake = try await engine.factoryIntake(factory.id, look: true) } catch { self.error = error.localizedDescription }
+            do { show(try await engine.factoryIntake(factory.id, look: true)) } catch { self.error = error.localizedDescription }
         }
     }
 
+    private func show(_ r: FactoriesIntakeResult) {
+        intakes = (r.intake.map { [$0] } ?? []) + (r.trackers ?? [])
+        unwritten = r.unwritten
+    }
+
+    /// Who wrote it, and why it waits: "Gil isn't a member of your workspace."
+    private static func outsider(_ i: FactoryItem.Issue?) -> String {
+        let who = i?.author ?? "Someone"
+        return "\(who.prefix(1).uppercased())\(who.dropFirst()) isn't \(i?.tracker == nil ? "one of the repository's people" : "a member of your workspace")."
+    }
+
     private func pick(_ e: FactoryIntakeEntry) {
-        act("issue:\(e.number)") { try await engine.pickFactoryIssue(factory.id, number: e.number) }
+        act("issue:\(e.ref)") { try await engine.pickFactoryIssue(factory.id, e) }
     }
 
     private func act(_ key: String, _ work: @escaping () async throws -> Void) {
@@ -262,16 +338,16 @@ private struct IndexedRow<ID: Hashable>: Identifiable {
     let i: Int
 }
 
-/// "#412 Export crashes…", the number in grey; only the title for what you typed.
+/// "#412 Export crashes…" or "ENG-123 …", its name in grey; only the title for what you typed.
 struct FactoryIssueTitle: View {
-    let number: Int?
+    let name: String?
     let title: String
     var size: CGFloat = 13
     var weight: Font.Weight = .regular
 
     var body: some View {
         HStack(spacing: 6) {
-            if let number { Text(verbatim: "#\(number)").font(.system(size: size)).monospacedDigit().foregroundStyle(Color.dsFg3) }
+            if let name { Text(verbatim: name).font(.system(size: size)).monospacedDigit().foregroundStyle(Color.dsFg3) }
             Text(verbatim: title).font(.system(size: size, weight: weight)).foregroundStyle(Color.dsFg).lineLimit(1)
         }
     }

@@ -13,7 +13,7 @@ import type { Decision, DecisionAnswer } from "@piopio/protocol";
 import type { DecisionSource } from "../decisions.js";
 import { parseBrief } from "./brief.js";
 import { lookLine } from "./look.js";
-import { fixerOf, isRequirement, type Factory, type Gate, type Job } from "./model.js";
+import { fixerOf, isRequirement, issueName, type Factory, type Gate, type Job } from "./model.js";
 import { sameFilesLine } from "./same-files.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
@@ -37,6 +37,7 @@ const ANSWERS: Record<string, Omit<DecisionAnswer, "id">> = {
 	split: { label: "Split", role: "allow", phone: false },
 	keep: { label: "Keep as One Job", role: "other", phone: false },
 	go_on: { label: "Fix Without It", role: "other", phone: false },
+	keep_going: { label: "Keep Going", role: "allow", phone: true },
 	it_is_there: { label: "It's There", role: "allow", phone: false },
 	it_is_not: { label: "It Isn't There", role: "other", phone: false },
 };
@@ -56,6 +57,7 @@ const TITLE: Record<Gate["kind"], string> = {
 	split: "More than one job",
 	reproduce: "Couldn't reproduce it",
 	trial: "Trial done",
+	item_ended: "Its issue is over",
 };
 
 const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" } as const;
@@ -72,7 +74,7 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 	if (gate.kind === "brief") return { type: "text", body: brief.trim() };
 	if (gate.kind === "note") return { type: "text", body: noteOf(factories, job, gate) };
 	// An outsider's issue, fenced: you read it before any model does (SF5).
-	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside the repository left out` : ""}` };
+	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside ${job.item.issue.tracker ? "your workspace" : "the repository"} left out` : ""}` };
 	if (gate.kind === "clarify") return { type: "text", body: gate.question ?? gate.title };
 	if (gate.kind === "split") return { type: "text", body: (gate.parts ?? []).map((p, i) => `${i + 1}. ${p}`).join("\n") };
 	if (gate.kind === "ship" || gate.kind === "returns_used" || gate.kind === "trial") {
@@ -110,6 +112,10 @@ function line(factories: Factories, job: Job, gate: Gate): string {
 		const moved = job.baseMoved?.commits ? `base moved ${job.baseMoved.commits}` : undefined;
 		return [job.pr ? `PR #${job.pr.number}` : undefined, ci, sameFilesLine(factories.sameFiles(job)), `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`, moved].filter(Boolean).join(" · ");
 	}
+	// It ended in its tracker while it waited for something else from you (SF35).
+	const over = job.itemEnded && !job.itemKept && job.item.issue ? `${issueName(job.item.issue)} ${job.itemEnded}` : undefined;
+	if (gate.kind === "item_ended") return `${job.item.title} · waits at ${job.config.playbook.stations.find((s) => s.id === gate.station)?.name ?? gate.station}`;
+	if (over) return over;
 	if (gate.kind === "clarify") return gate.question ?? gate.title;
 	if (gate.kind === "note") return gate.said ?? gate.title;
 	return gate.title;
@@ -119,9 +125,10 @@ export function decisionOf(factories: Factories, job: Job, gate: Gate): Decision
 	const factory = factories.get(job.factory);
 	const source: Decision["source"] = { kind: "factory", ref: job.id, title: factory.name, place: factory.place === "mac" ? "mac" : "cloud" };
 	const body = content(factories, job, gate);
-	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }), ...(WORDS[`${gate.kind}:${id}`] ? { label: WORDS[`${gate.kind}:${id}`]! } : {}), ...(job.trial && id === "cancel" ? { label: "Discard Trial" } : {}) }));
+	// Its issue is over, and the row says all there is to know: both answers are on it.
+	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }), ...(WORDS[`${gate.kind}:${id}`] ? { label: WORDS[`${gate.kind}:${id}`]! } : {}), ...(job.trial && id === "cancel" ? { label: "Discard Trial" } : {}), ...(gate.kind === "item_ended" ? { phone: true } : {}) }));
 	const hash = createHash("sha256").update(JSON.stringify([gate.kind, source, body, answers.map((a) => a.id), gate.hash, gate.head ?? ""])).digest("hex").slice(0, 24);
-	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${job.trial && gate.kind !== "trial" ? "Trial · " : ""}${gate.kind === "note" ? gate.title : TITLE[gate.kind]} · ${job.item.title}`, line: line(factories, job, gate), content: body, hash, answers, at: gate.at };
+	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: gate.kind === "item_ended" ? gate.title : `${job.trial && gate.kind !== "trial" ? "Trial · " : ""}${gate.kind === "note" ? gate.title : TITLE[gate.kind]} · ${job.item.title}`, line: line(factories, job, gate), content: body, hash, answers, at: gate.at };
 }
 
 /** A line that stopped by itself waits for your Resume (SF16). One you stopped, or on hold, isn't a decision. */
@@ -129,7 +136,7 @@ function stopOf(factory: Factory): Decision | undefined {
 	const { failures: f } = factory;
 	if (factory.state !== "stopped" || !f) return undefined;
 	const source: Decision["source"] = { kind: "factory", ref: factory.id, title: factory.name, place: factory.place === "mac" ? "mac" : "cloud" };
-	const body = [`Three jobs in a row failed at ${f.name}, all with the same error:`, "", f.error, "", ...f.jobs.map((j) => `- ${j.issue ? `#${j.issue} ` : ""}${j.title}`), "", "No new job starts until you resume the line."].join("\n");
+	const body = [`Three jobs in a row failed at ${f.name}, all with the same error:`, "", f.error, "", ...f.jobs.map((j) => `- ${j.issue ? `${j.key ?? `#${j.issue}`} ` : ""}${j.title}`), "", "No new job starts until you resume the line."].join("\n");
 	const id = `factory:${factory.id}:stopped-${Date.parse(factory.stoppedAt ?? "") || 0}`;
 	const hash = createHash("sha256").update(JSON.stringify([id, body])).digest("hex").slice(0, 24);
 	return { id, source, kind: "gate", title: `The line stopped · ${factory.name}`, line: `Three jobs in a row failed at ${f.name} with the same error`, content: { type: "text", body }, hash, answers: [{ id: "resume", label: "Resume", role: "allow", phone: true }], at: factory.stoppedAt ?? factory.updatedAt };

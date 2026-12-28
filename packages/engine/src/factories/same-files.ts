@@ -2,7 +2,7 @@
  * Jobs that change the same files (docs/spec/56 SF23): it only informs, on Home and on both jobs' pages. Whichever
  * merges second has to be updated and checked again, which Update and merge does (SF13).
  */
-import { FINISHED, type Job } from "./model.js";
+import { FINISHED, issueName, type Job } from "./model.js";
 
 export type SameFiles = { job: Job; files: string[] };
 
@@ -25,5 +25,5 @@ export function sameFiles(job: Job, others: readonly Job[]): SameFiles[] {
 export const sameFilesLine = (same: readonly SameFiles[]): string | undefined => {
 	if (!same.length) return undefined;
 	const { item } = same[0]!.job;
-	return `also changed by ${item.issue ? `#${item.issue.number}` : `“${item.title}”`}${same.length > 1 ? ` and ${same.length - 1} more` : ""}`;
+	return `also changed by ${item.issue ? issueName(item.issue) : `“${item.title}”`}${same.length > 1 ? ` and ${same.length - 1} more` : ""}`;
 };

@@ -609,7 +609,7 @@ struct AddConnectorSheet: View {
 }
 
 /// c4: what the app may do (safe defaults, changeable), then sign in. Progress shows here; success closes the sheet.
-private struct ConnectStep: View {
+struct ConnectStep: View {
     let engine: EngineController
     let connector: ConnectorInfo
     let back: (() -> Void)?

@@ -25,6 +25,11 @@ struct FactorySetupView: View {
     /// GitHub issues as a source (SF4 a): on or off, and the label they carry.
     @State private var issuesOn = false
     @State private var label = "factory"
+    /// Linear as a source (SF32): on or off, and its settings, kept while it's off.
+    @State private var linearOn = false
+    @State private var linear: FactoryLinear?
+    @State private var linearSheet = false
+    @State private var signingIn: ConnectorInfo?
     @State private var keepAwake = false
     /// What to look at closely before a merge (SF44): your paths, and the lines as you type them.
     @State private var lookPaths: [String] = []
@@ -70,6 +75,7 @@ struct FactorySetupView: View {
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
         limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || lookChanged || runtimes != Self.runtimes(factory)
+            || wantedLinear != savedLinear
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
 
@@ -136,7 +142,23 @@ struct FactorySetupView: View {
         }
         .onAppear(perform: reset)
         .onChange(of: factory) { _, _ in if !changed { reset() } }
-        .sheet(isPresented: $previewing) { FactoryPreviewSheet(engine: engine, factory: factory, label: wantedLabel) { previewing = false } }
+        .sheet(isPresented: $previewing) { FactoryPreviewSheet(engine: engine, factory: factory, source: .label(wantedLabel)) { previewing = false } }
+        .sheet(isPresented: $linearSheet) {
+            FactoryLinearSheet(engine: engine, factory: factory, source: linear) { s in
+                linearSheet = false
+                if let s { linear = s; linearOn = true }
+            }
+        }
+        .sheet(item: $signingIn) { c in
+            ConnectStep(engine: engine, connector: c, back: nil) { account in
+                signingIn = nil
+                guard account != nil, linear == nil else { return }
+                // One sheet at a time: this one goes first.
+                Task { try? await Task.sleep(for: .milliseconds(400)); linearSheet = true }
+            }
+            .frame(width: 480)
+        }
+        .task { await engine.loadConnectors() }
         .sheet(isPresented: $activating) {
             FactoryActivateSheet(engine: engine, factory: factory) { left in
                 activating = false
@@ -150,10 +172,10 @@ struct FactorySetupView: View {
             }
         }
         .onChange(of: asked.factory, initial: true) { if factory.state == .draft, asked.take(factory.id) { trying = true } }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try or line opens that sheet.
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line or linear opens that sheet.
         .onAppear {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
-            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true }
+            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if tab == "linear" { linearSheet = true }
         }
         .sheet(isPresented: $moving) { FactoryMoveSheet(engine: engine, factory: factory, to: factory.place == .server ? .mac : .server) { moving = false } }
         .onAppear { if FactoryMoveDemo.kind == "sheet" || FactoryMoveDemo.kind == "back" { moving = true } }
@@ -168,6 +190,8 @@ struct FactorySetupView: View {
         runtimes = Self.runtimes(factory)
         issuesOn = factory.sources?.github != nil
         label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
+        linearOn = savedLinear != nil
+        linear = savedLinear ?? linear
     }
 
     // MARK: What's missing (SF19, SF36)
@@ -192,17 +216,24 @@ struct FactorySetupView: View {
         case .origin: "It needs a repository on GitHub"
         case .github: "Sign in to GitHub"
         case .playbook: "The playbook is gone"
+        case .linear: "Linear can't be used"
         }
     }
 
     // MARK: The sentence
+
+    /// "your queue, issues labeled factory and Linear's Engineering".
+    private static func takes(_ f: Factory) -> String {
+        let from = ["your queue", f.sources?.github.map { "issues labeled \($0.label)" }, f.sources?.linear.map { "Linear's \($0.team.name)" }].compactMap { $0 }
+        return from.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+    }
 
     /// "Takes work from your queue in piopio, one job at a time, on this Mac. A job may spend $3 and 90 min · 150 turns;
     /// the line spends at most $15 a day and waits once 3 decisions wait for you."
     private func sentence(open: @escaping (String) -> Void) -> some View {
         let l = factory.limits
         let words: [(String, String?)] = [
-            ("Takes work from", nil), (factory.sources?.github.map { "your queue and issues labeled \($0.label)" } ?? "your queue", "sources"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), (factory.place == .server ? "your server." : "this Mac.", "place"),
+            ("Takes work from", nil), (Self.takes(factory), "sources"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), (factory.place == .server ? "your server." : "this Mac.", "place"),
             ("A job may spend", nil), (FactoryWords.usd(l.perJobUsd), "limits"), ("and", nil), ("\(l.jobMinutes) min · \(l.jobTurns) turns;", "limits"),
             ("the line spends at most", nil), ("\(FactoryWords.usd(l.perDayUsd)) a day", "limits"), ("and waits once", nil), ("\(l.waitingForYou) decisions", "limits"), ("wait for you.", nil),
         ]
@@ -419,15 +450,52 @@ struct FactorySetupView: View {
                         Toggle("", isOn: $issuesOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
                     }
                 }
+                Divider()
+                linearRow
             }
             .settingsRows()
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "sources" ? Color.accentColor : .clear, lineWidth: 1.5))
             .id("sources")
-            if issuesOn && factory.sources?.github == nil && factory.state != .draft {
+            if (issuesOn && factory.sources?.github == nil || wantedLinear != nil && savedLinear == nil) && factory.state != .draft {
                 Text("Issues that match now are only listed: each starts when you pick it. Only new ones start by themselves.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// Linear (SF32): through the user's own sign-in, one of the connectors.
+    @ViewBuilder private var linearRow: some View {
+        let connector = engine.connectors.first { $0.id == "linear" }
+        let account = connector?.accounts.first { linear?.account == nil || $0.id == linear?.account }
+        if factory.place == .server {
+            limitRow("Linear", note: "not on your server yet") { EmptyView() }
+        } else if account == nil || account?.problem != nil {
+            limitRow("Linear", note: linearOn ? "your sign-in ended" : "Sign in to use its issues") {
+                HStack(spacing: 8) {
+                    Button("Sign In…") { signingIn = connector }.buttonStyle(PillStyle(kind: .toolbar)).disabled(connector == nil).accessibilityLabel("Sign in to Linear")
+                    if linearOn { linearSwitch }
+                }
+            }
+        } else {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Linear").font(.system(size: 13))
+                    Text.withCode(linearOn ? (linear?.row ?? "") : "issues of a team, with a label, a state or a person you pick", size: 12).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                if linearOn { Button("Edit…") { linearSheet = true }.buttonStyle(.link).font(.system(size: 13)).accessibilityLabel("Edit Linear's issues") }
+                linearSwitch
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+        }
+    }
+
+    /// Turned on for the first time, it asks which issues.
+    private var linearSwitch: some View {
+        Toggle("", isOn: Binding { linearOn } set: { on in
+            if on, linear == nil { linearSheet = true } else { linearOn = on }
+        })
+        .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel("Linear's issues")
     }
 
     // MARK: Limits (SF17, SF27, SF28)
@@ -595,6 +663,10 @@ struct FactorySetupView: View {
 
     private var wantedLabel: String { label.trimmingCharacters(in: .whitespaces) }
 
+    private var savedLinear: FactoryLinear? { factory.sources?.linear.map(FactoryLinear.init) }
+    private var wantedLinear: FactoryLinear? { linearOn ? linear : nil }
+    private var linearChange: Nullable<FactoryLinear>? { wantedLinear == savedLinear ? nil : wantedLinear.map { .value($0) } ?? .null }
+
     /// The source's change, if any: on with a label, off, or as it was.
     private var githubChange: Nullable<FactoriesUpdateParams.Github>? {
         if !issuesOn { return factory.sources?.github == nil ? nil : .null }
@@ -621,7 +693,8 @@ struct FactorySetupView: View {
                     bind: bind,
                     keepAwake: keepAwake,
                     look: look,
-                    github: githubChange
+                    github: githubChange,
+                    linear: linearChange
                 ))
                 error = nil
                 then?()

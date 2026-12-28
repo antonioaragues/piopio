@@ -321,13 +321,13 @@ export class McpAccount {
 		}
 		// pi-mcp turns the server's answer into what a model takes (text and images) and bounds it. Images go on as
 		// images: the model sees them where it can, and pi shows a placeholder to one that can't.
-		const content = await limitMcpContent(toLlmContent(result));
-		const text = content.content
-			.flatMap((c) => (c.type === "text" ? [c.text] : []))
-			.join("\n")
-			.trim();
+		const all = toLlmContent(result);
+		const content = await limitMcpContent(all);
+		const textOf = (blocks: typeof all) => blocks.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n").trim();
+		const text = textOf(content.content);
+		const whole = textOf(all);
 		const images = content.content.flatMap((c) => (c.type === "image" ? [{ data: c.data, mimeType: c.mimeType }] : []));
-		return { text: text || (result.isError ? "The tool failed without saying why." : images.length ? "" : "Done."), isError: result.isError === true, ...(images.length ? { images } : {}) };
+		return { text: text || (result.isError ? "The tool failed without saying why." : images.length ? "" : "Done."), isError: result.isError === true, ...(whole !== text ? { whole } : {}), ...(images.length ? { images } : {}) };
 	};
 
 	async close(): Promise<void> {

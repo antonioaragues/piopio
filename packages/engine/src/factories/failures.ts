@@ -4,7 +4,7 @@
  * of a command's output and says when three match.
  */
 import { stripVTControlCharacters } from "node:util";
-import type { Failures, Job } from "./model.js";
+import { issueView, type Failures, type Job } from "./model.js";
 
 /** How many in a row stop the line. */
 export const IN_A_ROW = 3;
@@ -56,5 +56,5 @@ export function threeInARow(jobs: readonly Job[], station: string, since?: strin
 	const failed = last.flatMap((o) => (o.failed ? [o.failed] : []));
 	if (failed.length < IN_A_ROW || new Set(failed.map((f) => keyOf(f.error))).size !== 1 || !keyOf(failed[0]!.error)) return undefined;
 	const { name, error } = failed.at(-1)!;
-	return { station, name, error, jobs: last.map(({ job }) => ({ id: job.id, title: job.item.title, ...(job.item.issue ? { issue: job.item.issue.number } : {}) })) };
+	return { station, name, error, jobs: last.map(({ job }) => ({ id: job.id, title: job.item.title, ...issueView(job.item.issue) })) };
 }

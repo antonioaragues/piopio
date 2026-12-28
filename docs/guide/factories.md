@@ -1,6 +1,6 @@
 # Turn issues into pull requests
 
-A factory is a line of steps that a project keeps running: it takes a change or a GitHub issue and works on it until there’s a pull request for you to merge. This is how to start one, try it, decide when it waits for you and change its steps.
+A factory is a line of steps that a project keeps running: it takes a change, a GitHub issue or an issue from Linear and works on it until there’s a pull request for you to merge. This is how to start one, try it, decide when it waits for you and change its steps.
 
 Factories are experimental and off until you turn them on. They’re still changing: one may stop, or work differently after an update.
 
@@ -31,12 +31,33 @@ You can also ask in a project’s conversation:
 
 A draft opens on **Setup**. Look at these before anything else:
 
-- **Where work comes from:** turn on GitHub issues and give the label they carry, or leave it off and add changes to the queue yourself.
+- **Where work comes from:** turn on GitHub issues and give the label they carry, take [issues from Linear](#take-issues-from-linear), or leave both off and add changes to the queue yourself.
 - **Limits:** the most a job and a day may spend, and how long a job may work.
 
 **Try One Issue…** does a real run that sends nothing to GitHub. It does spend, within the same limits.
 
 When you’re happy with it, press **Activate…**. Issues that were already open don’t start by themselves: select the ones you want.
+
+## Take issues from Linear
+
+The code still lives on GitHub: an issue from Linear ends in a pull request there, with its key in the title.
+
+1. On **Setup**, under **Where work comes from**, press **Sign In…** beside **Linear**. If you’re already connected, turn it on instead.
+2. Pick the team, and at least a label, a state or a person. **Leave out estimates over** skips issues too big for one job.
+3. Press **Preview Matches** to see what it would take, then **Done** and **Save**.
+
+The factory looks every 5 minutes while your Mac is awake. Urgent issues go first and low ones last. Images aren’t read, and **Intake** says how many were left out.
+
+It writes nothing in Linear unless you turn it on in the same sheet:
+
+- **Move the issue as the job goes** changes its state when the job starts, when its pull request opens and when it’s merged. It never moves an issue backwards.
+- **Keep a comment with where the job is** posts one comment for each job and edits it as the job goes.
+
+If an issue is cancelled, completed or loses its label while its job is under way, the job stops at its next step and asks. Press **Keep Going** or **Cancel Job**. Once its pull request is open, nothing in Linear stops it.
+
+**Intake** also has what was left out and why. **Take It Anyway** puts one in the queue.
+
+A factory [on your server](#move-it-to-your-server) can’t take issues from Linear yet.
 
 ## Decide when it asks
 
@@ -61,7 +82,7 @@ Press **Show These Files** to read only those. It doesn’t stop the job, and a 
 
 If the pull request’s checks fail on GitHub, the factory runs them again once. If they fail again, the job goes back to be fixed.
 
-An issue written by someone outside the repository waits too, before any model reads it, until you accept it.
+An issue written by someone outside the repository waits too, before any model reads it, until you accept it. In Linear, that’s anyone who isn’t a member of your workspace: a guest, or a customer whose request became an issue.
 
 ## See how it's going
 

@@ -3553,6 +3553,11 @@ describe("connected apps (docs/spec/12-connectors C1)", () => {
 		expect(saved).toContain("save_issue");
 		const after = (await a.client.call("connectors.list", {})).connectors.find((c: { id: string }) => c.id === "linear")!;
 		expect(after.accounts).toMatchObject([{ id: "linear:u-42", label: "me@example.com" }]);
+		// A factory's source reads through the same sign-in, and changes nothing there once Settings says so (56 SF32, SF34).
+		await a.engine.linear.move("ENG-1", { id: "s", name: "S" }).catch((error: Error) => expect(error.message).not.toMatch(/is off/));
+		await a.client.call("connectors.configure", { connector: "linear", permissions: { "linear.write": "off" } });
+		await expect(a.engine.linear.move("ENG-1", { id: "s", name: "S" })).rejects.toThrow(/is off for Linear/);
+		await a.client.call("connectors.configure", { connector: "linear", permissions: { "linear.write": "ask" } });
 		// get_user has no hint and reads by its name; save_* changes despite its hint; delete_comment deletes.
 		expect(after.capabilities).toEqual([
 			expect.objectContaining({ id: "linear.read", tools: ["linear_list_issues", "linear_get_user", "linear_get_document"], permission: "runs", choices: ["runs", "ask", "off"] }),

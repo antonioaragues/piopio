@@ -3,7 +3,7 @@
  *
  *   factories.json                         { factories: Factory[] }
  *   factories/<factory>/queue.json         QueueItem[], in the order they'll start
- *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it
+ *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it (intake-linear.json: Linear's)
  *   factories/<factory>/jobs/<job>/        job.json, job.md (the brief), the item's snapshot, evidence outputs, patches
  *
  * Every write is atomic and every read goes through readJsonFile (atomic.ts), so a crash mid-write leaves the last
@@ -12,7 +12,9 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
-import type { Factory, Intake, Job, QueueItem } from "./model.js";
+import type { Factory, Intake, Job, QueueItem, Tracker } from "./model.js";
+
+const intakeFile = (where: "github" | Tracker) => (where === "github" ? "intake.json" : `intake-${where}.json`);
 
 export class FactoryStore {
 	private factories: Factory[];
@@ -96,13 +98,14 @@ export class FactoryStore {
 
 	// ── The intake (SF4 a, SF6) ──
 
-	intake(factory: string): Intake | undefined {
-		return readJsonFile<Intake | undefined>(join(this.dir(factory), "intake.json"), () => undefined);
+	/** Each place issues come from has its own: intake.json is GitHub's, intake-linear.json Linear's. */
+	intake(factory: string, where: "github" | Tracker = "github"): Intake | undefined {
+		return readJsonFile<Intake | undefined>(join(this.dir(factory), intakeFile(where)), () => undefined);
 	}
 
 	setIntake(factory: string, intake: Intake): void {
 		mkdirSync(this.dir(factory), { recursive: true });
-		writeFileAtomic(join(this.dir(factory), "intake.json"), `${JSON.stringify(intake, null, "\t")}\n`);
+		writeFileAtomic(join(this.dir(factory), intakeFile(intake.tracker ?? "github")), `${JSON.stringify(intake, null, "\t")}\n`);
 	}
 
 	// ── Jobs ──

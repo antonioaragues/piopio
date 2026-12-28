@@ -130,7 +130,7 @@ struct FactoryMoveSheet: View {
                 }
             case .server:
                 line("exclamationmark.triangle", s.text, warns: true) { Button("Cloud Settings…") { done(); openSettings(.cloud) }.buttonStyle(PillStyle(compact: true)) }
-            case .workshop, .origin, .project, .model:
+            case .workshop, .origin, .project, .model, .linear:
                 line("exclamationmark.triangle", s.text, warns: true) { EmptyView() }
             }
         case .model(let m):

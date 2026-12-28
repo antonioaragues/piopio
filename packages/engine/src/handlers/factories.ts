@@ -3,7 +3,7 @@
  * The rules are in factories/service.ts; this file only turns the engine's records into what the app reads.
  */
 import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, Params, Result } from "@piopio/protocol";
-import { effectiveLimits, FINISHED, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
+import { effectiveLimits, FINISHED, issueView, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { DEFAULT_LOOK } from "../factories/look.js";
 import { lineCheck, sameConfig } from "../factories/service.js";
 import { trialPlan } from "../factories/trial.js";
@@ -36,11 +36,11 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.preview": async (params, _call) => {
 			const p = params as Params<"factories.preview">;
 			if (p.sample !== undefined) return { matches: [], lookedAt: new Date().toISOString(), sample: engine.factoryIntake.sample(p.id, p.sample) } satisfies Result<"factories.preview">;
-			return (await engine.factoryIntake.preview(p.id, p.label)) satisfies Result<"factories.preview">;
+			return (await engine.factoryIntake.preview(p.id, p.label, p.linear)) satisfies Result<"factories.preview">;
 		},
 		"factories.activate": async (params, _call) => {
 			const p = params as Params<"factories.activate">;
-			const { left, carried } = await engine.factoryIntake.activate(p.id, p.issues, { ...(p.trial ? { trial: true } : {}) });
+			const { left, carried } = await engine.factoryIntake.activate(p.id, [...(p.issues ?? []), ...(p.refs ?? [])], { ...(p.trial ? { trial: true } : {}) });
 			// The check on the base runs now, on the base as it is; the line starts after it (SF30).
 			void engine.factoryRunner.checkBase(p.id);
 			const factory = f().get(p.id);
@@ -52,7 +52,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			// Checked here, not only on the sheet: a trial that can't be confined, or can't pay, doesn't start.
 			const { needs } = await trialPlan(engine, engine.factoryIntake, p.id);
 			if (needs.length) throw new EngineError("INVALID", needs.map((n) => n.text).join(" "));
-			const job = await engine.factoryIntake.trial(p.id, { ...(p.issue !== undefined ? { issue: p.issue } : {}), ...(p.text !== undefined ? { text: p.text } : {}) });
+			const job = await engine.factoryIntake.trial(p.id, { ...(p.ref !== undefined ? { issue: p.ref } : p.issue !== undefined ? { issue: p.issue } : {}), ...(p.text !== undefined ? { text: p.text } : {}) });
 			return { job: jobView(f().get(p.id), job, engine) } satisfies Result<"factories.trial">;
 		},
 		"factories.trial.changed": async (params, _call) => ({ changed: await engine.factoryIntake.changed((params as Params<"factories.trial.changed">).id) }) satisfies Result<"factories.trial.changed">,
@@ -63,9 +63,10 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.update": async (params, _call) => {
 			const { id, ...change } = params as Params<"factories.update">;
+			if (change.linear && engine.hosting) throw new EngineError("INVALID", "A factory on your server can't take Linear's issues yet.");
 			const factory = f().update(id, change);
 			// A source just turned on is read now: what matches is the backlog (SF19).
-			if (change.github && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
+			if ((change.github || change.linear) && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
 			return { factory: factoryView(engine, factory) } satisfies Result<"factories.update">;
 		},
 		"factories.line": async (params, _call) => {
@@ -102,11 +103,17 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.intake": async (params, _call) => {
 			const p = params as Params<"factories.intake">;
 			const intake = p.look ? await engine.factoryIntake.lookNow(p.factory) : engine.factoryIntake.intake(p.factory);
-			return (intake ? { intake } : {}) satisfies Result<"factories.intake">;
+			const trackers = engine.factoryIntake.trackers(p.factory);
+			const unwritten = engine.factoryWriteBack.problem(p.factory);
+			return { ...(intake ? { intake } : {}), ...(trackers.length ? { trackers } : {}), ...(unwritten ? { unwritten } : {}) } satisfies Result<"factories.intake">;
+		},
+		"factories.tracker": async (params, _call) => {
+			const p = params as Params<"factories.tracker">;
+			return (await engine.linear.choices(p.team, p.account)) satisfies Result<"factories.tracker">;
 		},
 		"factories.intake.pick": async (params, _call) => {
 			const p = params as Params<"factories.intake.pick">;
-			return { entry: await engine.factoryIntake.pick(p.factory, p.number) } satisfies Result<"factories.intake.pick">;
+			return { entry: await engine.factoryIntake.pick(p.factory, p.ref ?? p.number ?? 0) } satisfies Result<"factories.intake.pick">;
 		},
 		"factories.items.remove": async (params, _call) => {
 			const p = params as Params<"factories.items.remove">;
@@ -270,7 +277,7 @@ export function lineView(jobs: readonly Job[], now = new Date()): Pick<FactoryVi
 	let last: FactoryView["last"];
 	const newer = (when: string | undefined): when is string => Boolean(when && (!last || when > last.at));
 	for (const j of jobs) {
-		const about = { job: j.id, title: j.item.title, ...(j.item.issue ? { issue: j.item.issue.number } : {}) };
+		const about = { job: j.id, title: j.item.title, ...issueView(j.item.issue) };
 		for (const s of j.steps) if (newer(s.endedAt)) last = { ...about, what: "station", ...(s.summary ? { summary: s.summary } : {}), at: s.endedAt };
 		if (FINISHED.has(j.status)) {
 			// A job that ends in the same moment as its last step says how it ended.
@@ -328,12 +335,12 @@ export function factoryView(engine: Engine, factory: Factory): FactoryView {
 function trialView(engine: Engine, factory: Factory): FactoryView["trial"] {
 	const j = engine.factories.trials(factory.id).at(-1);
 	if (!j) return undefined;
-	return { job: j.id, title: j.item.title, ...(j.item.issue ? { issue: j.item.issue.number } : {}), status: j.status, done: j.gate?.kind === "trial", earlier: !sameConfig(j.config, engine.factories.snapshot(factory.id)), usd: j.usd, ...(j.why ? { why: j.why } : {}), at: j.endedAt ?? j.updatedAt };
+	return { job: j.id, title: j.item.title, ...issueView(j.item.issue), status: j.status, done: j.gate?.kind === "trial", earlier: !sameConfig(j.config, engine.factories.snapshot(factory.id)), usd: j.usd, ...(j.why ? { why: j.why } : {}), at: j.endedAt ?? j.updatedAt };
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
 	const { config, touches: _t, failure: _f, ...rest } = job;
-	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...(o.item.issue ? { issue: o.item.issue.number } : {}), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));
+	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...issueView(o.item.issue), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));
 	const hold = engine.factories.hold(factory.id);
 	const earlier = job.trial && !sameConfig(config, engine.factories.snapshot(factory.id));
 	return { ...rest, ...(same.length ? { sameFiles: same } : {}), ...(job.gate?.kind === "ship" && hold?.what === "main" ? { mainFailing: hold } : {}), ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };

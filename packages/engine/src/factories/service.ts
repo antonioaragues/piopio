@@ -19,11 +19,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
+import { linearFilter, linearSource } from "./linear.js";
 import { EngineError } from "../models.js";
 import { lookAt } from "./look.js";
 import { threeInARow } from "./failures.js";
 import { sameFiles, type SameFiles } from "./same-files.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type Intake, type IssueRef, type LinearSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
 import { ISSUE_TO_PR, lineIssues, partsFor, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -62,6 +63,8 @@ export type FactoryChange = {
 	instructions?: { station: string; text: string };
 	/** GitHub issues with this label as a source (SF4 a), or `null` to stop reading them. */
 	github?: { label: string } | null;
+	/** Issues from Linear as a source (SF32), or `null` to stop reading them. */
+	linear?: Omit<LinearSource, "since"> | null;
 };
 
 /** A station as the editor sends it (SF45): one the line has, by its `id`, or a new one. */
@@ -77,8 +80,8 @@ const MAX_ITEMS = 200;
 export const MAX_YOU_REPORT_MS = 2 * 60_000;
 const MAX_TEXT = 20_000;
 
-/** An issue with the label `priority` goes ahead of the rest (56 §5.2). */
-export const isPriority = (item: { issue?: Pick<IssueRef, "labels"> }) => Boolean(item.issue?.labels.some((l) => l.toLowerCase() === "priority"));
+/** The queue's order by priority (56 §5.2, SF32): a `priority` label or Linear's Urgent first, High, everything else, and Low last. */
+export const rankOf = ({ issue }: { issue?: Pick<IssueRef, "labels" | "priority"> }): number => (issue?.priority === 1 || issue?.labels.some((l) => l.toLowerCase() === "priority") ? 0 : issue?.priority === 2 ? 1 : issue?.priority === 4 ? 3 : 2);
 
 export class Factories {
 	readonly store: FactoryStore;
@@ -176,18 +179,18 @@ export class Factories {
 	}
 
 	/**
-	 * Turns a draft on (SF19). `backlog`: what its GitHub source matches at this moment, which starts only when you pick
+	 * Turns a draft on (SF19). `backlogs`: what each of its sources matches at this moment, which starts only when you pick
 	 * it; everything after it is new. The caller (`FactoryIntake.activate`) read it and checked what the line needs.
 	 */
-	activate(id: string, backlog: IntakeEntry[] = []): Factory {
+	activate(id: string, backlogs: Pick<Intake, "tracker" | "label" | "entries">[] = []): Factory {
 		const f = this.mine(id);
 		if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
 		this.projectFor(f.project);
 		const at = this.now();
-		const github = f.sources?.github;
-		// The intake first: were Piopio to quit in between, it's still a draft, and activating it again reads anew.
-		if (github) this.store.setIntake(id, { label: github.label, since: at, primed: true, lookedAt: at, entries: backlog });
-		const next: Factory = { ...f, state: "active", ...(github ? { sources: { ...f.sources, github: { ...github, since: at } } } : {}), updatedAt: at };
+		const { github, linear } = f.sources ?? {};
+		// The intakes first: were Piopio to quit in between, it's still a draft, and activating it again reads anew.
+		for (const b of backlogs) this.store.setIntake(id, { ...b, since: at, primed: true, lookedAt: at });
+		const next: Factory = { ...f, state: "active", ...(f.sources ? { sources: { ...(github ? { github: { ...github, since: at } } : {}), ...(linear ? { linear: { ...linear, since: at } } : {}) } } : {}), updatedAt: at };
 		this.store.put(next);
 		this.host.changed(id);
 		return next;
@@ -226,6 +229,19 @@ export class Factories {
 				next.sources = { ...others, github: same ? f.sources!.github! : { label, since: this.now() } };
 				// A draft's intake is made when it's activated.
 				if (!same && f.state !== "draft") this.store.setIntake(id, { label, since: next.sources.github!.since, primed: false, entries: [] });
+			}
+		}
+		if (change.linear !== undefined) {
+			const { linear: had, ...others } = next.sources ?? {};
+			if (change.linear === null) next.sources = others;
+			else {
+				const source = linearSource(change.linear);
+				// Another filter, or turning it on, starts a fresh intake, as with a label.
+				const label = linearFilter(source);
+				const same = had !== undefined && linearFilter(had) === label && had.team.id === source.team.id && had.account === source.account;
+				const since = same ? had.since : this.now();
+				next.sources = { ...others, linear: { ...source, since } };
+				if (!same && f.state !== "draft") this.store.setIntake(id, { tracker: "linear", label, since, primed: false, entries: [] });
 			}
 		}
 		if (change.bind) {
@@ -476,9 +492,9 @@ export class Factories {
 			addedAt: this.now(),
 			...(input.requeueOf ? { requeueOf: input.requeueOf } : {}),
 		};
-		// Behind what already goes first: other priority issues, and what you queued again.
-		const ahead = queue.findIndex((i) => !isPriority(i) && !i.requeueOf);
-		const at = input.at ?? (isPriority(item) && ahead >= 0 ? ahead : queue.length);
+		// Behind what already goes first: others as urgent, and what you queued again.
+		const ahead = queue.findIndex((i) => rankOf(i) > rankOf(item) && !i.requeueOf);
+		const at = input.at ?? (ahead >= 0 ? ahead : queue.length);
 		this.store.setQueue(id, [...queue.slice(0, at), item, ...queue.slice(at)]);
 		this.host.changed(id);
 		return item;
@@ -627,7 +643,7 @@ export class Factories {
 		this.projectFor(f.project);
 		if (this.trials(id).some((j) => !FINISHED.has(j.status))) throw new EngineError("INVALID", "It has a trial already: finish it, or discard it first.");
 		const { title, body } = itemText(input);
-		const item: QueueItem = { id: `i-${randomUUID().slice(0, 8)}`, title, body, source: input.issue ? "github" : "queue", ...(input.issue ? { issue: input.issue } : {}), addedAt: this.now() };
+		const item: QueueItem = { id: `i-${randomUUID().slice(0, 8)}`, title, body, source: input.issue ? (input.issue.tracker ?? "github") : "queue", ...(input.issue ? { issue: input.issue } : {}), addedAt: this.now() };
 		const job: Job = { ...this.newJob(f, item), trial: true };
 		this.store.putJob(job);
 		this.host.changed(id);

@@ -20,19 +20,28 @@
  * What you do from the Intake screen is here too: **pick** (Undo, for what was skipped or declined), **remove**, which
  * records a queued issue as declined so it can be undone, and **requeue**, which takes an issue's current text (SF22).
  *
- * Reading is code through the GitHub client, never a model's tool call.
+ * **Linear** (SF31–SF35) is one more place issues come from, with an intake file of its own (intake-linear.json) and the
+ * same life here. What's different: it's looked at every five minutes; its filter is a team's, with a label, a state or a
+ * person; an estimate over the source's is left out; and a job whose issue ends there before Ship is told so
+ * (`itemEnded`), and the runner asks you.
+ *
+ * Reading is code through the GitHub client or the app's connector, never a model's tool call.
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { Issue, LabeledIssue } from "../github.js";
+import { NeedsSignIn } from "../connectors/hub.js";
 import { EngineError } from "../models.js";
-import { FINISHED, type Factory, type Intake, type IntakeEntry, type IssueRef, type Job, type Match, type Missing, type Preview, type QueueItem } from "./model.js";
-import { isPriority, type Factories } from "./service.js";
+import { isEnded, linearFilter, type FullTrackerIssue, type LinearIssues, type TrackerIssue } from "./linear.js";
+import { FINISHED, issueId, issueName, type Factory, type FromTracker, type Intake, type IntakeEntry, type IssueId, type IssueRef, type Job, type LinearSource, type Match, type Missing, type Preview, type QueueItem, type Tracker } from "./model.js";
+import { rankOf, type Factories } from "./service.js";
 
 export type IntakeHost = {
 	/** owner/name of the project's GitHub repository. */
 	repoOf(path: string): Promise<string>;
 	issuesLabeled(repo: string, label: string): Promise<LabeledIssue[]>;
 	issue(repo: string, number: number): Promise<Issue>;
+	/** Linear, through the user's own sign-in (SF32). */
+	linear?: LinearIssues;
 	openPullRequests(repo: string): Promise<{ number: number; title: string; body: string; head: string }[]>;
 	project(id: string): { name: string; path: string; trusted: boolean } | undefined;
 	/** Whether you're signed in to GitHub: shipping needs it, whatever the sources. No request is made. */
@@ -54,19 +63,39 @@ const MAX_TEXT = 20_000;
 
 type OpenPr = { number: number; title: string; body: string; head: string };
 
+/** Where issues come from. */
+type Where = "github" | Tracker;
+const WHERE: readonly Where[] = ["github", "linear"];
+const whereOf = (id: IssueId): Where => (typeof id === "number" ? "github" : (id.split(":")[0] as Tracker));
+/** How an id reads: "#12", "ENG-123". */
+const named = (id: IssueId): string => (typeof id === "number" ? `#${id}` : id.slice(id.indexOf(":") + 1));
+/** An open issue as its place lists it. A tracker's comes without its text, read when it's taken. */
+type Found = LabeledIssue & Partial<Pick<TrackerIssue, "tracker" | "key" | "priority" | "estimate">>;
+const from = (i: FromTracker): FromTracker => (i.tracker ? { tracker: i.tracker, key: i.key! } : {});
+/** A tracker is looked at this often (SF32); the timer that asks may be a little early. */
+const TRACKER_EVERY_MS = 5 * 60_000 - 15_000;
+/** Marks the comment Piopio keeps on an issue (SF34), which isn't part of what's asked. */
+export const STATUS_MARK = "piopio:status:";
+const IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
+
 const BACKLOG = "Matched when the source was turned on: it starts only when you pick it";
-const backlogEntry = (i: LabeledIssue, at: string): IntakeEntry => ({ number: i.number, title: i.title, url: i.url, author: i.author, trusted: i.trusted, state: "backlog", why: BACKLOG, seenAt: at, updatedAt: at });
+const backlogEntry = (i: Found, at: string): IntakeEntry => ({ ...from(i), number: i.number, title: i.title, url: i.url, author: i.author, trusted: i.trusted, state: "backlog", why: BACKLOG, seenAt: at, updatedAt: at });
 
 const norm = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** Whether an open pull request says it fixes issue `n` ("Fixes #12"), or is a factory's branch for it. */
-export function fixedBy(n: number, prs: OpenPr[]): number | undefined {
-	const says = new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+#${n}\\b`, "i");
-	return prs.find((p) => says.test(p.body) || says.test(p.title) || p.head.startsWith(`factory/${n}-`))?.number;
+export function fixedBy(n: number | string, prs: OpenPr[]): number | undefined {
+	const says = new RegExp(`\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+${typeof n === "number" ? `#${n}` : n}\\b`, "i");
+	return prs.find((p) => says.test(p.body) || says.test(p.title) || p.head.startsWith(`factory/${String(n).toLowerCase()}-`))?.number;
 }
 
+const TOO_LONG = "Too long for one job: split it into smaller issues";
+const is = (item: Pick<QueueItem, "issue">, id: IssueId): boolean => Boolean(item.issue && issueId(item.issue) === id);
+
 export class FactoryIntake {
-	private readonly scanning = new Map<string, Promise<void>>();
+	private readonly scanning = new Map<string, { due: boolean; run: Promise<void> }>();
+	/** A tracker's issue as last compared with a job's copy: read again only when it changed since. */
+	private readonly compared = new Map<string, string>();
 	private readonly activating = new Set<string>();
 
 	constructor(
@@ -78,25 +107,38 @@ export class FactoryIntake {
 		return new Date(this.host.now?.() ?? Date.now()).toISOString();
 	}
 
-	/** Every active factory with a GitHub source. A stopped line takes no new work (SF16). */
+	private sources(f: Factory): Where[] {
+		return WHERE.filter((w) => f.sources?.[w]);
+	}
+
+	/** What a place is filtered by: GitHub's label, or a tracker's filter in words. */
+	private filterOf(f: Factory, where: Where): string | undefined {
+		return where === "github" ? f.sources?.github?.label : f.sources?.linear && linearFilter(f.sources.linear);
+	}
+
+	/** Every active factory with a source. A stopped line takes no new work (SF16). */
 	async scanAll(): Promise<void> {
 		for (const f of this.factories.list()) {
-			if (f.sources?.github && f.state === "active" && this.factories.runsHere(f.id)) await this.scan(f.id).catch((error: unknown) => this.host.log(`Factory ${f.id}: reading GitHub issues: ${(error as Error).message}`));
+			if (this.sources(f).length && f.state === "active" && this.factories.runsHere(f.id)) await this.scan(f.id, true).catch((error: unknown) => this.host.log(`Factory ${f.id}: reading its issues: ${(error as Error).message}`));
 		}
 	}
 
-	/** One factory's issues, once at a time. */
-	scan(factoryId: string): Promise<void> {
+	/** One factory's issues, once at a time. `due`: only the places whose time has come. */
+	scan(factoryId: string, due = false): Promise<void> {
 		const running = this.scanning.get(factoryId);
-		if (running) return running;
-		const run = this.read(factoryId).finally(() => this.scanning.delete(factoryId));
-		this.scanning.set(factoryId, run);
-		return run;
+		if (running && (due || !running.due)) return running.run;
+		const before = running?.run.catch(() => undefined) ?? Promise.resolve();
+		const scan = { due, run: before.then(() => this.read(factoryId, due)) };
+		scan.run = scan.run.finally(() => {
+			if (this.scanning.get(factoryId) === scan) this.scanning.delete(factoryId);
+		});
+		this.scanning.set(factoryId, scan);
+		return scan.run;
 	}
 
 	/** Once nothing here reads or changes its intake: a move packs it then (SF42). */
 	async settled(factoryId: string): Promise<void> {
-		await this.scanning.get(factoryId)?.catch(() => undefined);
+		await this.scanning.get(factoryId)?.run.catch(() => undefined);
 	}
 
 	/** Whether it's being turned on now, which a move waits out. */
@@ -104,11 +146,15 @@ export class FactoryIntake {
 		return this.activating.has(factoryId);
 	}
 
-	/** What the intake shows: each issue it saw, and when it last looked. */
-	intake(factoryId: string): Intake | undefined {
-		const f = this.factories.get(factoryId);
-		const intake = this.factories.store.intake(factoryId);
-		return intake && intake.label === f.sources?.github?.label ? intake : undefined;
+	/** What the intake shows of one place: each issue it saw, and when it last looked. */
+	intake(factoryId: string, where: Where = "github"): Intake | undefined {
+		const intake = this.factories.store.intake(factoryId, where);
+		return intake && intake.label === this.filterOf(this.factories.get(factoryId), where) ? intake : undefined;
+	}
+
+	/** The intakes of its trackers. */
+	trackers(factoryId: string): Intake[] {
+		return WHERE.flatMap((w) => (w === "github" ? [] : (this.intake(factoryId, w) ?? [])));
 	}
 
 	/** What a draft still needs before it can be activated (SF19, SF36, 56 §7). Reads nothing from GitHub. */
@@ -129,20 +175,36 @@ export class FactoryIntake {
 			out.push({ what: "origin", text: `${(error as Error).message} A factory ships through pull requests, and works with GitHub for now.` });
 		}
 		if (!(await this.host.signedIn())) out.push({ what: "github", text: "You aren't signed in to GitHub: a factory opens its pull requests there. Sign in from Settings." });
+		const linear = f.sources?.linear && this.linear().problem(f.sources.linear);
+		if (linear) out.push({ what: "linear", text: linear });
 		return out;
 	}
 
 	/**
 	 * Preview matches (SF20): every open issue the source would take, with this label or the factory's, each with what
-	 * would happen to it. Costs nothing and keeps nothing; a GitHub that can't be read is said in `error`.
+	 * would happen to it. Costs nothing and keeps nothing; a place that can't be read is said in `error`. `label` or
+	 * `linear`: only that place, with the filter you're typing.
 	 */
-	async preview(factoryId: string, label?: string): Promise<Preview> {
+	async preview(factoryId: string, label?: string, linear?: Omit<LinearSource, "since">): Promise<Preview> {
 		const f = this.factories.get(factoryId);
+		if (linear || (!label?.trim() && f.sources?.linear)) {
+			const as: Factory = linear ? { ...f, sources: { linear: { ...linear, since: "" } } } : f;
+			const out: Preview = { label: this.sources(as).map((w) => this.filterOf(as, w)).join("; "), matches: [], lookedAt: this.iso() };
+			for (const w of this.sources(as)) {
+				try {
+					const { issues, prs } = await this.look(as, w);
+					out.matches.push(...this.matches(as, w, issues, prs));
+				} catch (error) {
+					out.error = [out.error, (error as Error).message].filter(Boolean).join(" ");
+				}
+			}
+			return out;
+		}
 		const wanted = label?.trim() || f.sources?.github?.label;
 		if (!wanted) return { matches: [], lookedAt: this.iso() };
 		try {
-			const { issues, prs } = await this.look(f, wanted);
-			return { label: wanted, matches: this.matches(f, wanted, issues, prs), lookedAt: this.iso() };
+			const { issues, prs } = await this.look(f, "github", wanted);
+			return { label: wanted, matches: this.matches(f, "github", issues, prs, wanted), lookedAt: this.iso() };
 		} catch (error) {
 			return { label: wanted, matches: [], lookedAt: this.iso(), error: (error as Error).message };
 		}
@@ -164,7 +226,7 @@ export class FactoryIntake {
 	 * issues GitHub couldn't give in full after that; they stay in the backlog, to pick later. `trial`: its finished trial
 	 * joins the line too (SF21), and its issue is taken with it; it's held to the same: still open, still eligible.
 	 */
-	async activate(factoryId: string, selected: number[] = [], o: { trial?: boolean } = {}): Promise<{ factory: Factory; left: { number: number; why: string }[]; carried?: Job }> {
+	async activate(factoryId: string, selected: IssueId[] = [], o: { trial?: boolean } = {}): Promise<{ factory: Factory; left: ({ number: number; why: string } & FromTracker)[]; carried?: Job }> {
 		if (this.activating.has(factoryId)) throw new EngineError("INVALID", "It's being activated already.");
 		this.activating.add(factoryId);
 		try {
@@ -172,51 +234,53 @@ export class FactoryIntake {
 			if (f.state !== "draft") throw new EngineError("INVALID", `${f.name} is on already.`);
 			const missing = await this.missing(factoryId);
 			if (missing.length) throw new EngineError("INVALID", missing.map((m) => m.text).join(" "));
-			const label = f.sources?.github?.label;
+			const places = this.sources(f);
 			const trial = o.trial ? this.host.finishedTrial(factoryId) : undefined;
 			const tried = trial?.item.issue;
 			// Its issue goes with it, so it isn't started a second time.
-			const wanted = [...new Set(selected)].filter((n) => n !== tried?.number);
+			const wanted = [...new Set(selected)].filter((n) => !tried || n !== issueId(tried));
 			// The issue as GitHub has it now, read before anything's turned on: whether it changed decides if it's checked again.
-			const now = trial && tried ? { ...trial.item, ...this.itemOf(tried.repo, await this.host.issue(tried.repo, tried.number)) } : undefined;
+			const now = trial && tried ? { ...trial.item, ...this.itemOf(tried.repo, await this.full(tried)) } : undefined;
 			if (trial) await this.host.changedSinceTrial(trial, now);
-			const left: { number: number; why: string }[] = [];
+			const left: ({ number: number; why: string } & FromTracker)[] = [];
 			// It's on by then: a trial that can't join stays a trial, and says why (number 0 when it had no issue).
 			const join = async (): Promise<{ carried?: Job }> => {
 				if (!trial) return {};
 				try {
 					return { carried: await this.host.carry(trial.id, now) };
 				} catch (error) {
-					left.push({ number: tried?.number ?? 0, why: (error as Error).message });
+					left.push({ ...(tried ? from(tried) : {}), number: tried?.number ?? 0, why: (error as Error).message });
 					return {};
 				}
 			};
-			if (!label) {
-				if (wanted.length) throw new EngineError("INVALID", "This factory doesn't take GitHub issues.");
+			const strange = wanted.find((n) => !places.includes(whereOf(n)));
+			if (strange !== undefined) throw new EngineError("INVALID", `This factory doesn't take ${whereOf(strange) === "github" ? "GitHub issues" : "Linear's issues"}.`);
+			if (!places.length) {
 				const factory = this.factories.activate(factoryId);
 				return { factory, left, ...(await join()) };
 			}
-			const { repo, issues, prs } = await this.look(f, label);
-			const matches = new Map(this.matches(f, label, issues, prs).map((m) => [m.number, m]));
-			for (const n of [...wanted, ...(tried ? [tried.number] : [])]) {
+			const looks = await Promise.all(places.map(async (w) => ({ w, ...(await this.look(f, w)) })));
+			const matches = new Map(looks.flatMap(({ w, issues, prs }) => this.matches(f, w, issues, prs)).map((m) => [issueId(m), m]));
+			for (const n of [...wanted, ...(tried && places.includes(whereOf(issueId(tried))) ? [issueId(tried)] : [])]) {
 				const m = matches.get(n);
-				if (!m) throw new EngineError("INVALID", `#${n} isn't open with the label ${label} any more. Look at the matches again.`);
-				if (m.status === "skipped") throw new EngineError("INVALID", `#${n} would be skipped now: ${m.why}. Look at the matches again.`);
+				if (!m) throw new EngineError("INVALID", `${named(n)} ${this.gone(f, whereOf(n))} any more. Look at the matches again.`);
+				if (m.status === "skipped") throw new EngineError("INVALID", `${named(n)} would be skipped now: ${m.why}. Look at the matches again.`);
 			}
-			// The draft may have been edited while GitHub answered: what you saw isn't what would be turned on.
+			// The draft may have been edited while they answered: what you saw isn't what would be turned on.
 			const asSeen = ({ baseCheck: _b, updatedAt: _u, ...rest }: Factory) => JSON.stringify(rest);
 			if (asSeen(this.factories.get(factoryId)) !== asSeen(f)) throw new EngineError("INVALID", "The draft changed while it was being activated. Look at it again.");
 			const at = this.iso();
-			const factory = this.factories.activate(factoryId, issues.map((i) => backlogEntry(i, at)));
+			const factory = this.factories.activate(factoryId, looks.map(({ w, issues }) => ({ ...(w === "github" ? {} : { tracker: w }), label: this.filterOf(f, w)!, entries: issues.map((i) => backlogEntry(i, at)) })));
 			// Before the others, so it's in hand when they're taken.
 			const { carried } = await join();
-			if (carried && tried) this.mark(factoryId, tried.number, { state: "taken" }, carried.id);
+			if (carried && tried) this.mark(factoryId, issueId(tried), { state: "taken" }, carried.id);
 			for (const n of wanted) {
-				const issue = issues.find((i) => i.number === n)!;
+				const { w, repo, issues } = looks.find((l) => l.w === whereOf(n))!;
+				const issue = issues.find((i) => issueId(i) === n)!;
 				try {
-					this.save(factoryId, this.intake(factoryId)!, [await this.take(factory, repo, issue)], {});
+					this.save(factoryId, this.intake(factoryId, w)!, [await this.take(factory, repo, issue)], {});
 				} catch (error) {
-					left.push({ number: n, why: (error as Error).message });
+					left.push({ ...from(issue), number: issue.number, why: (error as Error).message });
 				}
 			}
 			if (wanted.length > left.length) this.host.kick(factoryId);
@@ -230,21 +294,21 @@ export class FactoryIntake {
 	 * Try one issue (SF21): a trial of `issue`, open with the draft's label and eligible as Preview says, or of a text you
 	 * paste. Nothing is taken: no queue, no intake. An outsider's issue waits for your Accept, as in the line (SF5).
 	 */
-	async trial(factoryId: string, what: { issue?: number; text?: string }): Promise<Job> {
+	async trial(factoryId: string, what: { issue?: IssueId; text?: string }): Promise<Job> {
 		const f = this.factories.get(factoryId);
 		if (what.issue === undefined) {
 			const [first = "", ...rest] = (what.text ?? "").trim().split("\n");
 			return this.start(this.factories.takeTrial(factoryId, { title: first.replace(/^#+\s*/, ""), body: rest.join("\n") }));
 		}
-		const label = f.sources?.github?.label;
-		if (!label) throw new EngineError("INVALID", "This draft doesn't take GitHub issues: paste one instead.");
-		const { repo, issues, prs } = await this.look(f, label);
-		const match = this.matches(f, label, issues, prs).find((m) => m.number === what.issue);
-		if (!match) throw new EngineError("INVALID", `#${what.issue} isn't open with the label ${label} any more. Look at the matches again.`);
-		if (match.status === "skipped") throw new EngineError("INVALID", `#${what.issue} would be skipped: ${match.why}.`);
-		const issue = issues.find((i) => i.number === what.issue)!;
-		const full = await this.host.issue(repo, issue.number);
-		const job = this.factories.takeTrial(factoryId, this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }));
+		const where = whereOf(what.issue);
+		if (!this.filterOf(f, where)) throw new EngineError("INVALID", `This draft doesn't take ${where === "github" ? "GitHub issues" : "Linear's issues"}: paste one instead.`);
+		const { repo, issues, prs } = await this.look(f, where);
+		const match = this.matches(f, where, issues, prs).find((m) => issueId(m) === what.issue);
+		if (!match) throw new EngineError("INVALID", `${named(what.issue)} ${this.gone(f, where)} any more. Look at the matches again.`);
+		if (match.status === "skipped") throw new EngineError("INVALID", `${named(what.issue)} would be skipped: ${match.why}.`);
+		const issue = issues.find((i) => issueId(i) === what.issue)!;
+		const full = await this.fullOf(f, repo, issue);
+		const job = this.factories.takeTrial(factoryId, this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }, f.sources?.linear?.account));
 		return this.start(issue.trusted ? job : this.waitForAccept(job));
 	}
 
@@ -257,28 +321,51 @@ export class FactoryIntake {
 	async changed(factoryId: string): Promise<string[]> {
 		const trial = this.host.finishedTrial(factoryId);
 		const i = trial.item.issue;
-		const now = i && (await this.host.issue(i.repo, i.number).catch(() => undefined));
+		const now = i && (await this.full(i).catch(() => undefined));
 		return this.host.changedSinceTrial(trial, now && this.itemOf(i.repo, now));
 	}
 
-	/** Every open issue with the label and every open pull request, now. */
-	private async look(f: Factory, label: string): Promise<{ repo: string; issues: LabeledIssue[]; prs: OpenPr[] }> {
+	/** Every open issue a place's filter matches (`label`: with this one instead) and every open pull request, now. */
+	private async look(f: Factory, where: Where, label?: string): Promise<{ repo: string; issues: Found[]; prs: OpenPr[] }> {
 		const repo = await this.repo(f);
-		const [issues, prs] = await Promise.all([this.host.issuesLabeled(repo, label), this.host.openPullRequests(repo)]);
-		return { repo, issues, prs };
+		const [issues, prs] = await Promise.all([where === "github" ? this.host.issuesLabeled(repo, label ?? f.sources!.github!.label) : this.linear().issues(f.sources!.linear!), this.host.openPullRequests(repo)]);
+		return { repo: where === "github" ? repo : where, issues, prs };
 	}
 
-	/** What the source would do with each issue, in GitHub's order: of two with one title, the first is taken. */
-	private matches(f: Factory, label: string, issues: LabeledIssue[], prs: OpenPr[]): Match[] {
-		const seen = new Map((this.intake(f.id)?.label === label ? this.intake(f.id)!.entries : []).map((e) => [e.number, e]));
-		const earlier = new Map<string, number>();
+	private linear(): LinearIssues {
+		if (!this.host.linear) throw new EngineError("INVALID", "Linear can't be read here.");
+		return this.host.linear;
+	}
+
+	/** Why an issue isn't among a place's any more. */
+	private gone(f: Factory, where: Where): string {
+		return where === "github" ? `isn't open with the label ${this.filterOf(f, where)}` : `isn't open in ${this.filterOf(f, where)}`;
+	}
+
+	/** An issue with its text and comments, as its place has it now. */
+	private async full(i: Pick<IssueRef, "repo" | "number" | "tracker" | "key" | "account">): Promise<Issue | FullTrackerIssue> {
+		if (!i.tracker) return this.host.issue(i.repo, i.number);
+		const got = await this.linear().issue(i.key!, i.account);
+		if (!got) throw new Error(`${i.key} can't be found in Linear any more.`);
+		return got;
+	}
+
+	private fullOf(f: Factory, repo: string, issue: Found): Promise<Issue | FullTrackerIssue> {
+		return this.full({ repo, number: issue.number, ...from(issue), ...(f.sources?.linear?.account ? { account: f.sources.linear.account } : {}) });
+	}
+
+	/** What the source would do with each issue, in its place's order: of two with one title, the first is taken. */
+	private matches(f: Factory, where: Where, issues: Found[], prs: OpenPr[], label = this.filterOf(f, where)): Match[] {
+		const intake = this.factories.store.intake(f.id, where);
+		const seen = new Map((intake?.label === label ? intake!.entries : []).map((e) => [issueId(e), e]));
+		const earlier = new Map<string, string>();
 		return issues.map((i): Match => {
-			const entry = seen.get(i.number);
+			const entry = seen.get(issueId(i));
 			const twin = earlier.get(norm(i.title));
 			const why =
-				entry?.state === "taken" ? "Taken already" : entry?.state === "declined" ? (entry.why ?? "Declined") : entry?.state === "asked" ? (entry.why ?? "Asked on the issue") : (this.filter(f.id, i, prs) ?? (twin ? `A duplicate of #${twin}` : undefined));
-			if (!why) earlier.set(norm(i.title), i.number);
-			return { number: i.number, title: i.title, url: i.url, author: i.author, status: why ? "skipped" : i.trusted ? "eligible" : "needs_acceptance", ...(why ? { why } : {}), updatedAt: i.updatedAt };
+				entry?.state === "taken" ? "Taken already" : entry?.state === "declined" ? (entry.why ?? "Declined") : entry?.state === "asked" ? (entry.why ?? "Asked on the issue") : (this.filter(f.id, i, prs, f) ?? (twin ? `A duplicate of ${twin}` : undefined));
+			if (!why) earlier.set(norm(i.title), issueName(i));
+			return { ...from(i), number: i.number, title: i.title, url: i.url, author: i.author, status: why ? "skipped" : i.trusted ? "eligible" : "needs_acceptance", ...(why ? { why } : {}), updatedAt: i.updatedAt };
 		});
 	}
 
@@ -292,17 +379,18 @@ export class FactoryIntake {
 	 * You pick an issue from the backlog, or undo one that was skipped, declined or asked about: it's taken now, as a new
 	 * one would be. One that had a job is linked to it, so Triage doesn't decline what you just took back.
 	 */
-	async pick(factoryId: string, number: number): Promise<IntakeEntry> {
+	async pick(factoryId: string, id: IssueId): Promise<IntakeEntry> {
 		const f = this.factories.get(factoryId);
-		const intake = this.intake(factoryId);
-		const entry = intake?.entries.find((e) => e.number === number);
-		if (!intake || !entry) throw new EngineError("NOT_FOUND", `#${number} isn't in the intake.`);
-		if (entry.state === "taken") throw new EngineError("INVALID", `#${number} is taken already.`);
-		const repo = await this.repo(f);
-		const issue = (await this.host.issuesLabeled(repo, intake.label)).find((i) => i.number === number);
-		if (!issue) throw new EngineError("INVALID", `#${number} isn't open with the label ${intake.label} any more.`);
-		const before = this.lastJob(factoryId, number);
-		const taken = await this.take(f, repo, issue, { seenAt: entry.seenAt, ...(before ? { requeueOf: before.id } : {}) });
+		const where = whereOf(id);
+		const intake = this.intake(factoryId, where);
+		const entry = intake?.entries.find((e) => issueId(e) === id);
+		if (!intake || !entry) throw new EngineError("NOT_FOUND", `${named(id)} isn't in the intake.`);
+		if (entry.state === "taken") throw new EngineError("INVALID", `${named(id)} is taken already.`);
+		const repo = where === "github" ? await this.repo(f) : where;
+		const issue = (where === "github" ? await this.host.issuesLabeled(repo, intake.label) : await this.linear().issues(f.sources!.linear!)).find((i) => issueId(i) === id);
+		if (!issue) throw new EngineError("INVALID", `${named(id)} ${this.gone(f, where)} any more.`);
+		const before = this.lastJob(factoryId, id);
+		const taken = await this.take(f, repo, issue, { yours: true, seenAt: entry.seenAt, ...(before ? { requeueOf: before.id } : {}) });
 		this.save(factoryId, intake, [taken], {});
 		this.host.kick(factoryId);
 		return taken;
@@ -312,7 +400,7 @@ export class FactoryIntake {
 	remove(factoryId: string, itemId: string): void {
 		const item = this.factories.queue(factoryId).find((i) => i.id === itemId);
 		this.factories.removeItem(factoryId, itemId);
-		if (item?.issue) this.declined(factoryId, item.issue.number, "You took it out of the queue");
+		if (item?.issue) this.declined(factoryId, issueId(item.issue), "You took it out of the queue");
 	}
 
 	/**
@@ -330,15 +418,15 @@ export class FactoryIntake {
 		const old = job.item.issue;
 		let now: Pick<QueueItem, "title" | "body" | "issue"> | undefined;
 		if (old) {
-			let full: Issue;
+			let full: Issue | FullTrackerIssue;
 			try {
-				full = await this.host.issue(old.repo, old.number);
+				full = await this.full(old);
 			} catch (error) {
-				throw new EngineError("INVALID", `#${old.number} couldn't be read on GitHub, so nothing changed. ${(error as Error).message}`);
+				throw new EngineError("INVALID", `${issueName(old)} couldn't be read ${old.tracker ? "in Linear" : "on GitHub"}, so nothing changed. ${(error as Error).message}`);
 			}
-			now = this.itemOf(old.repo, full);
+			now = this.itemOf(old.repo, full, old.account);
 			// After the wait, not before: another window may have queued it, or a scan taken it.
-			if (this.inHand(job.factory, old.number, jobId)) throw new EngineError("INVALID", `#${old.number} is in the queue or has another job already.`);
+			if (this.inHand(job.factory, issueId(old), jobId)) throw new EngineError("INVALID", `${issueName(old)} is in the queue or has another job already.`);
 		}
 		if (live()) await this.host.cancel(jobId, "Re-queued by you.");
 		const item = this.factories.requeue(jobId, now);
@@ -347,19 +435,19 @@ export class FactoryIntake {
 			// A job that got past Accept has steps; one declined there has none.
 			const accepted = job.steps.length > 0 && now.title === job.item.title && now.body === job.item.body;
 			if (!now.issue.trusted && !accepted) next = this.askAccept(job.factory, item);
-			this.mark(job.factory, now.issue.number, { state: "taken" }, next?.id);
+			this.mark(job.factory, issueId(now.issue), { state: "taken" }, next?.id);
 		}
 		this.host.kick(job.factory);
 		return item;
 	}
 
 	/** Whether an issue is in the queue or in a job that hasn't ended, `except` one. */
-	private inHand(factoryId: string, number: number, except?: string): boolean {
-		return this.factories.queue(factoryId).some((i) => i.issue?.number === number) || this.factories.jobs(factoryId).some((j) => j.id !== except && !FINISHED.has(j.status) && j.item.issue?.number === number);
+	private inHand(factoryId: string, id: IssueId, except?: string): boolean {
+		return this.factories.queue(factoryId).some((i) => is(i, id)) || this.factories.jobs(factoryId).some((j) => j.id !== except && !FINISHED.has(j.status) && is(j.item, id));
 	}
 
-	private lastJob(factoryId: string, number: number): Job | undefined {
-		return this.factories.jobs(factoryId).filter((j) => j.item.issue?.number === number).at(-1);
+	private lastJob(factoryId: string, id: IssueId): Job | undefined {
+		return this.factories.jobs(factoryId).filter((j) => is(j.item, id)).at(-1);
 	}
 
 	private async repo(f: Factory): Promise<string> {
@@ -368,20 +456,31 @@ export class FactoryIntake {
 		return this.host.repoOf(project.path);
 	}
 
-	private async read(factoryId: string): Promise<void> {
+	private async read(factoryId: string, due: boolean): Promise<void> {
+		// One place that can't be read doesn't keep the others from being.
+		const failed: unknown[] = [];
+		for (const where of this.sources(this.factories.get(factoryId))) await this.readPlace(factoryId, where, due).catch((error: unknown) => failed.push(error));
+		if (failed.length) throw failed[0];
+	}
+
+	private async readPlace(factoryId: string, where: Where, due: boolean): Promise<void> {
 		const f = this.factories.get(factoryId);
-		const source = f.sources?.github;
-		if (!source) return;
-		let intake = this.factories.store.intake(factoryId);
-		if (!intake || intake.label !== source.label) intake = { label: source.label, since: source.since, primed: false, entries: [] };
-		let issues: LabeledIssue[];
+		const label = this.filterOf(f, where);
+		if (!label) return;
+		const { since } = f.sources![where]!;
+		let intake = this.factories.store.intake(factoryId, where);
+		if (due && where !== "github" && intake?.lookedAt && intake.label === label && Date.parse(this.iso()) - Date.parse(intake.lookedAt) < TRACKER_EVERY_MS) return;
+		const blank: Intake = { ...(where === "github" ? {} : { tracker: where }), label, since, primed: false, entries: [] };
+		if (!intake || intake.label !== label) intake = blank;
+		let issues: Found[];
 		let prs: OpenPr[];
 		let repo: string;
 		try {
-			({ repo, issues, prs } = await this.look(f, source.label));
+			({ repo, issues, prs } = await this.look(f, where));
 		} catch (error) {
 			// A failed sign-in or a GitHub that doesn't answer is said plainly where the intake is shown.
-			this.factories.store.setIntake(factoryId, { ...intake, error: (error as Error).message, lookedAt: this.iso() });
+			const { signIn: _s, ...had } = intake;
+			this.factories.store.setIntake(factoryId, { ...had, error: (error as Error).message, ...(error instanceof NeedsSignIn ? { signIn: true as const } : {}), lookedAt: this.iso() });
 			this.factories.announce(factoryId);
 			throw error;
 		}
@@ -389,67 +488,84 @@ export class FactoryIntake {
 		// The first look after turning it on: what matches is the backlog, and nothing starts (SF19).
 		if (!intake.primed) {
 			const entries = issues.map((i) => backlogEntry(i, at));
-			this.factories.store.setIntake(factoryId, { label: source.label, since: source.since, primed: true, lookedAt: at, entries });
+			this.factories.store.setIntake(factoryId, { ...blank, primed: true, lookedAt: at, entries });
 			this.factories.announce(factoryId);
 			return;
 		}
 		const changed: IntakeEntry[] = [];
-		const byNumber = new Map(intake.entries.map((e) => [e.number, e]));
-		for (const issue of issues) {
-			const entry = byNumber.get(issue.number);
+		const byNumber = new Map(intake.entries.map((e) => [issueId(e), e]));
+		const one = async (issue: Found): Promise<void> => {
+			const entry = byNumber.get(issueId(issue));
 			if (entry?.state === "asked") {
 				// A question was posted on it (SF6): taken again once someone answers or the issue itself is edited.
 				// Read only when GitHub says it changed since the last look, both in GitHub's own time.
-				if (issue.updatedAt === entry.updatedAt) continue;
-				const answered = await this.answered(factoryId, repo, issue);
+				if (issue.updatedAt === entry.updatedAt) return;
+				const answered = await this.answered(f, repo, issue);
 				if (answered !== undefined) changed.push(answered ? await this.take(f, repo, issue, { seenAt: entry.seenAt }) : { ...entry, updatedAt: issue.updatedAt });
-				continue;
+				return;
 			}
 			if (entry?.state === "taken") {
-				this.noticeChange(factoryId, issue);
+				await this.noticeChange(f, repo, issue);
 				// Still in the queue, not a job yet: it takes the new title and text.
-				const stale = this.factories.queue(factoryId).find((i) => i.issue?.number === issue.number && issue.updatedAt > i.issue.updatedAt);
+				const stale = this.factories.queue(factoryId).find((i) => is(i, issueId(issue)) && issue.updatedAt > i.issue!.updatedAt);
 				if (stale) changed.push(await this.take(f, repo, issue, { seenAt: entry.seenAt, instead: stale.id }));
-				continue;
+				return;
 			}
-			if (entry && entry.state !== "skipped") continue;
-			const why = this.filter(factoryId, issue, prs);
+			if (entry && entry.state !== "skipped") return;
+			const why = this.filter(factoryId, issue, prs, f);
 			if (why) {
-				if (entry?.why !== why) changed.push({ number: issue.number, title: issue.title, url: issue.url, author: issue.author, trusted: issue.trusted, state: "skipped", why, seenAt: entry?.seenAt ?? at, updatedAt: at });
-				continue;
+				if (entry?.why !== why) changed.push({ ...from(issue), number: issue.number, title: issue.title, url: issue.url, author: issue.author, trusted: issue.trusted, state: "skipped", why, seenAt: entry?.seenAt ?? at, updatedAt: at });
+				return;
 			}
+			// Its text was too long at an earlier look, which only reading it says: not again until it changes.
+			if (issue.tracker && entry?.why === TOO_LONG && issue.updatedAt <= entry.updatedAt) return;
 			changed.push(await this.take(f, repo, issue, { ...(entry ? { seenAt: entry.seenAt } : {}) }));
+		};
+		for (const issue of issues) {
+			try {
+				await one(issue);
+			} catch (error) {
+				// A tracker's issues are read one by one: one that can't be read doesn't hold up the others, and is tried again.
+				if (!issue.tracker || error instanceof NeedsSignIn) throw error;
+				const entry = byNumber.get(issueId(issue));
+				const why = `It couldn't be read: ${(error as Error).message}`;
+				if ((!entry || entry.state === "skipped") && entry?.why !== why) changed.push({ ...from(issue), number: issue.number, title: issue.title, url: issue.url, author: issue.author, trusted: issue.trusted, state: "skipped", why, seenAt: entry?.seenAt ?? at, updatedAt: at });
+			}
 		}
-		// What you picked, or Triage declined, while GitHub was being read stays as it is now.
-		const since = new Map((this.factories.store.intake(factoryId)?.entries ?? []).map((e) => [e.number, e.state]));
-		const mine = changed.filter((e) => since.get(e.number) === byNumber.get(e.number)?.state);
+		if (where !== "github") changed.push(...(await this.ended(f, where, issues, byNumber)));
+		// What you picked, or Triage declined, while it was being read stays as it is now.
+		const states = new Map((this.factories.store.intake(factoryId, where)?.entries ?? []).map((e) => [issueId(e), e.state]));
+		const mine = changed.filter((e) => states.get(issueId(e)) === byNumber.get(issueId(e))?.state);
 		this.save(factoryId, intake, mine, { lookedAt: at, open: issues });
 		if (changed.some((e) => e.state === "taken")) this.host.kick(factoryId);
 	}
 
-	private save(factoryId: string, intake: Intake, changed: IntakeEntry[], o: { lookedAt?: string; open?: LabeledIssue[] }): void {
-		const now = this.factories.store.intake(factoryId) ?? intake;
-		const entries = new Map(now.entries.map((e) => [e.number, e]));
-		for (const e of changed) entries.set(e.number, e);
+	private save(factoryId: string, intake: Intake, changed: IntakeEntry[], o: { lookedAt?: string; open?: Found[] }): void {
+		const now = this.factories.store.intake(factoryId, intake.tracker ?? "github") ?? intake;
+		const entries = new Map(now.entries.map((e) => [issueId(e), e]));
+		for (const e of changed) entries.set(issueId(e), e);
 		if (o.open) {
 			// One that was closed, or lost its label, has nothing to take; one that's open shows the title it has now.
-			const open = new Map(o.open.map((i) => [i.number, i]));
-			for (const { closed: _c, ...e } of [...entries.values()]) entries.set(e.number, open.has(e.number) ? { ...e, title: open.get(e.number)!.title } : { ...e, closed: true });
+			const open = new Map(o.open.map((i) => [issueId(i), i]));
+			for (const { closed: _c, ...e } of [...entries.values()]) entries.set(issueId(e), open.has(issueId(e)) ? { ...e, title: open.get(issueId(e))!.title } : { ...e, closed: true });
 		}
-		const { error: _e, ...rest } = now;
+		const { error: _e, signIn: _s, ...rest } = now;
 		this.factories.store.setIntake(factoryId, { ...rest, ...(o.lookedAt ? { lookedAt: o.lookedAt } : {}), entries: [...entries.values()].sort((a, b) => a.number - b.number) });
 		if (changed.length || o.lookedAt) this.factories.announce(factoryId);
 	}
 
 	/** Why the code filter leaves an issue out (SF6), or nothing. Costs no model. */
-	private filter(factoryId: string, issue: Pick<LabeledIssue, "number" | "title" | "body">, prs: OpenPr[]): string | undefined {
-		const pr = fixedBy(issue.number, prs);
+	private filter(factoryId: string, issue: Pick<Found, "number" | "title" | "body" | "tracker" | "key" | "estimate">, prs: OpenPr[], f?: Factory): string | undefined {
+		const id = issueId(issue);
+		const pr = fixedBy(issue.key ?? issue.number, prs);
 		if (pr) return `An open pull request already fixes it: #${pr}`;
-		if (issue.title.length > 300 || issue.body.length > MAX_TEXT) return "Too long for one job: split it into smaller issues";
+		if (issue.title.length > 300 || issue.body.length > MAX_TEXT) return TOO_LONG;
+		const most = issue.tracker && f?.sources?.[issue.tracker]?.maxEstimate;
+		if (most && issue.estimate !== undefined && issue.estimate > most) return `Its estimate is ${issue.estimate}, over your ${most}`;
 		const title = norm(issue.title);
-		const queued = this.factories.queue(factoryId).find((i) => norm(i.title) === title && i.issue?.number !== issue.number);
+		const queued = this.factories.queue(factoryId).find((i) => norm(i.title) === title && !is(i, id));
 		if (queued) return `A duplicate of “${queued.title}” in the queue`;
-		const job = this.factories.jobs(factoryId).find((j) => !FINISHED.has(j.status) && norm(j.item.title) === title && j.item.issue?.number !== issue.number);
+		const job = this.factories.jobs(factoryId).find((j) => !FINISHED.has(j.status) && norm(j.item.title) === title && !is(j.item, id));
 		if (job) return `A duplicate of “${job.item.title}”, which a job works on`;
 		return undefined;
 	}
@@ -460,19 +576,21 @@ export class FactoryIntake {
 	 * queue; from outside, it becomes a job that waits for your Accept. `instead`: the queued item it replaces, whose
 	 * place it keeps.
 	 */
-	private async take(f: Factory, repo: string, issue: LabeledIssue, o: { seenAt?: string; requeueOf?: string; instead?: string } = {}): Promise<IntakeEntry> {
-		const full = await this.host.issue(repo, issue.number);
+	private async take(f: Factory, repo: string, issue: Found, o: { seenAt?: string; requeueOf?: string; instead?: string; /** You asked for it, so no rule leaves it out. */ yours?: boolean } = {}): Promise<IntakeEntry> {
+		const full = await this.fullOf(f, repo, issue);
 		const at = this.iso();
-		const entry: IntakeEntry = { number: issue.number, title: issue.title, url: issue.url, author: issue.author, trusted: issue.trusted, state: "taken", seenAt: o.seenAt ?? at, updatedAt: at };
+		// A tracker's list has no text, so its length is known only now.
+		if (issue.tracker && full.body.length > MAX_TEXT && !o.yours && !o.instead) return { ...from(issue), number: issue.number, title: issue.title, url: issue.url, author: issue.author, trusted: issue.trusted, state: "skipped", why: TOO_LONG, seenAt: o.seenAt ?? at, updatedAt: at };
+		const entry: IntakeEntry = { ...from(issue), number: issue.number, title: issue.title, url: issue.url, author: issue.author, trusted: issue.trusted, state: "taken", seenAt: o.seenAt ?? at, updatedAt: at };
 		const queue = this.factories.queue(f.id);
 		const place = o.instead ? queue.findIndex((i) => i.id === o.instead) : -1;
-		// While GitHub answered, another look or your click may have taken it, or its queued item became a job.
-		if (o.instead ? place < 0 : this.inHand(f.id, issue.number)) return entry;
+		// While it was read, another look or your click may have taken it, or its queued item became a job.
+		if (o.instead ? place < 0 : this.inHand(f.id, issueId(issue))) return entry;
 		const old = queue[place];
 		const again = o.requeueOf ?? old?.requeueOf;
-		// A priority label put on it since moves it up; otherwise it keeps its place.
-		const keeps = old && isPriority({ issue }) === isPriority(old);
-		const item = this.factories.addItem(f.id, { ...this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }), source: "github", ...(again ? { requeueOf: again } : {}), ...(keeps ? { at: place } : {}) });
+		// Another priority since moves it; otherwise it keeps its place.
+		const keeps = old && rankOf({ issue }) === rankOf(old);
+		const item = this.factories.addItem(f.id, { ...this.itemOf(repo, { ...issue, body: full.body, thread: full.thread }, f.sources?.linear?.account), source: issue.tracker ?? "github", ...(again ? { requeueOf: again } : {}), ...(keeps ? { at: place } : {}) });
 		if (old) this.factories.removeItem(f.id, old.id);
 		// No model reads an outsider's text before you Accept it (SF5).
 		if (!issue.trusted) entry.job = this.askAccept(f.id, item).id;
@@ -480,13 +598,16 @@ export class FactoryIntake {
 	}
 
 	/** An issue as an item: its text, and the comments that come with it. */
-	private itemOf(repo: string, issue: Issue): Pick<QueueItem, "title" | "body"> & { issue: IssueRef } {
+	private itemOf(repo: string, issue: Issue & Partial<Pick<TrackerIssue, "tracker" | "key" | "priority">>, account?: string): Pick<QueueItem, "title" | "body"> & { issue: IssueRef } {
 		// An outsider's own comments on their issue come with it, since you read it all before a model does (Accept): that's
 		// where their answer to a question is.
-		const ours = issue.thread.filter((c) => c.trusted || (!issue.trusted && c.author === issue.author));
+		const thread = issue.thread.filter((c) => !c.body.includes(STATUS_MARK));
+		const ours = thread.filter((c) => c.trusted || (!issue.trusted && c.author === issue.author));
 		const comments = ours.length ? `\n\n## Comments\n\n${ours.map((c) => `**${c.author}** (${c.at.slice(0, 10)}):\n${c.body.trim()}`).join("\n\n")}` : "";
-		const body = `${issue.body.trim()}${comments}`.slice(0, MAX_TEXT);
-		const ref: IssueRef = { repo, number: issue.number, url: issue.url, author: issue.author, trusted: issue.trusted, labels: issue.labels, updatedAt: issue.updatedAt, commentsLeftOut: issue.thread.length - ours.length };
+		const text = `${issue.body.trim()}${comments}`;
+		const images = issue.tracker ? (text.match(IMAGE)?.length ?? 0) : 0;
+		const body = (images ? text.replace(IMAGE, "(an image, left out)") : text).slice(0, MAX_TEXT);
+		const ref: IssueRef = { ...from(issue), ...(issue.tracker && account ? { account } : {}), ...(issue.priority ? { priority: issue.priority } : {}), ...(images ? { imagesLeftOut: images } : {}), repo, number: issue.number, url: issue.url, author: issue.author, trusted: issue.trusted, labels: issue.labels, updatedAt: issue.updatedAt, commentsLeftOut: thread.length - ours.length };
 		return { title: issue.title.replace(/\s+/g, " ").trim(), body: body.trim(), issue: ref };
 	}
 
@@ -499,31 +620,76 @@ export class FactoryIntake {
 		const item = job.item;
 		const issue = item.issue!;
 		const first = job.config.playbook.stations[0]!;
-		const title = `#${issue.number} from someone outside the repository (${issue.author})`;
-		return this.factories.saveJob({ ...job, status: "waiting_accept", gate: { id: `g-${randomUUID().slice(0, 8)}`, station: first.id, kind: "accept", title, hash: createHash("sha256").update(`accept\n${issue.number}\n${item.body}`).digest("hex").slice(0, 16), answers: ["accept", "decline"], at: this.iso() } });
+		const title = `${issueName(issue)} from someone outside ${issue.tracker ? "your workspace" : "the repository"} (${issue.author})`;
+		return this.factories.saveJob({ ...job, status: "waiting_accept", gate: { id: `g-${randomUUID().slice(0, 8)}`, station: first.id, kind: "accept", title, hash: createHash("sha256").update(`accept\n${issue.key ?? issue.number}\n${item.body}`).digest("hex").slice(0, 16), answers: ["accept", "decline"], at: this.iso() } });
 	}
 
 	/** A job whose issue changed on GitHub keeps its copy and says so (SF5); Re-queue takes the new text. */
-	private noticeChange(factoryId: string, issue: LabeledIssue): void {
-		for (const job of this.factories.jobs(factoryId)) {
-			if (job.item.issue?.number !== issue.number || FINISHED.has(job.status)) continue;
-			if (issue.updatedAt > job.item.issue.updatedAt && job.itemChanged !== issue.updatedAt) this.factories.saveJob({ ...job, itemChanged: issue.updatedAt });
+	private async noticeChange(f: Factory, repo: string, issue: Found): Promise<void> {
+		for (const { id } of this.factories.jobs(f.id).filter((j) => is(j.item, issueId(issue)) && !FINISHED.has(j.status))) {
+			let job = this.factories.job(id);
+			if (issue.updatedAt <= job.item.issue!.updatedAt || job.itemChanged === issue.updatedAt) continue;
+			if (issue.tracker) {
+				// Moving it, or commenting on it, counts as a change in a tracker: only another text is one here.
+				if (this.compared.get(id) === issue.updatedAt) continue;
+				const now = this.itemOf(repo, { ...issue, ...(await this.fullOf(f, repo, issue)) });
+				this.compared.set(id, issue.updatedAt);
+				job = this.factories.job(id);
+				if (FINISHED.has(job.status) || (now.title === job.item.title && now.body === job.item.body)) continue;
+			}
+			this.factories.saveJob({ ...job, itemChanged: issue.updatedAt });
 		}
 	}
 
+	/**
+	 * What's in hand and isn't in the tracker's list any more (SF35): one that ended there, lost its label or
+	 * can't be found. A job before Ship is told so and the runner asks you; a queued item leaves the queue. Another state
+	 * isn't a reason: a job's own start moves it.
+	 */
+	private async ended(f: Factory, where: Tracker, open: Found[], had: Map<IssueId, IntakeEntry>): Promise<IntakeEntry[]> {
+		const source = f.sources![where]!;
+		const there = new Set(open.map(issueId));
+		const out: IntakeEntry[] = [];
+		const mine = (i: QueueItem) => i.issue?.tracker === where && !there.has(issueId(i.issue));
+		const why = async (i: IssueRef): Promise<string | undefined> => {
+			const now = await this.linear().issue(i.key!, i.account);
+			if (!now) return "can't be found in Linear any more";
+			if (isEnded(now.stateType)) return `was ${now.stateType === "completed" ? "completed" : now.stateType === "duplicate" ? "closed as a duplicate" : "cancelled"} in Linear`;
+			// Only a label it had when it was taken: you may have picked another in Setup since.
+			const has = (labels: string[]) => labels.some((l) => l.toLowerCase() === source.label!.toLowerCase());
+			if (source.label && has(i.labels) && !has(now.labels)) return `no longer has the label ${source.label} in Linear`;
+			return undefined;
+		};
+		for (const item of this.factories.queue(f.id).filter(mine)) {
+			const said = await why(item.issue!);
+			if (!said || !this.factories.queue(f.id).some((i) => i.id === item.id)) continue;
+			this.factories.removeItem(f.id, item.id);
+			const entry = had.get(issueId(item.issue!));
+			if (entry) out.push({ ...entry, state: "skipped", why: `It ${said}`, updatedAt: this.iso() });
+		}
+		for (const { id } of this.factories.jobs(f.id).filter((j) => mine(j.item) && !FINISHED.has(j.status) && !j.itemKept && j.station !== j.config.playbook.stations.at(-1)?.id)) {
+			const said = await why(this.factories.job(id).item.issue!);
+			const job = this.factories.job(id);
+			if (said && !FINISHED.has(job.status) && job.itemEnded !== said) this.factories.saveJob({ ...job, itemEnded: said });
+		}
+		// One that's back is no longer over.
+		for (const job of this.factories.jobs(f.id)) if (job.itemEnded && !job.gate && job.item.issue && there.has(issueId(job.item.issue))) this.factories.saveJob((({ itemEnded: _i, ...rest }) => rest)(job));
+		return out;
+	}
+
 	/** You or Triage declined an issue: the intake says so with why, and it isn't taken again. */
-	declined(factoryId: string, number: number, why: string): void {
-		this.mark(factoryId, number, { state: "declined", why });
+	declined(factoryId: string, id: IssueId, why: string): void {
+		this.mark(factoryId, id, { state: "declined", why });
 	}
 
 	/** A question was posted on the issue (SF6): it's taken again when someone answers. */
-	asked(factoryId: string, number: number): void {
-		this.mark(factoryId, number, { state: "asked", why: "Asked on the issue: it comes back when someone answers" });
+	asked(factoryId: string, id: IssueId): void {
+		this.mark(factoryId, id, { state: "asked", why: "Asked on the issue: it comes back when someone answers" });
 	}
 
-	private mark(factoryId: string, number: number, to: Pick<IntakeEntry, "state" | "why">, job?: string): void {
-		const intake = this.factories.store.intake(factoryId);
-		const entry = intake?.entries.find((e) => e.number === number);
+	private mark(factoryId: string, id: IssueId, to: Pick<IntakeEntry, "state" | "why">, job?: string): void {
+		const intake = this.factories.store.intake(factoryId, whereOf(id));
+		const entry = intake?.entries.find((e) => issueId(e) === id);
 		if (!intake || !entry) return;
 		const { why: _w, ...rest } = entry;
 		this.save(factoryId, intake, [{ ...rest, ...to, ...(job ? { job } : {}), updatedAt: this.iso() }], {});
@@ -533,11 +699,13 @@ export class FactoryIntake {
 	 * Whether an asked issue has something new: a comment after the question, or another title or text than its last job had.
 	 * Nothing when the question isn't among its comments (they couldn't be read, or it was deleted): looked at again.
 	 */
-	private async answered(factoryId: string, repo: string, issue: LabeledIssue): Promise<boolean | undefined> {
-		const last = this.factories.jobs(factoryId).filter((j) => j.item.issue?.number === issue.number).at(-1);
-		if (last && (last.item.title !== issue.title.replace(/\s+/g, " ").trim() || !last.item.body.startsWith(issue.body.trim().slice(0, 10_000)))) return true;
-		const thread = (await this.host.issue(repo, issue.number)).thread;
-		const asked = thread.findLastIndex((c) => c.body.includes("<!-- piopio:"));
+	private async answered(f: Factory, repo: string, issue: Found): Promise<boolean | undefined> {
+		const last = this.lastJob(f.id, issueId(issue));
+		const full = issue.tracker ? await this.fullOf(f, repo, issue) : undefined;
+		const text = full ? full.body.replace(IMAGE, "(an image, left out)") : issue.body;
+		if (last && (last.item.title !== issue.title.replace(/\s+/g, " ").trim() || !last.item.body.startsWith(text.trim().slice(0, 10_000)))) return true;
+		const thread = (full ?? (await this.fullOf(f, repo, issue))).thread.filter((c) => !c.body.includes(STATUS_MARK));
+		const asked = thread.findLastIndex((c) => c.body.includes(issue.tracker ? "piopio:j-" : "<!-- piopio:"));
 		return asked < 0 ? undefined : asked < thread.length - 1;
 	}
 }

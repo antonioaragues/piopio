@@ -84,7 +84,7 @@ struct FactoryHistoryView: View {
         return Button { item = .factoryJob(job.id) } label: {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    FactoryIssueTitle(number: job.item.issue?.number, title: job.item.title)
+                    FactoryIssueTitle(name: job.item.issue?.name, title: job.item.title)
                     HStack(spacing: 5) {
                         Image(systemName: job.status == .shipped ? "checkmark" : job.status == .failed ? "exclamationmark.triangle" : "minus")
                             .font(.system(size: 9, weight: .bold)).foregroundStyle(job.status == .shipped ? Color.dsGreen : job.status == .failed ? Color.dsRed : Color.dsFg3)

@@ -56,14 +56,15 @@ extension EngineController {
     }
 
     /// What matches its GitHub source now, with `label` or its own; or what the rules say of a pasted issue (SF20).
-    func previewFactory(_ id: String, label: String? = nil, sample: String? = nil) async throws -> FactoriesPreviewResult {
-        try await connected().call("factories.preview", FactoriesPreviewParams(id: id, label: label, sample: sample), as: FactoriesPreviewResult.self)
+    func previewFactory(_ id: String, label: String? = nil, linear: FactoryLinear? = nil, sample: String? = nil) async throws -> FactoriesPreviewResult {
+        try await connected().call("factories.preview", FactoriesPreviewParams(id: id, label: label, sample: sample, linear: linear), as: FactoriesPreviewResult.self)
     }
 
     /// Turns a draft on (SF19); of what matches already, only `issues` start, and `trial`: what its trial made joins the
     /// line (SF21). Returns those that couldn't.
-    func activateFactory(_ id: String, issues: [Int], trial: Bool = false) async throws -> [FactoriesActivateResult.Left] {
-        let left = try await connected().call("factories.activate", FactoriesActivateParams(id: id, issues: issues, trial: trial ? true : nil), as: FactoriesActivateResult.self).left
+    func activateFactory(_ id: String, issues: Set<String>, trial: Bool = false) async throws -> [FactoriesActivateResult.Left] {
+        let picked = FactoryIssues.split(issues)
+        let left = try await connected().call("factories.activate", FactoriesActivateParams(id: id, issues: picked.numbers, refs: picked.refs.isEmpty ? nil : picked.refs, trial: trial ? true : nil), as: FactoriesActivateResult.self).left
         await loadFactories()
         return left
     }
@@ -74,8 +75,9 @@ extension EngineController {
     }
 
     /// Try one issue: a real run of an open issue, or of a pasted text, that publishes nothing.
-    func tryFactory(_ id: String, issue: Int? = nil, text: String? = nil) async throws -> FactoryJob {
-        let job = try await connected().call("factories.trial", FactoriesTrialParams(id: id, issue: issue, text: text), as: FactoriesTrialResult.self).job
+    func tryFactory(_ id: String, issue: String? = nil, text: String? = nil) async throws -> FactoryJob {
+        let picked = FactoryIssues.split(issue.map { [$0] } ?? [])
+        let job = try await connected().call("factories.trial", FactoriesTrialParams(id: id, issue: picked.numbers.first, ref: picked.refs.first, text: text), as: FactoriesTrialResult.self).job
         await loadFactories()
         return job
     }
@@ -165,14 +167,19 @@ extension EngineController {
         _ = try await connected().call("factories.cancel", FactoriesCancelParams(job: id), as: FactoriesCancelResult.self)
     }
 
-    /// What the GitHub intake saw (SF4 a): the backlog, what it skipped and why, what it took. `look`: GitHub is read first.
-    func factoryIntake(_ factory: String, look: Bool? = nil) async throws -> FactoryIntake? {
-        try await connected().call("factories.intake", FactoriesIntakeParams(factory: factory, look: look), as: FactoriesIntakeResult.self).intake
+    /// What the intake saw in each place it reads (SF4 a, SF32): the backlog, what it skipped and why, what it took. `look`: they're read first.
+    func factoryIntake(_ factory: String, look: Bool? = nil) async throws -> FactoriesIntakeResult {
+        try await connected().call("factories.intake", FactoriesIntakeParams(factory: factory, look: look), as: FactoriesIntakeResult.self)
     }
 
     /// Takes an issue from the backlog now, or one that was skipped, declined or asked about (Undo).
-    func pickFactoryIssue(_ factory: String, number: Int) async throws {
-        _ = try await connected().call("factories.intake.pick", FactoriesIntakePickParams(factory: factory, number: number), as: FactoriesIntakePickResult.self)
+    func pickFactoryIssue(_ factory: String, _ e: FactoryIntakeEntry) async throws {
+        _ = try await connected().call("factories.intake.pick", FactoriesIntakePickParams(factory: factory, number: e.tracker == nil ? e.number : nil, ref: e.tracker == nil ? nil : e.ref), as: FactoriesIntakePickResult.self)
+    }
+
+    /// What Linear's source can be set to (SF32): its teams and people, and a team's states and labels.
+    func linearChoices(team: String?, account: String?) async throws -> FactoriesTrackerResult {
+        try await connected().call("factories.tracker", FactoriesTrackerParams(tracker: .linear, team: team, account: account), as: FactoriesTrackerResult.self)
     }
 
     /// A fresh job from the item, an issue with its current text (SF22). `cancel`: one that's still going is cancelled first.

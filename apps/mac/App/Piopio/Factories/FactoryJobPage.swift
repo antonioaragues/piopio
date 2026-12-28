@@ -66,7 +66,7 @@ struct FactoryJobPage: View {
                             if let note = trialNote(job) { Text(note).font(.system(size: 12)).foregroundStyle(job.earlierDraft == true ? Color.dsWarn : Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
                             if job.itemChanged != nil, let issue = job.item.issue {
                                 HStack(spacing: 8) {
-                                    Text("#\(issue.number) changed on GitHub since this job started. It goes on with its copy.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
+                                    Text("\(issue.name) changed \(issue.tracker == nil ? "on GitHub" : "in Linear") since this job started. It goes on with its copy.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
                                     if !finished(job) { Button("Re-queue…") { requeuing = job }.buttonStyle(.link).font(.system(size: 12)).help("Cancel this job and start a fresh one from the issue as it is now") }
                                 }
                             }
@@ -126,7 +126,7 @@ struct FactoryJobPage: View {
                     if let text { answer(job?.gate?.kind == .brief ? "edit" : "edit_brief", text: text) }
                 }
             case .post:
-                FactoryTextSheet(title: "Ask on the issue", note: "It's posted on \(job?.item.issue.map { "#\($0.number)" } ?? "the issue") as a comment, in your name, and this job ends. The factory takes the issue again when someone answers there.", action: "Post", text: job?.gate?.question ?? "") { text in
+                FactoryTextSheet(title: "Ask on the issue", note: "It's posted on \(job?.item.issue.map(\.name) ?? "the issue") as a comment, in your name, and this job ends. The factory takes the issue again when someone answers there.", action: "Post", text: job?.gate?.question ?? "") { text in
                     writing = nil
                     if let text { answer("post", text: text) }
                 }
@@ -192,7 +192,7 @@ struct FactoryJobPage: View {
     /// What a trial is, whether the draft has changed since, or how a job that began as one joined the line (SF21).
     private func trialNote(_ job: FactoryJob) -> String? {
         if job.trial == true {
-            let what = "A trial: nothing is sent to GitHub\(job.item.issue.map { ", and #\($0.number) stays as it is" } ?? "")."
+            let what = "A trial: nothing is sent to GitHub\(job.item.issue.map { ", and \($0.name) stays as it is" } ?? "")."
             return job.earlierDraft == true ? "\(what) Tested an earlier draft: its setup changed since." : what
         }
         guard let c = job.carried else { return nil }
@@ -443,6 +443,12 @@ struct FactoryJobPage: View {
                     if gate.answers.contains("go_on") { Button("Go On") { answer("go_on") }.buttonStyle(PillStyle(kind: .primary)) }
                 }
             }
+        case .itemEnded:
+            FactoryStrip(symbol: "pause", title: gate.title, note: "The job waits at \(station.name). What it did is kept.", busy: busy) {
+                if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button(FactoryIssues.open(job.item.issue?.tracker)) { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .outline)) }
+                Button("Cancel Job") { answer("cancel") }.buttonStyle(PillStyle(kind: .outline))
+                Button("Keep Going") { answer("keep_going") }.buttonStyle(PillStyle(kind: .primary))
+            }
         case .accept:
             card {
                 Text("Accept item · waits for you").font(.system(size: 13, weight: .semibold))
@@ -455,7 +461,7 @@ struct FactoryJobPage: View {
                     }
                 }
                 answers {
-                    if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
+                    if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button(FactoryIssues.open(job.item.issue?.tracker)) { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
                     Button("Accept") { answer("accept") }.buttonStyle(PillStyle(kind: .primary))
                 }
@@ -466,7 +472,7 @@ struct FactoryJobPage: View {
                 Text("\(station.name) can't go on without an answer:").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 field { Text(Inline.attributed(gate.question ?? gate.title)).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 answers {
-                    if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button("Open on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
+                    if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button(FactoryIssues.open(job.item.issue?.tracker)) { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
                     if gate.answers.contains("post") { Button("Post on the Issue…") { writing = .post }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Answer…") { writing = .answer }.buttonStyle(PillStyle(kind: .primary))

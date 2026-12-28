@@ -182,7 +182,7 @@ export type MainFailing = {
 };
 
 /** Three jobs in a row that failed at one step with the same error (SF16): what stopped the line. */
-export type Failures = { station: string; name: string; error: string; jobs: { id: string; title: string; issue?: number }[] };
+export type Failures = { station: string; name: string; error: string; jobs: { id: string; title: string; issue?: number; key?: string }[] };
 
 /** Why a line is on hold (SF16): it goes on by itself once that's over. `until`, epoch ms, when it's known. */
 export type Hold =
@@ -224,21 +224,47 @@ export type Factory = {
 	 * Where its work comes from besides its queue (SF4): open GitHub issues with a label. `since`: when it was turned
 	 * on; issues that already matched then start only when you pick them (SF19).
 	 */
-	sources?: { github?: { label: string; since: string } };
+	sources?: { github?: { label: string; since: string }; linear?: LinearSource };
 	baseCheck?: BaseCheck;
 	createdAt: string;
 	updatedAt: string;
 };
 
-/** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), or a GitHub issue. */
-export type ItemSource = "queue" | "conversation" | "spec" | "github";
+/** Where issues come from besides GitHub (SF31): read through the app's connector. */
+export type Tracker = "linear";
+
+type Named = { id: string; name: string };
+/**
+ * Issues from Linear (SF32): a team's, with a label, a state or a person. `maxEstimate`: a larger one is left out, too
+ * big for one job. `move`: the state the issue goes to when its job starts, when its pull request opens and when it's
+ * merged; `comment`: one comment kept with where the job is. Both write in Linear, and both are off unless you turn them on (SF34).
+ */
+export type LinearSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
+
+/** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), or an issue. */
+export type ItemSource = "queue" | "conversation" | "spec" | "github" | Tracker;
 
 /**
  * A GitHub issue as its job's copy has it (SF5): frozen when the job is made. `trusted`: its author is one of the
  * repository's people (OWNER, MEMBER or COLLABORATOR, SF33); otherwise it waited for your Accept before any model read
  * it. Comments from outsiders are left out, counted.
  */
-export type IssueRef = { repo: string; number: number; url: string; author: string; trusted: boolean; labels: string[]; updatedAt: string; commentsLeftOut: number };
+export type IssueRef = { repo: string; number: number; url: string; author: string; trusted: boolean; labels: string[]; updatedAt: string; commentsLeftOut: number; } & FromTracker & {
+	/** A tracker's: 1 (urgent) to 4 (low), and the images its text had, which aren't read. */
+	priority?: number;
+	imagesLeftOut?: number;
+	account?: string;
+};
+/** Set for an issue that isn't GitHub's: `key` is what it's called there ("ENG-123"), and `number` only its last part. */
+export type FromTracker = { tracker?: Tracker; key?: string };
+
+/** What an issue is called: "#412", "ENG-123". */
+export const issueName = (i: { number: number; key?: string }): string => i.key ?? `#${i.number}`;
+/** Which issue it is, among every place a factory takes them from: GitHub's by its number, another's as "linear:ENG-123". */
+export type IssueId = number | string;
+export const issueId = (i: { number: number } & FromTracker): IssueId => (i.tracker ? `${i.tracker}:${i.key}` : i.number);
+/** The same for a view: its number, and its key when it has one. */
+export const issueView = (i?: { number: number; key?: string }) => (i ? { issue: i.number, ...(i.key ? { key: i.key } : {}) } : {});
 
 /** An item in the factory's queue (SF4 b), until it becomes a job. */
 export type QueueItem = {
@@ -265,19 +291,20 @@ export type QueueItem = {
  * last looked at). `closed`: at the last look it wasn't open with the label any more, so there's nothing to take; the
  * entry stays, in case it comes back.
  */
-export type IntakeEntry = { closed?: true; number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined" | "asked"; why?: string; job?: string; seenAt: string; updatedAt: string };
-export type Intake = { label: string; since: string; primed: boolean; lookedAt?: string; error?: string; entries: IntakeEntry[] };
+export type IntakeEntry = FromTracker & { closed?: true; number: number; title: string; url: string; author: string; trusted: boolean; state: "backlog" | "skipped" | "taken" | "declined" | "asked"; why?: string; job?: string; seenAt: string; updatedAt: string };
+/** `label`: the filter, in words for a tracker. `signIn`: the last look failed because the app needs you to sign in again. */
+export type Intake = { tracker?: Tracker; signIn?: true; label: string; since: string; primed: boolean; lookedAt?: string; error?: string; entries: IntakeEntry[] };
 
 /**
  * What Preview matches says of an issue (SF20), from its metadata and the code filter, with no model: `eligible`, it'd go
  * in the queue; `needs_acceptance`, it's from outside the repository and waits for your Accept; `skipped`, with why.
  */
-export type Match = { number: number; title: string; url: string; author: string; status: "eligible" | "needs_acceptance" | "skipped"; why?: string; updatedAt: string };
+export type Match = FromTracker & { number: number; title: string; url: string; author: string; status: "eligible" | "needs_acceptance" | "skipped"; why?: string; updatedAt: string };
 /** `error`: GitHub couldn't be read, so `matches` says nothing about what's there. */
 export type Preview = { label?: string; matches: Match[]; lookedAt: string; error?: string };
 
 /** Something a draft needs before it can be activated (SF19), said in words; `what` says where it's fixed. */
-export type Missing = { what: "project" | "trust" | "origin" | "github" | "playbook"; text: string };
+export type Missing = { what: "project" | "trust" | "origin" | "github" | "playbook" | Tracker; text: string };
 
 /**
  * What a trial needs before it starts, and what it will do (SF21). `needs`: what stops it, each with where it's fixed
@@ -379,7 +406,7 @@ export type Gate = {
 	 * `reproduce`: no test that fails before the fix (SF8); `trial`: a trial's end, its local preview (SF21); `note`:
 	 * a Research or Design that asks you before the job goes on (SF45).
 	 */
-	kind: "brief" | "note" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce" | "trial";
+	kind: "brief" | "note" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce" | "trial" | "item_ended";
 	/** What the gate is about, in one line: "The brief is ready · 4 requirements". At Ship it offers `merge`, or
 	 * `update_merge` once the base moved (SF13). */
 	title: string;
@@ -450,6 +477,9 @@ export type Job = {
 	mergedBy?: string;
 	/** When its issue changed on GitHub after the job was made (SF5): the job works from its copy; Re-queue takes the new text. */
 	itemChanged?: string;
+	/** Its issue ended in its tracker, or left the filter, while the job ran (SF35): why, in words. `itemKept`: you chose to keep going. */
+	itemEnded?: string;
+	itemKept?: true;
 	/** The branch the job's worktree was cut from, and its commit then (the base its evidence compares with). */
 	base?: { branch: string; commit: string };
 	/** When it was reminded it waits for you (SF22): once per gate, after `WAITING_REMIND_DAYS`. */

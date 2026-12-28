@@ -13,14 +13,14 @@ struct FactoryTrialSheet: View {
     let done: (FactoryJob?) -> Void
     @State private var plan: FactoryTrialPlan?
     @State private var preview: FactoriesPreviewResult?
-    @State private var selected: Set<Int> = []
+    @State private var selected: Set<String> = []
     @State private var pasting = false
     @State private var text = ""
     @State private var starting = false
     @State private var error: String?
 
-    private var label: String? { factory.sources?.github?.label }
-    private var pasted: Bool { label == nil || pasting }
+    private var source: FactoryMatchSource? { .of(factory) }
+    private var pasted: Bool { source == nil || pasting }
     private var chosen: Bool { pasted ? !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : !selected.isEmpty }
 
     /// Each model once, with its stations: "Triage, Fix and Review on Sonnet".
@@ -40,9 +40,9 @@ struct FactoryTrialSheet: View {
                 Text("A real run on \(factory.place == .server ? "your server" : "this Mac"), with this draft's line and limits. It stops at the brief for you, and ends with the changes, the evidence and the review to look at. Nothing is pushed or posted, and the issue isn't used up.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
-            if let label {
+            if let source {
                 NeutralSegmented(selection: $pasting, options: [(false, "An issue"), (true, "Paste one")]).frame(width: 220)
-                if !pasting { FactoryMatchesList(engine: engine, factory: factory.id, label: label, selected: $selected, single: true, preview: $preview) }
+                if !pasting { FactoryMatchesList(engine: engine, factory: factory.id, source: source, selected: $selected, single: true, preview: $preview) }
             }
             if pasted {
                 TextEditor(text: $text).font(.system(size: 13)).scrollContentBackground(.hidden).padding(8)
@@ -118,6 +118,7 @@ struct FactoryTrialSheet: View {
             .buttonStyle(.link).font(.system(size: 12))
         case .runtime: Button("Models…") { openSettings(.models) }.buttonStyle(.link).font(.system(size: 12))
         case .github: Button("GitHub…") { openSettings(.connectors, .gitHub) }.buttonStyle(.link).font(.system(size: 12))
+        case .linear: Button("Connectors…") { openSettings(.connectors) }.buttonStyle(.link).font(.system(size: 12))
         case .playbook: Button("Skills…") { openSettings(.skills, .skillsList) }.buttonStyle(.link).font(.system(size: 12))
         case .project, .origin, .sandbox, .budget: EmptyView()
         }
@@ -159,7 +160,7 @@ struct FactoryTrialRow: View {
             HStack(alignment: .center, spacing: 10) {
                 StatusDot(status: trial.status == .waitingYou || trial.status == .waitingAccept ? .waiting : FactoryWords.ongoing(trial) ? .running : .idle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Trial · \(trial.issue.map { "#\($0) " } ?? "")\(trial.title)").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    Text("Trial · \(trial.name.map { "\($0) " } ?? "")\(trial.title)").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                     Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 8)

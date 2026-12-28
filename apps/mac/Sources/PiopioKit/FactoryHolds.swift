@@ -27,18 +27,18 @@ public enum FactoryHolds {
 
     /// Three jobs in a row that failed alike.
     public static func words(_ f: FactoryFailures) -> Words {
-        Words(title: "The line stopped: three jobs in a row failed at \(f.name)", note: "All with the same error: `\(f.error.replacingOccurrences(of: "`", with: "'"))` · \(list(f.jobs.map { $0.issue.map { "#\($0)" } ?? "“\($0.title)”" }))")
+        Words(title: "The line stopped: three jobs in a row failed at \(f.name)", note: "All with the same error: `\(f.error.replacingOccurrences(of: "`", with: "'"))` · \(list(f.jobs.map(\.name)))")
     }
 
     /// "Also changed by #415 Dark receipts", its files and where that job is.
     public static func words(_ s: FactoryJob.SameFile) -> Words {
         let first = s.files.first.map { "`\(($0 as NSString).lastPathComponent)`" } ?? ""
         let more = s.files.count > 1 ? " and \(s.files.count - 1) more" : ""
-        return Words(title: "Also changed by \(s.issue.map { "#\($0) " } ?? "")\(s.title)", note: "\(first)\(more) · \(place(s)). Whichever merges second has to be updated and checked again.")
+        return Words(title: "Also changed by \(s.name.map { "\($0) " } ?? "")\(s.title)", note: "\(first)\(more) · \(place(s)). Whichever merges second has to be updated and checked again.")
     }
 
     /// The link to that job.
-    public static func open(_ s: FactoryJob.SameFile) -> String { s.issue.map { "Open #\($0)" } ?? "Open It" }
+    public static func open(_ s: FactoryJob.SameFile) -> String { s.name.map { "Open \($0)" } ?? "Open It" }
 
     private static func place(_ s: FactoryJob.SameFile) -> String {
         switch s.status {

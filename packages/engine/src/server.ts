@@ -16,7 +16,7 @@ import { handlersFor } from "./handlers/index.js";
 import type { AllHandlers, Handler } from "./handlers/types.js";
 import { SecretBroker } from "./secrets.js";
 import { LoginFlows } from "./providers.js";
-import { ConnectorHub } from "./connectors/hub.js";
+import { ConnectorHub, NeedsSignIn } from "./connectors/hub.js";
 import { choices } from "./connectors/permissions.js";
 import { connectorTools, offeredNow } from "./connectors/tools.js";
 import type { ConnectorEndpoints } from "./connectors/types.js";
@@ -53,6 +53,8 @@ import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost, modelOf } from "./factories/engine-host.js";
 import { ModelsOut } from "./factories/models-out.js";
 import { FactoryIntake } from "./factories/intake.js";
+import { LinearIssues } from "./factories/linear.js";
+import { FactoryWriteBack } from "./factories/write-back.js";
 import { FactoryArrivals } from "./factories/arrivals.js";
 import { FactoryMoves } from "./factories/moves.js";
 import { arrivalsHost, movesHost } from "./factories/move-host.js";
@@ -186,6 +188,8 @@ export class Engine {
 	readonly factoryTrials: TrialHost;
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
+	readonly linear: LinearIssues;
+	readonly factoryWriteBack: FactoryWriteBack;
 	/** Factories between this Mac and your server (docs/spec/56 SF42): this Mac's half, and a server's. */
 	readonly factoryMoves: FactoryMoves;
 	readonly factoryArrivals: FactoryArrivals;
@@ -345,6 +349,7 @@ export class Engine {
 			},
 			changed: (factory) => {
 				for (const conn of this.authed) conn.notify("factory.changed", { factory });
+				this.factoryWriteBack?.look(factory);
 				void this.decisions?.refresh("factory");
 			},
 			outOf: (runtime) => this.factoryModels.of(runtime ? modelOf(runtime) : undefined),
@@ -361,7 +366,17 @@ export class Engine {
 		this.sessions.trialHost = (repo) => this.factoryTrials.host(repo);
 		const factoryHost = factoryRunnerHost(this, (line) => this.log(line));
 		this.factoryRunner = new FactoryRunner(this.factories, factoryHost);
+		this.linear = new LinearIssues((id) => {
+			const uses = this.connectors.mcpUses("agent").filter((u) => u.def.id === "linear");
+			const use = id ? uses.find((u) => u.account.id === id) : uses[0];
+			if (!use) throw new NeedsSignIn(uses.length ? "The Linear workspace it read isn't connected any more. Pick another in Setup, or connect it in Settings › Connectors." : "Linear isn't connected. Sign in to it in Settings › Connectors.");
+			if (this.connectors.permission("linear", "linear.read") === "off") throw new EngineError("INVALID", "Reading Linear is off in Settings › Connectors.");
+			const trouble = this.connectors.problem(use.account.id);
+			return { id: use.account.id, label: use.account.label, call: use.call, canWrite: this.connectors.permission("linear", "linear.write") !== "off", ...(trouble ? { trouble } : {}) };
+		});
+		this.factoryWriteBack = new FactoryWriteBack(this.factories, this.linear, { on: () => this.factoriesOn(), log: (line) => this.log(line) });
 		this.factoryIntake = new FactoryIntake(this.factories, {
+			linear: this.linear,
 			repoOf: async (path) => {
 				const r = await this.github.repoOf(path);
 				return `${r.owner}/${r.name}`;
@@ -858,6 +873,7 @@ export class Engine {
 				void this.factoryModels.refresh().catch(failed);
 				void this.factoryRunner.watchMain().catch(failed);
 				void this.factoryRunner.watchFiles().catch(failed);
+				this.factoryWriteBack.lookAll();
 			};
 			look();
 			this.factoryTimer = setInterval(() => {

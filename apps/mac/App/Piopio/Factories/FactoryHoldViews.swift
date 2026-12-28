@@ -33,22 +33,8 @@ struct FactoryHoldStrip: View {
         }
     }
 
-    private func strip<Actions: View>(_ symbol: String, _ words: FactoryHolds.Words, @ViewBuilder actions: () -> Actions) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Color.dsWaitingText).frame(width: 18).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(words.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
-                    Text.withCode(words.note, size: 12).foregroundStyle(Color.dsWaitingText).textSelection(.enabled)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                HStack(spacing: 8) { actions() }.disabled(busy).fixedSize()
-            }
-            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).padding(.leading, 30).fixedSize(horizontal: false, vertical: true) }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Color.dsWaitingTint, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))
+    private func strip<Actions: View>(_ symbol: String, _ words: FactoryHolds.Words, @ViewBuilder actions: @escaping () -> Actions) -> some View {
+        FactoryStrip(symbol: symbol, title: words.title, note: words.note, busy: busy, error: error, actions: actions)
     }
 
     private func act(_ work: @escaping () async throws -> Void) {
@@ -84,4 +70,32 @@ struct SameFilesRow: View {
 extension FactoryWords {
     static func cantMerge(_ m: FactoryMainFailing) -> String { "\(m.branch) is failing on GitHub" }
     static let mergeWhen = "You can merge this when it passes, or after Start Anyway on the factory's page."
+}
+
+/// A strip that says something waits or stopped, and what you can do about it.
+struct FactoryStrip<Actions: View>: View {
+    let symbol: String
+    let title: String
+    let note: String
+    var busy = false
+    var error: String?
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Color.dsWaitingText).frame(width: 18).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
+                    Text.withCode(note, size: 12).foregroundStyle(Color.dsWaitingText).textSelection(.enabled)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                HStack(spacing: 8) { actions() }.disabled(busy).fixedSize()
+            }
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).padding(.leading, 30).fixedSize(horizontal: false, vertical: true) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Color.dsWaitingTint, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))
+    }
 }

@@ -80,6 +80,7 @@ enum FactoryWords {
         case .conversation: "Sent from a conversation at \(time(item.addedAt))"
         case .queue: "You added it at \(time(item.addedAt))"
         case .github: item.issue.map { "GitHub issue #\($0.number) by \($0.author)\($0.trusted ? "" : ", from outside the repository")\($0.commentsLeftOut > 0 ? " · \($0.commentsLeftOut) outside comment\($0.commentsLeftOut == 1 ? "" : "s") left out" : "")" } ?? "A GitHub issue"
+        case .linear: item.issue.map { "Linear issue \($0.name) by \($0.author)\($0.trusted ? "" : ", from outside your workspace")\(leftOut($0).map { " · \($0)" } ?? "")" } ?? "An issue from Linear"
         }
     }
 
@@ -91,10 +92,17 @@ enum FactoryWords {
         let from: String? = switch item.source {
         case .spec: item.spec.map { "from a spec · \($0.phase)" }
         case .github: item.issue.map { i in ["GitHub, by \(i.author)", i.labels.contains { $0.lowercased() == "priority" } ? "priority" : nil, i.commentsLeftOut > 0 ? "\(i.commentsLeftOut) outside comment\(i.commentsLeftOut == 1 ? "" : "s") left out" : nil].compactMap { $0 }.joined(separator: " · ") }
+        case .linear: item.issue.map { i in ["Linear", FactoryIssues.priority(i.priority), leftOut(i)].compactMap { $0 }.joined(separator: " · ") }
         case .conversation: "from a conversation"
         case .queue: "added by you"
         }
         return [item.requeueOf != nil ? "re-queued" : nil, from].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "2 images left out · 1 outside comment left out".
+    private static func leftOut(_ i: FactoryItem.Issue) -> String? {
+        let parts = [(i.imagesLeftOut ?? 0, "image"), (i.commentsLeftOut, "outside comment")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s") left out" }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// Why an issue was left out (SF6), and when: "An open pull request already fixes it: #430 · Mon 21 Dec, 10:31".
@@ -103,7 +111,7 @@ enum FactoryWords {
         case .declined: "Declined\(e.why.map { ": \($0)" } ?? "")"
         default: e.why ?? "Skipped"
         }
-        return "\(what) · \(time(e.updatedAt))"
+        return "\(e.tracker.map { "\(FactoryIssues.place($0)) · " } ?? "")\(what) · \(time(e.updatedAt))"
     }
 
     /// How a job ended: "Shipped · PR #431 merged by you", "Cancelled by you.", "Declined · not a bug".
@@ -147,7 +155,12 @@ enum FactoryWords {
 
     /// "GitHub issues labeled bug and its queue · Supervised · This Mac".
     static func takes(_ f: Factory) -> String {
-        "\(f.sources?.github.map { "GitHub issues labeled \($0.label), and its queue" } ?? "Its queue") · \(preset(f.preset)) · \(f.place == .server ? "Your server" : "This Mac")"
+        "\(sources(f).isEmpty ? "Its queue" : "\(sources(f).joined(separator: ", ")), and its queue") · \(preset(f.preset)) · \(f.place == .server ? "Your server" : "This Mac")"
+    }
+
+    /// Where it takes issues from, besides its queue: "GitHub issues labeled bug", "Linear issues in Engineering".
+    static func sources(_ f: Factory) -> [String] {
+        [f.sources?.github.map { "GitHub issues labeled \($0.label)" }, f.sources?.linear.map { "Linear issues in \(FactoryLinear($0).filter)" }].compactMap { $0 }
     }
 
     /// The last thing it did, or why it stopped.
@@ -155,7 +168,7 @@ enum FactoryWords {
         if f.state == .draft { return f.trial.map { "Tried once on \(name($0)) · \(trial($0))" } ?? "Not active yet" }
         if f.state == .stopped { return "Stopped: \(f.stoppedWhy ?? "by you.")" }
         guard let l = f.last else { return "Nothing done yet" }
-        let name = l.issue.map { "#\($0)" } ?? "“\(l.title)”"
+        let name = l.name
         let what = switch l.what {
         case .shipped: "shipped \(name)"
         case .declined: "\(name) declined"
@@ -167,7 +180,7 @@ enum FactoryWords {
     }
 
     /// What a trial tried: "#427", or a pasted text's title.
-    static func name(_ t: FactoryTrial) -> String { t.issue.map { "#\($0)" } ?? "“\(t.title)”" }
+    static func name(_ t: FactoryTrial) -> String { t.name ?? "“\(t.title)”" }
 
     /// Where a draft's trial is (SF21): "waits for you", "done, ready to look at", "failed".
     static func trial(_ t: FactoryTrial) -> String {
@@ -186,7 +199,7 @@ enum FactoryWords {
     static func left(_ left: [FactoriesActivateResult.Left]) -> String? {
         guard !left.isEmpty else { return nil }
         // Number 0 is a trial of a pasted text, which has no issue.
-        return "It's on. Not started: \(left.map { "\($0.number == 0 ? "the trial" : "#\($0.number)") (\($0.why))" }.joined(separator: ", ")).\(left.contains { $0.number > 0 } ? " Issues wait in Intake, to take when you want." : "")"
+        return "It's on. Not started: \(left.map { "\($0.number == 0 ? "the trial" : $0.name) (\($0.why))" }.joined(separator: ", ")).\(left.contains { $0.number > 0 } ? " Issues wait in Intake, to take when you want." : "")"
     }
 
     static func ongoing(_ t: FactoryTrial) -> Bool { ![.failed, .declined, .cancelled, .shipped].contains(t.status) }
@@ -230,7 +243,7 @@ enum FactoryWords {
     @MainActor static func quiet(_ f: Factory) -> String {
         if f.state == .draft { return last(f) }
         guard let l = f.last else { return "\(state(f)) · nothing done yet" }
-        let name = l.issue.map { "#\($0)" } ?? "“\(l.title)”"
+        let name = l.name
         let what = switch l.what {
         case .shipped: "last shipped \(name)"
         case .declined: "last, \(name) declined"
@@ -243,7 +256,7 @@ enum FactoryWords {
     }
 
     /// "#148 Export to CSV", or its title.
-    static func named(_ job: FactoryJob) -> String { "\(job.trial == true ? "Trial of " : "")\(job.item.issue.map { "#\($0.number) " } ?? "")\(job.item.title)" }
+    static func named(_ job: FactoryJob) -> String { "\(job.trial == true ? "Trial of " : "")\(job.item.issue.map { "\($0.name) " } ?? "")\(job.item.title)" }
 
     /// What a job asks of you, after its name.
     static func asks(_ kind: FactoryGate.Kind) -> String {
@@ -259,6 +272,7 @@ enum FactoryWords {
         case .split: "is more than one job"
         case .reproduce: "couldn't be reproduced"
         case .trial: "is done, ready to look at"
+        case .itemEnded: "lost its issue: go on?"
         }
     }
 
@@ -346,6 +360,7 @@ enum FactoryWords {
         case .returnsUsed: "Sent back twice"
         case .limit: "At its limit"
         case .unsure: "Check GitHub"
+        case .itemEnded: "Its issue is over"
         case .accept: "Accept item"
         case .clarify: "Needs clarifying"
         case .split: "More than one job"

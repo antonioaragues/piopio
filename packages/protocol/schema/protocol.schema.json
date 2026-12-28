@@ -33,9 +33,15 @@
 			"cloud.update",
 			"endpoints.check",
 			"endpoints.detect",
+			"factories.activate",
+			"factories.intake",
+			"factories.intake.pick",
 			"factories.move",
 			"factories.move.review",
+			"factories.preview",
 			"factories.startHere",
+			"factories.tracker",
+			"factories.trial",
 			"git.commit",
 			"git.sync",
 			"github.clone",
@@ -30291,6 +30297,9 @@
 												},
 												"issue": {
 													"type": "integer"
+												},
+												"key": {
+													"type": "string"
 												}
 											}
 										}
@@ -30560,6 +30569,126 @@
 												"type": "string"
 											}
 										}
+									},
+									"linear": {
+										"type": "object",
+										"required": [
+											"team",
+											"since"
+										],
+										"properties": {
+											"account": {
+												"type": "string"
+											},
+											"team": {
+												"type": "object",
+												"required": [
+													"id",
+													"name"
+												],
+												"properties": {
+													"id": {
+														"type": "string"
+													},
+													"name": {
+														"type": "string"
+													}
+												}
+											},
+											"label": {
+												"type": "string"
+											},
+											"state": {
+												"type": "object",
+												"required": [
+													"id",
+													"name"
+												],
+												"properties": {
+													"id": {
+														"type": "string"
+													},
+													"name": {
+														"type": "string"
+													}
+												}
+											},
+											"assignee": {
+												"type": "object",
+												"required": [
+													"id",
+													"name"
+												],
+												"properties": {
+													"id": {
+														"type": "string"
+													},
+													"name": {
+														"type": "string"
+													}
+												}
+											},
+											"maxEstimate": {
+												"type": "number"
+											},
+											"move": {
+												"type": "object",
+												"properties": {
+													"started": {
+														"type": "object",
+														"required": [
+															"id",
+															"name"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															}
+														}
+													},
+													"review": {
+														"type": "object",
+														"required": [
+															"id",
+															"name"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															}
+														}
+													},
+													"done": {
+														"type": "object",
+														"required": [
+															"id",
+															"name"
+														],
+														"properties": {
+															"id": {
+																"type": "string"
+															},
+															"name": {
+																"type": "string"
+															}
+														}
+													}
+												}
+											},
+											"comment": {
+												"type": "boolean",
+												"const": true
+											},
+											"since": {
+												"type": "string"
+											}
+										}
 									}
 								}
 							},
@@ -30701,6 +30830,9 @@
 									"issue": {
 										"type": "integer"
 									},
+									"key": {
+										"type": "string"
+									},
 									"what": {
 										"anyOf": [
 											{
@@ -30753,6 +30885,9 @@
 									},
 									"issue": {
 										"type": "integer"
+									},
+									"key": {
+										"type": "string"
 									},
 									"status": {
 										"anyOf": [
@@ -31229,6 +31364,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -31498,6 +31636,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -31639,6 +31897,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -31691,6 +31952,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -31811,6 +32075,10 @@
 									{
 										"type": "string",
 										"const": "github"
+									},
+									{
+										"type": "string",
+										"const": "linear"
 									}
 								]
 							},
@@ -31877,6 +32145,27 @@
 									},
 									"commentsLeftOut": {
 										"type": "integer"
+									},
+									"tracker": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "linear"
+											}
+										],
+										"title": "FactoryTracker"
+									},
+									"key": {
+										"type": "string"
+									},
+									"priority": {
+										"type": "integer"
+									},
+									"imagesLeftOut": {
+										"type": "integer"
+									},
+									"account": {
+										"type": "string"
 									}
 								}
 							}
@@ -31951,6 +32240,10 @@
 											{
 												"type": "string",
 												"const": "github"
+											},
+											{
+												"type": "string",
+												"const": "linear"
 											}
 										]
 									},
@@ -32017,6 +32310,27 @@
 											},
 											"commentsLeftOut": {
 												"type": "integer"
+											},
+											"tracker": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "linear"
+													}
+												],
+												"title": "FactoryTracker"
+											},
+											"key": {
+												"type": "string"
+											},
+											"priority": {
+												"type": "integer"
+											},
+											"imagesLeftOut": {
+												"type": "integer"
+											},
+											"account": {
+												"type": "string"
 											}
 										}
 									}
@@ -32584,6 +32898,9 @@
 										"issue": {
 											"type": "integer"
 										},
+										"key": {
+											"type": "string"
+										},
 										"files": {
 											"type": "array",
 											"items": {
@@ -32837,6 +33154,12 @@
 							"itemChanged": {
 								"type": "string"
 							},
+							"itemEnded": {
+								"type": "string"
+							},
+							"itemKept": {
+								"type": "boolean"
+							},
 							"base": {
 								"type": "object",
 								"required": [
@@ -32968,6 +33291,10 @@
 											{
 												"type": "string",
 												"const": "trial"
+											},
+											{
+												"type": "string",
+												"const": "item_ended"
 											}
 										]
 									},
@@ -33111,6 +33438,10 @@
 									{
 										"type": "string",
 										"const": "playbook"
+									},
+									{
+										"type": "string",
+										"const": "linear"
 									}
 								]
 							},
@@ -33377,6 +33708,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -33646,6 +33980,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -33787,6 +34241,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -33839,6 +34296,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -34021,6 +34481,130 @@
 									"type": "string"
 								}
 							}
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"linear": {
+					"anyOf": [
+						{
+							"type": "object",
+							"required": [
+								"team"
+							],
+							"properties": {
+								"account": {
+									"type": "string"
+								},
+								"team": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"label": {
+									"type": "string"
+								},
+								"state": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"assignee": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"maxEstimate": {
+									"type": "number"
+								},
+								"move": {
+									"type": "object",
+									"properties": {
+										"started": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"review": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"done": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										}
+									}
+								},
+								"comment": {
+									"type": "boolean",
+									"const": true
+								}
+							},
+							"title": "FactoryLinear"
 						},
 						{
 							"type": "null"
@@ -34281,6 +34865,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -34550,6 +35137,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -34691,6 +35398,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -34743,6 +35453,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -34841,6 +35554,123 @@
 				},
 				"sample": {
 					"type": "string"
+				},
+				"linear": {
+					"type": "object",
+					"required": [
+						"team"
+					],
+					"properties": {
+						"account": {
+							"type": "string"
+						},
+						"team": {
+							"type": "object",
+							"required": [
+								"id",
+								"name"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"label": {
+							"type": "string"
+						},
+						"state": {
+							"type": "object",
+							"required": [
+								"id",
+								"name"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"assignee": {
+							"type": "object",
+							"required": [
+								"id",
+								"name"
+							],
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							}
+						},
+						"maxEstimate": {
+							"type": "number"
+						},
+						"move": {
+							"type": "object",
+							"properties": {
+								"started": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"review": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								},
+								"done": {
+									"type": "object",
+									"required": [
+										"id",
+										"name"
+									],
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"name": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
+						"comment": {
+							"type": "boolean",
+							"const": true
+						}
+					},
+					"title": "FactoryLinear"
 				}
 			}
 		},
@@ -34867,6 +35697,18 @@
 							"updatedAt"
 						],
 						"properties": {
+							"tracker": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "linear"
+									}
+								],
+								"title": "FactoryTracker"
+							},
+							"key": {
+								"type": "string"
+							},
 							"number": {
 								"type": "integer"
 							},
@@ -34957,6 +35799,12 @@
 					"type": "array",
 					"items": {
 						"type": "integer"
+					}
+				},
+				"refs": {
+					"type": "array",
+					"items": {
+						"type": "string"
 					}
 				},
 				"trial": {
@@ -35202,6 +36050,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -35471,6 +36322,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -35612,6 +36583,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -35664,6 +36638,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -35758,6 +36735,18 @@
 							"number": {
 								"type": "integer"
 							},
+							"tracker": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "linear"
+									}
+								],
+								"title": "FactoryTracker"
+							},
+							"key": {
+								"type": "string"
+							},
 							"why": {
 								"type": "string"
 							}
@@ -35829,6 +36818,10 @@
 										{
 											"type": "string",
 											"const": "github"
+										},
+										{
+											"type": "string",
+											"const": "linear"
 										}
 									]
 								},
@@ -35895,6 +36888,27 @@
 										},
 										"commentsLeftOut": {
 											"type": "integer"
+										},
+										"tracker": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "linear"
+												}
+											],
+											"title": "FactoryTracker"
+										},
+										"key": {
+											"type": "string"
+										},
+										"priority": {
+											"type": "integer"
+										},
+										"imagesLeftOut": {
+											"type": "integer"
+										},
+										"account": {
+											"type": "string"
 										}
 									}
 								}
@@ -36462,6 +37476,9 @@
 									"issue": {
 										"type": "integer"
 									},
+									"key": {
+										"type": "string"
+									},
 									"files": {
 										"type": "array",
 										"items": {
@@ -36715,6 +37732,12 @@
 						"itemChanged": {
 							"type": "string"
 						},
+						"itemEnded": {
+							"type": "string"
+						},
+						"itemKept": {
+							"type": "boolean"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -36846,6 +37869,10 @@
 										{
 											"type": "string",
 											"const": "trial"
+										},
+										{
+											"type": "string",
+											"const": "item_ended"
 										}
 									]
 								},
@@ -37020,6 +38047,10 @@
 											},
 											{
 												"type": "string",
+												"const": "linear"
+											},
+											{
+												"type": "string",
 												"const": "sandbox"
 											},
 											{
@@ -37092,6 +38123,9 @@
 				},
 				"issue": {
 					"type": "integer"
+				},
+				"ref": {
+					"type": "string"
 				},
 				"text": {
 					"type": "string"
@@ -37169,6 +38203,10 @@
 										{
 											"type": "string",
 											"const": "github"
+										},
+										{
+											"type": "string",
+											"const": "linear"
 										}
 									]
 								},
@@ -37235,6 +38273,27 @@
 										},
 										"commentsLeftOut": {
 											"type": "integer"
+										},
+										"tracker": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "linear"
+												}
+											],
+											"title": "FactoryTracker"
+										},
+										"key": {
+											"type": "string"
+										},
+										"priority": {
+											"type": "integer"
+										},
+										"imagesLeftOut": {
+											"type": "integer"
+										},
+										"account": {
+											"type": "string"
 										}
 									}
 								}
@@ -37802,6 +38861,9 @@
 									"issue": {
 										"type": "integer"
 									},
+									"key": {
+										"type": "string"
+									},
 									"files": {
 										"type": "array",
 										"items": {
@@ -38055,6 +39117,12 @@
 						"itemChanged": {
 							"type": "string"
 						},
+						"itemEnded": {
+							"type": "string"
+						},
+						"itemKept": {
+							"type": "boolean"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -38186,6 +39254,10 @@
 										{
 											"type": "string",
 											"const": "trial"
+										},
+										{
+											"type": "string",
+											"const": "item_ended"
 										}
 									]
 								},
@@ -39076,6 +40148,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -39345,6 +40420,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -39486,6 +40681,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -39538,6 +40736,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -39873,6 +41074,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -40142,6 +41346,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -40283,6 +41607,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -40335,6 +41662,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -40667,6 +41997,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -40936,6 +42269,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -41077,6 +42530,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -41129,6 +42585,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -41461,6 +42920,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -41730,6 +43192,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -41871,6 +43453,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -41923,6 +43508,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -42085,6 +43673,10 @@
 								{
 									"type": "string",
 									"const": "github"
+								},
+								{
+									"type": "string",
+									"const": "linear"
 								}
 							]
 						},
@@ -42151,6 +43743,27 @@
 								},
 								"commentsLeftOut": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										}
+									],
+									"title": "FactoryTracker"
+								},
+								"key": {
+									"type": "string"
+								},
+								"priority": {
+									"type": "integer"
+								},
+								"imagesLeftOut": {
+									"type": "integer"
+								},
+								"account": {
+									"type": "string"
 								}
 							}
 						}
@@ -42185,6 +43798,15 @@
 						"entries"
 					],
 					"properties": {
+						"tracker": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linear"
+								}
+							],
+							"title": "FactoryTracker"
+						},
 						"label": {
 							"type": "string"
 						},
@@ -42199,6 +43821,9 @@
 						},
 						"error": {
 							"type": "string"
+						},
+						"signIn": {
+							"type": "boolean"
 						},
 						"entries": {
 							"type": "array",
@@ -42215,6 +43840,18 @@
 									"updatedAt"
 								],
 								"properties": {
+									"tracker": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "linear"
+											}
+										],
+										"title": "FactoryTracker"
+									},
+									"key": {
+										"type": "string"
+									},
 									"number": {
 										"type": "integer"
 									},
@@ -42275,14 +43912,250 @@
 						}
 					},
 					"title": "FactoryIntake"
+				},
+				"trackers": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"label",
+							"since",
+							"primed",
+							"entries"
+						],
+						"properties": {
+							"tracker": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "linear"
+									}
+								],
+								"title": "FactoryTracker"
+							},
+							"label": {
+								"type": "string"
+							},
+							"since": {
+								"type": "string"
+							},
+							"primed": {
+								"type": "boolean"
+							},
+							"lookedAt": {
+								"type": "string"
+							},
+							"error": {
+								"type": "string"
+							},
+							"signIn": {
+								"type": "boolean"
+							},
+							"entries": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"number",
+										"title",
+										"url",
+										"author",
+										"trusted",
+										"state",
+										"seenAt",
+										"updatedAt"
+									],
+									"properties": {
+										"tracker": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "linear"
+												}
+											],
+											"title": "FactoryTracker"
+										},
+										"key": {
+											"type": "string"
+										},
+										"number": {
+											"type": "integer"
+										},
+										"title": {
+											"type": "string"
+										},
+										"url": {
+											"type": "string"
+										},
+										"author": {
+											"type": "string"
+										},
+										"trusted": {
+											"type": "boolean"
+										},
+										"state": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "backlog"
+												},
+												{
+													"type": "string",
+													"const": "skipped"
+												},
+												{
+													"type": "string",
+													"const": "taken"
+												},
+												{
+													"type": "string",
+													"const": "declined"
+												},
+												{
+													"type": "string",
+													"const": "asked"
+												}
+											]
+										},
+										"why": {
+											"type": "string"
+										},
+										"job": {
+											"type": "string"
+										},
+										"closed": {
+											"type": "boolean"
+										},
+										"seenAt": {
+											"type": "string"
+										},
+										"updatedAt": {
+											"type": "string"
+										}
+									},
+									"title": "FactoryIntakeEntry"
+								}
+							}
+						},
+						"title": "FactoryIntake"
+					}
+				},
+				"unwritten": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.tracker.params": {
+			"type": "object",
+			"required": [
+				"tracker"
+			],
+			"properties": {
+				"tracker": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "linear"
+						}
+					],
+					"title": "FactoryTracker"
+				},
+				"team": {
+					"type": "string"
+				},
+				"account": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.tracker.result": {
+			"type": "object",
+			"required": [
+				"workspace",
+				"canWrite",
+				"teams",
+				"states",
+				"labels",
+				"people"
+			],
+			"properties": {
+				"workspace": {
+					"type": "string"
+				},
+				"canWrite": {
+					"type": "boolean"
+				},
+				"teams": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						}
+					}
+				},
+				"states": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name",
+							"type"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"type": {
+								"type": "string",
+								"description": "Linear's own: backlog, unstarted, started, completed, canceled"
+							}
+						}
+					}
+				},
+				"labels": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"people": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"name"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						}
+					}
 				}
 			}
 		},
 		"factories.intake.pick.params": {
 			"type": "object",
 			"required": [
-				"factory",
-				"number"
+				"factory"
 			],
 			"properties": {
 				"factory": {
@@ -42290,6 +44163,9 @@
 				},
 				"number": {
 					"type": "integer"
+				},
+				"ref": {
+					"type": "string"
 				}
 			}
 		},
@@ -42312,6 +44188,18 @@
 						"updatedAt"
 					],
 					"properties": {
+						"tracker": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "linear"
+								}
+							],
+							"title": "FactoryTracker"
+						},
+						"key": {
+							"type": "string"
+						},
 						"number": {
 							"type": "integer"
 						},
@@ -42497,6 +44385,10 @@
 											{
 												"type": "string",
 												"const": "github"
+											},
+											{
+												"type": "string",
+												"const": "linear"
 											}
 										]
 									},
@@ -42563,6 +44455,27 @@
 											},
 											"commentsLeftOut": {
 												"type": "integer"
+											},
+											"tracker": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "linear"
+													}
+												],
+												"title": "FactoryTracker"
+											},
+											"key": {
+												"type": "string"
+											},
+											"priority": {
+												"type": "integer"
+											},
+											"imagesLeftOut": {
+												"type": "integer"
+											},
+											"account": {
+												"type": "string"
 											}
 										}
 									}
@@ -43130,6 +45043,9 @@
 										"issue": {
 											"type": "integer"
 										},
+										"key": {
+											"type": "string"
+										},
 										"files": {
 											"type": "array",
 											"items": {
@@ -43383,6 +45299,12 @@
 							"itemChanged": {
 								"type": "string"
 							},
+							"itemEnded": {
+								"type": "string"
+							},
+							"itemKept": {
+								"type": "boolean"
+							},
 							"base": {
 								"type": "object",
 								"required": [
@@ -43514,6 +45436,10 @@
 											{
 												"type": "string",
 												"const": "trial"
+											},
+											{
+												"type": "string",
+												"const": "item_ended"
 											}
 										]
 									},
@@ -43711,6 +45637,10 @@
 										{
 											"type": "string",
 											"const": "github"
+										},
+										{
+											"type": "string",
+											"const": "linear"
 										}
 									]
 								},
@@ -43777,6 +45707,27 @@
 										},
 										"commentsLeftOut": {
 											"type": "integer"
+										},
+										"tracker": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "linear"
+												}
+											],
+											"title": "FactoryTracker"
+										},
+										"key": {
+											"type": "string"
+										},
+										"priority": {
+											"type": "integer"
+										},
+										"imagesLeftOut": {
+											"type": "integer"
+										},
+										"account": {
+											"type": "string"
 										}
 									}
 								}
@@ -44344,6 +46295,9 @@
 									"issue": {
 										"type": "integer"
 									},
+									"key": {
+										"type": "string"
+									},
 									"files": {
 										"type": "array",
 										"items": {
@@ -44597,6 +46551,12 @@
 						"itemChanged": {
 							"type": "string"
 						},
+						"itemEnded": {
+							"type": "string"
+						},
+						"itemKept": {
+							"type": "boolean"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -44728,6 +46688,10 @@
 										{
 											"type": "string",
 											"const": "trial"
+										},
+										{
+											"type": "string",
+											"const": "item_ended"
 										}
 									]
 								},
@@ -44927,6 +46891,10 @@
 										{
 											"type": "string",
 											"const": "github"
+										},
+										{
+											"type": "string",
+											"const": "linear"
 										}
 									]
 								},
@@ -44993,6 +46961,27 @@
 										},
 										"commentsLeftOut": {
 											"type": "integer"
+										},
+										"tracker": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "linear"
+												}
+											],
+											"title": "FactoryTracker"
+										},
+										"key": {
+											"type": "string"
+										},
+										"priority": {
+											"type": "integer"
+										},
+										"imagesLeftOut": {
+											"type": "integer"
+										},
+										"account": {
+											"type": "string"
 										}
 									}
 								}
@@ -45560,6 +47549,9 @@
 									"issue": {
 										"type": "integer"
 									},
+									"key": {
+										"type": "string"
+									},
 									"files": {
 										"type": "array",
 										"items": {
@@ -45813,6 +47805,12 @@
 						"itemChanged": {
 							"type": "string"
 						},
+						"itemEnded": {
+							"type": "string"
+						},
+						"itemKept": {
+							"type": "boolean"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -45944,6 +47942,10 @@
 										{
 											"type": "string",
 											"const": "trial"
+										},
+										{
+											"type": "string",
+											"const": "item_ended"
 										}
 									]
 								},
@@ -46154,6 +48156,10 @@
 										{
 											"type": "string",
 											"const": "github"
+										},
+										{
+											"type": "string",
+											"const": "linear"
 										}
 									]
 								},
@@ -46220,6 +48226,27 @@
 										},
 										"commentsLeftOut": {
 											"type": "integer"
+										},
+										"tracker": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "linear"
+												}
+											],
+											"title": "FactoryTracker"
+										},
+										"key": {
+											"type": "string"
+										},
+										"priority": {
+											"type": "integer"
+										},
+										"imagesLeftOut": {
+											"type": "integer"
+										},
+										"account": {
+											"type": "string"
 										}
 									}
 								}
@@ -46787,6 +48814,9 @@
 									"issue": {
 										"type": "integer"
 									},
+									"key": {
+										"type": "string"
+									},
 									"files": {
 										"type": "array",
 										"items": {
@@ -47040,6 +49070,12 @@
 						"itemChanged": {
 							"type": "string"
 						},
+						"itemEnded": {
+							"type": "string"
+						},
+						"itemKept": {
+							"type": "boolean"
+						},
 						"base": {
 							"type": "object",
 							"required": [
@@ -47171,6 +49207,10 @@
 										{
 											"type": "string",
 											"const": "trial"
+										},
+										{
+											"type": "string",
+											"const": "item_ended"
 										}
 									]
 								},
@@ -47533,6 +49573,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -47802,6 +49845,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -47943,6 +50106,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -47995,6 +50161,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -48354,6 +50523,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -48623,6 +50795,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -48764,6 +51056,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -48816,6 +51111,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -49024,6 +51322,10 @@
 								{
 									"type": "string",
 									"const": "github"
+								},
+								{
+									"type": "string",
+									"const": "linear"
 								}
 							]
 						},
@@ -49090,6 +51392,27 @@
 								},
 								"commentsLeftOut": {
 									"type": "integer"
+								},
+								"tracker": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "linear"
+										}
+									],
+									"title": "FactoryTracker"
+								},
+								"key": {
+									"type": "string"
+								},
+								"priority": {
+									"type": "integer"
+								},
+								"imagesLeftOut": {
+									"type": "integer"
+								},
+								"account": {
+									"type": "string"
 								}
 							}
 						}
@@ -49201,6 +51524,10 @@
 											{
 												"type": "string",
 												"const": "project"
+											},
+											{
+												"type": "string",
+												"const": "linear"
 											}
 										]
 									},
@@ -49607,6 +51934,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -49876,6 +52206,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -50017,6 +52467,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -50069,6 +52522,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -50401,6 +52857,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -50670,6 +53129,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -50811,6 +53390,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -50863,6 +53445,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [
@@ -51195,6 +53780,9 @@
 											},
 											"issue": {
 												"type": "integer"
+											},
+											"key": {
+												"type": "string"
 											}
 										}
 									}
@@ -51464,6 +54052,126 @@
 											"type": "string"
 										}
 									}
+								},
+								"linear": {
+									"type": "object",
+									"required": [
+										"team",
+										"since"
+									],
+									"properties": {
+										"account": {
+											"type": "string"
+										},
+										"team": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"label": {
+											"type": "string"
+										},
+										"state": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"assignee": {
+											"type": "object",
+											"required": [
+												"id",
+												"name"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"name": {
+													"type": "string"
+												}
+											}
+										},
+										"maxEstimate": {
+											"type": "number"
+										},
+										"move": {
+											"type": "object",
+											"properties": {
+												"started": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"review": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												},
+												"done": {
+													"type": "object",
+													"required": [
+														"id",
+														"name"
+													],
+													"properties": {
+														"id": {
+															"type": "string"
+														},
+														"name": {
+															"type": "string"
+														}
+													}
+												}
+											}
+										},
+										"comment": {
+											"type": "boolean",
+											"const": true
+										},
+										"since": {
+											"type": "string"
+										}
+									}
 								}
 							}
 						},
@@ -51605,6 +54313,9 @@
 								"issue": {
 									"type": "integer"
 								},
+								"key": {
+									"type": "string"
+								},
 								"what": {
 									"anyOf": [
 										{
@@ -51657,6 +54368,9 @@
 								},
 								"issue": {
 									"type": "integer"
+								},
+								"key": {
+									"type": "string"
 								},
 								"status": {
 									"anyOf": [

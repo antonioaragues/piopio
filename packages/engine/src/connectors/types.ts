@@ -122,7 +122,7 @@ export type ToolImage = { data: string; mimeType: string };
 export type Elicit = (question: { app: string; message: string; choices: { value: string; label: string }[] }) => Promise<string | undefined>;
 
 /** Calls one of the account's MCP tools; resolves to the text the model reads. `ask`: who answers the server's questions. */
-export type McpCall = (tool: string, args: Record<string, unknown>, ask?: Elicit) => Promise<{ text: string; isError: boolean; images?: ToolImage[] }>;
+export type McpCall = (tool: string, args: Record<string, unknown>, ask?: Elicit) => Promise<{ text: string; /** All of it, when `text` was cut to what a model takes: for code that reads the answer. */ whole?: string; isError: boolean; images?: ToolImage[] }>;
 
 /**
  * An app whose tools come from its own MCP server (docs/spec/12 §4): Piopio signs in through the server's OAuth

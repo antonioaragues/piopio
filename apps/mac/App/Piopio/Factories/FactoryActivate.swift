@@ -1,18 +1,39 @@
 import PiopioKit
 import SwiftUI
 
-/// What matches a factory's GitHub source now (docs/spec/56 SF20): each issue with what would happen to it and why, from
+/// Which source Preview matches looks at: a label or Linear's settings as you type them, or all a factory has.
+struct FactoryMatchSource: Hashable {
+    var label: String?
+    var linear: FactoryLinear?
+    /// After "issues": "labeled factory", "in Linear: Engineering, labeled factory".
+    let words: String
+    let place: String
+
+    static func label(_ l: String) -> Self { .init(label: l, words: "labeled \(l)", place: "GitHub") }
+    static func linear(_ s: FactoryLinear) -> Self { .init(linear: s, words: "in Linear: \(s.filter)", place: "Linear") }
+
+    static func of(_ f: Factory) -> Self? {
+        let linear = f.sources?.linear.map(FactoryLinear.init)
+        guard let label = f.sources?.github?.label else { return linear.map { .init(words: "in Linear: \($0.filter)", place: "Linear") } }
+        guard let linear else { return .label(label) }
+        return .init(words: "labeled \(label), and in Linear: \(linear.filter)", place: "GitHub or Linear")
+    }
+
+    var none: String { label.map { "No open issue has the label \($0)." } ?? "No open issue matches." }
+}
+
+/// What matches a factory's sources now (docs/spec/56 SF20): each issue with what would happen to it and why, from
 /// metadata alone. Free: no model reads anything and nothing is kept. Preview Matches shows it; Activate lets you
 /// select from it.
 struct FactoryMatchesList: View {
     let engine: EngineController
     let factory: String
-    let label: String
+    let source: FactoryMatchSource
     /// Nil: only to look at. Else, what you selected to start now (SF19).
-    var selected: Binding<Set<Int>>?
+    var selected: Binding<Set<String>>?
     /// Only one can be selected: the one to try (SF21).
     var single = false
-    /// Whether GitHub was read: Activate waits for it.
+    /// Whether they were read: Activate waits for it.
     @Binding var preview: FactoriesPreviewResult?
     @State private var reading = false
     @State private var failed: String?
@@ -34,16 +55,16 @@ struct FactoryMatchesList: View {
                 }
             }
             if let error = preview?.error ?? failed {
-                Text("GitHub couldn't be read, so this isn't what's there now. \(error)")
+                Text("\(source.place) couldn't be read, so this isn't what's there now. \(error)")
                     .font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
             } else if preview != nil && matches.isEmpty {
-                if single { Text("No open issue has the label \(label). Paste one to try it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2) } else { empty }
+                if single { Text("\(source.none) Paste one to try it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2) } else { empty }
             } else if !matches.isEmpty {
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(matches, id: \.number) { m in
+                        ForEach(matches, id: \.ref) { m in
                             row(m)
-                            if m.number != matches.last?.number { Divider().padding(.leading, 14) }
+                            if m.ref != matches.last?.ref { Divider().padding(.leading, 14) }
                         }
                     }
                 }
@@ -51,11 +72,11 @@ struct FactoryMatchesList: View {
                 .settingsRows()
             }
         }
-        .task(id: label) { await look() }
+        .task(id: source) { await look() }
     }
 
     private var head: String {
-        guard let p = preview, p.error == nil, failed == nil else { return reading ? "Reading GitHub…" : "Open issues labeled \(label)" }
+        guard let p = preview, p.error == nil, failed == nil else { return reading ? "Reading \(source.place)…" : "Open issues \(source.words)" }
         let n = matches.count
         let count = { (s: FactoryMatch.Status) in matches.filter { $0.status == s }.count }
         let accept = count(.needsAcceptance)
@@ -67,23 +88,23 @@ struct FactoryMatchesList: View {
         HStack(spacing: 10) {
             if let selected {
                 if single {
-                    let on = selected.wrappedValue.contains(m.number)
-                    Button { selected.wrappedValue = [m.number] } label: {
+                    let on = selected.wrappedValue.contains(m.ref)
+                    Button { selected.wrappedValue = [m.ref] } label: {
                         Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(on ? Color.accentColor : Color.dsFg3)
                     }
                     .buttonStyle(.plain).disabled(m.status == .skipped).opacity(m.status == .skipped ? 0.4 : 1)
-                    .accessibilityLabel("Try #\(m.number) \(m.title)").accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityLabel("Try \(m.name) \(m.title)").accessibilityAddTraits(on ? .isSelected : [])
                 } else {
-                    Toggle("", isOn: Binding { selected.wrappedValue.contains(m.number) } set: { on in
-                        if on { selected.wrappedValue.insert(m.number) } else { selected.wrappedValue.remove(m.number) }
+                    Toggle("", isOn: Binding { selected.wrappedValue.contains(m.ref) } set: { on in
+                        if on { selected.wrappedValue.insert(m.ref) } else { selected.wrappedValue.remove(m.ref) }
                     })
                     .toggleStyle(.checkbox).labelsHidden().disabled(m.status == .skipped)
-                    .accessibilityLabel("Start #\(m.number) \(m.title)")
+                    .accessibilityLabel("Start \(m.name) \(m.title)")
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text("#\(m.number)").font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dsFg3)
+                    Text(m.name).font(.system(size: 12)).monospacedDigit().foregroundStyle(Color.dsFg3)
                     Text(m.title).font(.system(size: 13)).foregroundStyle(m.status == .skipped ? Color.dsFg2 : Color.dsFg).lineLimit(1)
                 }
                 Text(why(m)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
@@ -91,7 +112,7 @@ struct FactoryMatchesList: View {
             Spacer(minLength: 8)
             Text(word(m)).font(.system(size: 12)).foregroundStyle(m.status == .needsAcceptance ? Color.dsWarn : m.status == .eligible ? Color.dsGreen : Color.dsFg3).fixedSize()
             if let url = FactoryWords.link(m.url) {
-                Link(destination: url) { Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(Color.dsFg3) }.help("Open on GitHub")
+                Link(destination: url) { Image(systemName: "arrow.up.right").font(.system(size: 10)).foregroundStyle(Color.dsFg3) }.help(FactoryIssues.open(m.tracker))
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 7)
@@ -117,7 +138,7 @@ struct FactoryMatchesList: View {
     /// Nothing matches: a pasted issue shows what would happen to one.
     private var empty: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("No open issue has the label \(label). Paste one to see what would happen to it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            Text("\(source.none) Paste one to see what would happen to it.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             TextEditor(text: $sample).font(.system(size: 12)).scrollContentBackground(.hidden).padding(6)
                 .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).frame(height: 84)
                 .accessibilityLabel("An issue: its title on the first line, then its text")
@@ -133,16 +154,16 @@ struct FactoryMatchesList: View {
     }
 
     private func look() async {
-        guard !label.isEmpty else { return }
+        if source.label == "" { return }
         reading = true
         defer { reading = false }
         do {
-            let p = try await engine.previewFactory(factory, label: label)
+            let p = try await engine.previewFactory(factory, label: source.label, linear: source.linear)
             guard !Task.isCancelled else { return }
             preview = p
             failed = nil
             // What was selected and no longer can start isn't selected any more.
-            if let selected { selected.wrappedValue.formIntersection(p.matches.filter { $0.status != .skipped }.map(\.number)) }
+            if let selected { selected.wrappedValue.formIntersection(p.matches.filter { $0.status != .skipped }.map(\.ref)) }
         } catch {
             guard !Task.isCancelled else { return }
             preview = nil
@@ -164,16 +185,16 @@ struct FactoryMatchesList: View {
 struct FactoryPreviewSheet: View {
     let engine: EngineController
     let factory: Factory
-    let label: String
+    let source: FactoryMatchSource
     let done: () -> Void
     @State private var preview: FactoriesPreviewResult?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What would match").font(.system(size: 15, weight: .semibold))
-            Text("What would happen to each open issue labeled \(label). Free: no model reads them, and nothing starts from here.")
+            Text("What would happen to each open issue \(source.words). Free: no model reads them, and nothing starts from here.")
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-            FactoryMatchesList(engine: engine, factory: factory.id, label: label, preview: $preview)
+            FactoryMatchesList(engine: engine, factory: factory.id, source: source, preview: $preview)
             HStack {
                 Spacer()
                 Button("Done", action: done).buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
@@ -196,13 +217,13 @@ struct FactoryActivateSheet: View {
     /// What changed since the trial; nil until it's known.
     @State private var changed: [String]?
     @State private var preview: FactoriesPreviewResult?
-    @State private var selected: Set<Int> = []
+    @State private var selected: Set<String> = []
     @State private var working = false
     @State private var error: String?
 
-    private var label: String? { factory.sources?.github?.label }
-    /// With a GitHub source, only what GitHub said now can be turned on.
-    private var ready: Bool { label == nil || (preview != nil && preview?.error == nil) }
+    private var source: FactoryMatchSource? { .of(factory) }
+    /// With a source, only what it said now can be turned on.
+    private var ready: Bool { source == nil || (preview != nil && preview?.error == nil) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -210,8 +231,9 @@ struct FactoryActivateSheet: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
                 fact("Playbook", factory.playbook.stations.map(\.name).joined(separator: " · "))
                 fact("May", "Edit files and run commands in a worktree per job, push its own branch, and open draft pull requests in \(factory.projectName)")
+                if let writes = factory.sources?.linear.flatMap({ FactoryLinear($0).writes }) { fact("In Linear", writes.prefix(1).uppercased() + writes.dropFirst()) }
                 fact("Asks you", "To approve each brief, and to merge")
-                fact("Takes", label.map { "Your queue, and issues labeled \($0) from now on" } ?? "What you put in its queue")
+                fact("Takes", source.map { "Your queue, and issues \($0.words) from now on" } ?? "What you put in its queue")
                 fact("Spends", "At most \(FactoryWords.usd(factory.limits.perJobUsd)) a job and \(FactoryWords.usd(factory.limits.perDayUsd)) a day, \(factory.limits.atOnce == 1 ? "one job at a time" : "two jobs at once")")
                 fact("Runs on", FactoryWords.place(factory))
             }
@@ -221,13 +243,13 @@ struct FactoryActivateSheet: View {
                     Text("The trial of \(FactoryWords.name(t)) isn't done. It goes on as a trial, and publishes nothing.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if let label {
+            if let source {
                 Divider()
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Issues that match already").font(.system(size: 13, weight: .semibold))
                     Text("They don't start by themselves. Select the ones to start now.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
-                FactoryMatchesList(engine: engine, factory: factory.id, label: label, selected: $selected, preview: $preview)
+                FactoryMatchesList(engine: engine, factory: factory.id, source: source, selected: $selected, preview: $preview)
                 Text(cost).font(.system(size: 12)).foregroundStyle(started.isEmpty ? Color.dsFg3 : Color.dsFg)
             }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
@@ -247,14 +269,14 @@ struct FactoryActivateSheet: View {
     }
 
     /// The issues that start, besides the trial's own, which goes on where its trial left it.
-    private var started: Set<Int> { trial ? selected.subtracting(factory.trial?.issue.map { [$0] } ?? []) : selected }
+    private var started: Set<String> { trial ? selected.subtracting(factory.trial?.ref.map { [$0] } ?? []) : selected }
 
     private func shipTrial(_ t: FactoryTrial) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Toggle("", isOn: $trial).toggleStyle(.checkbox).labelsHidden().accessibilityLabel("Ship what the trial made")
             VStack(alignment: .leading, spacing: 3) {
                 Text("Ship what the trial made").font(.system(size: 13, weight: .semibold))
-                Text("\(t.issue.map { "#\($0) " } ?? "")\(t.title)").font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Text("\(t.name.map { "\($0) " } ?? "")\(t.title)").font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Text(whatNext).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -284,7 +306,7 @@ struct FactoryActivateSheet: View {
         working = true
         error = nil
         Task {
-            do { done(try await engine.activateFactory(factory.id, issues: started.sorted(), trial: trial)) } catch {
+            do { done(try await engine.activateFactory(factory.id, issues: started, trial: trial)) } catch {
                 self.error = error.localizedDescription
                 working = false
             }
