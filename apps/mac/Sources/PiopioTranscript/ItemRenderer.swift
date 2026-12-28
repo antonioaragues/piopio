@@ -1141,7 +1141,7 @@ nonisolated struct ItemRenderer: Sendable {
             let text = (m.string as NSString).substring(with: range)
             // "src/app.ts:42" (or ":42:5"): the file, opened at that line.
             let (name, line) = Self.splitLine(text)
-            let full = Self.absolute(name, root: root)
+            let full = Self.absolute(name, root: root) ?? inAThread(name)
             var attrs: [NSAttributedString.Key: Any] = [.font: chipFont, .foregroundColor: DS.fg, .piopioPill: PillStyle.code.rawValue]
             if let full {
                 attrs[.toolTip] = line.map { "\(full), line \($0)" } ?? full
@@ -1172,6 +1172,13 @@ nonisolated struct ItemRenderer: Sendable {
         guard parts.count >= 2, parts.count <= 3, !parts[0].isEmpty, parts.dropFirst().allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
               let line = Int(parts[1]), line > 0 else { return (text, nil) }
         return (String(parts[0]), line)
+    }
+
+    /// A file only a coordinator's thread has so far (it made it): a link too, to that change (docs/spec/61 §4.2).
+    private func inAThread(_ text: String) -> String? {
+        guard coordinator, let root, !root.isEmpty else { return nil }
+        let path = text.hasPrefix("./") ? String(text.dropFirst(2)) : text
+        return sides.contains { $0.paths.contains(path) } ? root + "/" + path : nil
     }
 
     /// A code span that names something in the project: its absolute path (it may already be relative).

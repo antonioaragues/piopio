@@ -45,6 +45,11 @@ public struct CoordinatorThreads: Sendable {
 
     public subscript(_ group: ThreadGroup) -> [SessionSummary] { groups[group] ?? [] }
 
+    /// The threads with a change to this file (its path in the project) that nobody merged or discarded, oldest first.
+    public func changing(_ path: String) -> [SessionSummary] {
+        groups.values.joined().filter { $0.worktree != nil && $0.worktree?.finished == nil && $0.side?.paths?.contains(path) == true }.sorted { $0.createdAt < $1.createdAt }
+    }
+
     /// How many wait for your answer, proposals included.
     public var waiting: Int { self[.needsYou].count + proposals.count }
     public var isWorking: Bool { self[.working].contains { $0.side?.state == .working } }

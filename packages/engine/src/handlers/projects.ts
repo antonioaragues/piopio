@@ -61,7 +61,7 @@ export function projectsHandlers(engine: Engine): Handlers<"projects"> {
 		"projects.coordinator.add": async (params, _call) => {
 			const p = params as Params<"projects.coordinator.add">;
 			const project = engine.projects.get(p.project);
-			return { ref: await engine.sessions.coordinators.add({ id: project.id, path: project.path }, p.model) } satisfies Result<"projects.coordinator.add">;
+			return { ref: await engine.sessions.coordinators.add({ id: project.id, path: project.path }, p.model, p.askFirst) } satisfies Result<"projects.coordinator.add">;
 		},
 		"projects.coordinator.configure": async (params, _call) => {
 			const p = params as Params<"projects.coordinator.configure">;

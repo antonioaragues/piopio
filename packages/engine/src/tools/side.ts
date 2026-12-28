@@ -55,6 +55,8 @@ export interface CoordinatorBridge {
 	requests(): readonly CoordinatorRequest[];
 	add(words: string): Promise<CoordinatorRequest>;
 	update(id: string, change: { state?: CoordinatorRequest["state"]; decision?: string }): Promise<CoordinatorRequest>;
+	/** A finished thread's work, checked: Threads says so, and how, until the thread goes on. */
+	checked(id: string, how: string): Promise<string>;
 	/** Starts a thread for an open request, or leaves a card for it when you want to be asked first. */
 	start(input: { title: string; brief: string; request: string; workOn?: "worktree" | "here" }, callId: string): Promise<{ started: SideLine } | { asked: true }>;
 }
@@ -92,7 +94,7 @@ Side conversations now:\n${lines.map((l) => `- ${l.id}: ${l.title} · ${l.state}
  * the user wrote while it works.
  */
 /** The tools for side conversations that exist: declared once this conversation has one (or a proposal). */
-export const MANAGE = ["side_send", "side_read", "side_stop", "side_dismiss"];
+export const MANAGE = ["side_send", "side_read", "side_stop", "side_dismiss", "side_checked"];
 
 export function sideExtension(bridge: SideBridge, options: { handoff?: boolean } = {}): ExtensionFactory {
 	const handoff = options.handoff ?? true;

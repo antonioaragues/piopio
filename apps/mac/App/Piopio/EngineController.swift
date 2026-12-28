@@ -734,9 +734,9 @@ final class EngineController {
     // MARK: Coordinators (docs/spec/61)
 
     /// Makes the project's coordinator, on the model new Build sessions use, and returns its conversation.
-    func addCoordinator(to project: ProjectInfo) async throws -> ContainerRef {
+    func addCoordinator(to project: ProjectInfo, askFirst: Bool) async throws -> ContainerRef {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
-        let ref = try await client.call("projects.coordinator.add", ProjectsCoordinatorAddParams(project: project.id, model: model(for: .build)), as: ProjectsCoordinatorAddResult.self).ref
+        let ref = try await client.call("projects.coordinator.add", ProjectsCoordinatorAddParams(project: project.id, model: model(for: .build), askFirst: askFirst), as: ProjectsCoordinatorAddResult.self).ref
         try? await refreshCatalog()
         return ref
     }

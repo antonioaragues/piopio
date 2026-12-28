@@ -92,6 +92,11 @@ any works. Under it are your own conversations. The coordinator doesn't read, st
 - **Hiding it** is remembered for each coordinator. Another panel (Summary, Files, Browser) takes its place, and the
   Threads button brings it back.
 - **Review** shows the thread's changes where the conversation is; a comment on a line goes to the thread.
+- **A file the coordinator names** opens the change of the thread that has it, not merged yet: the project still has the old
+  file (2026-12-28). With several threads, a menu asks which, or the original. A file only a thread has is a link too.
+- **Each box says who it writes to:** "Message the coordinator…" and, in a thread, "Reply to this thread…".
+- **Ready to review says whether the coordinator checked it** ("Checked by the coordinator", with how in its tooltip, or
+  "Not checked yet"). It's the coordinator's word (`side_checked`), not a proof, and Merge doesn't wait for it.
 - **A thread that failed or stopped halfway** has Leave It beside Continue: it stops asking, and what it did stays.
 
 ### 4.3 Its words
@@ -102,7 +107,8 @@ The app's words are *Coordinator* and *Threads*. Outside a coordinator, side con
 
 - **The project's menu** (right click): **Add Coordinator…**, under New Conversation. It's gone once there is one. This is
   the one way to add it.
-- **The sheet it opens** says what changes and what doesn't, and asks nothing. Adding it opens its conversation with the
+- **The sheet it opens** draws it, one conversation that becomes threads with their marks, instead of explaining it (2026-12-28,
+  it was all text), and has one choice, off: ask before starting threads. Adding it opens its conversation with the
   composer ready.
 - **Its … menu** has its two options (CO15), under Coordinator. Turn into an Agent… isn't there; it stays in the File menu.
 - **The + on a project doesn't change:** it starts an ordinary conversation. A new project isn't asked about it.
@@ -231,6 +237,8 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
   committed or not. More than none and not merged is *Ready to review*. It's counted when a turn ends. When git can't say,
   it's unset, never none: the thread is in *Ready to review* with "Changes not counted", and it's counted again when the
   engine starts.
+- **`side.paths`**, with it: those files, at most 100, for the links. **`side.checked`**: how the coordinator says it checked
+  them. All three go when the thread works again, or its work is merged or discarded.
 - **`side.brief`**, on a queued one, without the note Piopio adds for the thread. What you write to a queued thread joins
   its brief, as with subagents, and doesn't start it.
 - **Merge takes everything you reviewed:** what the thread left uncommitted is committed on its branch first. Other

@@ -9,7 +9,8 @@ links between the screens, is [here](https://claude.ai/artifact/TTQaHU8Es9bgHHgR
 - `Thread.dc.html`: a thread open beside it, in the panel's place.
 - `Classic.dc.html`: a project without a coordinator, in the same sidebar.
 - `Menu.dc.html`: Add Coordinator… in the project's menu.
-- `AddCoordinator.dc.html`: the sheet it opens.
+- `AddCoordinator.dc.html`: the sheet it opens. Since 2026-12-28 the app draws one conversation that becomes three
+  threads in place of its text, with the switch to ask first under it.
 - `Options.dc.html`: the coordinator's own … menu: ask before starting threads, and removing it. There's nothing about it
   in the project's settings (the user's call, 2026-12-25).
 - `canvas.json`: how the screens are laid out.

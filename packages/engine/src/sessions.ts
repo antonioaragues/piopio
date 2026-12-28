@@ -103,7 +103,7 @@ import { TEMPORARY_TITLE, type CatalogEntry } from "./sessions/catalog-entry.js"
 import { PullRequests } from "./sessions/pull-requests.js";
 import { SessionUsage } from "./sessions/usage.js";
 import { LearnCards } from "./sessions/learn.js";
-import { Children, FOREIGN_WAIT_MS, THREAD_NOTE } from "./sessions/children.js";
+import { Children, FOREIGN_WAIT_MS, forgetCount, THREAD_NOTE } from "./sessions/children.js";
 import { Agents } from "./sessions/agents.js";
 import { CONTINUE_PREFIX, continuationNote, staysAfterStop, TurnMarks } from "./sessions/turn-marks.js";
 import { GIVE_UP_MS, NetworkWait } from "./sessions/network-wait.js";
@@ -1690,7 +1690,7 @@ export class Sessions {
 		if (runtime) await (await runtime.catch(() => undefined))?.close();
 		entry.worktree = { ...entry.worktree, finished: action === "merge" ? "merged" : "discarded" };
 		entry.cwd = entry.projectPath;
-		if (entry.side) delete entry.side.files;
+		if (entry.side) forgetCount(entry.side);
 		// A task's agent is in the project's folder now, where others write: it only reads there (HW5).
 		if (entry.taskWork) entry.approvalMode = "read_only";
 		entry.updatedAt = new Date().toISOString();

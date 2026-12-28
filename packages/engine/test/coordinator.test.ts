@@ -17,7 +17,7 @@ import { answerDecision, TestClient } from "./client.js";
 // their reports reach it, and what you read of its turns.
 
 type Ref = { kind: string; id: string };
-type Summary = { ref: Ref; title: string; cwd?: string; worktree?: { branch: string; finished?: string }; side?: { parent: { id: string }; how: string; state: string; from?: string; files?: number; brief?: string; line?: string }; sideProposals?: { id: string; title: string; why: string }[] };
+type Summary = { ref: Ref; title: string; cwd?: string; worktree?: { branch: string; finished?: string }; side?: { parent: { id: string }; how: string; state: string; from?: string; files?: number; paths?: string[]; checked?: string; brief?: string; line?: string }; sideProposals?: { id: string; title: string; why: string }[] };
 type Item = { kind: string; text?: string; tool?: string; status?: string; output?: string; callId?: string; parts?: { type: string; text: string }[] };
 type Entry = { sideWoke?: number; sidePending?: string[]; coordinator?: { paused?: true } };
 /** What the scripted model does on a turn that began with this text; undefined: the text's own `call:` lines. */
@@ -171,6 +171,10 @@ test("one coordinator per project, which the project says; removed, it and its t
 	expect(ctx.turns.at(-1)!.tools).toContain("side_offer");
 	expect(ctx.turns.at(-1)!.tools).not.toContain("tell_user");
 	expect((await ctx.add(id)).id).not.toBe(ref.id);
+	// Added asking first, from the sheet.
+	await ctx.client.call("projects.coordinator.remove", { project: id });
+	await ctx.client.call("projects.coordinator.add", { project: id, askFirst: true });
+	expect((await info())!.askFirst).toBe(true);
 }, 60_000);
 
 test("a thread starts for an open request, also on a report's turn; without one it's refused, and a report can't make a request", async () => {
@@ -481,8 +485,16 @@ test("a finished thread says how many files it changed; Merge brings in all of t
 	const threads = await until(() => ctx.threads(ref), (t) => t.length === 2 && t.every((x) => x.side!.state === "done"));
 	const writes = threads.find((t) => t.title === "Writes")!;
 	expect(writes.side!.files).toBe(3);
+	expect(writes.side!.paths!.toSorted()).toEqual(["README.md", "one.txt", "two.txt"]);
 	const reads = threads.find((t) => t.title === "Reads")!;
 	expect(reads.side!.files).toBe(0);
+	expect(reads.side!.paths).toBeUndefined();
+	// The coordinator says it checked it, and how; there's nothing to check in one that only read.
+	let said = await ctx.ask(ref, call("side_checked", { id: writes.ref.id, how: "Read the diff" }));
+	expect(last(said, "side_checked").status).toBe("done");
+	said = await ctx.ask(ref, `Both\n${call("side_checked", { id: reads.ref.id, how: "Read it" })}`);
+	expect(last(said, "side_checked")).toMatchObject({ status: "error", output: expect.stringContaining("no changes") });
+	expect((await ctx.threads(ref)).map((t) => t.side!.checked).filter(Boolean)).toEqual(["Read the diff"]);
 	// Git can't say (its base is gone): that isn't none.
 	const inside = ctx.engine.sessions.children["host"].get(reads.ref.id)!;
 	const base = inside.worktree!.base;
@@ -496,6 +508,8 @@ test("a finished thread says how many files it changed; Merge brings in all of t
 	execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qm", "mine"], { cwd: path });
 	await ctx.ask(writes.ref, "Anything else?");
 	await until(() => ctx.threads(ref), (t) => t.find((x) => x.title === "Writes")!.side!.files === 3);
+	// It worked again: what was checked isn't this.
+	expect((await ctx.threads(ref)).find((t) => t.title === "Writes")!.side!.checked).toBeUndefined();
 	const { subscriptionId } = (await ctx.client.call("sessions.subscribe", { ref: writes.ref })) as { subscriptionId: string };
 	await ctx.client.call("sessions.finish", { ref: writes.ref, action: "merge" });
 	// What was showing it goes on with it in the project folder: all it said, then what comes next.
@@ -510,6 +524,7 @@ test("a finished thread says how many files it changed; Merge brings in all of t
 	const merged = (await ctx.threads(ref)).find((t) => t.title === "Writes")!;
 	expect(merged).toMatchObject({ worktree: { finished: "merged" }, side: { state: "done" } });
 	expect(merged.side!.files).toBeUndefined();
+	expect(merged.side!.paths).toBeUndefined();
 }, 60_000);
 
 test("a thread that ended without its changes counted is counted when the engine starts", async () => {
@@ -524,6 +539,11 @@ test("a thread that ended without its changes counted is counted when the engine
 	ctx.engine.sessions.children["host"].save();
 	const next = await ctx.again(60_000);
 	await until(() => next.threads(ref), (t) => t[0]!.side!.files === 1);
+	// Counted before Piopio named the files (2026-12-28).
+	delete next.engine.sessions.children["host"].get(writes!.ref.id)!.side!.paths;
+	next.engine.sessions.children["host"].save();
+	const third = await next.again(60_000);
+	await until(() => third.threads(ref), (t) => t[0]!.side!.paths?.[0] === "one.txt");
 }, 60_000);
 
 test("a queued thread shows its brief and takes what you add; one that stopped goes on and reports, or is left", async () => {

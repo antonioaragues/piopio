@@ -53,6 +53,16 @@ export function fromItsCopy(text: string, project: string): string {
 	return text.replace(new RegExp(`(?<![\\w./~-])${path}(?![\\w-]|\\.\\w)(/?)`, "g"), "./");
 }
 
+/** A thread's changed files named in its summary, for the links to them (docs/spec/61 §5.9). */
+const PATHS_KEPT = 100;
+
+/** It goes on, or its work was merged or discarded: what it changed, and that it was checked, isn't so any more. */
+export function forgetCount(side: NonNullable<CatalogEntry["side"]>): void {
+	delete side.files;
+	delete side.paths;
+	delete side.checked;
+}
+
 /** How the note Piopio adds to a thread's brief begins; the app hides it from the brief it shows. */
 export const THREAD_NOTE = "(You're a thread of this project's coordinator";
 const COORDINATOR_REPORT_CHARS = 2_000;
@@ -702,7 +712,7 @@ export class Children {
 		if (child.side) {
 			child.side.state = state;
 			if (state !== "working") delete child.side.line;
-			if (state === "working" || state === "queued") delete child.side.files;
+			if (state === "working" || state === "queued") forgetCount(child.side);
 		} else if (child.parent && state !== "needs_you") {
 			child.parent.state = state;
 			// When its turn started and ended, for its row (docs/spec/37 SB2).
@@ -963,11 +973,14 @@ export class Children {
 	/** How many files a thread's branch changes, for Ready to review (docs/spec/61 §5.9): unset when git can't say, never none. */
 	private async countFiles(child: CatalogEntry): Promise<void> {
 		if (!child.worktree || child.worktree.finished || !child.cwd) return;
-		const files = await changedSince(child.cwd, child.worktree.base).then((changed) => changed.length, () => undefined);
+		const files = await changedSince(child.cwd, child.worktree.base).catch(() => undefined);
 		// Merged or discarded while git counted: there's nothing to review any more.
 		if (child.worktree.finished) return;
-		if (files === undefined) delete child.side!.files;
-		else child.side!.files = files;
+		delete child.side!.files;
+		delete child.side!.paths;
+		if (!files) return;
+		child.side!.files = files.length;
+		if (files.length) child.side!.paths = files.slice(0, PATHS_KEPT);
 	}
 
 	/**
@@ -975,12 +988,12 @@ export class Children {
 	 * or the engine stopped in the middle), so their work doesn't pass for nothing to merge.
 	 */
 	async countUncounted(): Promise<void> {
-		const ended = (e: CatalogEntry) => (e.side?.state === "done" || e.side?.state === "stopped") && e.side.files === undefined;
+		const ended = (e: CatalogEntry) => (e.side?.state === "done" || e.side?.state === "stopped") && (e.side.files === undefined || (e.side.files > 0 && !e.side.paths));
 		for (const e of [...this.host.all()]) {
 			if (!ended(e) || !this.isThread(e) || !e.worktree || e.worktree.finished) continue;
 			await this.countFiles(e);
 			// It went on meanwhile: its count comes when it ends.
-			if (e.side!.state !== "done" && e.side!.state !== "stopped") delete e.side!.files;
+			if (e.side!.state !== "done" && e.side!.state !== "stopped") forgetCount(e.side!);
 			if (e.side!.files === undefined || this.host.get(e.ref.id) !== e) continue;
 			this.host.save();
 			this.host.changed(e);
@@ -1111,6 +1124,17 @@ export class Children {
 			update: async (id, change) => {
 				if (change.state === "open" && (await this.yourWords(entry)) === undefined) throw new EngineError("INVALID", "Only the user opens a request again.");
 				return coordinators.updateRequest(entry, id, change);
+			},
+			checked: async (id, how) => {
+				const child = this.ownSide(entry, id);
+				const { state, files } = child.side!;
+				if (state !== "done" && state !== "stopped") throw new EngineError("INVALID", `It's ${state.replace("_", " ")}: check its work when it finishes.`);
+				if (!child.worktree || child.worktree.finished || files === 0) throw new EngineError("INVALID", "It has no changes waiting for the user's review.");
+				if (!how.trim()) throw new EngineError("INVALID", "Say how you checked it.");
+				child.side!.checked = how.trim().replace(/\s+/g, " ").slice(0, 200);
+				this.host.save();
+				this.host.changed(child);
+				return `“${child.title}” shows as checked.`;
 			},
 			start: async (input, callId) => {
 				const request = coordinators.openRequest(entry, input.request.trim());

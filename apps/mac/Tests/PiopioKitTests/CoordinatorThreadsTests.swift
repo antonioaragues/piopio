@@ -4,9 +4,9 @@ import Testing
 
 // The Threads panel's groups (docs/spec/61 §4.2).
 struct CoordinatorThreadsTests {
-    private func thread(_ id: String, _ state: SessionSummary.Side.State, files: Int? = nil, worktree: WorktreeInfo? = WorktreeInfo(branch: "side/x", base: "main"), at: String = "2026-12-25T10:00:00.000Z") -> SessionSummary {
+    private func thread(_ id: String, _ state: SessionSummary.Side.State, files: Int? = nil, paths: [String]? = nil, worktree: WorktreeInfo? = WorktreeInfo(branch: "side/x", base: "main"), at: String = "2026-12-25T10:00:00.000Z") -> SessionSummary {
         SessionSummary(ref: ContainerRef(kind: .build, id: id), title: id, createdAt: at, updatedAt: at, worktree: worktree,
-                       side: .init(parent: .init(id: "c", title: "Coordinator"), how: .coordinator, state: state, files: files))
+                       side: .init(parent: .init(id: "c", title: "Coordinator"), how: .coordinator, state: state, files: files, paths: paths))
     }
 
     @Test func eachThreadHasOneGroup() {
@@ -42,6 +42,17 @@ struct CoordinatorThreadsTests {
         #expect(threads[.done].map(\.title) == ["late", "early"])
         #expect(threads[.working].map(\.title) == ["w1", "w2"])
         #expect(threads[.ready].isEmpty)
+    }
+
+    @Test func aFileLeadsToTheThreadsThatChangedItAndArentMerged() {
+        let early = "2026-12-25T09:00:00.000Z"
+        let threads = CoordinatorThreads(threads: [
+            thread("b", .done, files: 1, paths: ["help.md"]), thread("a", .stopped, files: 2, paths: ["help.md", "src/a.ts"], at: early),
+            thread("merged", .done, files: 1, paths: ["help.md"], worktree: WorktreeInfo(branch: "side/y", base: "main", finished: .merged)),
+        ])
+        #expect(threads.changing("help.md").map(\.title) == ["a", "b"])
+        #expect(threads.changing("src/a.ts").map(\.title) == ["a"])
+        #expect(threads.changing("a.ts").isEmpty)
     }
 
     @Test func aBriefIsReadWithoutPiopiosNote() {

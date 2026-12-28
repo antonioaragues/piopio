@@ -560,6 +560,9 @@ struct Composer: View {
             let draft = engine.agents.first { $0.ref.id == thread.ref.id }?.agent?.draft == true
             return draft ? "In your own words…" : "Reply, or ask it to change how it works…"
         }
+        // A coordinator and a thread beside it: each box says who it writes to (docs/spec/61 §4.2).
+        if engine.coordinated(by: thread.ref.id) != nil { return "Message the coordinator…" }
+        if let me = engine.buildSessions.first(where: { $0.ref.id == thread.ref.id }), engine.isThread(me) { return "Reply to this thread…" }
         // A coding agent runs this conversation (docs/spec/31 CA3).
         if let m = engine.model(thread.state?.model), m.isAgent {
             let agent = ModelPicker.providerTag(m)

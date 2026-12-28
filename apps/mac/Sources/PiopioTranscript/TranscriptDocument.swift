@@ -495,6 +495,9 @@ public final class TranscriptDocument {
     /// `coordinator`: this is its project's coordinator, whose side conversations are threads (docs/spec/61).
     public func setSides(_ sides: [SideInfo], openProposals: [String: Date], coordinator: Bool = false) {
         guard sides != renderer.sides || openProposals != renderer.openProposals || coordinator != renderer.coordinator else { return }
+        // What it said about a file only a thread has becomes a link once that's known.
+        let known = Set(renderer.sides.flatMap(\.paths))
+        let new = coordinator ? Set(sides.flatMap(\.paths)).subtracting(known) : []
         renderer.coordinator = coordinator
         renderer.sides = sides
         renderer.openProposals = openProposals
@@ -504,6 +507,7 @@ public final class TranscriptDocument {
             switch item {
             case .tool(let t) where t.tool == "side_start" || t.tool == "side_handoff" || t.tool == "side_offer" || t.tool == "side_propose": replace(item)
             case .user(let u) where u.text.hasPrefix("[Side] "): replace(item)
+            case .assistant(let a) where a.status != .streaming && !new.isEmpty && a.parts.contains(where: { part in new.contains { part.text.contains($0) } }): replace(item)
             default: break
             }
         }

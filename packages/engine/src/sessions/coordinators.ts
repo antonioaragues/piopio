@@ -52,7 +52,7 @@ export class Coordinators {
 		return entry && { ref: entry.ref, askFirst: entry.coordinator!.askFirst === true };
 	}
 
-	async add(project: { id: string; path: string }, wanted?: ModelRef): Promise<ContainerRef> {
+	async add(project: { id: string; path: string }, wanted?: ModelRef, askFirst = false): Promise<ContainerRef> {
 		if (this.of(project.id) || this.adding.has(project.id)) throw new EngineError("CONFLICT", "This project already has a coordinator.");
 		this.adding.add(project.id);
 		try {
@@ -61,7 +61,7 @@ export class Coordinators {
 			const ref = await this.host.create({ kind: "build", cwd: project.path, title: "Coordinator", model });
 			// A record left by one that went without being removed (its conversation's files were deleted) isn't this one's.
 			this.forget(project.id);
-			this.host.entry(ref).coordinator = { project: project.id };
+			this.host.entry(ref).coordinator = { project: project.id, ...(askFirst ? { askFirst: true as const } : {}) };
 			this.host.save();
 			this.host.changed();
 			return ref;

@@ -83,6 +83,8 @@ struct BuildSessionView: View {
     @State private var threadOpen: String?
     /// The thread whose changes you review in the conversation's place.
     @State private var threadReviewed: String?
+    /// The file its review opens on; nil for its first.
+    @State private var threadReviewedFile: String?
     private var inReview: Bool { reviewing || threadReviewed != nil }
     @AppStorage("threadsWidth") private var threadsPreferred = 330.0
     @AppStorage("threadWidth") private var threadPreferred = 440.0
@@ -182,9 +184,9 @@ struct BuildSessionView: View {
                 if reviewing {
                     DiffReview(session: session, title: summary.title, selected: reviewFile, commit: !chatLens && git?.status?.repo == true && (git?.changedCount ?? 0) > 0 ? { committing = true } : nil) { reviewing = false }
                 } else if let id = threadReviewed, let thread = engine.buildSessions.first(where: { $0.ref.id == id }) {
-                    ThreadReview(engine: engine, thread: engine.thread(thread.ref), title: "Threads / \(thread.title)") { threadReviewed = nil }.id(id)
+                    ThreadReview(engine: engine, thread: engine.thread(thread.ref), title: "Threads / \(thread.title)", file: threadReviewedFile) { threadReviewed = nil }.id("\(id) \(threadReviewedFile ?? "")")
                 } else {
-                    conversation
+                    conversationWithChanges
                 }
                 if showTerminal, !chatLens, let cwd = summary.cwd {
                     TerminalDrawer(cwd: cwd, session: session, previewProfile: summary.projectPath ?? cwd, selectedProcess: $drawerProcess) { showTerminal = false }
@@ -297,6 +299,16 @@ struct BuildSessionView: View {
         .sheet(item: Binding(get: { session.editingPlan }, set: { session.editingPlan = $0 })) { prompt in
             PlanEditorSheet(session: session, prompt: prompt)
         }
+    }
+
+    /// The conversation, whose links to a file a thread changed open that change (docs/spec/61 §4.2).
+    private var conversationWithChanges: some View {
+        conversation
+            .onReceive(NotificationCenter.default.publisher(for: .showThreadChange)) { note in
+                guard let change = note.object as? ThreadChange, change.coordinator == session.ref.id else { return }
+                threadReviewedFile = change.path
+                threadReviewed = change.thread
+            }
     }
 
     private var conversation: some View {
@@ -514,7 +526,10 @@ struct BuildSessionView: View {
         }
     }
 
-    private func reviewThread(_ id: String) { threadReviewed = id }
+    private func reviewThread(_ id: String) {
+        threadReviewedFile = nil
+        threadReviewed = id
+    }
 
     /// The Threads panel, or the thread open in its place.
     @ViewBuilder private var threadsColumn: some View {

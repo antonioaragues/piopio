@@ -216,8 +216,9 @@ struct ThreadReviewBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("\(thread.side?.state == .stopped ? "Stopped · " : "")\(thread.side?.files.map { "\($0) file\($0 == 1 ? "" : "s") changed" } ?? "Changes not counted")")
-                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            Text("\(thread.side?.state == .stopped ? "Stopped · " : "")\(thread.side?.files.map { "\($0) file\($0 == 1 ? "" : "s") changed" } ?? "Changes not counted") · \(thread.side?.checked == nil ? "Not checked yet" : "Checked by the coordinator")")
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                .help(thread.side?.checked ?? "The coordinator hasn't said it checked this work")
             ThreadActions { act in
                 Menu {
                     Button("Discard Changes…", role: .destructive) { discarding = true }
@@ -324,10 +325,11 @@ struct ThreadReview: View {
     let engine: EngineController
     let thread: ThreadModel
     let title: String
+    var file: String?
     let close: () -> Void
 
     var body: some View {
-        DiffReview(session: thread, title: title, selected: nil, commit: nil, close: close)
+        DiffReview(session: thread, title: title, selected: file, commit: nil, close: close)
             .task(id: ObjectIdentifier(thread)) { await thread.open() }
             .sheet(item: Binding(get: { thread.restoring }, set: { thread.restoring = $0 })) { checkpoint in
                 RestoreSheet(session: thread, checkpoint: checkpoint)

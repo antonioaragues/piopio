@@ -1,50 +1,46 @@
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 // A project's coordinator (docs/spec/61 §4.4, docs/design/coordinator): the sheet that adds it from the project's menu,
 // and the two options in its own … menu. Its conversation is an ordinary one (BuildSessionView), and its row in the
 // sidebar is MainSidebar's.
 
-/// "Add a coordinator to wiki": what changes and what doesn't. It asks nothing; adding it opens its conversation.
+/// "Add a coordinator to wiki": a drawing of what it does, and the one choice it has (docs/spec/61 §4.4).
 struct AddCoordinatorSheet: View {
     let engine: EngineController
     let project: ProjectInfo
     /// The new conversation, or nil when you cancelled.
     let done: (ContainerRef?) -> Void
     @State private var adding = false
+    @State private var askFirst = false
     @State private var problem: String?
 
-    private var kept: String {
-        let count = engine.sessions(in: project).filter(\.listed).count
-        return switch count {
-        case 0: "New conversations you start here work as always."
-        case 1: "Your conversation stays as it is."
-        default: "Your \(count) conversations stay as they are."
-        }
-    }
+    /// Without git, or in Read only, there are no copies to work on nor anything to merge.
+    private var copies: Bool { project.approvalMode != .readOnly && project.branch != nil }
 
     private var threads: String {
-        // Without git, or in Read only, there are no copies to work on.
-        if project.approvalMode == .readOnly { return "They read this project and change nothing, as its permissions say." }
-        if project.branch == nil { return "They work in this folder, with the project's permissions. In a git project, each has its own copy." }
-        return "Each works on its own copy, so they don't overwrite each other. You decide what to merge."
+        if copies { return "Each thread works on its own copy. You decide what to merge." }
+        return project.approvalMode == .readOnly ? "Threads read this project and change nothing." : "Threads work in this folder, with the project's permissions."
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Add a coordinator to \(project.name)").font(.system(size: 20, weight: .bold))
-            Text("One conversation to ask for everything in this project. Piopio starts a thread for each piece of work there and tells you what needs you.")
-                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 12) {
-                fact("What you have", kept)
-                fact("Its threads", threads)
-                fact("Its cost", "Each thread is a conversation of its own, so it uses more than one conversation does.")
-                fact("If you remove it", "Its threads become normal conversations.")
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add a coordinator to \(project.name)").font(.system(size: 20, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+            CoordinatorDrawing(merges: copies)
+            Text(threads).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Rectangle().fill(Color.dsLine).frame(height: 0.5)
+            Toggle(isOn: $askFirst) {
+                Text("Ask before starting threads").font(.system(size: 13)).foregroundStyle(Color.dsFg).frame(maxWidth: .infinity, alignment: .leading)
             }
+            .toggleStyle(.switch).controlSize(.small)
+            .help("Each thread waits for your Start. You can change it later in the coordinator's … menu.")
             if let problem {
                 Text(problem).font(.system(size: 12)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
+            HStack(spacing: 8) {
+                Text("Uses more than one conversation").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    .help("Each thread is a conversation of its own, with its own cost.")
                 Spacer()
                 Button("Cancel") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
                 Button(adding ? "Adding…" : "Add Coordinator") { add() }
@@ -56,21 +52,70 @@ struct AddCoordinatorSheet: View {
         .frame(width: 460)
     }
 
-    private func fact(_ title: String, _ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
-            Text(text).font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     private func add() {
         adding = true
         problem = nil
         Task {
-            do { done(try await engine.addCoordinator(to: project)) } catch {
+            do { done(try await engine.addCoordinator(to: project, askFirst: askFirst)) } catch {
                 problem = (error as? EngineError)?.message ?? error.localizedDescription
                 adding = false
             }
+        }
+    }
+}
+
+/// One conversation that becomes several threads, with the marks they have in Threads.
+struct CoordinatorDrawing: View {
+    let merges: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Ask for everything here").font(.system(size: 13)).foregroundStyle(Color.dsFg)
+                .frame(width: 190, height: 34).modifier(box)
+            Branches().stroke(Color.dsFg3, lineWidth: 1).frame(height: 40)
+            HStack(spacing: Self.gap) {
+                thread("working", "Working")
+                thread("done", merges ? "To review" : "Done")
+                thread("needs_you", "Needs you")
+            }
+        }
+        .padding(18)
+        .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("You ask for everything in one conversation, and it starts threads: some work, some are \(merges ? "ready to review" : "done"), some need you.")
+    }
+
+    fileprivate static let gap: CGFloat = 14
+    private var box: DrawingBox { DrawingBox() }
+
+    private func thread(_ state: String, _ title: String) -> some View {
+        VStack(spacing: 8) {
+            SubagentGlyph(state: state)
+            Text(title).font(.system(size: 12)).foregroundStyle(Color.dsFg)
+        }
+        .frame(maxWidth: .infinity).frame(height: 62).modifier(box)
+    }
+
+    private struct DrawingBox: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+        }
+    }
+
+    /// From the conversation's middle to the middle of each of three equal columns.
+    private struct Branches: Shape {
+        func path(in rect: CGRect) -> Path {
+            let column = (rect.width - 2 * CoordinatorDrawing.gap) / 3
+            let left = rect.minX + column / 2, right = rect.maxX - column / 2, y = rect.midY, r: CGFloat = 10
+            var p = Path()
+            p.move(to: CGPoint(x: rect.midX, y: rect.minY)); p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            p.move(to: CGPoint(x: left, y: rect.maxY))
+            p.addArc(tangent1End: CGPoint(x: left, y: y), tangent2End: CGPoint(x: rect.midX, y: y), radius: r)
+            p.addArc(tangent1End: CGPoint(x: right, y: y), tangent2End: CGPoint(x: right, y: rect.maxY), radius: r)
+            p.addLine(to: CGPoint(x: right, y: rect.maxY))
+            return p
         }
     }
 }

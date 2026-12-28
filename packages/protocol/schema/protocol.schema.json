@@ -17736,6 +17736,17 @@
 							"type": "integer",
 							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
 						},
+						"paths": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "Those files, relative to the project, at most 100: a link to one opens this change"
+						},
+						"checked": {
+							"type": "string",
+							"description": "The coordinator says it checked that work, and how"
+						},
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
@@ -29749,6 +29760,17 @@
 									"files": {
 										"type": "integer",
 										"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+									},
+									"paths": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"description": "Those files, relative to the project, at most 100: a link to one opens this change"
+									},
+									"checked": {
+										"type": "string",
+										"description": "The coordinator says it checked that work, and how"
 									},
 									"brief": {
 										"type": "string",
@@ -58284,6 +58306,17 @@
 										"type": "integer",
 										"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
 									},
+									"paths": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"description": "Those files, relative to the project, at most 100: a link to one opens this change"
+									},
+									"checked": {
+										"type": "string",
+										"description": "The coordinator says it checked that work, and how"
+									},
 									"brief": {
 										"type": "string",
 										"description": "A coordinator's thread still queued: what it will be asked"
@@ -67624,6 +67657,17 @@
 							"type": "integer",
 							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
 						},
+						"paths": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "Those files, relative to the project, at most 100: a link to one opens this change"
+						},
+						"checked": {
+							"type": "string",
+							"description": "The coordinator says it checked that work, and how"
+						},
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
@@ -68767,6 +68811,17 @@
 						"files": {
 							"type": "integer",
 							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+						},
+						"paths": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "Those files, relative to the project, at most 100: a link to one opens this change"
+						},
+						"checked": {
+							"type": "string",
+							"description": "The coordinator says it checked that work, and how"
 						},
 						"brief": {
 							"type": "string",
@@ -69972,6 +70027,17 @@
 						"files": {
 							"type": "integer",
 							"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+						},
+						"paths": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"description": "Those files, relative to the project, at most 100: a link to one opens this change"
+						},
+						"checked": {
+							"type": "string",
+							"description": "The coordinator says it checked that work, and how"
 						},
 						"brief": {
 							"type": "string",
@@ -92913,6 +92979,9 @@
 						}
 					},
 					"title": "ModelRef"
+				},
+				"askFirst": {
+					"type": "boolean"
 				}
 			}
 		},
@@ -106279,6 +106348,17 @@
 									"files": {
 										"type": "integer",
 										"description": "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)"
+									},
+									"paths": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										},
+										"description": "Those files, relative to the project, at most 100: a link to one opens this change"
+									},
+									"checked": {
+										"type": "string",
+										"description": "The coordinator says it checked that work, and how"
 									},
 									"brief": {
 										"type": "string",

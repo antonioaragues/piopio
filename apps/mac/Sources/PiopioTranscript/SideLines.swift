@@ -16,9 +16,11 @@ public struct SideInfo: Sendable, Hashable {
     public var from: String?
     /// How many files a coordinator's thread changed, once it isn't working.
     public var files: Int?
+    /// Those files, in the project, while nobody merged or discarded them.
+    public var paths: [String]
 
-    public init(id: String, title: String, state: String, line: String? = nil, branch: String? = nil, finished: String? = nil, from: String? = nil, files: Int? = nil) {
-        self.id = id; self.title = title; self.state = state; self.line = line; self.branch = branch; self.finished = finished; self.from = from; self.files = files
+    public init(id: String, title: String, state: String, line: String? = nil, branch: String? = nil, finished: String? = nil, from: String? = nil, files: Int? = nil, paths: [String] = []) {
+        self.id = id; self.title = title; self.state = state; self.line = line; self.branch = branch; self.finished = finished; self.from = from; self.files = files; self.paths = paths
     }
 
     /// Where a coordinator's thread stands, in its row (docs/spec/61 §4.2).

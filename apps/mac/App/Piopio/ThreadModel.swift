@@ -459,6 +459,8 @@ final class ThreadModel {
         case .openFile(let path, _) where ref.kind == .thread:
             // A chat has no files panel: the files it made open in the viewer sheet, as the files you sent do.
             NotificationCenter.default.post(name: .viewFile, object: URL(fileURLWithPath: path))
+        case .openFile(let path, _) where openThreadsChange(path): break
+        case .revealFile(let path) where openThreadsChange(path): break
         case .openFile(let path, let line):
             viewing = FileTarget(path: path, line: line)
         case .openAttachment(let stored, let among):
@@ -871,8 +873,55 @@ final class ThreadModel {
 /// A file to show in a Build session's inspector (a path chip was clicked).
 struct RevealTarget { let sessionId: String; let path: String }
 
+/// A file as one of a coordinator's threads changed it, for its page to show.
+struct ThreadChange { let coordinator: String; let thread: String; let path: String }
+
+/// A menu item that runs a closure.
+private final class ClosureItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func fire() { run() }
+}
+
+extension ThreadModel {
+    /// A file a coordinator names, that one of its threads changed and isn't merged yet (docs/spec/61 §4.2): that change,
+    /// since the project still has the old file. With several, you choose. False when it's just a file of the project.
+    fileprivate func openThreadsChange(_ path: String) -> Bool {
+        guard let engine, engine.coordinated(by: ref.id) != nil, let me = engine.buildSessions.first(where: { $0.ref.id == ref.id }), let cwd = me.cwd else { return false }
+        let file = path.hasPrefix(cwd + "/") ? String(path.dropFirst(cwd.count + 1)) : path
+        let threads = engine.threads(of: me).changing(file)
+        guard let first = threads.first else { return false }
+        let id = ref.id
+        func show(_ thread: SessionSummary) {
+            NotificationCenter.default.post(name: .showThreadChange, object: ThreadChange(coordinator: id, thread: thread.ref.id, path: file))
+        }
+        guard threads.count > 1 else { show(first); return true }
+        let menu = NSMenu()
+        for t in threads { menu.addItem(ClosureItem("Change in “\(t.title)”") { show(t) }) }
+        if FileManager.default.fileExists(atPath: cwd + "/" + file) {
+            menu.addItem(.separator())
+            menu.addItem(ClosureItem("Original in \(first.worktree?.base ?? "the project")") {
+                NotificationCenter.default.post(name: .revealInInspector, object: RevealTarget(sessionId: id, path: path))
+            })
+        }
+        // Once the click is over: a menu opened inside it takes its mouse-up, and the text loses your next click.
+        let point = NSEvent.mouseLocation
+        DispatchQueue.main.async { menu.popUp(positioning: nil, at: point, in: nil) }
+        return true
+    }
+}
+
 extension Notification.Name {
     static let revealInInspector = Notification.Name("piopio.revealInInspector")
+    static let showThreadChange = Notification.Name("piopio.showThreadChange")
 }
 
 extension FileChange.Status {

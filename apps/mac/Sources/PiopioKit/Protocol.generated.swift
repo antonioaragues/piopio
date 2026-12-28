@@ -6862,7 +6862,8 @@ public struct ProjectsConfigureParams: Codable, Sendable, Hashable, Identifiable
 public struct ProjectsCoordinatorAddParams: Codable, Sendable, Hashable {
     public var project: String
     public var model: ModelRef?
-    public init(project: String, model: ModelRef? = nil) { self.project = project; self.model = model }
+    public var askFirst: Bool?
+    public init(project: String, model: ModelRef? = nil, askFirst: Bool? = nil) { self.project = project; self.model = model; self.askFirst = askFirst }
 }
 
 /// The result of `projects.coordinator.add`.
@@ -7804,11 +7805,15 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var line: String?
         /// A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)
         public var files: Int?
+        /// Those files, relative to the project, at most 100: a link to one opens this change
+        public var paths: [String]?
+        /// The coordinator says it checked that work, and how
+        public var checked: String?
         /// A coordinator's thread still queued: what it will be asked
         public var brief: String?
         /// The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript
         public var from: String?
-        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, files: Int? = nil, brief: String? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.files = files; self.brief = brief; self.from = from }
+        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, files: Int? = nil, paths: [String]? = nil, checked: String? = nil, brief: String? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.files = files; self.paths = paths; self.checked = checked; self.brief = brief; self.from = from }
     }
     public struct Link: Codable, Sendable, Hashable, Identifiable {
         public var id: String

@@ -151,6 +151,22 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     }
 }
 
+@MainActor @Test func aFileOnlyAThreadHasIsALinkOnceItsKnown() async {
+    let doc = TranscriptDocument(root: "/tmp/piopio-no-such-project")
+    await doc.load(snapshot([answer("m", "It's in `docs/new.md`, not in `docs/other.md`.")]))
+    func links() -> [String] {
+        var found: [String] = []
+        let storage = doc.textView.textStorage!
+        storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let url = value as? URL, case .revealFile(let path)? = TranscriptAction(url: url) { found.append(path) }
+        }
+        return found
+    }
+    #expect(links().isEmpty)
+    doc.setSides([SideInfo(id: "s", title: "Docs", state: "done", branch: "side/x", files: 1, paths: ["docs/new.md"])], openProposals: [:], coordinator: true)
+    #expect(links() == ["/tmp/piopio-no-such-project/docs/new.md"])
+}
+
 /// The cards drawn in the document (top level), in order.
 @MainActor
 private func drawnCards(_ doc: TranscriptDocument) -> [DisclosureCard] {
