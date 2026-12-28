@@ -935,38 +935,39 @@ struct ComposeButton: View {
 
     var body: some View {
         if areas.showsAgents || areas.showsChats {
-            // Each with a line on what it's for, by where, who and when (docs/design/new-and-agents, Choosing).
+            // Each with a line on what it's for, by where, who and when (docs/design/new-and-agents, Choosing). An image,
+            // then the title and the line: inside a Label, macOS drops the second Text (tried 2026-12-28).
             Menu {
                 Button { NotificationCenter.default.post(name: .newChat, object: nil) } label: {
-                    Label { Text("New Conversation"); Text("Ask something now") } icon: { Image(systemName: "bubble.left") }
+                    Image(systemName: "bubble.left"); Text("New Conversation"); Text("Ask something now")
                 }
                 .keyboardShortcut("n")
                 Button { startTemporaryChat() } label: {
-                    Label { Text("New Temporary Chat"); Text("Gone 24 hours after your last message") } icon: { Image.temporaryChat(size: 13) }
+                    Image.temporaryChat(size: 13); Text("New Temporary Chat"); Text("Gone 24 hours after your last message")
                 }
                 .keyboardShortcut("n", modifiers: [.command, .control])
                 if areas.showsChats {
                     Divider()
                     Button { NotificationCenter.default.post(name: .newProject, object: nil) } label: {
-                        Label { Text("New Project…"); Text("A folder, and the conversations about it") } icon: { Image(systemName: "folder.badge.plus") }
+                        Image(systemName: "folder.badge.plus"); Text("New Project…"); Text("A folder, and the conversations about it")
                     }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 }
                 Divider()
                 if areas.showsAgents {
                     Button { NotificationCenter.default.post(name: .newAgent, object: nil) } label: {
-                        Label { Text("New Agent"); Text("Someone you keep, with a memory and a chat of their own") } icon: { Image(systemName: "bird") }
+                        Image(systemName: "square.dashed"); Text("New Agent"); Text("Someone you keep, with a memory and a chat of their own")
                     }
                     .keyboardShortcut("n", modifiers: [.command, .option])
                 }
                 Button { NewAutomationRequest.open() } label: {
-                    Label { Text("New Automation…"); Text("A task that starts by itself") } icon: { Image(systemName: "clock.arrow.circlepath") }
+                    Image(systemName: "clock.arrow.circlepath"); Text("New Automation…"); Text("A task that starts by itself")
                 }
                 // Factories (docs/spec/56 SF24): reachable before the first one exists.
                 if engine.factoriesOn {
                     Divider()
                     Button { NewFactoryRequest.open() } label: {
-                        Label { Text("New Factory…"); Text("Takes issues to pull requests you approve") } icon: { Image(systemName: "shippingbox") }
+                        Image(systemName: "shippingbox"); Text("New Factory…"); Text("Takes issues to pull requests you approve")
                     }
                 }
             } label: {

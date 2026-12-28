@@ -108,7 +108,7 @@ extension StartKind {
     var symbol: String {
         switch self {
         case .chat: "bubble.left"
-        case .agent: "bird"
+        case .agent: "square.dashed"
         case .project: "folder"
         }
     }

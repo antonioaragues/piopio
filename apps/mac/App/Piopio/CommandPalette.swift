@@ -192,7 +192,7 @@ struct CommandPalette: View {
             if areas.contains(.chat) {
                 for s in engine.threads { add("t:\(s.ref.id)", s.title, "Conversation", "bubble.left", .thread, recent: s.updatedAt) { openThread(s.ref.id, nil) } }
             }
-            if areas.contains(.agents) { for s in engine.agents { add("a:\(s.ref.id)", s.title, "Agent", "bird", .agent, recent: s.updatedAt) { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.agent(s.ref.id).raw) } } }
+            if areas.contains(.agents) { for s in engine.agents { add("a:\(s.ref.id)", s.title, "Agent", "square.dashed", .agent, recent: s.updatedAt) { NotificationCenter.default.post(name: .selectItem, object: SidebarItem.agent(s.ref.id).raw) } } }
             // What Piopio made (docs/spec/35 §4.3): an item by its name (an app's by its title too), when you've typed
             // some of it. It says which conversation made it, and ⌘↩ goes there.
             if q.count >= 2, searchScope.kind == nil {
@@ -267,7 +267,7 @@ struct CommandPalette: View {
             rows.append(Row(id: "c:folder", icon: "folder", title: "Open Folder…", trailing: "⌘O") { close(); NotificationCenter.default.post(name: .openProject, object: nil) })
         }
         if areas.contains(.agents) {
-            rows.append(Row(id: "c:agent", icon: "bird", title: "New Agent", trailing: nil) { close(); NotificationCenter.default.post(name: .newAgent, object: nil) })
+            rows.append(Row(id: "c:agent", icon: "square.dashed", title: "New Agent", trailing: nil) { close(); NotificationCenter.default.post(name: .newAgent, object: nil) })
         }
         if engine.factoriesOn {
             rows.append(Row(id: "c:factory", icon: "shippingbox", title: "New Factory", trailing: nil) { close(); NewFactoryRequest.open() })

@@ -754,7 +754,12 @@ struct AskBox: View {
         // What it is, as in the picker, and a ⌄: it opens a list (docs/design/polish).
         Button { picking = true } label: {
             HStack(spacing: 5) {
-                Image(systemName: project != nil ? "folder" : agent != nil ? "bird" : "bubble.left").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                // A given agent shows as itself: its tile, as in the sidebar.
+                if let agent {
+                    AgentTile(id: agent.ref.id, name: agent.title, glyph: agent.agent?.avatar, size: 14)
+                } else {
+                    Image(systemName: project != nil ? "folder" : "bubble.left").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                }
                 Text(project?.name ?? agent?.title ?? targetLabel).lineLimit(1)
                 PickerChevron()
             }
@@ -1090,7 +1095,7 @@ struct TargetPicker: View {
                     if !agents.isEmpty {
                         header("Agents")
                         ForEach(agents, id: \.ref.id) { a in
-                            row(a.title, trailing: a.agent?.location == .cloud ? "Cloud" : "This Mac", symbol: "bird", on: current == .agent(a.ref.id)) { choose(.target(.agent(a.ref.id))) }
+                            row(a.title, trailing: a.agent?.location == .cloud ? "Cloud" : "This Mac", symbol: "square.dashed", agent: a, on: current == .agent(a.ref.id)) { choose(.target(.agent(a.ref.id))) }
                         }
                     }
                     if !folders.isEmpty {
@@ -1113,10 +1118,14 @@ struct TargetPicker: View {
         Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2).padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 2)
     }
 
-    private func row(_ title: String, detail: String? = nil, trailing: String? = nil, symbol: String, on: Bool, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, detail: String? = nil, trailing: String? = nil, symbol: String, agent: SessionSummary? = nil, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                if let agent {
+                    AgentTile(id: agent.ref.id, name: agent.title, glyph: agent.agent?.avatar, size: 16)
+                } else {
+                    Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color.dsFg2).frame(width: 16)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
                     if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle) }

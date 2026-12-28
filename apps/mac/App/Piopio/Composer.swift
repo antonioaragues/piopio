@@ -1255,6 +1255,15 @@ extension Composer {
     }
 
     @ViewBuilder private func icon(_ s: Suggestion) -> some View {
+        // A given agent shows as itself: its tile, as in the sidebar.
+        if case .agent(let id, let name) = s {
+            AgentTile(id: id, name: name, glyph: engine.agents.first { $0.ref.id == id }?.agent?.avatar, size: 14)
+        } else {
+            symbol(s)
+        }
+    }
+
+    @ViewBuilder private func symbol(_ s: Suggestion) -> some View {
         let name: String = switch s {
         case .file(let f): f.kind == .folder ? "folder" : "doc"
         case .conversation: "bubble.left.and.text.bubble.right"

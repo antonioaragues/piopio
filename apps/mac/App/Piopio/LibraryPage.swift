@@ -983,7 +983,7 @@ enum LibraryPlace: Hashable {
     var symbol: String {
         switch self {
         case .project: "folder"
-        case .agent: "bird"
+        case .agent: "square.dashed"
         case .conversations: "bubble.left"
         case .added: "plus.circle"
         }

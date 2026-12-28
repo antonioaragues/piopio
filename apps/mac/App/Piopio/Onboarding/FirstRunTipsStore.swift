@@ -59,7 +59,7 @@ import PiopioKit
         case .sidebar: ("Your projects and agents are in the sidebar", "add more with New, at its top")
         }
         return ComposerNotice(
-            id: "tip-\(tip.rawValue)", tone: .info, symbol: "bird", title: title, detail: detail,
+            id: "tip-\(tip.rawValue)", tone: .info, symbol: "square.dashed", title: title, detail: detail,
             secondary: .init(title: "Hide tips") { self.hide() },
             dismiss: { self.close(tip) })
     }

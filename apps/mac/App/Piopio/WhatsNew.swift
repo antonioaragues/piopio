@@ -423,7 +423,7 @@ struct HighlightRow: View {
         switch title.lowercased() {
         case "build": "hammer"
         case "chat", "conversations": "bubble.left"
-        case "agents": "bird"
+        case "agents": "square.dashed"
         case "connectors": "app.connected.to.app.below.fill"
         case "overview": "chart.bar"
         case "updates": "arrow.down.circle"

@@ -139,7 +139,7 @@ struct OverviewActivityTab: View {
             case "messages", "started", "agentMessages": "bubble.left"
             case "files": "pencil"
             case "buildSessions": "hammer"
-            case "agentRuns": "bird"
+            case "agentRuns": "square.dashed"
             case "toolCalls": "wrench.and.screwdriver"
             default: "clock.arrow.circlepath"
             }
