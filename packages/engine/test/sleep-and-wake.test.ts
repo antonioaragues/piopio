@@ -157,3 +157,23 @@ test("two requests that need a renewal at once make one, shared by every fetch f
 	await Promise.all([one, two]);
 	expect(a.calls.filter((u) => u.includes("/token")).length).toBe(1);
 });
+
+test("a call that's slow by nature gets its time, and one that isn't still finds a dead socket and ends both", async () => {
+	vi.useFakeTimers();
+	const s = new FakeSocket();
+	const agent = new AgentSocket("wss://x", async () => "tok", () => s as never);
+	const slow = agent.call("factories.scenarios.write", {});
+	const failed = expect(slow).rejects.toThrow(/dropped/);
+	await vi.advanceTimersByTimeAsync(0);
+	s.open();
+	await vi.advanceTimersByTimeAsync(0);
+	s.answer(s.sent[0]!.id, {});
+	await vi.advanceTimersByTimeAsync(5 * 60_000);
+	expect(s.readyState).toBe(1);
+	const quick = expect(agent.call("agents.runs", {})).rejects.toThrow(/in time/);
+	await vi.advanceTimersByTimeAsync(61_000);
+	await quick;
+	expect(s.readyState).toBe(3);
+	await failed;
+	agent.close();
+});

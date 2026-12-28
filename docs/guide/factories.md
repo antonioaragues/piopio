@@ -140,7 +140,7 @@ A scenario that fails today is fine when it describes something you’re about t
 
 Every job runs all of them, in a copy of its own. When a critical one fails, the job goes back, and the agent is told only what you wrote under **What should happen** and what was seen. The job’s page shows you those words. One that isn’t critical is only shown to you, with the rest of the evidence, before you merge.
 
-Scenarios stay on your Mac, never in the repository. For now, a factory that has any can’t move to your server.
+Scenarios are kept in Piopio, never in the repository. If the factory [moves to your server](#move-it-to-your-server), they go with it.
 
 ## See how it's going
 
@@ -164,7 +164,7 @@ If a step finds something wrong with the job itself, such as a check that can’
 On [your own server](server.md) a factory takes issues and works with your Mac closed. It can’t go to Cloudflare. In **Settings › Cloud**, your server says **Ready for factories**, or what it needs.
 
 1. Open the factory, then **Setup**. Beside **This Mac, while it’s awake**, press **Move…**.
-2. Read what goes, and solve what’s missing there: deleting its [scenarios](#keep-checks-the-agents-dont-see), signing your server in to GitHub, trusting the project, or another model for a step whose own is only on your Mac.
+2. Read what goes, and solve what’s missing there: signing your server in to GitHub, trusting the project, or another model for a step whose own is only on your Mac.
 3. If jobs are under way, wait for them to finish or cancel them. While it waits, the factory takes nothing new.
 4. Press **Move to Your Server**.
 

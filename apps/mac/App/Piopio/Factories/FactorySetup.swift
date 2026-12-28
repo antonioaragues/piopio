@@ -11,7 +11,8 @@ struct FactorySetupView: View {
     let factory: Factory
     /// What a draft needs before Activate (SF19): said here, and Activate stays disabled.
     let missing: [FactoryMissing]
-    let scenarios: [FactoryScenario]
+    /// Nothing from a server that doesn't run them yet.
+    let scenarios: [FactoryScenario]?
     @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
     /// The part to open on (“limits”, “line”), taken once.
@@ -347,7 +348,7 @@ struct FactorySetupView: View {
         return engine.projects.first { $0.id == factory.project }?.check?.command
     }
 
-    @ViewBuilder private var scenariosBox: some View { if factory.place == .mac { FactoryScenariosBox(engine: engine, factory: factory, scenarios: scenarios) } }
+    @ViewBuilder private var scenariosBox: some View { if let scenarios { FactoryScenariosBox(engine: engine, factory: factory, scenarios: scenarios) } }
 
     // MARK: The check on the base (SF30)
 

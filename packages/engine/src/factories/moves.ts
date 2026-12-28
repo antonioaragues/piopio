@@ -25,10 +25,11 @@ import type { FactoryIntake } from "./intake.js";
 import { FINISHED, KIND_IS_CODE, type Binding, type Factory, type Move, type Place, type QueueItem } from "./model.js";
 import type { FactoryRunner } from "./runner.js";
 import { TRACKER_NAME, TRACKERS } from "./trackers.js";
+import type { Scenario } from "./scenarios.js";
 import type { Factories } from "./service.js";
 
-type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[] };
-type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; at: string };
+type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios?: boolean };
+type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; at: string };
 
 export type MovesHost = {
 	/** The server this Mac is paired with; `worker`: a Cloudflare cloud, which runs no factories. */
@@ -146,7 +147,7 @@ export class FactoryMoves {
 		const room = await this.host.call<Room>("factories.room", { repo });
 		if (!room.gitHub) needs.push({ what: "github", text: "Your server isn't signed in to GitHub, so it can't get this project or open its pull requests." });
 		if (!room.trusted) needs.push({ what: "trust", text: `${project.name} isn't trusted on your server: a factory runs its scripts and checks with nobody asked.` });
-		if (this.factories.scenarios(id).length) needs.push({ what: "project", text: "It has scenarios, which your server can't run yet. Delete them in Setup to move it." });
+		if (this.factories.scenarios(id).length && !room.scenarios) needs.push({ what: "update", text: "It has scenarios, and your server needs an update to run them. Choose Update in Settings › Cloud." });
 		if (f.sources?.automations) needs.push({ what: "automations", text: "It takes what your automations find, and those run on this Mac. Turn that source off in Setup to move it." });
 		for (const what of TRACKERS) if (f.sources?.[what]) needs.push({ what, text: `It takes issues from ${TRACKER_NAME[what]}, which your server can't read yet. Turn that source off in Setup to move it.` });
 		review.offered = room.models;
@@ -168,12 +169,14 @@ export class FactoryMoves {
 
 	private goes(f: Factory): string[] {
 		const queue = this.isThere(f.id) ? (this.lastKnown(f.id)?.queue.length ?? 0) : this.factories.store.queue(f.id).length;
+		const scenarios = this.isThere(f.id) ? (this.lastKnown(f.id)?.scenarios?.length ?? 0) : this.factories.scenarios(f.id).length;
 		const jobs = this.isThere(f.id) ? (this.lastKnown(f.id)?.jobs.length ?? 0) : this.factories.jobs(f.id).length;
 		return [
 			queue === 1 ? "The item in its queue" : queue ? `The ${queue} items in its queue` : "Its queue, empty now",
 			...(f.sources?.github ? [`The issues labeled ${f.sources.github.label}`] : []),
 			...(f.sources?.schedule ? [`Its schedule: ${scheduleWords(f.sources.schedule)}`] : []),
 			"Its stations, their instructions and its limits",
+			...(scenarios ? [scenarios === 1 ? "Its scenario" : `Its ${scenarios} scenarios`] : []),
 			...(jobs ? [`Its history: ${jobs === 1 ? "1 job" : `${jobs} jobs`}`] : []),
 		];
 	}
@@ -262,6 +265,10 @@ export class FactoryMoves {
 		const label = last ? last.sources?.github?.label : f.sources?.github?.label;
 		const schedule = (last ?? f).sources?.schedule;
 		if (known) this.factories.store.setQueue(id, known.queue);
+		if (known?.scenarios) {
+			const next = Math.max(this.factories.store.scenarios(id).next, ...known.scenarios.map((s) => Number(s.id.slice(1)) + 1));
+			this.factories.store.setScenarios(id, { next, list: known.scenarios });
+		}
 		// What matches now is the backlog (SF19): the server may have done part of it.
 		if (label) this.factories.store.setIntake(id, { label, since: at, primed: false, entries: this.factories.store.intake(id)?.entries.filter((e) => e.state === "declined") ?? [] });
 		const { stoppedWhy: _w, stoppedAt: _a, failures: _f, ...plain } = rest;
@@ -553,7 +560,7 @@ export class FactoryMoves {
 					const got = await this.host.call<Omit<Known, "at">>("factories.get", { id });
 					this.answers();
 					this.gone.delete(id);
-					this.keep(id, { factory: got.factory, queue: got.queue, jobs: got.jobs, at: new Date().toISOString() });
+					this.keep(id, { factory: got.factory, queue: got.queue, jobs: got.jobs, ...(got.scenarios ? { scenarios: got.scenarios } : {}), at: new Date().toISOString() });
 				} catch (error) {
 					if (lost(error)) this.silent();
 					else if ((error as EngineError).code === "NOT_FOUND" && this.isThere(id)) this.lostThere(this.factories.get(id));
@@ -644,7 +651,7 @@ export class FactoryMoves {
 			if (!away && !job) this.lostThere(f);
 			const known = this.lastKnown(id);
 			if (LAST_KNOWN.has(method)) {
-				if (method === "factories.get") return { factory: this.view(f), queue: known?.queue ?? [], jobs: known?.jobs ?? [] };
+				if (method === "factories.get") return { factory: this.view(f), queue: known?.queue ?? [], jobs: known?.jobs ?? [], ...(known?.scenarios ? { scenarios: known.scenarios } : {}) };
 				if (method === "factories.jobs") return { jobs: known?.jobs ?? [] };
 				const found = known?.jobs.find((j) => j.id === job);
 				if (found) return { job: found };
@@ -661,7 +668,7 @@ export class FactoryMoves {
 		const view = result.factory as FactoryView | undefined;
 		if (!view) return result;
 		const known = this.lastKnown(id);
-		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], at: new Date().toISOString() });
+		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], ...(result.scenarios ? { scenarios: result.scenarios as Scenario[] } : {}), at: new Date().toISOString() });
 		else if (known) this.keep(id, { ...known, factory: view });
 		return { ...result, factory: this.view(this.factories.get(id), view) };
 	}

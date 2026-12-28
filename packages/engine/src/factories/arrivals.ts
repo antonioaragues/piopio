@@ -12,11 +12,12 @@ import { EngineError } from "../models.js";
 import type { FactoryIntake } from "./intake.js";
 import { FINISHED, type Factory, type Intake, type Job, type QueueItem } from "./model.js";
 import type { Playbook } from "./model.js";
+import { scenariosFrom, type Scenarios } from "./scenarios.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
 
 /** A factory between two engines: protocol's FactoryPack, as records. */
-export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; jobs: Job[]; playbook?: Playbook; conversations?: string[] };
+export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; jobs: Job[]; playbook?: Playbook; scenarios?: Scenarios; conversations?: string[] };
 /** What the project needs there that isn't in its repository. */
 export type ProjectSetup = { check?: string; setup?: string; archive?: string; network?: "filtered" | "off"; hosts?: string[] };
 
@@ -43,6 +44,7 @@ export function packed(factories: Factories, id: string): Pack {
 		...(intake ? { intake } : {}),
 		jobs: factories.store.jobsOf(id).filter((j) => FINISHED.has(j.status)).map(({ worktree: _w, ...j }) => j),
 		...(playbook.builtIn ? {} : { playbook }),
+		scenarios: factories.store.scenarios(id),
 	};
 }
 
@@ -50,6 +52,8 @@ export function packed(factories: Factories, id: string): Pack {
 export function unpacked(factories: Factories, pack: Pack, as: Pick<Factory, "project" | "place" | "turn"> & Partial<Factory>): Factory {
 	const { id } = pack.factory;
 	if (!/^f-[0-9a-f]{8}$/.test(id ?? "") || !Array.isArray(pack.queue) || !Array.isArray(pack.jobs)) throw new EngineError("INVALID", "That isn't a factory.");
+	// A server from before scenarios says nothing of them: what's here stays.
+	const scenarios = pack.scenarios ? scenariosFrom(pack.scenarios) : undefined;
 	const playbook = pack.playbook ? factories.playbooks.bring(pack.playbook, (ref) => factories.list().some((f) => f.id !== id && f.playbook === ref)) : pack.factory.playbook;
 	factories.playbooks.get(playbook);
 	for (const job of pack.jobs) {
@@ -58,6 +62,7 @@ export function unpacked(factories: Factories, pack: Pack, as: Pick<Factory, "pr
 	}
 	factories.store.setQueue(id, pack.queue);
 	if (pack.intake) factories.store.setIntake(id, pack.intake);
+	if (scenarios) factories.store.setScenarios(id, scenarios);
 	const { baseCheck: _b, move: _m, boundThere: _t, ...factory } = pack.factory;
 	return factories.put({ ...factory, playbook, ...as });
 }

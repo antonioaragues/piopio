@@ -38,7 +38,7 @@ struct FactoryPage: View {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .history: FactoryHistoryView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], scenarios: detail?.scenarios ?? [], tab: $tab, item: $item, row: $setupRow) { left in
+                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], scenarios: detail?.scenarios, tab: $tab, item: $item, row: $setupRow) { left in
                             // Selected issues GitHub couldn't give in full: they didn't start.
                             error = FactoryWords.left(left)
                             tab = .line

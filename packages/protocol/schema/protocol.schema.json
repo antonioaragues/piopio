@@ -60379,6 +60379,10 @@
 					"items": {
 						"type": "string"
 					}
+				},
+				"scenarios": {
+					"type": "boolean",
+					"description": "It runs scenarios (SF11): a server from before them would lose them"
 				}
 			}
 		},
@@ -60419,6 +60423,7 @@
 							"items": {}
 						},
 						"playbook": {},
+						"scenarios": {},
 						"conversations": {
 							"type": "array",
 							"items": {
@@ -60581,6 +60586,7 @@
 							"items": {}
 						},
 						"playbook": {},
+						"scenarios": {},
 						"conversations": {
 							"type": "array",
 							"items": {

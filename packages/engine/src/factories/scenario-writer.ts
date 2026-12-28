@@ -25,7 +25,7 @@ export class ScenarioWriter {
 	) {}
 
 	private project(f: Factory) {
-		if (f.place !== "mac" || f.move) throw new EngineError("BUSY", `${f.name} can't change here now.`);
+		if (!this.engine.factories.runsHere(f.id)) throw new EngineError("BUSY", `${f.name} can't change here now.`);
 		const p = this.engine.projects.get(f.project);
 		if (p.trust !== "trusted") throw new EngineError("INVALID", `Trust ${p.name} first: a scenario runs its code.`);
 		return p;

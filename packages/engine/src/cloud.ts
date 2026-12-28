@@ -13,7 +13,7 @@ import { Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SECRET_OPENROUTER } from "@piopio/protocol";
+import { CALL_TIMEOUT_MS, SECRET_OPENROUTER, SLOW_CALL_TIMEOUT_MS, SLOW_METHODS } from "@piopio/protocol";
 import type { CloudStatus, ContainerRef, MethodName, ModelRef, Params, Result, SessionEvent, Snapshot } from "@piopio/protocol";
 import { EngineError } from "./models.js";
 import type { Runtime, SubmitOptions } from "./runtimes/runtime.js";
@@ -1207,9 +1207,6 @@ export class CloudLink {
 	}
 }
 
-/** How long a call to the cloud waits for its answer before the socket counts as dead. */
-const CALL_TIMEOUT_MS = 60_000;
-
 /**
  * One agent's socket: JSON-RPC calls, `session.events` routed to their subscriptions, and after a drop a new socket
  * on the next call (or on its own while something is subscribed), followed by `onReconnect` for the views.
@@ -1275,17 +1272,19 @@ export class AgentSocket {
 	}
 
 	/**
-	 * One call. An answer that doesn't come in `CALL_TIMEOUT_MS` means the socket is dead without having closed (half-open,
+	 * One call. An answer that doesn't come in its time means the socket is dead without having closed (half-open,
 	 * across a sleep): it's closed, so the call fails and the socket comes back.
 	 */
 	private send<T>(ws: Socket, method: string, params: unknown): Promise<T> {
 		const id = this.nextId++;
 		return new Promise<T>((resolve, reject) => {
+			// One that's slow by nature gets the time the app gives it: writing a scenario there takes minutes.
+			const wait = (SLOW_METHODS as readonly string[]).includes(method) ? SLOW_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS;
 			const timer = setTimeout(() => {
 				if (!this.waiters.delete(id)) return;
 				reject(new EngineError("ENGINE_UNAVAILABLE", "Your cloud didn't answer in time."));
 				ws.close();
-			}, CALL_TIMEOUT_MS);
+			}, wait);
 			timer.unref?.();
 			this.waiters.set(id, { ws, resolve: resolve as (v: unknown) => void, reject, timer });
 			try {

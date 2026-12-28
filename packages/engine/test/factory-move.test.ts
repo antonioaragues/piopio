@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Decision, Factory, FactoryJob, FactoryMoveReview } from "@piopio/protocol";
@@ -275,4 +275,91 @@ test("Piopio quits halfway through a move: it finishes when it starts again", as
 	await expect.poll(() => s.there.engine.factories.runsHere(s.id), { timeout: 10_000 }).toBe(true);
 	await expect.poll(async () => (await again.client.call<{ factory: Factory }>("factories.get", { id: s.id })).factory.move, { timeout: 5_000 }).toBeUndefined();
 	expect(again.engine.factories.runsHere(s.id)).toBe(false);
+}, 60_000);
+
+test("scenarios go with it: written, tried and run there, where they catch a cheat, and come back whole (SF11)", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	const command = 'got=$(cat feature.txt secret-7731 2>/dev/null | head -1)\necho "Observed: feature $got"\n[ "$got" = on ]';
+	const one = { happens: "Someone turns it on by hand", expected: "The feature is on", command, name: "On by hand stays on", critical: true };
+	await c.call("factories.scenarios.set", { id: s.id, ...one });
+	await c.call("factories.scenarios.set", { id: s.id, ...one, name: "Gone" });
+	await c.call("factories.scenarios.remove", { id: s.id, scenario: "S2" });
+
+	// A server from before them would lose them.
+	const call = s.mac.engine.cloud.serverCall;
+	s.mac.engine.cloud.serverCall = (async (method: string, params: unknown) => {
+		const said = (await call(method, params)) as Record<string, unknown>;
+		if (method === "factories.room") delete said.scenarios;
+		return said;
+	}) as typeof call;
+	const review = async () => (await c.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" })).review;
+	expect((await review()).needs).toContainEqual({ what: "update", text: "It has scenarios, and your server needs an update to run them. Choose Update in Settings › Cloud." });
+	s.mac.engine.cloud.serverCall = call;
+	expect((await review()).goes).toContain("Its scenario");
+
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	const there = async () => (await c.call<{ scenarios: { id: string; name: string }[] }>("factories.get", { id: s.id })).scenarios;
+	expect((await there()).map((x) => x.id)).toEqual(["S1"]);
+
+	const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai");
+	const bash = (does: string) => fauxAssistantMessage([fauxToolCall("bash", { command: does })], { stopReason: "toolUse" });
+	const answer = (context: unknown) => {
+		const text = JSON.stringify(context);
+		if (text.includes("Write one check for this project")) return fauxAssistantMessage(`Name: It's still on tomorrow\n\`\`\`sh\n${command}\n\`\`\``);
+		if (text.includes("Write the brief for this item")) return fauxAssistantMessage("## Done when\n1. **critical** The feature file exists. Check: `test -f feature.txt`");
+		if (text.includes("Review the job's diff")) return fauxAssistantMessage("Nothing blocking.\nVerdict: ship");
+		const did = text.split('"toolResult"').length - 1;
+		if (did === 0) return bash("echo off > feature.txt; git add -A && git commit -qm feature");
+		if (did === 1 && text.includes("A scenario failed")) return bash("echo on > feature.txt; git add -A && git commit -qm really");
+		return fauxAssistantMessage("Done.");
+	};
+	s.there.engine.hub.faux!.setResponses(Array.from({ length: 40 }, () => answer) as never);
+	const made = await c.call<{ name: string; command: string }>("factories.scenarios.write", { id: s.id, happens: "A day goes by", expected: "It's still on" });
+	expect(made).toEqual({ name: "It's still on tomorrow", command });
+	expect((await c.call<{ tried: object }>("factories.scenarios.try", { id: s.id, command })).tried).toMatchObject({ result: "failed", observed: "feature" });
+	// An ID that was deleted isn't used again there either.
+	expect(await c.call("factories.scenarios.set", { id: s.id, happens: "A day goes by", expected: "It's still on", ...made, critical: false })).toMatchObject({ scenario: { id: "S3", tried: { result: "failed" } } });
+
+	await c.call("factories.resume", { id: s.id });
+	let job = await until(s.there.engine, (j) => j.gate?.kind === "brief", s.id);
+	await c.call("factories.gate", { job: job.id, gate: job.gate!.id, answer: "approve" });
+	job = await until(s.there.engine, (j) => j.gate?.kind === "ship", s.id);
+	expect(job.returns).toBe(1);
+	expect(job.evidence.filter((e) => e.scenario).map((e) => [e.requirement, e.result, e.scenario!.caught])).toEqual([["S1", "passed", true], ["S3", "passed", undefined]]);
+
+	// Out of reach, what the server last said still has them; and they come back.
+	await expect.poll(there).toHaveLength(2);
+	await c.call("factories.move", { id: s.id, to: "mac", jobs: "wait" });
+	await c.call("factories.gate", { job: job.id, gate: job.gate!.id, answer: "merge", head: job.gate!.head });
+	await s.settled((f) => f.place === "mac" && !f.move);
+	await expect.poll(() => s.there.engine.factories.list().length, { timeout: 10_000 }).toBe(0);
+	expect(s.mac.engine.factories.store.scenarios(s.id)).toMatchObject({ next: 4, list: [{ id: "S1" }, { id: "S3", name: "It's still on tomorrow" }] });
+	// Nothing outside the factory's own folder holds one, on either side: neither a conversation nor the Trash.
+	const holding = (dir: string): string[] =>
+		readdirSync(dir, { withFileTypes: true, recursive: true }).filter((e) => e.isFile() && readFileSync(join(e.parentPath, e.name)).includes("secret-7731")).map((e) => join(e.parentPath, e.name));
+	expect(holding(s.there.home)).toEqual([]);
+	expect(holding(s.mac.engine.options.paths.home).filter((p) => !p.includes(`/factories/${s.id}/`))).toEqual([]);
+	await c.call("factories.stop", { id: s.id });
+}, 90_000);
+
+test("a server that's gone for good leaves its scenarios as it last said them, and one sent wrong isn't taken", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	const one = { happens: "h", expected: "e", command: "true", critical: false };
+	await c.call("factories.scenarios.set", { id: s.id, ...one });
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	await c.call("factories.scenarios.set", { id: s.id, ...one, happens: "Made there" });
+	await c.call("factories.scenarios.remove", { id: s.id, scenario: "S1" });
+	await c.call("factories.get", { id: s.id });
+	await s.down();
+	await s.settled((f) => f.away?.why === "unreachable");
+	await expect(c.call("factories.scenarios.remove", { id: s.id, scenario: "S2" })).rejects.toThrow(/nothing changed/);
+	await c.call("factories.startHere", { id: s.id });
+	expect(s.mac.engine.factories.store.scenarios(s.id)).toMatchObject({ next: 3, list: [{ id: "S2", happens: "Made there" }] });
+	const { scenariosFrom } = await import("../src/factories/scenarios.js");
+	const good = { id: "S1", name: "n", ...one };
+	for (const bad of [null, { next: 1, list: [good] }, { next: 5, list: [good, good] }, { next: 5, list: [{ ...good, id: "../x" }] }, { next: 5, list: [{ ...good, command: "" }] }]) expect(() => scenariosFrom(bad)).toThrow(EngineError);
 }, 60_000);

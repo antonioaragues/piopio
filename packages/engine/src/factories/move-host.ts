@@ -39,7 +39,7 @@ export function arrivalsHost(engine: Engine, log: (line: string) => void): Arriv
 }
 
 /** On a server: whether a factory of `repo` could run here, and what's missing. */
-export async function roomFor(engine: Engine, repo: string): Promise<{ why?: string; gitHub: boolean; trusted: boolean; models: string[] }> {
+export async function roomFor(engine: Engine, repo: string): Promise<{ why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios: boolean }> {
 	const why = engine.factoriesNotHere();
 	let trusted = false;
 	for (const p of engine.projects.list()) {
@@ -47,7 +47,7 @@ export async function roomFor(engine: Engine, repo: string): Promise<{ why?: str
 		const r = await engine.github.repoOf(p.path).catch(() => undefined);
 		if (r && `${r.owner}/${r.name}`.toLowerCase() === repo.toLowerCase()) trusted = p.trust === "trusted";
 	}
-	return { ...(why ? { why } : {}), gitHub: Boolean(await engine.github.token()), trusted, models: [`${engine.hub.defaultModel.provider}/${engine.hub.defaultModel.id}`] };
+	return { ...(why ? { why } : {}), gitHub: Boolean(await engine.github.token()), trusted, models: [`${engine.hub.defaultModel.provider}/${engine.hub.defaultModel.id}`], scenarios: true };
 }
 
 export function movesHost(engine: Engine, log: (line: string) => void): MovesHost {

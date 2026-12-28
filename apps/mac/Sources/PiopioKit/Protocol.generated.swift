@@ -3708,7 +3708,9 @@ public struct FactoriesRoomResult: Codable, Sendable, Hashable {
     public var gitHub: Bool
     public var trusted: Bool
     public var models: [String]
-    public init(why: String? = nil, gitHub: Bool, trusted: Bool, models: [String]) { self.why = why; self.gitHub = gitHub; self.trusted = trusted; self.models = models }
+    /// It runs scenarios (SF11): a server from before them would lose them
+    public var scenarios: Bool?
+    public init(why: String? = nil, gitHub: Bool, trusted: Bool, models: [String], scenarios: Bool? = nil) { self.why = why; self.gitHub = gitHub; self.trusted = trusted; self.models = models; self.scenarios = scenarios }
 }
 
 /// The params of `factories.scenarios.remove`.
@@ -4581,8 +4583,9 @@ public struct FactoryPack: Codable, Sendable, Hashable {
     public var intake: JSONValue?
     public var jobs: [JSONValue]
     public var playbook: JSONValue?
+    public var scenarios: JSONValue?
     public var conversations: [String]?
-    public init(factory: [String: JSONValue], queue: [JSONValue], intake: JSONValue? = nil, jobs: [JSONValue], playbook: JSONValue? = nil, conversations: [String]? = nil) { self.factory = factory; self.queue = queue; self.intake = intake; self.jobs = jobs; self.playbook = playbook; self.conversations = conversations }
+    public init(factory: [String: JSONValue], queue: [JSONValue], intake: JSONValue? = nil, jobs: [JSONValue], playbook: JSONValue? = nil, scenarios: JSONValue? = nil, conversations: [String]? = nil) { self.factory = factory; self.queue = queue; self.intake = intake; self.jobs = jobs; self.playbook = playbook; self.scenarios = scenarios; self.conversations = conversations }
 }
 
 public struct FactoryPairedText: Codable, Sendable, Hashable {

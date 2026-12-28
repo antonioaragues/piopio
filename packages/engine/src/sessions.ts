@@ -2868,6 +2868,8 @@ export class Sessions {
 	private applyRemote(upserted: SessionSummary[], removed: ContainerRef[]): void {
 		const changed: CatalogEntry[] = [];
 		for (const s of upserted) {
+			// The one writing a scenario is gone in a moment, and nothing here should keep it.
+			if (s.factory?.station === SCENARIO_STATION) continue;
 			let entry = this.entries.get(s.ref.id);
 			// A job's station of a factory of yours there: its conversation opens from its job, as one here does.
 			if (!entry && s.factory && this.factoriesThere?.isThere(s.factory.factory)) {

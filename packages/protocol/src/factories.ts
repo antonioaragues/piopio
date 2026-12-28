@@ -184,6 +184,8 @@ export const FactoryPack = named("FactoryPack", Type.Object({
 	intake: Type.Optional(Type.Unknown()),
 	jobs: Type.Array(Type.Unknown()),
 	playbook: Type.Optional(Type.Unknown()),
+	/** Your scenarios (SF11), as they're kept. */
+	scenarios: Type.Optional(Type.Unknown()),
 	/** Conversations its jobs had there, to fetch one by one (`factories.conversation`). */
 	conversations: Type.Optional(Type.Array(Type.String())),
 }));
@@ -787,7 +789,7 @@ export const factoryMethods = {
 	/** On a server: whether a factory of this repository could run there, and what's missing. */
 	"factories.room": {
 		params: Type.Object({ repo: Type.String() }),
-		result: Type.Object({ why: Type.Optional(Type.String()), gitHub: Type.Boolean(), trusted: Type.Boolean(), models: Type.Array(Type.String()) }),
+		result: Type.Object({ why: Type.Optional(Type.String()), gitHub: Type.Boolean(), trusted: Type.Boolean(), models: Type.Array(Type.String()), scenarios: Type.Optional(Type.Boolean({ description: "It runs scenarios (SF11): a server from before them would lose them" })) }),
 	},
 	/**
 	 * On a server: a factory that comes from a Mac. It clones the project and runs its check there, and starts nothing.

@@ -93,3 +93,18 @@ export function writtenScenario(answer: string): { name?: string; command: strin
 	const name = /^\s*\**Name:\**\s*(.+?)\s*$/im.exec(answer)?.[1];
 	return { ...(name ? { name } : {}), command };
 }
+
+/** Scenarios another engine sends with a factory (SF42): each checked as one of yours, and its IDs kept. */
+export function scenariosFrom(sent: unknown): Scenarios {
+	const { next, list } = (sent ?? {}) as Partial<Scenarios>;
+	const bad = () => new EngineError("INVALID", "Those aren't a factory's scenarios.");
+	if (!Number.isInteger(next) || !Array.isArray(list)) throw bad();
+	const ids = new Set<number>();
+	const kept = list.map((s) => {
+		const n = Number(/^S([1-9]\d{0,5})$/.exec(s?.id ?? "")?.[1]);
+		if (!n || n >= next! || ids.has(n)) throw bad();
+		ids.add(n);
+		return { id: s.id, ...scenarioFrom(s), ...(s.tried ? { tried: s.tried } : {}) };
+	});
+	return { next: next!, list: kept };
+}

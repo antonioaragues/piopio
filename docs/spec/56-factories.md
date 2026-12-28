@@ -958,7 +958,11 @@ doesn't run on a server. How it will is in §17.
 - **Tested** with a trial on a real engine whose Implement special-cases the brief's test and then tries to read the scenarios with a
   command and with a read tool: a scenario catches the change, both reads are refused, and nothing outside the factory's
   folder holds the scenario's name, story or command.
-- **On your Mac only for now.** A factory with scenarios can't move to the server until it can run them.
+- **On your server too** (SF42): they go with the factory and come back with it, IDs included, and there they're written, tried and
+  run in the workshop. What the server last said keeps them, so Start Again on This Mac has them. The Mac never lists
+  the conversation that writes one there. A server from before them says it can't take them, and the move asks for its update.
+- A call to the server that's slow by nature (`SLOW_METHODS`) now waits as long as the app does. It used to be cut at a minute,
+  and the connection with it.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 
