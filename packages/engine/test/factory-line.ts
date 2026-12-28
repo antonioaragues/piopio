@@ -34,6 +34,8 @@ export type Script = {
 	triage?: string;
 	/** What an Implement says at the end of its turns, in order. */
 	says?: string[];
+	/** What Research and Design write, by station id, turn after turn. */
+	notes?: Record<string, string[]>;
 };
 
 export function setup(script: Script = {}) {
@@ -44,6 +46,8 @@ export function setup(script: Script = {}) {
 	git(repo, "add", "-A");
 	git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "first");
 	const calls: string[] = [];
+	/** What each station was told when it started, by its id. */
+	const told: Record<string, string> = {};
 	const prs: { number: number; head: string; state: "open" | "closed" | "merged"; draft: boolean; mergedBy?: string }[] = [];
 	/** What GitHub's checks say on the pushed head, and each failing check's log. */
 	const ci = { summary: "passing" as "pending" | "passing" | "failing" | "none", log: "Error: expected 1 to be 2", running: false, attempt: 1, again: undefined as (() => void) | undefined };
@@ -59,6 +63,8 @@ export function setup(script: Script = {}) {
 	const host: RunnerHost = {
 		async startStation(o) {
 			calls.push(`start:${o.station.id}`);
+			told[o.station.id] = o.text;
+			if (o.station.kind === "research" || o.station.kind === "design") return { ...turn(`c-${o.station.id}`, script.notes?.[o.station.id]?.shift() ?? `${o.station.name} says.`), cwd: o.cwd };
 			if (o.station.kind === "specify") return { ...turn("c-specify", script.brief ?? BRIEF), cwd: o.cwd };
 			if (o.station.kind === "triage") return { ...turn("c-triage", script.triage ?? "The total is wrong.\nVerdict: accept"), cwd: o.cwd };
 			if (o.station.kind === "implement" && !o.worktree) {
@@ -76,6 +82,8 @@ export function setup(script: Script = {}) {
 		},
 		async continueStation(conversation, text) {
 			calls.push(`continue:${conversation}:${text.split("\n")[0]}`);
+			const note = script.notes?.[conversation.slice(2)]?.shift();
+			if (note !== undefined) return turn(conversation, note);
 			const job = factories.list().flatMap((f) => factories.store.jobsOf(f.id)).filter((j) => j.worktree).at(-1)!;
 			script.implement?.[implementTurn++]?.(job.worktree!);
 			return turn(conversation, script.says?.[saysTurn++] ?? "Fixed.");
@@ -187,5 +195,5 @@ export function setup(script: Script = {}) {
 		await runner.answer(job.id, { gate: gate.id, answer: a, ...o, ...(gate.head && !o.head ? { head: gate.head } : {}) });
 		return settled(job.id);
 	};
-	return { home, repo, factories, runner, factory, host, calls, prs, remote, fail, ci, comments, settled, start, answer, refusals };
+	return { home, repo, factories, runner, factory, host, calls, told, prs, remote, fail, ci, comments, settled, start, answer, refusals };
 }

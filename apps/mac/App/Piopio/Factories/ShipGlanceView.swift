@@ -36,7 +36,7 @@ struct ShipGlanceView<Plain: View>: View {
             Rows {
                 // What Implement answered last: it may be the brief's check that's wrong.
                 if let said = gate.said, !said.isEmpty {
-                    row(.unverified, "\(FactoryWords.fixer(job.stations)) said") { Text.withCode(said).foregroundStyle(Color.dsFg) }
+                    row(.unverified, "\(FactoryWords.fixer(job.stations, from: job.gate?.station)) said") { Text.withCode(said).foregroundStyle(Color.dsFg) }
                 }
                 ForEach(glance.look, id: \.requirement) { e in
                     row(e.result, ShipGlance.heading(e), action: e.output.isEmpty ? nil : ("See Output", { open(e, job) })) {

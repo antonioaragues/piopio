@@ -16,6 +16,8 @@ struct FactoryJobPage: View {
     @State private var job: FactoryJob?
     @State private var missing = false
     @State private var brief: FactoryBrief?
+    /// The note waiting for you (SF45).
+    @State private var note: String?
     @State private var reading: FactoryReading?
     @State private var writing: Writing?
     @State private var busy = false
@@ -28,7 +30,7 @@ struct FactoryJobPage: View {
     @State private var activating = false
 
     /// A text you write for the gate: what should change, or the brief as you want it.
-    enum Writing: String, Identifiable { case sendBack, sendBackComments, editBrief, post, answer, split; var id: String { rawValue } }
+    enum Writing: String, Identifiable { case editNote, sendBackNote, sendBack, sendBackComments, editBrief, post, answer, split; var id: String { rawValue } }
 
     /// What an edited brief does, at the gate it's edited from.
     private var editNote: String {
@@ -40,7 +42,7 @@ struct FactoryJobPage: View {
     }
 
     /// Where returns go: "Implement", or Bug fixer's "Fix".
-    private var fixer: String { FactoryWords.fixer(job?.stations ?? []) }
+    private var fixer: String { FactoryWords.fixer(job?.stations ?? [], from: job?.gate?.station) }
 
     private var factory: Factory? { job.flatMap { j in engine.factories.first { $0.id == j.factory } } }
 
@@ -94,6 +96,16 @@ struct FactoryJobPage: View {
         .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced, markdown: r.markdown) }
         .sheet(item: $writing) { w in
             switch w {
+            case .editNote:
+                FactoryNoteSheets.edit(job.map(FactoryWords.station) ?? "The note", text: note ?? "") { text in
+                    writing = nil
+                    if let text { answer("edit", text: text) }
+                }
+            case .sendBackNote:
+                FactoryNoteSheets.sendBack(job.map(FactoryWords.station) ?? "It") { text in
+                    writing = nil
+                    if let text { answer("send_back", text: text) }
+                }
             case .sendBack:
                 FactoryTextSheet(title: "Send back", note: "\(fixer) gets your words and works on the same branch; then Check and Review run again on the new commit. It isn't one of the automatic returns.", action: "Send Back") { text in
                     writing = nil
@@ -296,7 +308,9 @@ struct FactoryJobPage: View {
         switch station.kind {
         case .specify:
             Button("job.md") { open("The brief", file: "job.md", job) }.buttonStyle(.link).font(.system(size: 13))
-        case .implement, .research, .design, .triage:
+        case .research, .design:
+            if let note = job.notes?.first(where: { $0.station == station.id }) { Button("Read It") { open("\(station.name)'s note", file: note.path, job) }.buttonStyle(.link).font(.system(size: 13)) }
+        case .implement, .triage:
             EmptyView()
         case .check:
             if !job.evidence.isEmpty { Button("Evidence") { openEvidence(job) }.buttonStyle(.link).font(.system(size: 13)) }
@@ -383,6 +397,19 @@ struct FactoryJobPage: View {
                 answers {
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
                     Button("Edit") { writing = .editBrief }.buttonStyle(PillStyle(kind: .toolbar))
+                    Button("Approve") { answer("approve") }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        case .note:
+            card {
+                Text("\(gate.title) · waits for you").font(.system(size: 13, weight: .semibold))
+                Text("The steps after read it as you leave it.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                if let note {
+                    field { DecisionCard.plain(note, mono: false).foregroundStyle(Color.dsFg).lineSpacing(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                } else { ProgressView().controlSize(.small) }
+                answers {
+                    Button("Edit…") { writing = .editNote }.buttonStyle(PillStyle(kind: .toolbar)).disabled(note == nil)
+                    Button("Send Back…") { writing = .sendBackNote }.buttonStyle(PillStyle())
                     Button("Approve") { answer("approve") }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
@@ -746,6 +773,7 @@ struct FactoryJobPage: View {
         guard let got = await engine.factoryJob(id) else { missing = true; return }
         job = got
         if let text = await engine.factoryFile(job: id, name: "job.md") { brief = FactoryBrief(text) }
+        if got.gate?.kind == .note, let path = got.notes?.first(where: { $0.station == got.gate?.station })?.path { note = await engine.factoryFile(job: id, name: path)?.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
     private func open(_ title: String, file: String, _ job: FactoryJob, monospaced: Bool = false) {

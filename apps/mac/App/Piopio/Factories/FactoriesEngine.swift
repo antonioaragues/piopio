@@ -97,6 +97,22 @@ extension EngineController {
         return changed
     }
 
+    /// Its line, to edit it (SF45).
+    func factoryLine(_ id: String) async throws -> FactoriesLineResult {
+        try await connected().call("factories.line", FactoriesLineParams(id: id), as: FactoriesLineResult.self)
+    }
+
+    /// The rules a line breaks, each with its step's place.
+    func checkFactoryLine(_ stations: [FactoryStationDraft]) async throws -> [FactoriesLineCheckResult.Problem] {
+        try await connected().call("factories.line.check", FactoriesLineCheckParams(stations: stations), as: FactoriesLineCheckResult.self).problems
+    }
+
+    /// Saves the line for new jobs, here and in the factories in `also`.
+    func setFactoryLine(_ id: String, name: String, stations: [FactoryStationDraft], also: [String]) async throws {
+        _ = try await connected().call("factories.line.set", FactoriesLineSetParams(id: id, name: name, stations: stations, also: also.isEmpty ? nil : also), as: FactoriesLineSetResult.self)
+        await loadFactories()
+    }
+
     /// Run Again: the project's check once on the base commit (SF30).
     func checkFactoryBase(_ id: String) async throws {
         _ = try await connected().call("factories.checkBase", FactoriesCheckBaseParams(id: id), as: FactoriesCheckBaseResult.self)

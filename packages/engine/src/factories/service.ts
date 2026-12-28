@@ -21,8 +21,8 @@ import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
 import { lookAt } from "./look.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type LookAt, type Place, type QueueItem } from "./model.js";
-import { ISSUE_TO_PR, Playbooks } from "./playbooks.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
+import { ISSUE_TO_PR, lineIssues, partsFor, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
 export type FactoryProject = { id: string; name: string; path: string; git: boolean; trusted: boolean };
@@ -59,6 +59,12 @@ export type FactoryChange = {
 	/** GitHub issues with this label as a source (SF4 a), or `null` to stop reading them. */
 	github?: { label: string } | null;
 };
+
+/** A station as the editor sends it (SF45): one the line has, by its `id`, or a new one. */
+export type StationDraft = Pick<Station, "name" | "kind" | "instructions"> & Partial<Pick<Station, "id" | "does" | "gate" | "reproduces">>;
+
+/** What its line editor opens with: the line, what can be added to it, and who else works with it. */
+export type LineToEdit = { playbook: Playbook; suggested: string; others: Factory[] } & ReturnType<typeof partsFor>;
 
 export type NewItem = { title: string; body?: string; source?: ItemSource; spec?: { file: string; phase: string }; conversation?: string; issue?: IssueRef; requeueOf?: string; /** Its place in the queue; else last, or first with a `priority` label. */ at?: number };
 
@@ -246,6 +252,44 @@ export class Factories {
 		f = next;
 		this.host.changed(f.id);
 		return f;
+	}
+
+	// ── The line (SF45) ──
+
+	/** Other factories on this side with the same copy of yours: a change to it asks about each. */
+	private sharing(f: Factory): Factory[] {
+		if (this.playbooks.get(f.playbook).builtIn) return [];
+		return this.store.list().filter((o) => o.id !== f.id && o.playbook === f.playbook && this.elsewhere(o) === undefined);
+	}
+
+	/** Its line, to edit it. `suggested`: the name a line of yours starts with, since a built-in one stays as it is. */
+	line(id: string): LineToEdit {
+		const f = this.mine(id);
+		const playbook = this.playbooks.get(f.playbook);
+		return { playbook, suggested: playbook.builtIn ? `${playbook.name} (${this.host.project(f.project)?.name ?? f.project})` : playbook.name, others: this.sharing(f), ...partsFor(playbook) };
+	}
+
+	/**
+	 * Your line (SF45): its stations, their order, names, instructions and whether they ask. New jobs get it; one that
+	 * started finishes on the line it has. A built-in playbook stays as it is, and so does a copy another factory uses and
+	 * isn't in `also`: this factory, and those in `also`, get a line beside it.
+	 */
+	setLine(id: string, o: { name: string; stations: StationDraft[]; also?: string[] }): Factory {
+		const f = this.mine(id);
+		const old = this.playbooks.get(f.playbook);
+		const stations = lineOf(old, o.stations);
+		const others = this.sharing(f);
+		for (const a of o.also ?? []) if (!others.some((x) => x.id === a)) throw new EngineError("CONFLICT", "One of those factories doesn't use this line any more: open the editor again.");
+		const same = JSON.stringify(stations) === JSON.stringify(lineOf(old, old.stations));
+		if (same && (o.name.trim() === old.name || old.builtIn)) return f;
+		const goes = [f, ...others.filter((x) => o.also?.includes(x.id))];
+		const next = this.playbooks.setLine(old.ref, { name: o.name, stations }, goes.length <= others.length);
+		const runs = new Set(next.stations.filter((s) => !KIND_IS_CODE[s.kind]).map((s) => s.id));
+		for (const g of goes) {
+			this.store.put({ ...g, playbook: next.ref, bind: g.bind.filter((b) => runs.has(b.station)), updatedAt: this.now() });
+			this.host.changed(g.id);
+		}
+		return this.get(id);
 	}
 
 	/** Stop the line (SF16): no new job, no write to the remote; steps in flight pause at their next safe boundary. */
@@ -566,6 +610,40 @@ export class Factories {
 		this.host.changed(job.factory);
 		return item;
 	}
+}
+
+/**
+ * The editor's stations as a line, or why they can't be one. A station keeps its id, so its model stays with it; a new
+ * one gets an id of its own. What a kind may do isn't the editor's to say: Specify and Ship ask always (SF15), and a
+ * Reproduce goes only in a line whose brief is written for one.
+ */
+export function lineOf(old: Playbook, drafts: readonly StationDraft[]): Station[] {
+	if (drafts.length > 20) throw new EngineError("INVALID", "A line has 20 steps at most.");
+	const ids = new Set(old.stations.map((s) => s.id));
+	const kept = new Set<string>();
+	const stations = drafts.map((d): Station => {
+		const was = old.stations.find((s) => s.id === d.id && s.kind === d.kind && Boolean(s.reproduces) === Boolean(d.reproduces) && !kept.has(s.id));
+		const name = d.name.replace(/\s+/g, " ").trim();
+		if (name.length > 40) throw new EngineError("INVALID", "A step's name has 40 characters at most.");
+		if (d.instructions.length > MAX_TEXT) throw new EngineError("INVALID", `${name}'s instructions are too long: ${MAX_TEXT} characters at most.`);
+		if (d.reproduces && !partsFor(old).paired) throw new EngineError("INVALID", "Reproduce works only in a line that began as Bug fixer: its brief says what the test must show.");
+		let id = was?.id;
+		for (let n = 1; !id; n++) {
+			const free = `${d.reproduces ? "reproduce" : d.kind}${n === 1 ? "" : `-${n}`}`;
+			if (!ids.has(free)) id = free;
+		}
+		ids.add(id);
+		kept.add(id);
+		const gate = d.kind === "specify" || d.kind === "ship" || Boolean(d.gate);
+		return { id, name, kind: d.kind, does: (d.does ?? was?.does ?? "").trim().slice(0, 80), instructions: KIND_IS_CODE[d.kind] ? "" : d.instructions, ...(gate ? { gate } : {}), ...(d.reproduces ? { reproduces: true } : {}) };
+	});
+	return stations;
+}
+
+/** What's wrong with a line being edited, each under its step by its place in the list. */
+export function lineCheck(drafts: readonly StationDraft[]): { at?: number; text: string }[] {
+	const stations = drafts.map((d, i): Station => ({ does: "", ...d, id: `${i}`, ...(d.kind === "specify" || d.kind === "ship" ? { gate: true } : {}) }));
+	return lineIssues(stations).map((i) => ({ ...(i.station !== undefined ? { at: Number(i.station) } : {}), text: i.text }));
 }
 
 /** An item's title on one line and its text, or why it can't be one. */

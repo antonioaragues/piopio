@@ -23,6 +23,10 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 > yet. Code decides from the diff's files, with SF15's paths, a size and yours from Setup. It only informs. Spec 56
 > SF44 describes it as built: your paths are picked with **Add…** and shown under their row, for Setup's narrow column.
 
+> **Lines of your own (2026-12-28, chosen by the user; built).** The line's editor was drawn in the conversation, in
+> eleven sheets: the line with its steps, the Add menu, a broken rule under its step, a step, the other factories that
+> use the line, a note waiting for you, and Reproduce being taken out and put back. Spec 56 SF45 has the decisions.
+
 > **Merged into spec 56 (2026-12-17), then revised after two reviews.** This proposal set the first version's
 > scope; the spec now holds the decisions (SF1–SF26), and the SF numbers and section references above are from an
 > earlier draft. Where they differ, the spec wins. The main differences:

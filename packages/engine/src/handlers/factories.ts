@@ -5,7 +5,7 @@
 import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { DEFAULT_LOOK } from "../factories/look.js";
-import { sameConfig } from "../factories/service.js";
+import { lineCheck, sameConfig } from "../factories/service.js";
 import { trialPlan } from "../factories/trial.js";
 import { folderThere } from "../factories/engine-host.js";
 import { git } from "../git.js";
@@ -67,6 +67,15 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			// A source just turned on is read now: what matches is the backlog (SF19).
 			if (change.github && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
 			return { factory: factoryView(engine, factory) } satisfies Result<"factories.update">;
+		},
+		"factories.line": async (params, _call) => {
+			const { playbook, suggested, others, add, paired } = f().line((params as Params<"factories.line">).id);
+			return { name: suggested, builtIn: playbook.builtIn, stations: playbookView(playbook, []).stations, add: playbookView({ ...playbook, stations: add.map((s) => ({ id: "", ...s })) }, []).stations, ...(paired ? { paired } : {}), others: others.map((o) => ({ id: o.id, name: o.name })) } satisfies Result<"factories.line">;
+		},
+		"factories.line.check": async (params, _call) => ({ problems: lineCheck((params as Params<"factories.line.check">).stations) }) satisfies Result<"factories.line.check">,
+		"factories.line.set": async (params, _call) => {
+			const { id, ...line } = params as Params<"factories.line.set">;
+			return { factory: factoryView(engine, f().setLine(id, line)) } satisfies Result<"factories.line.set">;
 		},
 		"factories.stop": async (params, _call) => {
 			const p = params as Params<"factories.stop">;

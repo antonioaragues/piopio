@@ -247,6 +247,7 @@ enum FactoryWords {
     static func asks(_ kind: FactoryGate.Kind) -> String {
         switch kind {
         case .brief: "waits for your OK on its brief"
+        case .note: "waits for your OK on a note"
         case .ship: "is ready to ship"
         case .returnsUsed: "was sent back twice"
         case .limit: "is at its limit"
@@ -287,7 +288,15 @@ enum FactoryWords {
     }
 
     /// The station returns go to: the line's last Implement ("Implement", or Bug fixer's "Fix").
-    static func fixer(_ stations: [FactoryStation]) -> String { stations.last { $0.kind == .implement }?.name ?? "Implement" }
+    /// `from`: a Check between two Implements goes back to the one before it (SF45).
+    static func fixer(_ stations: [FactoryStation], from: String? = nil) -> String {
+        let fixes = { (s: FactoryStation) in s.kind == .implement && s.reproduces != true }
+        let before = from.flatMap { id in stations.firstIndex { $0.id == id } }.flatMap { stations[..<$0].last(where: fixes) }
+        return (before ?? stations.last(where: fixes))?.name ?? "Implement"
+    }
+
+    /// The station a note waits at, with its job's name for it: "Design".
+    static func station(_ job: FactoryJob) -> String { job.stations.first { $0.id == job.station }?.name ?? job.station }
 
     /// "3 of 3 proved · 1 not covered", from the evidence (the project's check and the reproduction apart).
     static func proved(_ job: FactoryJob) -> String {
@@ -330,6 +339,7 @@ enum FactoryWords {
     static func gate(_ kind: FactoryGate.Kind) -> String {
         switch kind {
         case .brief: "Brief ready"
+        case .note: "Note ready"
         case .ship: "Ready to ship"
         case .returnsUsed: "Sent back twice"
         case .limit: "At its limit"

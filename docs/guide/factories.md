@@ -1,6 +1,6 @@
 # Turn issues into pull requests
 
-A factory is a line of steps that a project keeps running: it takes a change or a GitHub issue and works on it until there’s a pull request for you to merge. This is how to start one, try it and decide at the two points where it waits for you.
+A factory is a line of steps that a project keeps running: it takes a change or a GitHub issue and works on it until there’s a pull request for you to merge. This is how to start one, try it, decide when it waits for you and change its steps.
 
 Factories are experimental and off until you turn them on. They’re still changing: one may stop, or work differently after an update.
 
@@ -40,7 +40,7 @@ When you’re happy with it, press **Activate…**. Issues that were already ope
 
 ## Decide when it asks
 
-A job waits for you twice:
+A job waits for you twice, and at a note if [its line](#change-its-steps) has a step that asks:
 
 1. **The brief.** It says what will change and how it’ll be checked. Approve it, edit it or decline it. No code changes before that.
 2. **The pull request.** You see the evidence for each requirement and the review. Merge it, send it back with a note or close it.
@@ -96,6 +96,23 @@ From then on you use the same page. What waits for you is on **Home** when you o
 To return it, press **Bring Back to This Mac…** in the same place. Its jobs and their conversations come with it.
 
 **If your server doesn’t answer,** the page says since when and shows how the factory was. It may still be working, so your Mac doesn’t start it. If the server is gone for good, press **Start Again on This Mac…**. You lose the jobs that were under way there, and the issues that match wait for you to pick them.
+
+## Change its steps
+
+A factory’s line is yours to shape. Open **Setup** and press **Edit the Line…**.
+
+- **Move** a step by dragging it, or with **Move Up** and **Move Down** in its **…** menu.
+- **Add a Step** offers Triage, Research, Design, Implement, Check and Review. Each starts with instructions you can change.
+- **Edit…**, in a step’s menu, has its name and what it’s told.
+- **Remove**, in the same menu, takes a step out.
+
+Some things stay, so nothing changes before you approve the brief and nothing ships unchecked. The line has one Specify, before the first change, and ends with Ship. After the last Implement there’s a Check and a Review. If a line breaks a rule, the editor says why under the step, and **Save** waits until it’s solved.
+
+**Research** and **Design** don’t touch the code. Each writes a note that the steps after it read. With **Ask me before going on**, the job waits until you approve the note, edit it or send it back. Design asks unless you turn that off; Research doesn’t unless you turn it on. You answer on **Home** or on the factory’s page.
+
+**Reproduce**, the step that writes a failing test first, is only in lines that come from Bug fixer. If you remove it, the steps written to work with it go back to general instructions, unless you had edited them.
+
+Piopio’s own lines never change: saving makes a copy of yours. If other factories use that copy, you choose which ones get the new line. Jobs under way finish with the line they started on.
 
 ## Stop it
 

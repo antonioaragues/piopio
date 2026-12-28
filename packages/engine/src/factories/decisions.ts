@@ -13,7 +13,7 @@ import type { Decision, DecisionAnswer } from "@piopio/protocol";
 import type { DecisionSource } from "../decisions.js";
 import { parseBrief } from "./brief.js";
 import { lookLine } from "./look.js";
-import { isRequirement, type Gate, type Job } from "./model.js";
+import { fixerOf, isRequirement, type Gate, type Job } from "./model.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
 
@@ -45,6 +45,7 @@ const WORDS: Record<string, string> = { "limit:go_on": "Go On" };
 
 const TITLE: Record<Gate["kind"], string> = {
 	brief: "Brief ready",
+	note: "Note ready",
 	ship: "Ready to ship",
 	returns_used: "Sent back twice",
 	limit: "At its limit",
@@ -58,10 +59,17 @@ const TITLE: Record<Gate["kind"], string> = {
 
 const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" } as const;
 
+/** The note a Research or Design wrote. */
+const noteOf = (factories: Factories, job: Job, gate: Gate) => {
+	const path = job.notes?.find((n) => n.station === gate.station)?.path;
+	return ((path && factories.readFile(job, path)) || gate.title).trim();
+};
+
 /** What the gate shows, as text: the brief, or the Ship card in §5.3's order. */
 function content(factories: Factories, job: Job, gate: Gate): Decision["content"] {
 	const brief = factories.readFile(job, "job.md") ?? "";
 	if (gate.kind === "brief") return { type: "text", body: brief.trim() };
+	if (gate.kind === "note") return { type: "text", body: noteOf(factories, job, gate) };
 	// An outsider's issue, fenced: you read it before any model does (SF5).
 	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside the repository left out` : ""}` };
 	if (gate.kind === "clarify") return { type: "text", body: gate.question ?? gate.title };
@@ -87,7 +95,7 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 			if (job.prComments?.length) lines.push(`${job.prComments.length} comment${job.prComments.length === 1 ? "" : "s"} on the pull request: ${job.prComments.map((c) => c.author).filter((a, i, all) => all.indexOf(a) === i).join(", ")}`);
 		}
 		// What Implement answered last: it may be the brief's check that's wrong.
-		if (gate.said) lines.push("", `${job.config.playbook.stations.findLast((s) => s.kind === "implement")?.name ?? "Implement"} said:`, gate.said);
+		if (gate.said) lines.push("", `${fixerOf(job.config.playbook.stations, gate.station)?.name ?? "Implement"} said:`, gate.said);
 		return { type: "evidence", body: lines.join("\n") };
 	}
 	return { type: "text", body: gate.title };
@@ -102,6 +110,7 @@ function line(job: Job, gate: Gate): string {
 		return [job.pr ? `PR #${job.pr.number}` : undefined, ci, `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`, moved].filter(Boolean).join(" · ");
 	}
 	if (gate.kind === "clarify") return gate.question ?? gate.title;
+	if (gate.kind === "note") return gate.said ?? gate.title;
 	return gate.title;
 }
 
@@ -111,7 +120,7 @@ export function decisionOf(factories: Factories, job: Job, gate: Gate): Decision
 	const body = content(factories, job, gate);
 	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }), ...(WORDS[`${gate.kind}:${id}`] ? { label: WORDS[`${gate.kind}:${id}`]! } : {}), ...(job.trial && id === "cancel" ? { label: "Discard Trial" } : {}) }));
 	const hash = createHash("sha256").update(JSON.stringify([gate.kind, source, body, answers.map((a) => a.id), gate.hash, gate.head ?? ""])).digest("hex").slice(0, 24);
-	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${job.trial && gate.kind !== "trial" ? "Trial · " : ""}${TITLE[gate.kind]} · ${job.item.title}`, line: line(job, gate), content: body, hash, answers, at: gate.at };
+	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${job.trial && gate.kind !== "trial" ? "Trial · " : ""}${gate.kind === "note" ? gate.title : TITLE[gate.kind]} · ${job.item.title}`, line: line(job, gate), content: body, hash, answers, at: gate.at };
 }
 
 /** Every factory's waiting gates, and answers sent back through the runner. */

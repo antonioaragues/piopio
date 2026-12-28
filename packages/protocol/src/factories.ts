@@ -29,6 +29,21 @@ export const FactoryStation = named("FactoryStation", Type.Object({
 }));
 export type FactoryStation = Static<typeof FactoryStation>;
 
+/** A station in the line editor (SF45): one the line has, by its `id`, or a new one. Its place in the list is its place in the line. */
+export const FactoryStationDraft = named("FactoryStationDraft", Type.Object({
+	id: Type.Optional(Type.String()),
+	name: Type.String(),
+	kind: FactoryStationKind,
+	does: Type.Optional(Type.String()),
+	instructions: Type.String(),
+	gate: Type.Optional(Type.Boolean()),
+	reproduces: Type.Optional(Type.Boolean()),
+}));
+export type FactoryStationDraft = Static<typeof FactoryStationDraft>;
+
+/** Instructions of one station with a Reproduce in the line, and without: unedited ones change when it comes or goes (SF45). */
+export const FactoryPairedText = named("FactoryPairedText", Type.Object({ reproduce: Type.String(), general: Type.String() }));
+
 export const FactoryPlaybook = named("FactoryPlaybook", Type.Object({
 	ref: Type.String({ description: "builtin:<name>, or the library skill's name" }),
 	name: Type.String(),
@@ -251,14 +266,14 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	/**
 	 * `limit`: its time, turns or dollars ran out; `unsure`: a write to GitHub may or may not have happened; `clarify`:
 	 * the item needs an answer (`question`); `split`: it holds several jobs (`parts`); `reproduce`: no test shows the bug;
-	 * `trial`: a trial's local preview.
+	 * `trial`: a trial's local preview; `note`: a Research or Design that asks you (`said`: its first sentence).
 	 */
-	kind: literals("brief", "ship", "returns_used", "limit", "unsure", "accept", "clarify", "split", "reproduce", "trial"),
+	kind: literals("brief", "note", "ship", "returns_used", "limit", "unsure", "accept", "clarify", "split", "reproduce", "trial"),
 	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
 	question: Type.Optional(Type.String()),
 	parts: Type.Optional(Type.Array(Type.String())),
-	said: Type.Optional(Type.String({ description: "What Implement answered last, when a check kept failing" })),
+	said: Type.Optional(Type.String({ description: "What Implement answered last, when a check kept failing; a note's first sentence" })),
 	hash: Type.String(),
 	answers: Type.Array(Type.String()),
 	at: Type.String(),
@@ -281,6 +296,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	branch: Type.Optional(Type.String()),
 	worktree: Type.Optional(Type.String()),
 	brief: Type.Optional(Type.Object({ path: Type.String(), approvedAt: Type.Optional(Type.String()), requirements: Type.Integer() })),
+	/** What Research and Design wrote (SF45): read each with `factories.file`. `approvedAt`: you approved it. */
+	notes: Type.Optional(Type.Array(Type.Object({ station: Type.String(), path: Type.String(), at: Type.String(), approvedAt: Type.Optional(Type.String()) }))),
 	evidence: Type.Array(FactoryEvidence),
 	testsChanged: Type.Array(Type.String()),
 	/** The test files that reproduce the bug, and the commit they were proved on (SF8). */
@@ -471,6 +488,31 @@ export const factoryMethods = {
 	"factories.trial.changed": { params: id, result: Type.Object({ changed: Type.Array(Type.String()) }) },
 	/** Discards a draft. A factory that's been on can't be: stop it. */
 	"factories.discard": { params: id, result: Type.Object({}) },
+	/**
+	 * Its line, to edit it (SF45): `name`, what a line of yours starts with; `add`, the steps it can have more of (their
+	 * `id` is empty); `paired`, in a line that began as Bug fixer; `others`, factories that use the same copy of yours.
+	 */
+	"factories.line": {
+		params: id,
+		result: Type.Object({
+			name: Type.String(),
+			builtIn: Type.Boolean(),
+			stations: Type.Array(FactoryStation),
+			add: Type.Array(FactoryStation),
+			paired: Type.Optional(Type.Object({ specify: FactoryPairedText, fix: FactoryPairedText })),
+			others: Type.Array(Type.Object({ id: Type.String(), name: Type.String() })),
+		}),
+	},
+	/** The rules a line breaks (SF3), each with the step it's about (`at`, its index), or none. Nothing is saved. */
+	"factories.line.check": { params: Type.Object({ stations: Type.Array(FactoryStationDraft) }), result: Type.Object({ problems: Type.Array(Type.Object({ at: Type.Optional(Type.Integer()), text: Type.String() })) }) },
+	/**
+	 * Saves the line for new jobs. A built-in playbook stays as it is: the line is a copy of yours. `also`: the other
+	 * factories that get it too; those left out keep the old one.
+	 */
+	"factories.line.set": {
+		params: Type.Object({ id: Type.String(), name: Type.String(), stations: Type.Array(FactoryStationDraft), also: Type.Optional(Type.Array(Type.String())) }),
+		result: Type.Object({ factory: Factory }),
+	},
 	/** Stop the line (SF16): no new job and no write to the remote; work in flight pauses at its next safe boundary. */
 	"factories.stop": { params: Type.Object({ id: Type.String(), why: Type.Optional(Type.String()) }), result: Type.Object({ factory: Factory }) },
 	/** Resume, after checking the project's trust again. */
@@ -504,6 +546,7 @@ export const factoryMethods = {
 	/**
 	 * Your answer to a gate (SF29): for that gate (`gate`, its id) and, where it's about a commit, that commit
 	 * (`head`); refused when the job moved on. Brief: approve, edit (with `text`, the brief as you want it), decline.
+	 * Note: approve, edit (with `text`), send_back (with `text`).
 	 * Ship: send_back (with `text`), close_pr. Returns used: edit_brief (with `text`), cancel, requeue. Limit: cancel,
 	 * requeue. Unsure: it_is_there, it_is_not, cancel. Accept: accept, decline. Clarify: post (the question on the
 	 * issue, or `text`), answer (with `text`), decline. Split: split (its parts, or `text`, one a line), keep, decline.

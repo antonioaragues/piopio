@@ -137,3 +137,11 @@ export function parseTriage(raw: string): Triage | undefined {
 	}
 	return { verdict, why };
 }
+
+/** The first sentence of prose in a note (SF45), for the timeline and the row that asks you: headings and marks left out. */
+export function firstLine(text: string, max = 160): string {
+	const line = text.split("\n").map((l) => l.trim()).find((l) => l && !/^(#{1,6}\s|```|---|\||>)/.test(l)) ?? text.trim().split("\n")[0] ?? "";
+	const plain = line.replace(/^([-*+]|\d+\.)\s+/, "").replace(/\*\*|`/g, "").trim();
+	const sentence = /^.+?[.!?](?=\s|$)/.exec(plain)?.[0] ?? plain;
+	return sentence.length > max ? `${sentence.slice(0, max - 1).trimEnd()}…` : sentence;
+}

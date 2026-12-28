@@ -6,17 +6,16 @@
  *   SKILL.md    what the line is (frontmatter `disable-model-invocation: true`: a model never loads it as a skill)
  *   line.json   { "piopio": "playbook", "from": "<ref>", "stations": Station[] }, the one source of the stations
  *
- * In FA-0a the order of the stations is the playbook's; you edit each station's instructions (here), its runtime and
- * limits (the factory's binding). Adding, removing and reordering stations, with the full validator, is FA-1 (SF3).
- * `lineProblems` already refuses a line that breaks SF3's rules, so a hand-edited line.json can't, say, let a station
- * before the brief edit files.
+ * You edit each station's instructions, and the line itself (SF45): its stations, their order and their names, within
+ * `lineIssues`, SF3's rules. A line that breaks one is never written, and one edited by hand into breaking one isn't
+ * read, so a line.json can't, say, let a station before the brief edit files.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.js";
 import { EngineError } from "../models.js";
 import { formatSkill, skillName } from "../skills.js";
-import type { Playbook, Station } from "./model.js";
+import { KIND_ALLOWS, KIND_IS_CODE, WRITES_NOTE, type Playbook, type Station } from "./model.js";
 
 const SPECIFY = `Write the brief for this item as job.md, and change nothing in the repository.
 
@@ -140,31 +139,123 @@ export const BUG_FIXER: Playbook = {
 
 const BUILT_IN: readonly Playbook[] = [ISSUE_TO_PR, BUG_FIXER];
 
+/** Triage in a line that isn't Bug fixer's: whether the item is work for this project, of any kind. */
+const TRIAGE_ANY = `Decide whether this item is one piece of work this project should do now. Read only: change nothing.
+
+Read the item, then the code it's about, enough to tell. Then answer with one of these, and end with its last line:
+
+- It's one change to this project, clear enough to write a brief for: say in one sentence what it changes and where.
+  Last line: "Verdict: accept"
+- You can't tell what's wanted without asking whoever wrote it: write a "## Question" part with the one question to ask
+  them, polite and complete, as it would be posted on the issue.
+  Last line: "Verdict: ask"
+- It's several separate changes: write a "## Split" part with one line for each.
+  Last line: "Verdict: split"
+- It's done already, or it isn't about this project. Say why in one sentence that whoever wrote it would understand.
+  Last line: "Verdict: decline"
+
+When you doubt between accept and decline, accept: the brief is read by a person before anything changes.`;
+
+const RESEARCH = `Gather what the next steps need to know about this item, and change nothing.
+
+Read the item, the code it's about, AGENTS.md and NOTES.md, and the tests that cover it. Then write a note, a page at
+most: how it works today and in which files, who else uses what would change, what the project already has that serves,
+and what you couldn't find out. Name files and functions. Say what's so, not what to do: that's the brief's.
+
+Start with one sentence that says the most important thing you found.`;
+
+const DESIGN = `Write how the change will be built, and change nothing.
+
+Read what's asked and the code it touches. Then write a note, a page at most: which files change and how, what's new and
+where it goes, what stays as it is, and what you ruled out and why. Prefer what the project already does to something
+new. Don't write the code.
+
+Start with one sentence that says the whole approach.`;
+
+/** What you can add to a line (SF45), with the instructions each starts with. Specify and Ship are always there. */
+const TEMPLATES: readonly Omit<Station, "id">[] = [
+	{ name: "Triage", kind: "triage", does: "Is it work for this line, and clear?", instructions: TRIAGE_ANY },
+	{ name: "Research", kind: "research", does: "Reads and gathers what's needed", instructions: RESEARCH },
+	{ name: "Design", kind: "design", does: "Writes how it will be built", instructions: DESIGN, gate: true },
+	{ name: "Implement", kind: "implement", does: "Changes code and tests", instructions: IMPLEMENT },
+	{ name: "Check", kind: "check", does: "Runs the commands, no model", instructions: "" },
+	{ name: "Review", kind: "review", does: "Reads the diff against the brief", instructions: REVIEW },
+];
+const REPRODUCE_TEMPLATE: Omit<Station, "id"> = { name: "Reproduce", kind: "implement", does: "A test that fails before the fix", instructions: REPRODUCE, reproduces: true };
+
 /**
- * What's wrong with a line, by SF3's rules, or nothing: one Ship, last; a Specify before any Implement; a Check and a
- * Review after the last Implement; a Reproduce before the Implement that fixes; and, Supervised (SF15), Specify and
- * Ship ask.
+ * Instructions written to work with a Reproduce, and the general ones for the same station: taking Reproduce out of a
+ * line, or putting it back, changes the ones you haven't edited (SF45).
  */
-export function lineProblems(stations: readonly Station[]): string[] {
-	const out: string[] = [];
+const PAIRED = { specify: { reproduce: SPECIFY_BUG, general: SPECIFY }, fix: { reproduce: FIX, general: IMPLEMENT } } as const;
+
+/** Whether a line may have a Reproduce: it began as Bug fixer, whose brief says what the test must show. */
+const mayReproduce = (p: Playbook) => (p.builtIn ? p.ref : p.from) === BUG_FIXER.ref || p.stations.some((s) => s.reproduces);
+
+/** What you can add to this line, and the instructions that go with a Reproduce. */
+export function partsFor(p: Playbook): { add: Omit<Station, "id">[]; paired?: typeof PAIRED } {
+	return mayReproduce(p) ? { add: [REPRODUCE_TEMPLATE, ...TEMPLATES], paired: PAIRED } : { add: [...TEMPLATES] };
+}
+
+/** What's wrong with a line, and the station it's said under. */
+export type LineIssue = { station?: string; text: string };
+
+/**
+ * The validator (SF3, SF45): one Ship, last; one Specify, before anything changes; an Implement that makes the change;
+ * a Check and a Review after the last one, and none before there's a change to look at; a Reproduce before the first
+ * Implement that fixes; Triage before the brief. Specify and Ship ask you (Supervised, SF15); of the rest, only Research
+ * and Design may.
+ */
+export function lineIssues(stations: readonly Station[]): LineIssue[] {
+	const out: LineIssue[] = [];
 	const ids = new Set<string>();
 	for (const s of stations) {
-		if (ids.has(s.id)) out.push(`Two stations are called ${s.id}.`);
+		if (ids.has(s.id)) out.push({ station: s.id, text: `Two steps are called ${s.id}.` });
 		ids.add(s.id);
+		if (!(s.kind in KIND_ALLOWS)) return [{ station: s.id, text: `There's no kind of step called ${s.kind}.` }];
+		if (!s.name?.trim()) out.push({ station: s.id, text: "Give this step a name." });
+		if (!KIND_IS_CODE[s.kind] && !s.instructions?.trim()) out.push({ station: s.id, text: `${s.name} needs instructions.` });
 	}
-	const at = (kind: Station["kind"]) => stations.map((s, i) => (s.kind === kind ? i : -1)).filter((i) => i >= 0);
-	const ships = at("ship");
-	if (ships.length !== 1 || ships[0] !== stations.length - 1) out.push("A line has one Ship station, and it's the last.");
-	const implement = at("implement");
-	const specify = at("specify");
-	if (!specify.length || (implement.length && specify[0]! > implement[0]!)) out.push("A Specify station comes before any Implement.");
-	const lastImplement = implement.at(-1) ?? -1;
-	if (!at("check").some((i) => i > lastImplement)) out.push("A Check station comes after the last Implement.");
-	if (!at("review").some((i) => i > lastImplement)) out.push("A Review station comes after the last Implement.");
-	for (const [i, s] of stations.entries()) if (s.reproduces && (s.kind !== "implement" || i >= lastImplement)) out.push(`${s.name} writes a test that fails: an Implement station that fixes it comes after.`);
-	for (const s of stations) if ((s.kind === "specify" || s.kind === "ship") && !s.gate) out.push(`${s.name} asks you before the job goes on (Supervised).`);
+	const all = stations.map((s, at) => ({ ...s, at }));
+	const of = (kind: Station["kind"]) => all.filter((s) => s.kind === kind);
+	const say = (s: Station | undefined, text: string) => out.push({ ...(s ? { station: s.id } : {}), text });
+
+	const ships = of("ship");
+	if (ships.length !== 1 || ships[0]!.at !== all.length - 1) say(ships[0], "A line has one Ship, and it's the last step.");
+	const [specify, ...moreSpecify] = of("specify");
+	const changes = of("implement");
+	const fixes = changes.filter((s) => !s.reproduces);
+	const [reproduce, ...moreReproduce] = changes.filter((s) => s.reproduces);
+	if (!specify) say(undefined, "A line needs a Specify: it writes the brief you approve.");
+	for (const s of moreSpecify) say(s, "One Specify is enough: a job has one brief.");
+	const early = specify && changes.find((s) => s.at < specify.at);
+	if (early) say(early, `Nothing changes before you approve the brief. Put ${specify.name} before ${early.name}.`);
+	const [triage, ...moreTriage] = of("triage");
+	for (const s of moreTriage) say(s, "One Triage is enough: it decides whether there's a job.");
+	if (triage && specify && triage.at > specify.at) say(triage, `It decides whether there's a job at all. Put ${triage.name} before ${specify.name}.`);
+
+	const [first] = fixes;
+	const last = fixes.at(-1);
+	if (!first || !last) say(reproduce, reproduce ? `${reproduce.name} writes a test that fails: put an Implement that fixes it after.` : "A line needs an Implement: it makes the change.");
+	for (const s of moreReproduce) say(s, "One Reproduce is enough: a job fixes one bug.");
+	if (reproduce && first && reproduce.at > first.at) say(reproduce, `Its test has to fail before the fix. Put ${reproduce.name} before ${first.name}.`);
+	if (first && last) {
+		for (const [kind, missing] of [["check", "Nothing proves what this step changes. Put a Check after"], ["review", "Nobody reviews what this step changes. Put a Review after"]] as const) {
+			const early = of(kind).filter((s) => s.at < first.at);
+			for (const s of early) say(s, `${reproduce && reproduce.at < s.at ? "Only the test that fails is there" : "Nothing has changed yet"} when this runs. Put ${s.name} after ${first.name}.`);
+			if (!early.length && !of(kind).some((s) => s.at > last.at)) say(last, `${missing} ${last.name}.`);
+		}
+	}
+	for (const s of all) {
+		const always = s.kind === "specify" || s.kind === "ship";
+		if (always && !s.gate) say(s, `${s.name} asks you before the job goes on (Supervised).`);
+		else if (s.gate && !always && !WRITES_NOTE.has(s.kind)) say(s, `${s.name} can't ask you: only Specify, Research, Design and Ship can.`);
+	}
 	return out;
 }
+
+/** The same, as text: nothing when the line is fine. */
+export const lineProblems = (stations: readonly Station[]): string[] => lineIssues(stations).map((i) => i.text);
 
 type LineFile = { piopio: "playbook"; from?: string; name?: string; description?: string; label?: string; stations: Station[] };
 
@@ -198,25 +289,50 @@ export class Playbooks {
 
 	get(ref: string): Playbook {
 		const p = BUILT_IN.find((b) => b.ref === ref) ?? (ref.startsWith("builtin:") ? undefined : this.read(ref));
-		if (!p) throw new EngineError("NOT_FOUND", `No playbook ${ref}.`);
-		return p;
+		if (p) return p;
+		// One you edited by hand into breaking a rule says which.
+		const line = ref.startsWith("builtin:") || skillName(ref) !== ref ? undefined : readLine(join(this.root, ref, "line.json"));
+		const wrong = line?.piopio === "playbook" && Array.isArray(line.stations) ? lineProblems(line.stations) : [];
+		throw new EngineError("NOT_FOUND", `No playbook ${ref}${wrong.length ? `: its line.json breaks a rule. ${wrong.join(" ")}` : "."}`);
 	}
 
 	/** A library skill that is a playbook, or nothing (any other skill, or a line that breaks SF3's rules). */
 	private read(name: string): Playbook | undefined {
 		const line = readLine(join(this.root, name, "line.json"));
 		if (line?.piopio !== "playbook" || !Array.isArray(line.stations) || lineProblems(line.stations).length) return undefined;
-		return { ref: name, name: line.name ?? name, description: line.description ?? "", stations: line.stations, builtIn: false, ...(line.label ? { label: line.label } : {}) };
+		return { ref: name, name: line.name ?? name, description: line.description ?? "", stations: line.stations, builtIn: false, ...(line.label ? { label: line.label } : {}), ...(line.from ? { from: line.from } : {}) };
 	}
 
 	/** A copy of `ref` you can edit, as a skill in your library: "Issue to PR (piopio)". */
 	copy(ref: string, name: string): Playbook {
-		const from = this.get(ref);
-		let folder = skillName(name);
-		if (!folder) throw new EngineError("INVALID", "A playbook needs a name.");
-		for (let n = 2; existsSync(join(this.root, folder)); n++) folder = `${skillName(name)}-${n}`;
-		this.write(folder, { ...from, ref: folder, name, builtIn: false }, from.ref);
+		return this.add({ ...this.get(ref), name });
+	}
+
+	/** Writes `p` as a playbook of its own, in a folder nothing uses. */
+	private add(p: Playbook): Playbook {
+		const wanted = skillName(p.name);
+		if (!wanted) throw new EngineError("INVALID", "A playbook needs a name.");
+		let folder = wanted;
+		for (let n = 2; existsSync(join(this.root, folder)); n++) folder = `${wanted}-${n}`;
+		this.write(folder, { ...p, ref: folder, builtIn: false, ...(p.builtIn ? { from: p.ref } : {}) });
 		return this.get(folder);
+	}
+
+	/**
+	 * Your line, from `ref` (SF45). In its place when it's a copy of yours; beside it (`apart`) when it's built in or
+	 * another factory keeps the old one. A name another playbook has gets a number.
+	 */
+	setLine(ref: string, line: { name: string; stations: Station[] }, apart: boolean): Playbook {
+		const p = this.get(ref);
+		const wanted = line.name.replace(/\s+/g, " ").trim();
+		if (!wanted || wanted.length > 80) throw new EngineError("INVALID", "Give the line a name, 80 characters at most.");
+		const beside = apart || p.builtIn;
+		const taken = new Set(this.list().filter((o) => beside || o.ref !== ref).map((o) => o.name));
+		let name = wanted;
+		for (let n = 2; taken.has(name); n++) name = `${wanted} ${n}`;
+		if (beside) return this.add({ ...p, name, stations: line.stations });
+		this.write(p.ref, { ...p, name, stations: line.stations });
+		return this.get(p.ref);
 	}
 
 	/**
@@ -249,15 +365,14 @@ export class Playbooks {
 		return this.get(p.ref);
 	}
 
-	private write(folder: string, p: Playbook, from?: string): void {
+	private write(folder: string, p: Playbook): void {
 		const problems = lineProblems(p.stations);
 		if (problems.length) throw new EngineError("INVALID", problems.join(" "));
 		const dir = join(this.root, folder);
 		mkdirSync(dir, { recursive: true });
 		const body = [`# ${p.name}`, "", p.description, "", "A Piopio factory's playbook (docs/spec/56). Its stations are in line.json:", "", ...p.stations.map((s, i) => `${i + 1}. **${s.name}** (${s.kind}): ${s.does}`)].join("\n");
 		writeFileAtomic(join(dir, "SKILL.md"), formatSkill({ name: folder, description: `Piopio factory playbook: ${p.description}`, body, manual: true }));
-		const previous = readLine(join(dir, "line.json"));
-		const line: LineFile = { piopio: "playbook", ...((from ?? previous?.from) ? { from: from ?? previous?.from } : {}), name: p.name, description: p.description, ...(p.label ? { label: p.label } : {}), stations: p.stations };
+		const line: LineFile = { piopio: "playbook", ...(p.from ? { from: p.from } : {}), name: p.name, description: p.description, ...(p.label ? { label: p.label } : {}), stations: p.stations };
 		writeFileAtomic(join(dir, "line.json"), `${JSON.stringify(line, null, "\t")}\n`);
 	}
 }

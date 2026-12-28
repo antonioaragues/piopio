@@ -172,7 +172,7 @@ struct DecisionCard: View {
             if !inPanel, decision.source.kind == .factory, decision.content.type == .evidence { ShipGlanceView(engine: engine, decision: decision) { well } } else { well }
             if let locked = decision.content.locked { Text(locked).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             if let writing {
-                TextField("", text: $note, prompt: Text(writing.id == "edit" || writing.id == "edit_brief" ? "The brief as you want it…" : "What should change…").foregroundStyle(Color.dsFg3), axis: .vertical)
+                TextField("", text: $note, prompt: Text(writing.id == "edit" || writing.id == "edit_brief" ? "As you want it…" : "What should change…").foregroundStyle(Color.dsFg3), axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(2...8)
                     .padding(10)
                     .background(Color.dsWin, in: RoundedRectangle(cornerRadius: 8, style: .continuous))

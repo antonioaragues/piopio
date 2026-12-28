@@ -31,6 +31,18 @@ export const KIND_ALLOWS: Record<StationKind, readonly Capability[]> = {
 	ship: ["push"],
 };
 
+/** Kinds that write a note the stations after them read (SF45). They may ask you to approve it; Specify and Ship always ask. */
+export const WRITES_NOTE: ReadonlySet<StationKind> = new Set(["research", "design"]);
+
+/**
+ * The station that makes the change, which returns go to: the last Implement before `from` (Fix, not Reproduce). A
+ * Check between two Implements goes back to the first; what comes from Ship, to the last (SF45).
+ */
+export function fixerOf(line: readonly Station[], from: string): Station | undefined {
+	const makes = (s: Station) => s.kind === "implement" && !s.reproduces;
+	return line.slice(0, line.findIndex((s) => s.id === from)).findLast(makes) ?? line.findLast(makes);
+}
+
 /** Kinds that run no model: their station has a command or code, not a runtime. */
 export const KIND_IS_CODE: Record<StationKind, boolean> = { triage: false, research: false, specify: false, design: false, implement: false, check: true, review: false, ship: true };
 
@@ -59,6 +71,8 @@ export type Playbook = {
 	builtIn: boolean;
 	/** The GitHub label its issues usually carry: Setup's suggestion ("bug"); `factory` when it says none. */
 	label?: string;
+	/** A copy's: the built-in playbook it began as, through every copy of it. */
+	from?: string;
 };
 
 /** The ceilings (SF10, SF17, SF22, SF27, SF28), as confirmed on 2026-12-18. */
@@ -333,9 +347,10 @@ export type Gate = {
 	/**
 	 * `limit`: the job's time, turns or dollars ran out (SF17, SF28); `unsure`: a write to GitHub may or may not have
 	 * happened (SF14); `clarify` and `split`: Triage or Specify needs an answer, or found more than one job (SF6);
-	 * `reproduce`: no test that fails before the fix (SF8); `trial`: a trial's end, its local preview (SF21).
+	 * `reproduce`: no test that fails before the fix (SF8); `trial`: a trial's end, its local preview (SF21); `note`:
+	 * a Research or Design that asks you before the job goes on (SF45).
 	 */
-	kind: "brief" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce" | "trial";
+	kind: "brief" | "note" | "ship" | "returns_used" | "limit" | "unsure" | "accept" | "clarify" | "split" | "reproduce" | "trial";
 	/** What the gate is about, in one line: "The brief is ready · 4 requirements". At Ship it offers `merge`, or
 	 * `update_merge` once the base moved (SF13). */
 	title: string;
@@ -345,7 +360,7 @@ export type Gate = {
 	question?: string;
 	/** `split`: the jobs found in the item, one line each. */
 	parts?: string[];
-	/** `returns_used`: what Implement answered last, since it may be the brief's check that's wrong. */
+	/** `returns_used`: what Implement answered last, since it may be the brief's check that's wrong. `note`: its first sentence. */
 	said?: string;
 	/** A hash of what the gate shows, so an answer is for exactly that. */
 	hash: string;
@@ -375,6 +390,8 @@ export type Job = {
 	/** `job.md` in the job's folder, and when you approved it (SF7). */
 	/** `commit`: the one it was written on, which its commands may name. */
 	brief?: { path: string; approvedAt?: string; requirements: number; commit?: string };
+	/** What Research and Design wrote (SF45), in the job's folder: the stations after them read it. `approvedAt`: you said yes to it. */
+	notes?: { station: string; path: string; at: string; approvedAt?: string }[];
 	evidence: Evidence[];
 	/** What the job changed against its base, per file, as Check last saw it (the Ship card's "3 files +86 −12"). */
 	diff?: { path: string; added: number; removed: number }[];

@@ -174,9 +174,9 @@ test("editing a built-in playbook's instructions copies it to your library; the 
 test("a line that breaks SF3's rules is refused, and a hand-edited one that does is skipped, not loaded", () => {
 	const s = ISSUE_TO_PR.stations;
 	expect(lineProblems(s)).toEqual([]);
-	expect(lineProblems([s[1]!, s[0]!, s[2]!, s[3]!, s[4]!])).toContain("A Specify station comes before any Implement.");
-	expect(lineProblems([s[0]!, s[2]!, s[1]!, s[3]!, s[4]!])).toContain("A Check station comes after the last Implement.");
-	expect(lineProblems([s[0]!, s[1]!, s[2]!, s[4]!, s[3]!])).toContain("A line has one Ship station, and it's the last.");
+	expect(lineProblems([s[1]!, s[0]!, s[2]!, s[3]!, s[4]!])).toContain("Nothing changes before you approve the brief. Put Specify before Implement.");
+	expect(lineProblems([s[0]!, s[2]!, s[1]!, s[3]!, s[4]!])).toContain("Nothing has changed yet when this runs. Put Check after Implement.");
+	expect(lineProblems([s[0]!, s[1]!, s[2]!, s[4]!, s[3]!])).toContain("A line has one Ship, and it's the last step.");
 	expect(lineProblems([{ ...s[0]!, gate: false }, ...s.slice(1)])).toContain("Specify asks you before the job goes on (Supervised).");
 
 	const { factories, home } = setup();
@@ -187,7 +187,7 @@ test("a line that breaks SF3's rules is refused, and a hand-edited one that does
 	mkdirSync(join(home, "skills", "broken"), { recursive: true });
 	writeFileSync(join(home, "skills", "broken", "line.json"), "{");
 	expect(factories.playbooks.list().map((p) => p.ref)).toEqual(["builtin:issue-to-pr", "builtin:bug-fixer"]);
-	expect(() => factories.playbooks.get("sneaky")).toThrow(/No playbook/);
+	expect(() => factories.playbooks.get("sneaky")).toThrow(/No playbook sneaky: its line.json breaks a rule/);
 	expect(readFileSync(join(home, "skills", "broken", "line.json"), "utf8")).toBe("{");
 });
 

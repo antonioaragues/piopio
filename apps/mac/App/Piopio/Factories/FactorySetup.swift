@@ -30,7 +30,8 @@ struct FactorySetupView: View {
     @State private var runtimes: [String: String] = [:]
     @State private var saving = false
     @State private var error: String?
-    @State private var editing: FactoryStation?
+    /// Edit the Line… (SF45).
+    @State private var editing = false
     /// Move…, or Bring Back to This Mac… (SF42).
     @State private var moving = false
     /// The row a word of the sentence opened, lit for a moment.
@@ -138,16 +139,14 @@ struct FactorySetupView: View {
             }
         }
         .onChange(of: asked.factory, initial: true) { if factory.state == .draft, asked.take(factory.id) { trying = true } }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview or try opens that sheet.
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try or line opens that sheet.
         .onAppear {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
-            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true }
+            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true }
         }
         .sheet(isPresented: $moving) { FactoryMoveSheet(engine: engine, factory: factory, to: factory.place == .server ? .mac : .server) { moving = false } }
         .onAppear { if FactoryMoveDemo.kind == "sheet" || FactoryMoveDemo.kind == "back" { moving = true } }
-        .sheet(item: $editing) { station in
-            FactoryInstructionsSheet(engine: engine, factory: factory, station: station) { editing = nil }
-        }
+        .sheet(isPresented: $editing) { FactoryLineSheet(engine: engine, factory: factory) { editing = false } }
     }
 
     private func reset() {
@@ -219,13 +218,8 @@ struct FactorySetupView: View {
             HStack {
                 Text("The line").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Menu {
-                    ForEach(stations.filter { !$0.code }) { s in Button(s.name) { editing = s } }
-                } label: {
-                    Text("Edit a station's instructions…").font(.system(size: 13)).foregroundStyle(Color.accentColor)
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .foregroundStyle(Color.accentColor)
+                Button("Edit the Line…") { editing = true }.buttonStyle(.link).font(.system(size: 13))
+                    .help("Add, move or take out steps, and change what each is told")
             }
             VStack(spacing: 0) {
                 HStack {
@@ -260,9 +254,7 @@ struct FactorySetupView: View {
             Spacer(minLength: 8)
             runtime(s)
             if s.gate == true {
-                Text("Asks you").font(.system(size: 12)).foregroundStyle(Color.accentColor)
-                    .padding(.horizontal, 7).frame(height: 20)
-                    .background(Color.dsAccentSoft, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                FactoryAsksChip()
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -623,57 +615,6 @@ struct FactorySetupView: View {
                 error = nil
                 then?()
             } catch { self.error = error.localizedDescription }
-        }
-    }
-}
-
-/// A station's instructions (SF2): what its conversation is told. Editing a built-in playbook copies it to your skills
-/// library first, so the built-in one never changes.
-struct FactoryInstructionsSheet: View {
-    let engine: EngineController
-    let factory: Factory
-    let station: FactoryStation
-    let done: () -> Void
-    @State private var text = ""
-    @State private var error: String?
-    @State private var saving = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("\(station.name)'s instructions").font(.system(size: 15, weight: .semibold))
-            Text(factory.playbook.builtIn
-                 ? "\(factory.playbook.name) is built in: saving makes your own copy in your skills library, and this factory uses it from then on. New jobs get it."
-                 : "Part of \(factory.playbook.name), in your skills library. New jobs get your changes.")
-                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-            TextEditor(text: $text)
-                .font(.system(size: 12.5, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(8)
-                .background(Color.dsField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .frame(minHeight: 320)
-            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
-            HStack {
-                Spacer()
-                Button("Cancel", action: done).buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.return, modifiers: .command)
-                    .disabled(saving || text == station.instructions || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }
-        .padding(20)
-        .frame(width: 640)
-        .onAppear { text = station.instructions }
-    }
-
-    private func save() {
-        saving = true
-        Task {
-            do {
-                try await engine.updateFactory(FactoriesUpdateParams(id: factory.id, instructions: .init(station: station.id, text: text)))
-                done()
-            } catch {
-                self.error = error.localizedDescription
-                saving = false
-            }
         }
     }
 }

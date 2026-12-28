@@ -13,8 +13,18 @@ struct FactoryLineView: View {
     /// The briefs waiting for you, read from each job's job.md.
     @State private var briefs: [String: FactoryBrief] = [:]
     @State private var editing: FactoryJob?
+    /// A note (SF45) you read, edit or send back, with its text.
+    @State private var note: OpenNote?
     @State private var busy: Set<String> = []
     @State private var error: String?
+
+    private struct OpenNote: Identifiable {
+        enum What { case read, edit, sendBack }
+        let job: FactoryJob
+        let what: What
+        let text: String
+        var id: String { "\(job.id) \(what)" }
+    }
 
     private var factory: Factory { detail.factory }
     /// Briefs first (they're answered in place), then the other gates, oldest first.
@@ -43,6 +53,21 @@ struct FactoryLineView: View {
             }
         }
         .task(id: waiting.map { $0.id + ($0.gate?.id ?? "") }) { await loadBriefs() }
+        .sheet(item: $note) { n in
+            switch n.what {
+            case .read: FactoryReadSheet(title: "\(FactoryWords.station(n.job))'s note", text: n.text, markdown: true)
+            case .edit:
+                FactoryNoteSheets.edit(FactoryWords.station(n.job), text: n.text) { text in
+                    note = nil
+                    if let text { answer(n.job, "edit", text: text) }
+                }
+            case .sendBack:
+                FactoryNoteSheets.sendBack(FactoryWords.station(n.job)) { text in
+                    note = nil
+                    if let text { answer(n.job, "send_back", text: text) }
+                }
+            }
+        }
         .sheet(item: $editing) { job in
             FactoryTextSheet(title: "Edit the brief", note: "\(FactoryWords.fixer(job.stations)) gets the brief as you leave it here. Keep the numbered requirements under “Done when”, each with “Check:” and its command.", action: "Approve", text: briefs[job.id]?.text ?? "", monospaced: true) { text in
                 editing = nil
@@ -91,7 +116,11 @@ struct FactoryLineView: View {
         VStack(alignment: .leading, spacing: 10) {
             FactorySectionHead(title: "Needs you", note: "\(waiting.count) of \(factory.limits.waitingForYou) · at \(factory.limits.waitingForYou) the line waits for you")
             ForEach(waiting) { job in
-                if job.gate?.kind == .brief { briefCard(job) } else { gateRow(job) }
+                switch job.gate?.kind {
+                case .brief: briefCard(job)
+                case .note: noteRow(job)
+                default: gateRow(job)
+                }
             }
         }
     }
@@ -125,6 +154,36 @@ struct FactoryLineView: View {
         .settingsRows()
         // A brief on the Line is a gate in front of you: your minutes on the job (56 §4).
         .factoryAttention(job.id, while: true)
+    }
+
+    /// A Research or Design that asks you (SF45): its first sentence, and the answers in place.
+    private func noteRow(_ job: FactoryJob) -> some View {
+        HStack(spacing: 10) {
+            StatusDot(status: .waiting)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(FactoryWords.station(job)) · \(FactoryWords.named(job))").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Text([job.gate?.said ?? "", job.gate.flatMap(FactoryWords.waited) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2)
+            }
+            Spacer(minLength: 12)
+            Button("Read") { openNote(job, .read) }.buttonStyle(PillStyle(kind: .toolbar, compact: true))
+            Button("Edit…") { openNote(job, .edit) }.buttonStyle(PillStyle(kind: .toolbar, compact: true))
+            Button("Send Back…") { note = OpenNote(job: job, what: .sendBack, text: "") }.buttonStyle(PillStyle(kind: .toolbar, compact: true))
+            Button("Approve") { answer(job, "approve") }.buttonStyle(PillStyle(kind: .primary, compact: true)).help("The job goes on with this note")
+        }
+        .disabled(busy.contains(job.id))
+        .padding(.horizontal, 18).padding(.vertical, 13)
+        .contentShape(Rectangle())
+        .onTapGesture { item = .factoryJob(job.id) }
+        .settingsRows()
+        .factoryAttention(job.id, while: true)
+    }
+
+    private func openNote(_ job: FactoryJob, _ what: OpenNote.What) {
+        guard let path = job.notes?.first(where: { $0.station == job.gate?.station })?.path else { return }
+        Task {
+            if let text = await engine.factoryFile(job: job.id, name: path) { note = OpenNote(job: job, what: what, text: text) }
+            else { error = "The note couldn't be read." }
+        }
     }
 
     private func gateRow(_ job: FactoryJob) -> some View {

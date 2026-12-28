@@ -147,6 +147,7 @@ code hosts other than GitHub.
 | SF27 | **A limit on what waits for you.** Waiting jobs release their place (SF17), so without another limit a line turns a long queue into a long list of briefs. When **three** jobs of a factory wait for you (briefs, Ship cards, questions), it starts no new ones: "Waiting for you: 3 decisions before the next job". A job already begun goes on. Finishing what's begun goes before starting more: a job past its brief runs before a new one. Editable per factory. | FA-0a |
 | SF28 | **A ceiling that isn't dollars.** On a plan (Claude Code, Codex) the dollar limits stop nothing, 52 B's plan limits aren't built, and Antigravity's usage can't be read at all. So every job also has **90 minutes of work** and **150 model turns** across its stations, returns included, whatever pays for it; time waiting for you or for CI doesn't count. Each station shows its share. At the ceiling the job waits with its diff kept, as with a spent budget. A coding agent's turns are counted as Piopio receives them, and the time limit holds where they can't be. | FA-0a |
 | SF44 | **What's worth a closer look** (the user chose it on 2026-12-28, [mockup](../design/factories/Risk.html)). A finished job says what in its diff deserves your eyes, and why: it changes what CI runs, what agents are told or stored data; it may hold a key; it adds a dependency (a new name, not a new version); it touches **one of your paths**, set in Setup; or it's **a lot to read at once** (over 400 lines added and removed, editable, without lock files or generated code). Code decides, from the diff's files and with Piopio's rules and yours, never the branch's, so a job can't change what's said of it. It gives reasons, not a level: "low risk" would invite merging unread, on rules nobody has measured. It only informs: nothing stops for it. The reasons stay on the job, to compare later with returns and reverts, before Lights out leans on them (SF15). | FA-0b |
+| SF45 | **Lines of your own** (confirmed by the user on 2026-12-28, with the editor's mockups). In a factory's Setup, **Edit the Line…** moves, renames, adds and takes out steps, and edits what each is told. You can add Triage, Research, Design, Implement, Check and Review. **Specify** can move but not go, always before the first change; **Ship** is always last. Both always ask. Research and Design change nothing: each writes a **note** the steps after it read as information, never as instructions, kept with the job. A note may wait for your OK (**Approve**, **Edit…**, **Send Back…**): Design's does unless you turn it off, Research's doesn't unless you turn it on. A Check or Review sends the job back to the Implement before it, so one between two Implements goes to the earlier one, within SF10's two shared returns. **Reproduce** exists only in lines that come from Bug fixer: taking it out asks first, and Specify and Fix go back to the general instructions unless you edited them; put back, it goes just before Fix and they get Bug fixer's again. What breaks a rule is said under its step, and Save waits. A built-in line never changes: saving makes a copy of yours. When other factories use that copy, you choose which get the new line, and those left out keep the old one. Jobs under way finish with the line they started on. | FA-1 |
 
 ### Making, trying and seeing
 
@@ -194,7 +195,7 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
          initiative{ id, factory, item, brief: path, jobs: job[], integration?: job, status }      (FA-3)
 playbook <skill>/SKILL.md + line.json   { stations: { name, kind, instructions, inputs, outputs }[], bar }
 files    factories/<id>/scenarios/*.md       Piopio's data folder, never the repository (FA-2)
-         factories/<id>/jobs/<job>/           job.md, design.md, the item's snapshot, evidence outputs, patches
+         factories/<id>/jobs/<job>/           job.md, a note-<n>.md per Research or Design, the item's snapshot, evidence outputs, patches
 entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "ready" | "merge"
                                           | "state" | "tracker_comment", target?: itemRef, at }
          piopio.factory.result  { op, ref, at }                                          (SF14)
@@ -285,8 +286,8 @@ Header: name, project, place, preset, today's spend against the day's limit with
   - **The line.** The playbook, then a row per station: its number, its name, a few words on what it does, its runtime
     or command, and *Asks you* where it has a gate. After the words, chips show what the station's kind allows (SF3):
     `read` for Specify and Review, `read` `edit` `bash` for Implement, `bash` for Check (no model) and `push` for Ship.
-    `edit` and `push` are drawn dark, since only one station may do each. **Edit a station's instructions…** opens
-    them. A note under the box explains the chips and says that Check, Review and CI share two automatic sends back.
+    `edit` and `push` are drawn dark, since only one station may do each. **Edit the Line…** opens
+    the line's editor (SF45), where a step's **Edit…** has its name and instructions. A note under the box explains the chips and says that Check, Review and CI share two automatic sends back.
   - **The check, on the base** (SF30). What passes on the base commit, what can't run in the sandbox (and that you
     marked it), what's broken on the base, and **Run Again**.
   - **Limits.**
@@ -316,6 +317,8 @@ On the Line tab, in Home's Waiting on you, as notifications and, once 57 is buil
   Its answers are Close PR · Send back… (with a note) · **Open on GitHub**: you merge there and the factory notices.
   From FA-0b, Merge takes Open on GitHub's place ("Update and merge…" when the base moved, SF13), and Send back can
   carry the comments the pull request received.
+- **A note is ready** (SF45) · “Design · #412 Export receipts as PDF” · its first sentence · Read · Edit… · Send Back… ·
+  Approve.
 - **Two returns used** · what failed twice · Inspect · Edit brief · Cancel job · Re-queue.
 - **Line stopped** · why, the paused jobs, anything already sent · Resume · Open the job.
 - **Couldn't tell what happened** (SF14) · "A pull request may have been opened for #412 before Piopio quit" · Open
@@ -831,6 +834,26 @@ doesn't run on a server. How it will is in §17.
 - **`git push` in a trial, before git 2.46:** an empty push address doesn't empty the list, so a repository with a push
   address of its own could still be pushed to where no sign-in was needed. It has no program to receive it now
   (`remote.origin.receivepack`).
+
+### FA-1, as it's built (from 2026-12-28)
+
+- **Lines of your own** (SF45; `factories/playbooks.ts`, `runner.ts`): `lineIssues` holds SF3's rules, each said about
+  its step. The editor asks for them as you change the line (`factories.line.check`), saving refuses a line that breaks
+  one, and a `line.json` edited by hand into breaking one isn't read. `factories.line` gives the line, what can be
+  added and the other factories on the same copy; `factories.line.set` writes the copy to your skills library and binds
+  the factories you chose to it. A copy remembers the built-in line it came from (`from`), which is how it can have a
+  Reproduce. A model picked for a step that goes away is dropped.
+- **Research and Design** run read only and answer with a note, kept as `note-<n>.md` in the job's folder and listed in
+  the job (`notes`). The steps after them get it fenced, as information. Sent back, the same conversation writes it
+  again; edited, your words are what the next steps read. The gate is a decision like the others, so it's on Home and
+  in notifications.
+- **Which Check counts.** With several, merging and Update and merge use the first Check and Review after the last
+  Implement; the ones before only decide whether the job goes on.
+- **In the app** (`Factories/FactoryLineSheet.swift`; what the editor does by itself is `FactoryLineDraft` in PiopioKit):
+  one sheet, where a step, taking Reproduce out and the other factories are pages of it.
+- Still to build in FA-1: jobs that touch the same files and automatic stops; Linear and Jira; automation results and
+  the three new playbooks. Those follow the same rules as any line, so §5.4's lines for them get a Specify and a Review
+  where they lack one, settled when they're built.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

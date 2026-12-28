@@ -302,7 +302,7 @@ struct FactoryCard: View {
                 Text(FactoryWords.last(f)).foregroundStyle(Color.dsWarn).help(FactoryWords.last(f))
             } else if let asks, let gate = asks.gate {
                 WaitingDot().accessibilityHidden(true)
-                Text("\(Text(FactoryWords.named(asks)).foregroundStyle(Color.dsFg)) \(FactoryWords.asks(gate.kind))\(f.waiting > 1 ? ", and \(f.waiting - 1) more" : "")")
+                Text("\(Text(FactoryWords.named(asks)).foregroundStyle(Color.dsFg)) \(gate.kind == .note ? "waits for your OK on its \(FactoryWords.station(asks).lowercased())" : FactoryWords.asks(gate.kind))\(f.waiting > 1 ? ", and \(f.waiting - 1) more" : "")")
                 Spacer(minLength: 8)
                 Button { open(.factoryJob(asks.id)) } label: { Text("Review").underline().foregroundStyle(Color.dsFg) }.buttonStyle(.plain).fixedSize()
                     .accessibilityLabel("Review \(FactoryWords.named(asks))")
