@@ -1,5 +1,7 @@
 /** Local Engine: Engine Protocol over a Unix domain socket. */
 import { FactoryResults } from "./factories/results.js";
+import { LookBack } from "./factories/lookback.js";
+import { lookBackHost } from "./factories/lookback-host.js";
 import { ScenarioWriter } from "./factories/scenario-writer.js";
 import type { WorkshopProjects } from "./workshop/projects.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
@@ -194,6 +196,7 @@ export class Engine {
 	readonly factoryIntake: FactoryIntake;
 	readonly factoryResults: FactoryResults;
 	readonly scenarioWriter: ScenarioWriter;
+	readonly lookBack: LookBack;
 	/** Linear and Jira, for factories (docs/spec/56 SF31). */
 	readonly trackers: Trackers;
 	readonly factoryWriteBack: FactoryWriteBack;
@@ -411,6 +414,7 @@ export class Engine {
 		});
 		// Writing your scenarios and trying them (56 SF11).
 		this.scenarioWriter = new ScenarioWriter(this, (line) => this.log(line));
+		this.lookBack = new LookBack(this.factories, lookBackHost(this, (line) => this.log(line)));
 		// What your automations find, as work for a factory (56 SF48).
 		this.factoryResults = new FactoryResults(this.factories, this.factoryIntake, {
 			automation: (id) => this.automations.find(id),
@@ -897,7 +901,8 @@ export class Engine {
 				void this.factoryModels.refresh().catch(failed);
 				void this.factoryRunner.watchMain().catch(failed);
 				void this.factoryRunner.watchFiles().catch(failed);
-				void this.factoryRunner.watchReverts().catch(failed);
+				// What was undone first, so tonight's look has it.
+				void this.factoryRunner.watchReverts().then(() => this.lookBack.lookAll()).catch(failed);
 				this.factoryWriteBack.lookAll();
 			};
 			look();

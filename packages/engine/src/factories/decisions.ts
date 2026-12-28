@@ -163,13 +163,24 @@ function stopOf(factory: Factory): Decision | undefined {
 	return { id, source, kind: "gate", title: `The line stopped · ${factory.name}`, line: `Three jobs in a row failed at ${f.name} with the same error`, content: { type: "text", body }, hash, answers: [{ id: "resume", label: "Resume", role: "allow", phone: true }], at: factory.stoppedAt ?? factory.updatedAt };
 }
 
+/** What Look back proposes waits for you on the factory's page (SF55): Home has a row that opens it. */
+function proposedBy(factories: Factories, factory: Factory): Decision | undefined {
+	const s = factories.store.lookBack(factory.id);
+	if (!s?.list.length || !s.last) return undefined;
+	const source: Decision["source"] = { kind: "factory", ref: factory.id, title: factory.name, place: factory.place === "mac" ? "mac" : "cloud" };
+	const title = `Looked back at ${s.last.jobs === 1 ? "1 job" : `${s.last.jobs} jobs`} · ${s.list.length === 1 ? "1 suggestion" : `${s.list.length} suggestions`}`;
+	const body = s.list.map((x) => `- ${x.text}`).join("\n");
+	const id = `factory:${factory.id}:lookback-${Date.parse(s.last.at) || 0}`;
+	return { id, source, kind: "gate", title, line: `${factory.name} · nothing changes until you save it`, content: { type: "text", body }, hash: createHash("sha256").update(JSON.stringify([id, body])).digest("hex").slice(0, 24), answers: [], at: s.last.at };
+}
+
 /** Every factory's waiting gates, and answers sent back through the runner. */
 export function factoryDecisions(factories: Factories, runner: FactoryRunner): DecisionSource {
 	return {
 		kind: "factory",
 		list: () =>
 			factories.list().flatMap((f) => [
-				...(factories.runsHere(f.id) ? [stopOf(f)] : []).filter((d) => d !== undefined),
+				...(factories.runsHere(f.id) ? [stopOf(f), proposedBy(factories, f)] : []).filter((d) => d !== undefined),
 				...[...factories.jobs(f.id), ...factories.trials(f.id)]
 					.filter((j) => (j.status === "waiting_you" || j.status === "waiting_accept") && j.gate)
 					.map((j) => decisionOf(factories, j, j.gate!)),

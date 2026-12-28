@@ -1,5 +1,6 @@
 /** What a factory's move needs of the engine around it (docs/spec/56 SF42): on this Mac (moves.ts) and on a server (arrivals.ts). */
 import type { SessionPack } from "@piopio/protocol";
+import { take } from "./lookback-host.js";
 import { factoryView, rulesView } from "../handlers/factories.js";
 import { serverProject } from "../handlers/sessions.js";
 import { EngineError } from "../models.js";
@@ -79,6 +80,7 @@ export function movesHost(engine: Engine, log: (line: string) => void): MovesHos
 		},
 		view: (factory) => factoryView(engine, factory),
 		rules: (factory, there) => rulesView(engine, factory, there),
+		take: (factory, give) => take(engine, factory, give),
 		changed: (factory) => {
 			engine.factories.announce(factory);
 			void engine.decisions?.refresh("factory");

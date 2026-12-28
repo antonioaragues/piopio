@@ -291,7 +291,7 @@ struct WaitingItem: View {
                     if !isOpen { Button("Review") { withAnimation(.snappy(duration: 0.18)) { expanded = entry.id } }.buttonStyle(PillStyle(kind: .primary, compact: true)) }
                 } else if let d = entry.decision {
                     let quick = d.quickAnswers.sorted { ($0.role == .allow ? 1 : 0) < ($1.role == .allow ? 1 : 0) }
-                    if d.isStoppedLine, let opens = d.opens(engine) { Button("Open") { item = opens }.buttonStyle(PillStyle(kind: .outline, compact: true)) }
+                    if d.isStoppedLine, !quick.isEmpty, let opens = d.opens(engine) { Button("Open") { item = opens }.buttonStyle(PillStyle(kind: .outline, compact: true)) }
                     ForEach(quick.prefix(2)) { a in
                         Button(a.label) { answerDecision(d, a) }.buttonStyle(PillStyle(kind: a.role == .allow ? .primary : .outline, compact: true))
                     }

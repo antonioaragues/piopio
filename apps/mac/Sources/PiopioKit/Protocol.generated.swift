@@ -3375,7 +3375,8 @@ public struct FactoriesGetResult: Codable, Sendable, Hashable {
     public var scenarios: [FactoryScenario]?
     public var figures: FactoryFigures?
     public var rules: FactoryRules?
-    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil, scenarios: [FactoryScenario]? = nil, figures: FactoryFigures? = nil, rules: FactoryRules? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing; self.scenarios = scenarios; self.figures = figures; self.rules = rules }
+    public var lookBack: FactoryLookBack?
+    public init(factory: Factory, queue: [FactoryItem], jobs: [FactoryJob], missing: [FactoryMissing]? = nil, scenarios: [FactoryScenario]? = nil, figures: FactoryFigures? = nil, rules: FactoryRules? = nil, lookBack: FactoryLookBack? = nil) { self.factory = factory; self.queue = queue; self.jobs = jobs; self.missing = missing; self.scenarios = scenarios; self.figures = figures; self.rules = rules; self.lookBack = lookBack }
 }
 
 /// The params of `factories.intake`.
@@ -3537,6 +3538,39 @@ public struct FactoriesListResult: Codable, Sendable, Hashable {
     public var factories: [Factory]
     public var playbooks: [FactoryPlaybook]
     public init(factories: [Factory], playbooks: [FactoryPlaybook]) { self.factories = factories; self.playbooks = playbooks }
+}
+
+/// The params of `factories.lookback.dismiss`.
+public struct FactoriesLookbackDismissParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var suggestion: String
+    public var saved: Bool?
+    public init(id: String, suggestion: String, saved: Bool? = nil) { self.id = id; self.suggestion = suggestion; self.saved = saved }
+}
+
+/// The params of `factories.lookback.save`.
+public struct FactoriesLookbackSaveParams: Codable, Sendable, Hashable, Identifiable {
+    public struct Scenario: Codable, Sendable, Hashable {
+        public var happens: String
+        public var expected: String
+        public var command: String
+        public var critical: Bool?
+        public init(happens: String, expected: String, command: String, critical: Bool? = nil) { self.happens = happens; self.expected = expected; self.command = command; self.critical = critical }
+    }
+    public var id: String
+    public var suggestion: String
+    public var text: String?
+    public var body: String?
+    public var sends: Bool?
+    public var scenario: Scenario?
+    public init(id: String, suggestion: String, text: String? = nil, body: String? = nil, sends: Bool? = nil, scenario: Scenario? = nil) { self.id = id; self.suggestion = suggestion; self.text = text; self.body = body; self.sends = sends; self.scenario = scenario }
+}
+
+/// The result of `factories.lookback.save`.
+public struct FactoriesLookbackSaveResult: Codable, Sendable, Hashable {
+    public var file: String?
+    public var give: JSONValue?
+    public init(file: String? = nil, give: JSONValue? = nil) { self.file = file; self.give = give }
 }
 
 /// The params of `factories.move.cancel`.
@@ -4594,6 +4628,14 @@ public struct FactoryLookAt: Codable, Sendable, Hashable {
     public init(paths: [String], lines: Int) { self.paths = paths; self.lines = lines }
 }
 
+public struct FactoryLookBack: Codable, Sendable, Hashable {
+    public var at: String
+    public var jobs: Int
+    public var usd: Double
+    public var list: [FactorySuggestion]
+    public init(at: String, jobs: Int, usd: Double, list: [FactorySuggestion]) { self.at = at; self.jobs = jobs; self.usd = usd; self.list = list }
+}
+
 public struct FactoryLookReason: Codable, Sendable, Hashable {
     public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case ci, agents, data, key, dependency, yours, size
@@ -4713,10 +4755,11 @@ public struct FactoryPack: Codable, Sendable, Hashable {
     public var intake: JSONValue?
     public var jobs: [JSONValue]
     public var playbook: JSONValue?
+    public var lookBack: JSONValue?
     public var rules: JSONValue?
     public var scenarios: JSONValue?
     public var conversations: [String]?
-    public init(factory: [String: JSONValue], queue: [JSONValue], intake: JSONValue? = nil, jobs: [JSONValue], playbook: JSONValue? = nil, rules: JSONValue? = nil, scenarios: JSONValue? = nil, conversations: [String]? = nil) { self.factory = factory; self.queue = queue; self.intake = intake; self.jobs = jobs; self.playbook = playbook; self.rules = rules; self.scenarios = scenarios; self.conversations = conversations }
+    public init(factory: [String: JSONValue], queue: [JSONValue], intake: JSONValue? = nil, jobs: [JSONValue], playbook: JSONValue? = nil, lookBack: JSONValue? = nil, rules: JSONValue? = nil, scenarios: JSONValue? = nil, conversations: [String]? = nil) { self.factory = factory; self.queue = queue; self.intake = intake; self.jobs = jobs; self.playbook = playbook; self.lookBack = lookBack; self.rules = rules; self.scenarios = scenarios; self.conversations = conversations }
 }
 
 public struct FactoryPairedText: Codable, Sendable, Hashable {
@@ -4919,6 +4962,52 @@ public struct FactoryStep: Codable, Sendable, Hashable {
     public var ms: Double?
     public var trial: Bool?
     public init(station: String, startedAt: String, endedAt: String? = nil, status: Status, summary: String? = nil, conversation: String? = nil, usd: Double? = nil, turns: Int? = nil, ms: Double? = nil, trial: Bool? = nil) { self.station = station; self.startedAt = startedAt; self.endedAt = endedAt; self.status = status; self.summary = summary; self.conversation = conversation; self.usd = usd; self.turns = turns; self.ms = ms; self.trial = trial }
+}
+
+public struct FactorySuggestion: Codable, Sendable, Hashable, Identifiable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case rule, lesson, instructions, test, scenario
+        public var description: String { rawValue }
+    }
+    public struct From: Codable, Sendable, Hashable {
+        public enum What: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case brief, note, sendBack = "send_back", comment, reverted
+            public var description: String { rawValue }
+        }
+        public var job: String
+        public var what: What
+        public init(job: String, what: What) { self.job = job; self.what = what }
+    }
+    public struct Tried: Codable, Sendable, Hashable {
+        public enum Reverted: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case passed, failed, unverified
+            public var description: String { rawValue }
+        }
+        public enum Main: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+            case passed, failed, unverified
+            public var description: String { rawValue }
+        }
+        public var reverted: Reverted
+        public var main: Main
+        public init(reverted: Reverted, main: Main) { self.reverted = reverted; self.main = main }
+    }
+    /// “L1”
+    public var id: String
+    public var at: String
+    public var kind: Kind
+    /// The rule, the lesson, what the step is told, or the test's or the scenario's name
+    public var text: String
+    public var why: String
+    public var from: [From]
+    /// instructions: the step's name
+    public var step: String?
+    /// test: what the job is asked
+    public var body: String?
+    public var happens: String?
+    public var expected: String?
+    public var command: String?
+    public var tried: Tried?
+    public init(id: String, at: String, kind: Kind, text: String, why: String, from: [From], step: String? = nil, body: String? = nil, happens: String? = nil, expected: String? = nil, command: String? = nil, tried: Tried? = nil) { self.id = id; self.at = at; self.kind = kind; self.text = text; self.why = why; self.from = from; self.step = step; self.body = body; self.happens = happens; self.expected = expected; self.command = command; self.tried = tried }
 }
 
 public enum FactoryTracker: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -9695,6 +9784,8 @@ public enum ProtocolTypes {
         "factories.line.check": FactoriesLineCheckParams.self,
         "factories.line.set": FactoriesLineSetParams.self,
         "factories.list": FactoriesListParams.self,
+        "factories.lookback.dismiss": FactoriesLookbackDismissParams.self,
+        "factories.lookback.save": FactoriesLookbackSaveParams.self,
         "factories.move": FactoriesMoveParams.self,
         "factories.move.cancel": FactoriesMoveCancelParams.self,
         "factories.move.review": FactoriesMoveReviewParams.self,
@@ -10050,6 +10141,8 @@ public enum ProtocolTypes {
         "factories.line.check": FactoriesLineCheckResult.self,
         "factories.line.set": FactoriesLineSetResult.self,
         "factories.list": FactoriesListResult.self,
+        "factories.lookback.dismiss": Empty.self,
+        "factories.lookback.save": FactoriesLookbackSaveResult.self,
         "factories.move": FactoriesMoveResult.self,
         "factories.move.cancel": FactoriesMoveCancelResult.self,
         "factories.move.review": FactoriesMoveReviewResult.self,

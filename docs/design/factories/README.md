@@ -45,7 +45,7 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 
 > **When it asks you, and how it did (2026-12-28, chosen by the user; built).** Hands-off in Setup with its reasons to ask all the
 > same, the unread brief at Ship, and History's figures with a reverted merge were drawn in the conversation. Spec 56 SF51 to SF53
-> have the decisions. Your rules for Review (SF54, built) and what the factory learns (next) were drawn with them.
+> have the decisions. Your rules for Review (SF54) and what the factory learns (SF55) were drawn with them, and are built.
 
 > **Merged into spec 56 (2026-12-17), then revised after two reviews.** This proposal set the first version's
 > scope; the spec now holds the decisions (SF1–SF26), and the SF numbers and section references above are from an

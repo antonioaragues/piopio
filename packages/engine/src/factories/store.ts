@@ -5,6 +5,7 @@
  *   factories/<factory>/queue.json         QueueItem[], in the order they'll start
  *   factories/<factory>/intake.json        Intake: each GitHub issue it saw, and what it did with it (intake-linear.json, intake-jira.json: Linear's and Jira's)
  *   factories/<factory>/scenarios.json     Scenarios: your checks the code's agents never see (SF11)
+ *   factories/<factory>/lookback.json      Look back: what it has read, and what it proposes (SF55)
  *   factories/rules/<project>.json         your rules for Review (SF54); on a server, factories/<factory>/rules.json
  *   factories/<factory>/jobs/<job>/        job.json, job.md (the brief), the item's snapshot, evidence outputs, patches
  *
@@ -14,6 +15,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
+import type { LookBackState } from "./lookback.js";
 import type { Rules } from "./rules.js";
 import type { Scenarios } from "./scenarios.js";
 import type { Factory, Intake, Job, QueueItem, Tracker } from "./model.js";
@@ -138,6 +140,17 @@ export class FactoryStore {
 		const file = this.rulesFile(factory);
 		mkdirSync(dirname(file), { recursive: true });
 		writeFileAtomic(file, `${JSON.stringify(rules, null, "\t")}\n`);
+	}
+
+	// ── Look back (SF55) ──
+
+	lookBack(factory: string): LookBackState | undefined {
+		return readJsonFile<LookBackState | undefined>(join(this.dir(factory), "lookback.json"), () => undefined);
+	}
+
+	setLookBack(factory: string, state: LookBackState): void {
+		mkdirSync(this.dir(factory), { recursive: true });
+		writeFileAtomic(join(this.dir(factory), "lookback.json"), `${JSON.stringify(state, null, "\t")}\n`);
 	}
 
 	// ── Jobs ──

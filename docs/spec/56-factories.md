@@ -177,6 +177,7 @@ code hosts other than GitHub.
 | SF52 | **Reverted merges** (confirmed with SF51). A merge is reverted when the base branch's history undoes it within 7 days: GitHub's Revert button or `git revert`, by commit or by pull request number. One undone by hand leaves no mark, so you can say it in History, and take that back. | FA-4 |
 | SF53 | **History's figures** (confirmed with SF51): the last 4 weeks beside the 4 before. Shipped, your time per shipped job, right first time ("7 of 11": nothing sent it back, neither a step, CI nor you), cost per shipped job and reverted; then why jobs went back, and what didn't ship and its cost. Always with how many jobs, since a percentage of three says nothing. No streaks and no leaderboard (34). | FA-4 |
 | SF54 | **Your rules for Review** (confirmed by the user on 2026-12-28, with mockups). What you look for in a change, one line each, in Setup under Scenarios, for every factory of the project. Each either **sends the job back** or **tells you** at Ship, with where it's broken. **They're kept in Piopio, not in `REVIEW.md`**, which departs from 49 (RL1): a job can't change them, and nobody else who can commit can. A repository's own `REVIEW.md` is read too, from the base commit, and only tells. A rule sends a job back only when Review names a file of the diff that breaks it, whatever its verdict. On a server they're a copy: the Mac's are the ones that count. Only this much of 49 is built; reviewing ordinary conversations stays apart. | FA-4 |
+| SF55 | **Look back, as you see and run it** (confirmed by the user on 2026-12-28, with mockups). Once a night, from 3 in the morning, each factory reads what you put right since the last time: your changes to briefs and notes, your Send Backs, your own comments on its pull requests and its reverted merges. **Only you**: nobody else's comments count. With nothing new, no model is asked. One question a night, $0.10 at most, within the day's budget and Piopio's month. It may propose a rule for Review (SF54), a lesson for the project's `AGENTS.md`, words for a step's instructions, a scenario for a reverted merge, and, when you corrected the same thing in **three jobs**, a permanent test as a new item in the queue. A scenario is run first, on the code that was undone and on the base today; one that wouldn't have caught it comes without its check, for you to write. One card on Line under Needs you, with the jobs each comes from, and one row on Home, with no notification. Dismiss, Edit or Save each: nothing changes until then, and one you dismiss isn't proposed again. This settles SF25: lessons go to `AGENTS.md`, not `NOTES.md`, and rules to Piopio. | FA-4 |
 
 ## 4. The model
 
@@ -207,6 +208,7 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
 playbook <skill>/SKILL.md + line.json   { stations: { name, kind, instructions, inputs, outputs }[], bar }
 files    factories/<id>/scenarios.json       Piopio's data folder, never the repository (SF11)
          factories/rules/<project>.json      your rules for Review (SF54); on a server, factories/<id>/rules.json
+         factories/<id>/lookback.json        what Look back has read, and what it proposes (SF55)
          factories/<id>/jobs/<job>/           job.md, a note-<n>.md per Research or Design, the item's snapshot, evidence outputs, patches
 entries  piopio.factory.intent  { job, op, what: "push" | "pr" | "comment" | "ready" | "merge"
                                           | "state" | "tracker_comment", target?: itemRef, at }
@@ -1016,10 +1018,15 @@ It comes in three parts: when it asks you with the figures, then your rules for 
   (`rules`), and Setup counts in how many jobs of the project each caught something. Like scenarios, they're read when Review runs, so a
   new one reaches the jobs under way. The server gets them with the factory and again each time they change; were it not answering,
   once it does.
+- **Look back** (`lookback.ts`, `lookback-host.ts`, SF55) runs with the line's own tick, the first time after 3:00 that the engine is up, and
+  asks the model Review runs on. What it already read counts for 60 days towards "in three jobs", and code counts the jobs, not the
+  model. The newest corrections go first when ten cents don't pay for all of them. What you put right counts from the day this is on.
+  On a server it looks back there; a rule or a lesson you save is written on the Mac, which keeps both.
 - **On your server too.** An older server's engine asks for every brief and has no figures, and Setup says it needs an update.
 - **Tested** with the pretend GitHub, here and on a server: from the item to the merge with one question, each reason to ask, and a
-  merge undone on the base; and a rule broken, sent back for and fixed. **Not yet:** a real model's `## Touches` or `## Rules`, and a real
-  week.
+  merge undone on the base; a rule broken, sent back for and fixed; three
+  corrections that propose a test; and a scenario proposed from a merge that was undone. **Not yet:** a real model's `## Touches`,
+  `## Rules` or suggestions, and a real week.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

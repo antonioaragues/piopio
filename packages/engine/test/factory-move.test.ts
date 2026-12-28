@@ -497,6 +497,32 @@ test("your rules for Review are followed there, and stay this Mac's to change, a
 	await expect(c.call("factories.rules.take", { id: s.id, rules: { next: 1, list: [] } })).rejects.toThrow();
 }, 60_000);
 
+test("what it learns there waits for you here, and what the Mac keeps is written here (SF55)", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	const at = new Date().toISOString();
+	const from = [{ job: "j-00000001", what: "send_back" as const }];
+	const one = { at, why: "", from };
+	s.there.engine.factories.store.setLookBack(s.id, { since: at, seen: [], next: 4, dismissed: [], last: { at, jobs: 2, usd: 0.05 }, list: [{ ...one, id: "L1", kind: "rule", text: "Currency after the number" }, { ...one, id: "L2", kind: "lesson", text: "Prices are for Spain" }, { ...one, id: "L3", kind: "test", text: "Totals add up", body: "To the cent" }] });
+	const list = async () => (await c.call<{ lookBack?: { list: { id: string }[] } }>("factories.get", { id: s.id })).lookBack?.list.map((x) => x.id);
+	expect(await list()).toEqual(["L1", "L2", "L3"]);
+	await c.call("factories.lookback.save", { id: s.id, suggestion: "L1", sends: true });
+	expect(s.mac.engine.factories.rules(s.id)).toMatchObject([{ text: "Currency after the number", sends: true, from: 1 }]);
+	await expect.poll(() => s.there.engine.factories.rulesKept(s.id).list.length, { timeout: 10_000 }).toBe(1);
+	expect(await c.call("factories.lookback.save", { id: s.id, suggestion: "L2" })).toEqual({ file: "AGENTS.md" });
+	const project = s.mac.engine.projects.get(s.mac.engine.factories.get(s.id).project).path;
+	expect(readFileSync(join(project, "AGENTS.md"), "utf8")).toContain("- Prices are for Spain");
+	await c.call("factories.lookback.dismiss", { id: s.id, suggestion: "L3" });
+	expect(await list()).toBeUndefined();
+	expect(s.there.engine.lookBack.state(s.id).dismissed).toEqual(["Totals add up"]);
+	// It comes back with what it has read, so it doesn't start again.
+	await c.call("factories.move", { id: s.id, to: "mac" });
+	await s.settled((f) => f.place === "mac" && !f.move);
+	expect(s.mac.engine.lookBack.state(s.id)).toMatchObject({ next: 4, dismissed: ["Totals add up"] });
+}, 60_000);
+
 test("a queued job of an initiative that was lost with its server doesn't start here", async () => {
 	const s = await both();
 	const c = s.mac.client;

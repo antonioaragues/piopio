@@ -154,6 +154,19 @@ extension EngineController {
         await loadFactories()
     }
 
+    /// Saves a suggestion of Look back (SF55), as it is or as you left it. Returns the file a lesson went into.
+    @discardableResult
+    func saveFactorySuggestion(_ id: String, _ suggestion: String, text: String? = nil, body: String? = nil, sends: Bool? = nil, scenario: FactoriesLookbackSaveParams.Scenario? = nil) async throws -> String? {
+        let done = try await connected().call("factories.lookback.save", FactoriesLookbackSaveParams(id: id, suggestion: suggestion, text: text, body: body, sends: sends, scenario: scenario), as: FactoriesLookbackSaveResult.self)
+        await loadFactories()
+        return done.file
+    }
+
+    func dismissFactorySuggestion(_ id: String, _ suggestion: String) async throws {
+        _ = try await connected().call("factories.lookback.dismiss", FactoriesLookbackDismissParams(id: id, suggestion: suggestion), as: Empty.self)
+        await loadFactories()
+    }
+
     /// Your rules for Review (SF54), for every factory of the project.
     func setFactoryRule(_ id: String, rule: String?, text: String, sends: Bool) async throws {
         _ = try await connected().call("factories.rules.set", FactoriesRulesSetParams(id: id, rule: rule, text: text, sends: sends), as: FactoriesRulesSetResult.self)

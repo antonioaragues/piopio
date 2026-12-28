@@ -66,6 +66,8 @@ struct FactoryScenarioSheet: View {
     let engine: EngineController
     let factory: Factory
     let scenario: FactoryScenario?
+    /// One that Look back proposes (SF55), to change before you save it.
+    let proposed: FactorySuggestion?
     let done: () -> Void
     @State private var happens: String
     @State private var expected: String
@@ -80,14 +82,15 @@ struct FactoryScenarioSheet: View {
 
     private enum Busy { case writing, trying, saving }
 
-    init(engine: EngineController, factory: Factory, scenario: FactoryScenario?, done: @escaping () -> Void) {
+    init(engine: EngineController, factory: Factory, scenario: FactoryScenario?, proposed: FactorySuggestion? = nil, done: @escaping () -> Void) {
         self.engine = engine
         self.factory = factory
         self.scenario = scenario
+        self.proposed = proposed
         self.done = done
-        _happens = State(initialValue: scenario?.happens ?? "")
-        _expected = State(initialValue: scenario?.expected ?? "")
-        _command = State(initialValue: scenario?.command ?? "")
+        _happens = State(initialValue: scenario?.happens ?? proposed?.happens ?? "")
+        _expected = State(initialValue: scenario?.expected ?? proposed?.expected ?? "")
+        _command = State(initialValue: scenario?.command ?? proposed?.command ?? "")
         _name = State(initialValue: scenario?.name)
         _critical = State(initialValue: scenario.map { $0.critical == true } ?? true)
         _tried = State(initialValue: scenario?.tried)
@@ -203,6 +206,10 @@ struct FactoryScenarioSheet: View {
 
     private func save() {
         start(.saving) {
+            if let proposed {
+                try await engine.saveFactorySuggestion(factory.id, proposed.id, scenario: .init(happens: happens, expected: expected, command: command, critical: critical))
+                return done()
+            }
             // A name says what the words said: other words, another name.
             let same = scenario.map { $0.happens == happens && $0.expected == expected } ?? true
             try await engine.setFactoryScenario(factory.id, scenario: scenario?.id, name: same || name != scenario?.name ? name : nil, happens: happens, expected: expected, command: command, critical: critical)

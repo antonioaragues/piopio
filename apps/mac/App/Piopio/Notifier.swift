@@ -34,6 +34,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone)
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: gone)
         }
+        let added = added.filter { !$0.isLookBack }
         guard !added.isEmpty else { return }
         Task {
             if authorized == nil {

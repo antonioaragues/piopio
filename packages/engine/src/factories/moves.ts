@@ -17,7 +17,7 @@ import { nextOf, scheduleWords } from "./schedule.js";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { join } from "node:path";
-import type { Factory as FactoryView, FactoryFigures, FactoryJob, FactoryMoveReview, FactoryPack, FactoryRules } from "@piopio/protocol";
+import type { Factory as FactoryView, FactoryFigures, FactoryJob, FactoryMoveReview, FactoryLookBack, FactoryPack, FactoryRules } from "@piopio/protocol";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { EngineError } from "../models.js";
 import { packed, unpacked, type Pack, type ProjectSetup } from "./arrivals.js";
@@ -25,11 +25,12 @@ import type { FactoryIntake } from "./intake.js";
 import { FINISHED, KIND_IS_CODE, type Binding, type Factory, type Move, type Place, type QueueItem } from "./model.js";
 import type { FactoryRunner } from "./runner.js";
 import { TRACKER_NAME, TRACKERS } from "./trackers.js";
+import type { Give } from "./lookback.js";
 import type { Scenario } from "./scenarios.js";
 import type { Factories } from "./service.js";
 
 type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios?: boolean; rules?: boolean };
-type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; figures?: FactoryFigures; /** Its copy of your rules, or nothing from a server that can't have one. */ rules?: FactoryRules; at: string };
+type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; figures?: FactoryFigures; /** Its copy of your rules, or nothing from a server that can't have one. */ rules?: FactoryRules; lookBack?: FactoryLookBack; at: string };
 
 export type MovesHost = {
 	/** The server this Mac is paired with; `worker`: a Cloudflare cloud, which runs no factories. */
@@ -44,6 +45,8 @@ export type MovesHost = {
 	there(model: string, offered: string[]): { model: string; changed: boolean };
 	/** This Mac's own view of a factory. */
 	view(factory: Factory): FactoryView;
+	/** Keeps what you saved of a suggestion made there: a rule or a lesson (SF55). */
+	take(factory: string, give: Give): { file?: string };
 	/** Your rules for Review as the app reads them, with what they caught in `there` too (SF54). */
 	rules(factory: Factory, there: FactoryJob[]): Promise<FactoryRules>;
 	/** The app reads it again. */
@@ -566,7 +569,7 @@ export class FactoryMoves {
 					this.gone.delete(id);
 					// Changed while it didn't answer.
 					if (got.rules && !this.sameRules(id, got.rules)) await this.sendRules(id);
-					this.keep(id, { factory: got.factory, queue: got.queue, jobs: got.jobs, ...(got.scenarios ? { scenarios: got.scenarios } : {}), ...(got.figures ? { figures: got.figures } : {}), ...(got.rules ? { rules: got.rules } : {}), at: new Date().toISOString() });
+					this.keep(id, { factory: got.factory, queue: got.queue, jobs: got.jobs, ...(got.scenarios ? { scenarios: got.scenarios } : {}), ...(got.figures ? { figures: got.figures } : {}), ...(got.rules ? { rules: got.rules } : {}), ...(got.lookBack ? { lookBack: got.lookBack } : {}), at: new Date().toISOString() });
 				} catch (error) {
 					if (lost(error)) this.silent();
 					else if ((error as EngineError).code === "NOT_FOUND" && this.isThere(id)) this.lostThere(this.factories.get(id));
@@ -681,6 +684,12 @@ export class FactoryMoves {
 			if (!away) throw error;
 			throw new EngineError("ENGINE_UNAVAILABLE", `${f.name} is on your server, which doesn't answer, so nothing changed. Try again when it does.`);
 		}
+		if (method === "factories.lookback.save" && result.give) {
+			// Written here first: were the server not to hear it, the suggestion only stays there, and saving it again adds nothing.
+			const done = this.host.take(id, result.give as Give);
+			await this.host.call("factories.lookback.dismiss", { id, suggestion: (params as { suggestion: string }).suggestion, saved: true });
+			return done;
+		}
 		if (method === "factories.discard") {
 			this.forget(id);
 			this.factories.store.remove(id);
@@ -690,7 +699,7 @@ export class FactoryMoves {
 		const view = result.factory as FactoryView | undefined;
 		if (!view) return result;
 		const known = this.lastKnown(id);
-		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], ...(result.scenarios ? { scenarios: result.scenarios as Scenario[] } : {}), ...(result.figures ? { figures: result.figures as FactoryFigures } : {}), ...(result.rules ? { rules: result.rules as FactoryRules } : {}), at: new Date().toISOString() });
+		if (method === "factories.get") this.keep(id, { factory: view, queue: result.queue as QueueItem[], jobs: result.jobs as FactoryJob[], ...(result.scenarios ? { scenarios: result.scenarios as Scenario[] } : {}), ...(result.figures ? { figures: result.figures as FactoryFigures } : {}), ...(result.rules ? { rules: result.rules as FactoryRules } : {}), ...(result.lookBack ? { lookBack: result.lookBack as FactoryLookBack } : {}), at: new Date().toISOString() });
 		else if (known) this.keep(id, { ...known, factory: view });
 		return { ...result, factory: this.view(this.factories.get(id), view), ...(result.rules ? { rules: await this.host.rules(f, (result.jobs ?? []) as FactoryJob[]) } : {}) };
 	}

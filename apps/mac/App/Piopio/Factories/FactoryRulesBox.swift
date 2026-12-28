@@ -68,18 +68,21 @@ struct FactoryRuleSheet: View {
     let engine: EngineController
     let factory: Factory
     let rule: FactoryRule?
+    /// One that Look back proposes (SF55), to change before you save it.
+    let proposed: FactorySuggestion?
     let done: () -> Void
     @State private var text: String
     @State private var sends: Bool
     @State private var busy = false
     @State private var error: String?
 
-    init(engine: EngineController, factory: Factory, rule: FactoryRule?, done: @escaping () -> Void) {
+    init(engine: EngineController, factory: Factory, rule: FactoryRule?, proposed: FactorySuggestion? = nil, done: @escaping () -> Void) {
         self.engine = engine
         self.factory = factory
         self.rule = rule
+        self.proposed = proposed
         self.done = done
-        _text = State(initialValue: rule?.text ?? "")
+        _text = State(initialValue: rule?.text ?? proposed?.text ?? "")
         _sends = State(initialValue: rule?.sends == true)
     }
 
@@ -113,12 +116,19 @@ struct FactoryRuleSheet: View {
                 if let rule { Button("Delete") { act { try await engine.removeFactoryRule(factory.id, rule.id) } }.buttonStyle(PillStyle()).disabled(busy) }
                 Spacer()
                 Button("Cancel", action: done).buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                Button("Save") { act { try await engine.setFactoryRule(factory.id, rule: rule?.id, text: text, sends: sends) } }
+                Button("Save") { save() }
                     .buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction).disabled(blank || busy)
             }
         }
         .padding(20)
         .frame(width: 460)
+    }
+
+    private func save() {
+        act {
+            if let proposed { try await engine.saveFactorySuggestion(factory.id, proposed.id, text: text, sends: sends) }
+            else { try await engine.setFactoryRule(factory.id, rule: rule?.id, text: text, sends: sends) }
+        }
     }
 
     private func act(_ body: @escaping () async throws -> Void) {

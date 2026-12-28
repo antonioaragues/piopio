@@ -683,7 +683,9 @@ export class Factories {
 	spentToday(id: string): number {
 		const start = new Date(this.host.now?.() ?? Date.now());
 		start.setHours(0, 0, 0, 0);
-		return this.store.jobsOf(id).flatMap((j) => j.steps).filter((s) => Date.parse(s.startedAt) >= start.getTime()).reduce((n, s) => n + (s.usd ?? 0), 0);
+		const back = this.store.lookBack(id)?.last;
+		const steps = this.store.jobsOf(id).flatMap((j) => j.steps).filter((s) => Date.parse(s.startedAt) >= start.getTime()).reduce((n, s) => n + (s.usd ?? 0), 0);
+		return steps + (back && Date.parse(back.at) >= start.getTime() ? back.usd : 0);
 	}
 
 	/** Jobs waiting for your decision: a brief, a Ship card, a question (SF27's count, and the sidebar's). */

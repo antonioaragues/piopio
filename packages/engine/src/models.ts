@@ -600,7 +600,7 @@ export class ModelHub {
 	 * One question to exactly `ref`, whatever it runs on, or an error that says why it has no answer. Undefined from the
 	 * pretend models of the tests and captures, which have nothing to say.
 	 */
-	async ask(ref: ModelRef, system: string, prompt: string, purpose: string): Promise<string | undefined> {
+	async ask(ref: ModelRef, system: string, prompt: string, purpose: string, o: { maxTokens?: number; /** What the provider says it cost. */ spent?: (usd: number) => void } = {}): Promise<string | undefined> {
 		if (ref.provider === "faux" && this.faux) return undefined;
 		if (ref.provider === CLAUDE_CODE) {
 			if (this.claudeCode.isFake) return undefined;
@@ -619,8 +619,9 @@ export class ModelHub {
 		await this.ensureCredential(ref.provider);
 		const model = rt.getModel(ref.provider, ref.id);
 		if (!model) throw new EngineError("INVALID", `${ref.id} isn't one of this provider's models.`);
-		const reply = await rt.completeSimple(model, { systemPrompt: system, messages: [{ role: "user", content: prompt, timestamp: Date.now() }] });
+		const reply = await rt.completeSimple(model, { systemPrompt: system, messages: [{ role: "user", content: prompt, timestamp: Date.now() }] }, o.maxTokens ? { maxTokens: o.maxTokens } : undefined);
 		this.recordOneShot(ref, model, reply, system, prompt, purpose);
+		o.spent?.(reply.usage?.cost?.total ?? 0);
 		if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new EngineError("MODEL_ERROR", reply.errorMessage ?? "The model didn't answer.");
 		return reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
 	}

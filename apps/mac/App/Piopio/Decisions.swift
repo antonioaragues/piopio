@@ -123,8 +123,11 @@ extension Decision {
         }
     }
 
-    /// A factory's line that stopped by itself (56 SF16): it's about the factory, not one of its jobs.
+    /// A factory's line that stopped by itself (56 SF16), or what it proposes (SF55): about the factory, not one of its jobs.
     var isStoppedLine: Bool { source.kind == .factory && source.ref.hasPrefix("f-") }
+
+    /// What a factory proposes after looking back at night (56 SF55): it waits on Home, and nobody is woken for it.
+    var isLookBack: Bool { isStoppedLine && id.contains(":lookback-") }
 
     /// Home's row: "Fix the login asks: Run a command", "Family helper: “Which supermarket?”", a factory's gate as is.
     var row: String {

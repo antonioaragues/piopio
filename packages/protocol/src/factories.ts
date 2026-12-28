@@ -184,6 +184,8 @@ export const FactoryPack = named("FactoryPack", Type.Object({
 	intake: Type.Optional(Type.Unknown()),
 	jobs: Type.Array(Type.Unknown()),
 	playbook: Type.Optional(Type.Unknown()),
+	/** What Look back has read and proposes (SF55), as it's kept. */
+	lookBack: Type.Optional(Type.Unknown()),
 	/** Your rules for Review (SF54), as they're kept. */
 	rules: Type.Optional(Type.Unknown()),
 	/** Your scenarios (SF11), as they're kept. */
@@ -442,6 +444,28 @@ export type FactoryRule = Static<typeof FactoryRule>;
 export const FactoryRules = named("FactoryRules", Type.Object({ list: Type.Array(FactoryRule), file: Type.Array(Type.String()) }));
 export type FactoryRules = Static<typeof FactoryRules>;
 
+/** What a factory proposes from what you put right (SF55). Nothing changes until you save it. */
+export const FactorySuggestion = named("FactorySuggestion", Type.Object({
+	id: Type.String({ description: "“L1”" }),
+	at: Type.String(),
+	kind: literals("rule", "lesson", "instructions", "test", "scenario"),
+	text: Type.String({ description: "The rule, the lesson, what the step is told, or the test's or the scenario's name" }),
+	why: Type.String(),
+	from: Type.Array(Type.Object({ job: Type.String(), what: literals("brief", "note", "send_back", "comment", "reverted") })),
+	step: Type.Optional(Type.String({ description: "instructions: the step's name" })),
+	body: Type.Optional(Type.String({ description: "test: what the job is asked" })),
+	happens: Type.Optional(Type.String()),
+	expected: Type.Optional(Type.String()),
+	command: Type.Optional(Type.String()),
+	/** scenario: how its command went on the code that was undone, and on the base. None: it has no command that caught it. */
+	tried: Type.Optional(Type.Object({ reverted: literals("passed", "failed", "unverified"), main: literals("passed", "failed", "unverified") })),
+}));
+export type FactorySuggestion = Static<typeof FactorySuggestion>;
+
+/** The last look back with something to propose: over how many jobs, and what it cost. */
+export const FactoryLookBack = named("FactoryLookBack", Type.Object({ at: Type.String(), jobs: Type.Integer(), usd: Type.Number(), list: Type.Array(FactorySuggestion) }));
+export type FactoryLookBack = Static<typeof FactoryLookBack>;
+
 /** What Review said of a rule in a job. `file`: it's from `REVIEW.md`. `caught`: it sent the job back once, and holds now. */
 export const FactoryJobRule = named("FactoryJobRule", Type.Object({
 	id: Type.String(),
@@ -653,7 +677,7 @@ export const factoryMethods = {
 	/** Every factory (or one project's), and the playbooks a new one can use. */
 	"factories.list": { params: Type.Object({ project: Type.Optional(Type.String()) }), result: Type.Object({ factories: Type.Array(Factory), playbooks: Type.Array(FactoryPlaybook) }) },
 	/** One factory with its queue, in the order jobs will start, and its jobs. `missing`: what a draft needs before Activate. */
-	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)), scenarios: Type.Optional(Type.Array(FactoryScenario)), figures: Type.Optional(FactoryFigures), rules: Type.Optional(FactoryRules) }) },
+	"factories.get": { params: id, result: Type.Object({ factory: Factory, queue: Type.Array(FactoryItem), jobs: Type.Array(FactoryJob), missing: Type.Optional(Type.Array(FactoryMissing)), scenarios: Type.Optional(Type.Array(FactoryScenario)), figures: Type.Optional(FactoryFigures), rules: Type.Optional(FactoryRules), lookBack: Type.Optional(FactoryLookBack) }) },
 	/** A new draft on a git project (SF19), which runs and reads nothing until it's activated: Issue to PR unless another playbook, Supervised, on this Mac. */
 	"factories.create": {
 		params: Type.Object({ project: Type.String(), playbook: Type.Optional(Type.String()), name: Type.Optional(Type.String()) }),
@@ -797,6 +821,20 @@ export const factoryMethods = {
 	"factories.items.remove": { params: Type.Object({ factory: Type.String(), item: Type.String() }), result: Type.Object({}) },
 	/** Moves an item to `index` in the queue. */
 	"factories.items.move": { params: Type.Object({ factory: Type.String(), item: Type.String(), index: Type.Integer() }), result: Type.Object({}) },
+	/** Saves a suggestion of Look back (SF55) as you left it. `file`: where a lesson was written. `give`: from a server, for its Mac to keep. */
+	"factories.lookback.save": {
+		params: Type.Object({
+			id: Type.String(),
+			suggestion: Type.String(),
+			text: Type.Optional(Type.String()),
+			body: Type.Optional(Type.String()),
+			sends: Type.Optional(Type.Boolean()),
+			scenario: Type.Optional(Type.Object({ happens: Type.String(), expected: Type.String(), command: Type.String(), critical: Type.Optional(Type.Boolean()) })),
+		}),
+		result: Type.Object({ file: Type.Optional(Type.String()), give: Type.Optional(Type.Unknown()) }),
+	},
+	/** You don't want it, and it isn't proposed again. `saved`: its Mac kept it. */
+	"factories.lookback.dismiss": { params: Type.Object({ id: Type.String(), suggestion: Type.String(), saved: Type.Optional(Type.Boolean()) }), result: Type.Object({}) },
 	/** Keeps a rule for Review (SF54) for every factory of this one's project: a new one without `rule`. */
 	"factories.rules.set": { params: Type.Object({ id: Type.String(), rule: Type.Optional(Type.String()), text: Type.String(), sends: Type.Optional(Type.Boolean()) }), result: Type.Object({ rule: FactoryRule }) },
 	"factories.rules.remove": { params: Type.Object({ id: Type.String(), rule: Type.String() }), result: Type.Object({}) },

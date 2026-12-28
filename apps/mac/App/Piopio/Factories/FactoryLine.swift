@@ -17,6 +17,8 @@ struct FactoryLineView: View {
     @State private var note: OpenNote?
     @State private var busy: Set<String> = []
     @State private var error: String?
+    /// The file a lesson you saved went into.
+    @State private var kept: String?
 
     private struct OpenNote: Identifiable {
         enum What { case read, edit, sendBack }
@@ -49,7 +51,7 @@ struct FactoryLineView: View {
             if factory.state == .stopped, factory.failures == nil { stopped }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             if factory.state == .draft { draft } else {
-                if !waiting.isEmpty { needsYou }
+                if !waiting.isEmpty || detail.lookBack != nil || kept != nil { needsYou }
                 if !initiatives.isEmpty { initiativesSection }
                 workingSection
                 queueSection
@@ -126,6 +128,8 @@ struct FactoryLineView: View {
                 default: gateRow(job)
                 }
             }
+            if let back = detail.lookBack { FactoryLookBackCard(engine: engine, factory: factory, back: back, jobs: detail.jobs, item: $item, kept: $kept) }
+            if let kept { Text("Added to \(kept) in \(factory.projectName). Jobs read it once it's committed and pushed.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true) }
         }
     }
 

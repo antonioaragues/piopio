@@ -217,6 +217,22 @@ The path at the top of the conversation takes you back to the job or the factory
 
 If a step finds something wrong with the job itself, such as a check that can’t pass, **Home** says so in red. **Open Job** takes you to the job. The notice goes when you dismiss it, or when the job is merged, declined or cancelled.
 
+## Let it learn from what you correct
+
+Once a night, a factory looks back at what you put right in its jobs: what you changed in a brief, what you said when you sent a job back, your own comments on its pull requests, and any merge that was reverted. It learns only from you, not from what others write.
+
+When it finds something worth keeping, **Line** shows a card under **Needs you**, and Home has a row that opens it. Each suggestion says which jobs it comes from. It can be:
+
+- a [rule for Review](#tell-review-what-you-look-for)
+- a lesson about the project, for its `AGENTS.md`. Jobs read it once you commit it and push it
+- something to add to what a step is told
+- a [scenario](#keep-checks-the-agents-dont-see) that would have caught a merge you reverted
+- a permanent test, as a new item in the queue, when you corrected the same thing in three jobs or more
+
+Press **Save** or **Add to Queue** to keep one, **Edit…** to change it first, or **Dismiss** so it isn’t suggested again. Nothing changes until you do.
+
+A night with nothing new costs nothing. Otherwise it spends 10 cents at most, which count in the day’s budget. It doesn’t send a notification.
+
 ## Move it to your server
 
 On [your own server](server.md) a factory takes issues and works with your Mac closed. It can’t go to Cloudflare. In **Settings › Cloud**, your server says **Ready for factories**, or what it needs.

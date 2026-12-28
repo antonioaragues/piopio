@@ -4,7 +4,7 @@
  */
 import { APP_REFRESH } from "../automations/model.js";
 import { TRACKER_NAME, TRACKERS } from "../factories/trackers.js";
-import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, FactoryRules, Params, Result } from "@piopio/protocol";
+import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryLookBack, FactoryPlaybook, FactoryRules, Params, Result } from "@piopio/protocol";
 import { effectiveLimits, FINISHED, issueView, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { DEFAULT_LOOK } from "../factories/look.js";
 import { lineCheck, sameConfig } from "../factories/service.js";
@@ -17,6 +17,7 @@ import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
 import { jobFiles, type Pack } from "../factories/arrivals.js";
 import { figures } from "../factories/figures.js";
+import { take } from "../factories/lookback-host.js";
 import { rulesInFile } from "../factories/rules.js";
 import { roomFor } from "../factories/move-host.js";
 import { serverOnly } from "./sessions.js";
@@ -31,7 +32,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		"factories.get": async (params, _call) => {
 			const p = params as Params<"factories.get">;
 			const factory = f().get(p.id);
-			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), scenarios: f().scenarios(p.id), figures: figures(f().jobs(p.id), Date.now()), rules: await rulesView(engine, factory), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
+			return { factory: factoryView(engine, factory), queue: [...f().queue(p.id)], jobs: f().jobs(p.id).map((j) => jobView(factory, j, engine)), scenarios: f().scenarios(p.id), figures: figures(f().jobs(p.id), Date.now()), rules: await rulesView(engine, factory), ...lookBackView(engine, p.id), ...(factory.state === "draft" ? { missing: await engine.factoryIntake.missing(p.id) } : {}) } satisfies Result<"factories.get">;
 		},
 		"factories.create": async (params, _call) => {
 			const p = params as Params<"factories.create">;
@@ -61,6 +62,22 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			return { job: jobView(f().get(p.id), job, engine) } satisfies Result<"factories.trial">;
 		},
 		"factories.trial.changed": async (params, _call) => ({ changed: await engine.factoryIntake.changed((params as Params<"factories.trial.changed">).id) }) satisfies Result<"factories.trial.changed">,
+		"factories.lookback.save": async (params, _call) => {
+			const { id, suggestion, ...edit } = params as Params<"factories.lookback.save">;
+			const give = engine.lookBack.save(id, suggestion, edit);
+			if (!give) return {} satisfies Result<"factories.lookback.save">;
+			// On a server: its Mac keeps it, and says so with `dismiss`.
+			if (engine.options.host) return { give };
+			const done = take(engine, id, give);
+			engine.lookBack.drop(id, suggestion);
+			return done satisfies Result<"factories.lookback.save">;
+		},
+		"factories.lookback.dismiss": async (params, _call) => {
+			const p = params as Params<"factories.lookback.dismiss">;
+			if (p.saved) engine.lookBack.drop(p.id, p.suggestion);
+			else engine.lookBack.dismiss(p.id, p.suggestion);
+			return {} satisfies Result<"factories.lookback.dismiss">;
+		},
 		"factories.rules.set": async (params, _call) => {
 			const { id, ...rule } = params as Params<"factories.rules.set">;
 			const kept = f().setRule(id, rule);
@@ -412,6 +429,13 @@ function initiativeView(job: Job, engine: Engine): FactoryJob["initiative"] {
 			return { ...p, state: approved ? engine.factories.partState(job, p) : "waiting", ...(part ? { status: part.status, station: part.config.playbook.stations.find((s) => s.id === part.station)?.name ?? part.station, ...(part.pr ? { pr: part.pr.number } : {}) } : {}) };
 		}),
 	};
+}
+
+/** What Look back proposes, without what only the engine needs of a try. */
+function lookBackView(engine: Engine, id: string): { lookBack?: FactoryLookBack } {
+	const back = engine.lookBack.view(id);
+	if (!back) return {};
+	return { lookBack: { ...back, list: back.list.map((s) => (s.kind === "scenario" && s.tried ? { ...s, tried: { reverted: s.tried.reverted, main: s.tried.main.result } } : { ...s, tried: undefined })) as FactoryLookBack["list"] } };
 }
 
 /** Your rules for Review and the repository's own (SF54), and whether its line has a Review to read them. */

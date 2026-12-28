@@ -12,13 +12,14 @@ import { EngineError } from "../models.js";
 import type { FactoryIntake } from "./intake.js";
 import { FINISHED, type Factory, type Intake, type Job, type QueueItem } from "./model.js";
 import type { Playbook } from "./model.js";
+import type { LookBackState } from "./lookback.js";
 import { rulesFrom, type Rules } from "./rules.js";
 import { scenariosFrom, type Scenarios } from "./scenarios.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
 
 /** A factory between two engines: protocol's FactoryPack, as records. */
-export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; jobs: Job[]; playbook?: Playbook; scenarios?: Scenarios; rules?: Rules; conversations?: string[] };
+export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; jobs: Job[]; playbook?: Playbook; scenarios?: Scenarios; rules?: Rules; lookBack?: LookBackState; conversations?: string[] };
 /** What the project needs there that isn't in its repository. */
 export type ProjectSetup = { check?: string; setup?: string; archive?: string; network?: "filtered" | "off"; hosts?: string[] };
 
@@ -47,6 +48,7 @@ export function packed(factories: Factories, id: string): Pack {
 		...(playbook.builtIn ? {} : { playbook }),
 		scenarios: factories.store.scenarios(id),
 		rules: factories.rulesKept(id),
+		...(factories.store.lookBack(id) ? { lookBack: factories.store.lookBack(id)! } : {}),
 	};
 }
 
@@ -65,6 +67,8 @@ export function unpacked(factories: Factories, pack: Pack, as: Pick<Factory, "pr
 	factories.store.setQueue(id, pack.queue);
 	if (pack.intake) factories.store.setIntake(id, pack.intake);
 	if (scenarios) factories.store.setScenarios(id, scenarios);
+	const back = pack.lookBack;
+	if (back && typeof back.since === "string" && [back.list, back.seen, back.dismissed].every(Array.isArray)) factories.store.setLookBack(id, back);
 	const { baseCheck: _b, move: _m, boundThere: _t, ...factory } = pack.factory;
 	const arrived = factories.put({ ...factory, playbook, ...as });
 	// The Mac's own are the ones that count: what comes back with a factory is only its copy.

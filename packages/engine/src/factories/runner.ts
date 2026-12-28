@@ -2026,12 +2026,12 @@ export class FactoryRunner {
 	}
 
 	/** How a scenario's command goes on the base as it is now, in a clean copy, as Check will run it. Nothing is kept. */
-	async tryScenario(factoryId: string, command: string, signal: AbortSignal): Promise<ScenarioTry> {
+	async tryScenario(factoryId: string, command: string, signal: AbortSignal, at?: string): Promise<ScenarioTry> {
 		const f = this.factories.get(factoryId);
 		const project = this.host.project(f.project);
 		if (!project) throw new EngineError("INVALID", "Its project isn't here any more.");
 		if (!command.trim()) throw new EngineError("INVALID", "It needs a command that checks it.");
-		const commit = await this.host.tip(project.path, project.branch);
+		const commit = at ?? (await this.host.tip(project.path, project.branch));
 		const copy = await this.host.baseWorktree(project.path, commit, signal);
 		try {
 			const run = await this.host.run(command, copy.path, project.path, { timeoutMs: TRY_TIMEOUT_MS, signal });

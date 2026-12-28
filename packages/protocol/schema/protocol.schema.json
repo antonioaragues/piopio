@@ -34983,6 +34983,179 @@
 						}
 					},
 					"title": "FactoryRules"
+				},
+				"lookBack": {
+					"type": "object",
+					"required": [
+						"at",
+						"jobs",
+						"usd",
+						"list"
+					],
+					"properties": {
+						"at": {
+							"type": "string"
+						},
+						"jobs": {
+							"type": "integer"
+						},
+						"usd": {
+							"type": "number"
+						},
+						"list": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"id",
+									"at",
+									"kind",
+									"text",
+									"why",
+									"from"
+								],
+								"properties": {
+									"id": {
+										"type": "string",
+										"description": "“L1”"
+									},
+									"at": {
+										"type": "string"
+									},
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "rule"
+											},
+											{
+												"type": "string",
+												"const": "lesson"
+											},
+											{
+												"type": "string",
+												"const": "instructions"
+											},
+											{
+												"type": "string",
+												"const": "test"
+											},
+											{
+												"type": "string",
+												"const": "scenario"
+											}
+										]
+									},
+									"text": {
+										"type": "string",
+										"description": "The rule, the lesson, what the step is told, or the test's or the scenario's name"
+									},
+									"why": {
+										"type": "string"
+									},
+									"from": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"job",
+												"what"
+											],
+											"properties": {
+												"job": {
+													"type": "string"
+												},
+												"what": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "brief"
+														},
+														{
+															"type": "string",
+															"const": "note"
+														},
+														{
+															"type": "string",
+															"const": "send_back"
+														},
+														{
+															"type": "string",
+															"const": "comment"
+														},
+														{
+															"type": "string",
+															"const": "reverted"
+														}
+													]
+												}
+											}
+										}
+									},
+									"step": {
+										"type": "string",
+										"description": "instructions: the step's name"
+									},
+									"body": {
+										"type": "string",
+										"description": "test: what the job is asked"
+									},
+									"happens": {
+										"type": "string"
+									},
+									"expected": {
+										"type": "string"
+									},
+									"command": {
+										"type": "string"
+									},
+									"tried": {
+										"type": "object",
+										"required": [
+											"reverted",
+											"main"
+										],
+										"properties": {
+											"reverted": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "passed"
+													},
+													{
+														"type": "string",
+														"const": "failed"
+													},
+													{
+														"type": "string",
+														"const": "unverified"
+													}
+												]
+											},
+											"main": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "passed"
+													},
+													{
+														"type": "string",
+														"const": "failed"
+													},
+													{
+														"type": "string",
+														"const": "unverified"
+													}
+												]
+											}
+										}
+									}
+								},
+								"title": "FactorySuggestion"
+							}
+						}
+					},
+					"title": "FactoryLookBack"
 				}
 			}
 		},
@@ -49210,6 +49383,83 @@
 			}
 		},
 		"factories.items.move.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"factories.lookback.save.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"suggestion"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"suggestion": {
+					"type": "string"
+				},
+				"text": {
+					"type": "string"
+				},
+				"body": {
+					"type": "string"
+				},
+				"sends": {
+					"type": "boolean"
+				},
+				"scenario": {
+					"type": "object",
+					"required": [
+						"happens",
+						"expected",
+						"command"
+					],
+					"properties": {
+						"happens": {
+							"type": "string"
+						},
+						"expected": {
+							"type": "string"
+						},
+						"command": {
+							"type": "string"
+						},
+						"critical": {
+							"type": "boolean"
+						}
+					}
+				}
+			}
+		},
+		"factories.lookback.save.result": {
+			"type": "object",
+			"properties": {
+				"file": {
+					"type": "string"
+				},
+				"give": {}
+			}
+		},
+		"factories.lookback.dismiss.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"suggestion"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"suggestion": {
+					"type": "string"
+				},
+				"saved": {
+					"type": "boolean"
+				}
+			}
+		},
+		"factories.lookback.dismiss.result": {
 			"type": "object",
 			"properties": {}
 		},
@@ -64734,6 +64984,7 @@
 							"items": {}
 						},
 						"playbook": {},
+						"lookBack": {},
 						"rules": {},
 						"scenarios": {},
 						"conversations": {
@@ -64898,6 +65149,7 @@
 							"items": {}
 						},
 						"playbook": {},
+						"lookBack": {},
 						"rules": {},
 						"scenarios": {},
 						"conversations": {
