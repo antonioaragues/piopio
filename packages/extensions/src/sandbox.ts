@@ -82,9 +82,25 @@ export function proxyEnv(port: number): Record<string, string> {
  * another AI tool's runtime in ~/.cache, SwiftPM's mirrors in its configuration). A command writing one of those could
  * plant code the user runs next. A tool whose cache isn't here gets "Operation not permitted" and the agent asks to run
  * it outside the sandbox (security audit 2026-12-11, H-7).
+ * ~/Library/Caches is named folder by folder, never whole (readiness review 2026-12-28): apps keep what they run there
+ * too, such as the engine's own compiled code (`app.piopio/compile-cache`, which Node runs as it finds it), apps'
+ * updates waiting to be installed (`*.ShipIt`), Apple's Python's compiled files (`com.apple.python`) and Homebrew's
+ * downloads.
  */
 const HOME_CACHES = [
-	"Library/Caches",
+	"Library/Caches/Piopio/sandbox",
+	"Library/Caches/pip",
+	"Library/Caches/pypoetry",
+	"Library/Caches/pnpm",
+	"Library/Caches/Yarn",
+	"Library/Caches/node-gyp",
+	"Library/Caches/typescript",
+	"Library/Caches/deno",
+	"Library/Caches/go-build",
+	"Library/Caches/ms-playwright",
+	"Library/Caches/CocoaPods",
+	"Library/Caches/org.swift.swiftpm",
+	"Library/Caches/com.apple.dt.xcodebuild",
 	"Library/Developer/Xcode/DerivedData",
 	"Library/org.swift.swiftpm/security",
 	"Library/pnpm/store",
@@ -122,8 +138,8 @@ const LINUX_CACHE = ".cache/piopio-sandbox";
 /**
  * Caches of programs, kept apart for confined commands: npm's (with the packages `npx` runs) and Corepack's (the package
  * managers themselves). In the shared ones a confined command could leave a changed program that you, or Piopio, run
- * later outside the sandbox; in these, what it leaves runs only in the sandbox again. Under ~/Library/Caches (a root),
- * where nothing outside the sandbox looks. The first install in the sandbox downloads them again.
+ * later outside the sandbox; in these, what it leaves runs only in the sandbox again. In ~/Library/Caches/Piopio/
+ * sandbox (a root), where nothing outside the sandbox looks. The first install in the sandbox downloads them again.
  */
 export function sandboxCacheEnv(home = homedir()): Record<string, string> {
 	const base = process.platform === "darwin" ? join(home, "Library", "Caches", "Piopio", "sandbox") : join(home, LINUX_CACHE);
@@ -360,6 +376,8 @@ export function sandboxProfile(cwd: string, options: { extra?: readonly string[]
 			agents: sshAgentSockets(),
 		});
 	}
+	// The confined caches' folder, made here: a command can't make ~/Library/Caches/Piopio, which holds it.
+	makeRoots([join(real(options.home ?? homedir()), "Library/Caches/Piopio/sandbox")]);
 	const profile = seatbeltProfile(sandboxRoots(cwd, options), sandboxHidden(options), undefined, options.filtered ?? false, sandboxProtected(cwd), containerSockets(options.home));
 	return options.signedOut ? `${profile}\n${signedOutRules(options)}` : profile;
 }
@@ -459,6 +477,17 @@ function sshPrivateKeys(home: string): string[] {
 export const KEYCHAIN_TOOL = "/usr/bin/security";
 
 /**
+ * git's credential helpers, wherever they're installed (`git-credential-osxkeychain` in Xcode's and the Command Line
+ * Tools' git, `git-credential-manager`…). The Keychain lets the helper that saved a password read it again without
+ * asking, so a sandboxed `git credential fill` printed a password git had saved (readiness review 2026-12-28). With
+ * none of them, git over HTTPS is signed out in the sandbox, as gh is, and a push runs again outside it, which asks.
+ * The rule is by name: it stops git and whatever runs a helper by its name, but a copy under another name still reads
+ * the Keychain (checked 2026-12-28). Only refusing the Keychain's service (`signedOutRules`) closes that, and that also
+ * stops signing with a certificate and crashes Node run with NODE_USE_SYSTEM_CA.
+ */
+export const CREDENTIAL_HELPERS = '(regex #"/git-credential-[^/]+$")';
+
+/**
  * The profile: everything allowed except writing outside `roots` (and devices such as /dev/null), and reading, writing
  * or connecting to sockets in `hidden`, wherever it lies (a dev copy of Piopio's data can sit in a temporary folder).
  * A root inside a hidden folder (a chat's scratch folder, a worktree in Piopio's data) stays readable and writable; the
@@ -470,7 +499,7 @@ export const KEYCHAIN_TOOL = "/usr/bin/security";
  */
 export function seatbeltProfile(roots: readonly string[], hidden: readonly string[] = sandboxHidden(), readable: readonly string[] = [real(sandboxShimsDir())], filtered = false, protect: { subpaths: readonly string[]; literals: readonly string[] } = { subpaths: [], literals: [] }, sockets: readonly string[] = containerSockets()): string {
 	const subpaths = (paths: readonly string[]) => paths.map((p) => `(subpath ${sbpl(p)})`).join(" ");
-	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}))`, "(deny mach-lookup)", `(allow mach-lookup ${ALLOWED_SERVICES})`, `(deny mach-lookup ${LAUNCHING_SERVICES} ${PASTEBOARD})`];
+	const lines = ["(version 1)", "(allow default)", "(deny file-write*)", '(allow file-write* (subpath "/dev"))', `(allow file-write* ${subpaths(roots)})`, `(deny process-exec (literal ${sbpl(KEYCHAIN_TOOL)}) ${CREDENTIAL_HELPERS})`, "(deny mach-lookup)", `(allow mach-lookup ${ALLOWED_SERVICES})`, `(deny mach-lookup ${LAUNCHING_SERVICES} ${PASTEBOARD})`];
 	if (sockets.length) lines.push(`(deny network-outbound ${sockets.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);
 	if (hidden.length) {
 		lines.push(`(deny file-read-data file-write* ${subpaths(hidden)})`, `(deny network-outbound ${hidden.map((p) => `(remote unix-socket (subpath ${sbpl(p)}))`).join(" ")})`);

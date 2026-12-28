@@ -167,6 +167,9 @@ const CREDENTIALS: readonly { at: string; commands: Credential["commands"] }[] =
 	// Plain-text passwords and registry tokens that builds and tests don't read (publishing does, outside the sandbox).
 	{ at: ".netrc", commands: "hidden" },
 	{ at: ".git-credentials", commands: "hidden" },
+	// git's credential cache: the socket of the process that keeps your passwords in memory (`credential.helper cache`).
+	{ at: ".cache/git/credential", commands: "hidden" },
+	{ at: ".git-credential-cache", commands: "hidden" },
 	{ at: ".pypirc", commands: "hidden" },
 	{ at: ".gem/credentials", commands: "hidden" },
 	{ at: ".cargo/credentials", commands: "hidden" },

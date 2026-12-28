@@ -24,7 +24,13 @@ Build's commands, and the project scripts the engine runs by itself, run in macO
 project is in Full access or the sandbox is off (05 AP5, 39).
 
 - Writes land only in the project (or its worktree and git folder), temporary folders and package caches. The caches
-  are data folders only, never a folder of programs that something runs later (a global `bin`).
+  are data folders only, never a folder of programs that something runs later (a global `bin`). `~/Library/Caches`
+  is named folder by folder, never whole: the engine's compile cache, apps' waiting updates (`*.ShipIt`) and Apple's
+  Python's compiled files are there too (2026-12-28).
+- git's credential helpers don't run in the sandbox, so git over HTTPS is signed out there, as gh is; a push asks to
+  run outside it. The rule is by name: a copy of a helper under another name still reads the Keychain, which only
+  refusing the Keychain's service would stop (a signed-out command's rules do; for the rest it would stop signing with
+  a certificate).
 - Piopio's own data, sign-ins, credential files, SSH private keys and the Keychain tool are hidden (39 §1).
 - Nothing confined starts a program outside the sandbox: only a short list of system services answers a confined
   command (users, logging, preferences, certificates, DNS, Xcode's), so LaunchServices (`open`), Apple Events,

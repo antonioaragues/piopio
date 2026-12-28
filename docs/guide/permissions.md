@@ -20,6 +20,8 @@ The menu in the message box sets how independently it works:
 | **Auto-edit** | Changes files, and asks before running most commands | Everyday work |
 | **Full auto** | Works alone and asks only about risky things | Projects you trust fully |
 
+In **Ask** and **Auto-edit**, commands run in a sandbox: they write only in the project, temporary folders and download caches, and they can't use the passwords Git saved in your Keychain. A command that needs more, such as pushing to GitHub over HTTPS, asks again to run outside it.
+
 In **Full auto**, nothing keeps its commands inside the project, so use it only where a mistake would be easy to fix.
 
 In every mode it asks before the most dangerous things, such as using administrator rights, reading files with passwords or deleting folders outside the project.

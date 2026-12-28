@@ -121,6 +121,12 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		const copy = sh(`cp /usr/bin/security ${project}/s && ${project}/s list-keychains`);
 		expect(copy.status).not.toBe(0);
 		expect(copy.stdout).not.toContain("keychain");
+		// git's credential helpers read what they saved in the Keychain without asking: none of them runs here.
+		const helper = sh(`printf 'protocol=https\\nhost=piopio-sandbox-test.invalid\\n\\n' | GIT_TERMINAL_PROMPT=0 git credential fill`);
+		expect(helper.stderr).toMatch(/cannot exec 'git-credential-osxkeychain': Operation not permitted|could not read Username/);
+		mkdirSync(join(project, "bin"));
+		writeFileSync(join(project, "bin", "git-credential-x"), "#!/bin/sh\necho ran\n", { mode: 0o755 });
+		expect(sh(`${project}/bin/git-credential-x`).stderr).toContain("Operation not permitted");
 	});
 
 	test("every credential paths.ts marks hidden is unreadable; the ones tools need stay readable", () => {
@@ -347,6 +353,8 @@ test("home caches are writable, the program folders beside them aren't", () => {
 	// npm's and Corepack's caches hold programs: confined commands get their own, under a root (sandboxCacheEnv).
 	for (const no of [".npm/_npx/x", ".npm/_cacache/x", ".cache/node/corepack/v1/pnpm/x"]) expect(writable(no), no).toBe(false);
 	for (const own of Object.values(sandboxCacheEnv(home)).filter((v) => v.startsWith("/"))) expect(roots.some((r) => under(join(own, "x"), r)), own).toBe(true);
+	// ~/Library/Caches folder by folder: apps keep what they run there too.
+	for (const no of ["Library/Caches/x", "Library/Caches/app.piopio/compile-cache/x", "Library/Caches/com.microsoft.VSCode.ShipIt/x", "Library/Caches/com.apple.python/x", "Library/Caches/Homebrew/x", "Library/Caches/Piopio/browser/x"]) expect(writable(no), no).toBe(false);
 	for (const no of ["Library/pnpm/tsc", "Library/pnpm/.tools/pnpm/10/bin/pnpm", ".bun/bin/x", ".deno/bin/x", ".yarn/bin/x", ".cache/claude/x", ".cache/pre-commit/x", ".swiftpm/configuration/mirrors.json", "Library/org.swift.swiftpm/configuration/x", ".npm/bin/x", ".local/share/pnpm/x", ".cargo/bin/x", "go/bin/x"]) expect(writable(no), no).toBe(false);
 });
 
