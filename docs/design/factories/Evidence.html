@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Factories: the check behind each requirement</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --card:#fff; --chip:rgba(0,0,0,.06); --code:rgba(0,0,0,.045); --field:#e9e9e6; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#85857f; --line:rgba(0,0,0,.08);
+  --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6; --green:#3a8a55; --red:#c2493f; --warn:#a86a10;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --card:#252524; --chip:rgba(255,255,255,.07); --code:rgba(255,255,255,.055); --field:#2a2a28; --fg:#ececea; --fg2:#a6a6a1; --fg3:#8b8b84; --line:rgba(255,255,255,.09);
+  --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211; --green:#6cc28a; --red:#ef7d72; --warn:#e5a94e;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+p, h1, h2, h3, ol, ul { margin:0; padding:0; } ol, ul { list-style:none; }
+code { font:11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap:anywhere; }
+main { max-width:900px; margin:0 auto; padding:24px 20px 60px; }
+[hidden] { display:none !important; }
+
+/* The mockup's own controls */
+.doc, .states { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.doc button, .states button { padding:7px 11px; border-radius:8px; color:var(--fg2); white-space:nowrap; }
+.doc button:hover, .states button:hover { background:var(--chip); }
+.doc button[aria-pressed="true"] { background:var(--inv); color:var(--invfg); }
+.doc .theme { margin-left:auto; }
+.states { margin-top:8px; } .states button { padding:5px 10px; font-size:12.5px; }
+.states button[aria-pressed="true"] { background:var(--chip); color:var(--fg); font-weight:500; }
+.about { color:var(--fg2); font-size:14px; margin:12px 2px 14px; min-height:41px; max-width:84ch; }
+
+/* The job's page */
+.pane { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,.1); padding:26px 34px 34px; }
+.pane h1 { font-size:22px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin-bottom:6px; text-wrap:balance; }
+.sub { color:var(--fg2); } .sub + .sub { font-size:12px; margin-top:3px; }
+.time { margin-top:20px; }
+.step { display:flex; gap:14px; }
+.rail { width:24px; flex:none; display:flex; flex-direction:column; align-items:center; }
+.rail::after { content:""; flex:1; width:1px; background:var(--line); } .step:last-child .rail::after { display:none; }
+.mk { width:24px; height:24px; flex:none; border-radius:50%; display:grid; place-items:center; font-size:12px; background:var(--chip); color:var(--green); font-weight:700; }
+.mk.now { background:var(--accent); color:#fff; } :root[data-theme="dark"] .mk.now { color:#121211; }
+.mk.next { background:none; box-shadow:inset 0 0 0 1px var(--line); color:var(--fg3); font-weight:400; }
+.mk.skip { background:none; box-shadow:inset 0 0 0 1px var(--line); color:var(--fg3); }
+.mk.warn { color:var(--warn); font-size:13px; }
+.body { flex:1; padding-bottom:14px; }
+.lineof { display:flex; align-items:baseline; gap:8px; min-height:24px; padding-top:2px; } .lineof b { font-weight:600; } .lineof span { color:var(--fg2); flex:1; }
+.step.ahead b, .step.ahead span, .step.skipped b, .step.skipped span { color:var(--fg3); font-weight:400; }
+.link { color:var(--accent); white-space:nowrap; flex:none; } .link:hover { text-decoration:underline; }
+.card { background:var(--card); border-radius:10px; box-shadow:0 0 0 1px var(--line); padding:16px; display:grid; gap:12px; }
+.head { display:flex; align-items:baseline; gap:10px; } .head h2 { font-size:13px; font-weight:600; flex:1; } .head span { font-size:12px; color:var(--fg2); }
+.lab { font-size:12px; color:var(--fg2); }
+.foot { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; justify-content:flex-end; } .foot p { flex:1 1 260px; font-size:12px; color:var(--fg2); }
+.quiet { color:var(--fg2); padding:5px 0; }
+.pill { border-radius:8px; padding:5px 13px; font-weight:500; background:var(--inv); color:var(--invfg); white-space:nowrap; } .pill[disabled] { opacity:.4; cursor:default; }
+
+/* The brief */
+.lead { display:flex; align-items:baseline; gap:10px; }
+.reqs { display:grid; gap:10px; } .reqs li { display:grid; grid-template-columns:18px 1fr; } .reqs i { font-style:normal; color:var(--fg2); }
+.tags { color:var(--fg3); margin-left:6px; }
+.cmd { display:block; color:var(--fg2); margin-top:3px; } .none { display:block; font-size:12px; color:var(--warn); margin-top:3px; }
+
+/* The evidence */
+.files { display:flex; flex-wrap:wrap; align-items:center; gap:10px; } .files .chip { border-radius:7px; box-shadow:0 0 0 1px var(--line); padding:3px 9px; } .files small { flex:1; font-size:12px; color:var(--fg2); }
+.g { color:var(--green); } .r { color:var(--red); }
+.ev { border-top:1px solid var(--line); } .ev:first-child { border-top:0; }
+.ev > .row { display:flex; width:100%; align-items:baseline; gap:10px; padding:9px 0; }
+button.row:hover .t { text-decoration:underline; text-decoration-color:var(--fg3); text-underline-offset:3px; }
+.m { width:14px; flex:none; text-align:center; font-weight:700; } .m.ok { color:var(--green); } .m.no { color:var(--warn); }
+.row > div { flex:1; } .row small { display:block; font-size:12px; color:var(--fg2); margin-top:1px; } .row small.no { color:var(--warn); }
+.side { font-size:12px; color:var(--fg2); white-space:nowrap; flex:none; } .cut { max-width:230px; overflow:hidden; text-overflow:ellipsis; color:var(--fg2); white-space:nowrap; flex:none; }
+.chev { flex:none; width:9px; color:var(--fg3); transition:rotate .15s; } .open > .row .chev { rotate:90deg; }
+.in { margin:0 0 12px 24px; background:var(--code); border-radius:8px; padding:10px 12px; display:grid; gap:8px; }
+.in ul { display:grid; gap:3px; } .in li { display:flex; gap:8px; align-items:baseline; font-size:12px; } .in .end { display:flex; gap:12px; align-items:baseline; font-size:12px; color:var(--fg2); } .in .end span { flex:1; }
+@media (prefers-reduced-motion:reduce) { .chev { transition:none; } }
+
+/* Try one issue */
+.sheet { max-width:600px; margin:0 auto; background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line), 0 20px 50px rgba(0,0,0,.14); padding:20px; display:grid; gap:14px; }
+.sheet h2 { font-size:15px; font-weight:600; margin-bottom:5px; } .sheet > div > p { font-size:12px; color:var(--fg2); }
+.typed { background:var(--field); border-radius:8px; padding:9px 13px; min-height:104px; }
+.facts { border-top:1px solid var(--line); padding-top:14px; display:grid; grid-template-columns:58px 1fr; gap:8px 14px; align-items:baseline; } .facts dt { font-size:12px; color:var(--fg3); } .facts dd { margin:0; }
+@media (max-width:640px) { .pane { padding:20px 16px 24px; } .cut, .side { display:none; } .lineof { flex-wrap:wrap; } .files small { flex-basis:100%; order:3; } .doc .theme { margin-left:0; } }
+</style>
+</head>
+<body>
+<main>
+  <nav class="doc" id="views" aria-label="Proposal"></nav>
+  <div class="states" id="states" role="group" aria-label="Screen"></div>
+  <p class="about" id="about"></p>
+  <div id="screen"></div>
+</main>
+<script>
+const views = { now:"Today", a:"A · In place", b:"B · Quieter" };
+const states = { brief:"The brief", end:"The trial's end", start:"Starting a trial" };
+const about = {
+  brief: {
+    now:"What you approve says “a test” for each requirement. Its command shows only if you hold the pointer over it.",
+    a:"Each requirement has its command under it, whole. A requirement that no command checks says so in amber.",
+    b:"The commands stay folded behind Show the Checks, and the brief is as short as today. You have to think of opening it.",
+  },
+  end: {
+    now:"A row opens its output if you press it, but nothing says so, and its command is cut. Triage has a tick though it didn't run, and Activate can be pressed though it can't work here.",
+    a:"A row opens in place: the whole command, the tests it ran and its output. Try requirements 1 and 3. Triage says it was skipped, Check isn't ticked while something isn't proved, and Activate says what it needs.",
+    b:"Each row has an Output link to the sheet of today, with the whole command at its top. Fewer things move, but you leave the card to read each one. The line and Activate are as in A.",
+  },
+  start: {
+    now:"It says Triage will use the model. With a pasted text it never does: it's yours already.",
+    a:"Only the steps that will run. With an issue from GitHub, Triage is in the list, since it does run.",
+    b:"The same as in A.",
+  },
+};
+const reqs = [
+  { n:1, text:"An order of exactly 50 € ships free: <code>shippingCents(5000)</code> returns 0.", tags:"critical · shown by a test before the fix", cmd:'node --test --test-name-pattern "exactly 50" shipping-threshold.test.mjs' },
+  { n:2, text:"An order below 50 € still pays 490 cents.", tags:"keeps working", cmd:'node --test --test-name-pattern "charges 4.90 below 50 euros" shipping.test.mjs' },
+  { n:3, text:"An order above 50 € still ships free.", tags:"keeps working", cmd:'node --test --test-name-pattern "free above 50 euros" shipping.test.mjs' },
+  { n:4, text:"The cart's banner says “from 50 €”.", tags:"" },
+];
+const evidence = [
+  { id:"bug", ok:1, title:"The bug, before the fix", why:"a new test fails on <code>654c721</code>, where only the test was added", side:"1 failed, as it should", cmd:reqs[0].cmd, tests:[["no","exactly 50 euros ships free"]], end:"On 654c721 · exit 1 · run twice" },
+  { id:"1", ok:1, title:"1 · "+reqs[0].text, why:"critical · the new test failed on the base and passes here", side:"1 passed", cmd:reqs[0].cmd, tests:[["ok","exactly 50 euros ships free"]], end:"On dcc246c · exit 0" },
+  { id:"2", ok:1, title:"2 · "+reqs[1].text, why:"keeps working", side:"1 passed", cmd:reqs[1].cmd, tests:[["ok","charges 4.90 below 50 euros"]], end:"On dcc246c · exit 0" },
+  { id:"3", ok:0, title:"3 · "+reqs[2].text, why:"it ran no test: 1 skipped", side:"1 skipped", cmd:reqs[2].cmd, tests:[["skip","free above 50 euros"]], end:"On dcc246c · exit 0, but no test ran" },
+  { id:"4", ok:0, title:"4 · "+reqs[3].text, why:"no command checks it · look yourself" },
+  { id:"p", ok:1, title:"Project check", why:"passes · no regressions", side:"3 passed · 1 skipped", cmd:"node --test", tests:[["ok","exactly 50 euros ships free"],["ok","free above 50 euros"],["ok","charges 4.90 below 50 euros"],["skip","free above 50 euros"]], end:"On dcc246c · exit 0" },
+];
+let view = "a", state = "brief", checks = false; const open = new Set(["3"]);
+const chev = '<svg class="chev" width="9" height="11" viewBox="0 0 9 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 1.500 6.500 5.500 2.500 9.500"/></svg>';
+const sign = { ok:'<span class="g" aria-label="passed">✓</span>', no:'<span class="r" aria-label="failed">✕</span>', skip:'<span aria-label="skipped">–</span>' };
+
+const step = (kind, mark, body) => `<li class="step ${kind}"><div class="rail"><span class="mk ${ {done:"",current:"now",ahead:"next",skipped:"skip",warned:"warn"}[kind] }">${mark}</span></div><div class="body">${body}</div></li>`;
+const line = (name, says, links = "") => `<div class="lineof"><b>${name}</b><span>${says}</span>${links}</div>`;
+const link = (t) => `<button class="link">${t}</button>`;
+const triage = () => view === "now" ? step("done", "✓", line("Triage", "Yours · not triaged")) : step("skipped", "–", line("Triage", "Skipped · you wrote it yourself"));
+const page = (steps) => `<div class="pane"><h1>Shipping is charged on orders of exactly 50 €</h1><p class="sub">You added it at 13:03 · the job works from its copy</p><p class="sub">A trial: nothing is sent to GitHub.</p><ol class="time">${steps}</ol></div>`;
+
+function brief() {
+  const shown = view === "a" || (view === "b" && checks);
+  const each = (r) => `<li><i>${r.n}.</i><div>${r.text}${view === "now" ? `<span class="tags">${[r.tags, r.cmd ? "a test" : "no command: it stays unverified"].filter(Boolean).join(" · ")}</span>` : `<span class="tags">${r.tags}</span>${r.cmd ? (shown ? `<code class="cmd">${r.cmd}</code>` : "") : '<span class="none">No command checks it: it stays unproved, for you to look at</span>'}`}</div></li>`;
+  const card = `<div class="card"><div class="head"><h2>Specify · waits for you</h2><span>about 1 min to read</span></div>
+    <p>Orders of exactly 50 € will ship free, the same as orders above it. The cause is in <code>shipping.mjs:2</code>, where <code>&gt;</code> should be <code>&gt;=</code>. The new test goes in a file of its own.</p>
+    <div class="lead"><span class="lab" style="flex:1">Done when</span>${view === "b" ? `<button class="link" data-checks>${checks ? "Hide the Checks" : "Show the Checks"}</button>` : ""}</div><ol class="reqs">${reqs.map(each).join("")}</ol>
+    <p class="lab">Won't do · Changing the 490-cent fee, or the rules for other amounts.</p>
+    <div class="foot"><button class="quiet">Decline</button><button class="quiet">Edit</button><button class="pill">Approve</button></div></div>`;
+  const last = view === "now" ? line("Ship", "A draft pull request") : line("Local preview", "What its pull request would hold");
+  return page(triage() + step("current", "2", card) + [["Reproduce","A test that fails first"],["Fix","Makes that test pass"],["Check","Records evidence, no model"],["Review","Diff against the brief"]].map((s, i) => step("ahead", i + 3, line(...s))).join("") + step("ahead", 7, last));
+}
+
+function row(e) {
+  const mark = `<span class="m ${e.ok ? "ok" : "no"}" aria-label="${e.ok ? "proved" : "not proved"}">${e.ok ? "✓" : "!"}</span>`;
+  const words = `<div><span class="t">${e.title}</span><small class="${e.ok || view === "now" ? "" : "no"}">${e.why}</small></div>`;
+  if (view === "now") return `<li class="ev"><div class="row">${mark}${words}<code class="cut">${e.id === "3" || e.id === "bug" ? "node --test --te…test.mjs" : e.tests ? e.tests[0][1] : ""}</code></div></li>`;
+  if (view === "b" || !e.cmd) return `<li class="ev"><div class="row">${mark}${words}${e.side ? `<span class="side">${e.side}</span>` : ""}${e.cmd ? link("Output") : ""}</div></li>`;
+  const is = open.has(e.id);
+  return `<li class="ev ${is ? "open" : ""}"><button class="row" data-row="${e.id}" aria-expanded="${is}">${mark}${words}<span class="side">${e.side}</span>${chev}</button>${is ? `<div class="in"><code>${e.cmd}</code><ul>${e.tests.map(([r, n]) => `<li>${sign[r]}<span>${n}</span></li>`).join("")}</ul><div class="end"><span>${e.end}</span>${link("See Output")}</div></div>` : ""}</li>`;
+}
+
+function end() {
+  const now = view === "now";
+  const card = `<div class="card"><div class="head"><h2>Local preview · nothing was sent</h2></div>
+    <div class="files"><span class="chip">2 files <span class="g">+7</span> <span class="r">−1</span></span><small>shipping-threshold.test.mjs · shipping.mjs</small>${link("View Changes")}</div>
+    <p class="lab">Evidence on <code>dcc246c</code>, run by Piopio</p>
+    <ul>${evidence.map(row).join("")}</ul>
+    <div class="head"><h2 style="flex:none">Review</h2><span style="flex:1;font-size:13px">Nothing blocking</span>${link("Read It")}</div>
+    <p class="lab">This is what its pull request would hold. Took 1 min of work and $0.01.</p>
+    <div class="foot">${now ? "" : `<p>To activate it, this repository needs an origin on GitHub. ${link("Open Setup")}</p>`}<button class="quiet">Discard Trial</button><button class="quiet">Send Back…</button><button class="pill" ${now ? "" : "disabled"}>Activate…</button></div></div>`;
+  return page(triage() + step("done", "✓", line("Specify", "Wrote the brief · 4 requirements", link("job.md") + link("Conversation"))) + step("done", "✓", line("Reproduce", "1 round · the test fails on 654c721, before the fix", link("Conversation"))) + step("done", "✓", line("Fix", "1 round · the check passes", link("Conversation")))
+    + step(now ? "done" : "warned", now ? "✓" : "!", line("Check", "2 of 4 proved on dcc246c", link("Evidence"))) + step("done", "✓", line("Review", "Nothing blocking", link("Read It") + link("Conversation"))) + step("current", "7", card));
+}
+
+const start = () => `<div class="sheet"><div><h2>Try one issue</h2><p>A real run on this Mac, with this draft's line and limits. It stops at the brief for you, and ends with the changes, the evidence and the review to look at. Nothing is pushed or posted, and the issue isn't used up.</p></div>
+  <div class="typed">Shipping is charged on orders of exactly 50 €<br>It should be free from 50 €, that amount included.</div>
+  <dl class="facts"><dt>Runs</dt><dd>${view === "now" ? "Triage, Specify" : "Specify"}, Reproduce, Fix, and Review on Claude Haiku 5.5</dd><dt>Check</dt><dd><code>node --test</code></dd><dt>Spends</dt><dd>At most $0.50 and 10 min. It counts in today's $1.</dd><dt>Can't</dt><dd>Use your sign-ins, push, or reach sites this project doesn't allow</dd></dl>
+  <div class="foot"><button class="quiet">Cancel</button><button class="pill">Start Trial</button></div></div>`;
+
+const tabs = (o, now, key) => Object.entries(o).map(([k, t]) => `<button data-${key}="${k}" aria-pressed="${k === now}">${t}</button>`).join("");
+function draw() {
+  document.getElementById("views").innerHTML = tabs(views, view, "view") + '<button class="theme" data-theme-button>Light or dark</button>';
+  document.getElementById("states").innerHTML = tabs(states, state, "state");
+  document.getElementById("about").textContent = about[state][view];
+  document.getElementById("screen").innerHTML = { brief, end, start }[state]();
+  history.replaceState(null, "", `#${view}-${state}`);
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const d = b.dataset, root = document.documentElement;
+  if (d.view) view = d.view; else if (d.state) state = d.state;
+  else if (d.row) open.has(d.row) ? open.delete(d.row) : open.add(d.row);
+  else if ("checks" in d) checks = !checks;
+  else if ("themeButton" in d) return void (root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark");
+  else return;
+  const again = d.view ? `[data-view="${view}"]` : d.state ? `[data-state="${state}"]` : d.row ? `[data-row="${d.row}"]` : "[data-checks]";
+  draw(); document.querySelector(again)?.focus({ preventScroll:true });
+});
+const [v, s] = location.hash.slice(1).split("-"); if (views[v]) view = v; if (states[s]) state = s;
+if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark";
+draw();
+</script>
+</body>
+</html>
