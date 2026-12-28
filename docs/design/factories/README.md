@@ -47,6 +47,10 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 > same, the unread brief at Ship, and History's figures with a reverted merge were drawn in the conversation. Spec 56 SF51 to SF53
 > have the decisions. Your rules for Review (SF54) and what the factory learns (SF55) were drawn with them, and are built.
 
+> **Lights out (2026-12-28, chosen by the user; built).** The third choice in Setup with what's missing, the sheet that turns it on, a job
+> that asks all the same, Merged on its own on Line, and going back to Hands-off after a revert were drawn in the conversation. Spec 56
+> SF56 has the decisions. The sheets for Linear's and Jira's events were drawn too, and aren't built.
+
 > **Merged into spec 56 (2026-12-17), then revised after two reviews.** This proposal set the first version's
 > scope; the spec now holds the decisions (SF1–SF26), and the SF numbers and section references above are from an
 > earlier draft. Where they differ, the spec wins. The main differences:

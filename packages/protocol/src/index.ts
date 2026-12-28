@@ -3283,6 +3283,8 @@ export const SLOW_METHODS = [
 	"factories.activate",
 	"factories.intake",
 	"factories.intake.pick",
+	"factories.lightsOut",
+	"factories.update",
 	"factories.move",
 	"factories.move.review",
 	"factories.preview",

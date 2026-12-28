@@ -82,3 +82,35 @@ test("a question is posted as a comment, and found again on any page by its mark
 	// Unreadable isn't "not there": posting again would ask twice.
 	await expect(github.commentThere("o/shop", 8, "x")).rejects.toThrow();
 });
+
+test("the checks a branch requires come from its protection and from the rules, and a plan without rules has none (56 SF56)", async () => {
+	let rules: { status?: number; json: unknown } = { json: [{ type: "deletion" }, { type: "required_status_checks", parameters: { required_status_checks: [{ context: "lint" }, { context: "test" }] } }] };
+	let level = "non_admins";
+	const { github, seen } = await api((_method, path) => {
+		if (path === "/repos/o/shop/branches/release%2F1") return { json: { protected: true, protection: { enabled: true, required_status_checks: { enforcement_level: level, contexts: ["test"], checks: [{ context: "test", app_id: null }] } } } };
+		if (path.startsWith("/repos/o/shop/rules/branches/release%2F1")) return rules;
+		return { status: 404, json: { message: "Not Found" } };
+	});
+	expect(await github.requiredChecks("o/shop", "release/1")).toEqual(["test", "lint"]);
+	expect(seen.every((s) => s.method === "GET")).toBe(true);
+	rules = { status: 403, json: { message: "Upgrade to GitHub Pro or make this repository public to enable this feature." } };
+	expect(await github.requiredChecks("o/shop", "release/1")).toEqual(["test"]);
+	level = "off";
+	expect(await github.requiredChecks("o/shop", "release/1")).toEqual([]);
+	// One that can't be read now isn't one that requires nothing.
+	rules = { status: 502, json: { message: "Bad gateway" } };
+	await expect(github.requiredChecks("o/shop", "release/1")).rejects.toThrow("502");
+	rules = { status: 403, json: { message: "API rate limit exceeded" } };
+	await expect(github.requiredChecks("o/shop", "release/1")).rejects.toThrow("rate limit");
+});
+
+test("whether a pull request still needs someone's review", async () => {
+	let decision: string | null = null;
+	const { github } = await api(() => ({ json: { data: { repository: { pullRequest: { reviewDecision: decision } } } } }));
+	expect(await github.needsReview("o/shop", 4)).toBe(false);
+	decision = "APPROVED";
+	expect(await github.needsReview("o/shop", 4)).toBe(false);
+	for (decision of ["REVIEW_REQUIRED", "CHANGES_REQUESTED"]) expect(await github.needsReview("o/shop", 4)).toBe(true);
+	const gone = await api(() => ({ json: { data: { repository: null }, errors: [{ message: "Could not resolve" }] } }));
+	await expect(gone.github.needsReview("o/shop", 4)).rejects.toThrow("Could not resolve");
+});

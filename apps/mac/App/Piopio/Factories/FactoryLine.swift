@@ -308,7 +308,7 @@ struct FactoryLineView: View {
                     }
             }
             if count == 0 {
-                Text(factory.state == .stopped || factory.hold != nil ? "Empty. Add a change below: it waits here until the line goes on." : "Empty. Add a change below: the line takes it at once\(factory.preset == .supervised ? ", writes a brief and asks you before anything changes" : " and asks you before it merges").")
+                Text(factory.state == .stopped || factory.hold != nil ? "Empty. Add a change below: it waits here until the line goes on." : "Empty. Add a change below: the line takes it at once\(factory.preset == .supervised ? ", writes a brief and asks you before anything changes" : factory.preset == .handsOff ? " and asks you before it merges" : " and merges it on its own, unless there's a reason to ask you").")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
             FactoryQueueField(engine: engine, factory: factory, error: $error)
@@ -348,7 +348,7 @@ struct FactoryLineView: View {
                             .frame(width: 18)
                         Text(job.item.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
                         Spacer()
-                        Text([job.status == .shipped ? (job.initiative == nil ? "shipped" : "done") : (job.why ?? job.status.rawValue), FactoryYou.words(job.initiative?.youMs ?? job.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        Text(Self.finishedNote(job)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
                     }
                     .frame(height: 26)
                     .contentShape(Rectangle())
@@ -358,6 +358,15 @@ struct FactoryLineView: View {
         }
         .padding(.top, 2)
         .overlay(alignment: .top) { Rectangle().fill(Color.dsLine).frame(height: 0.5).offset(y: -12) }
+    }
+
+    /// "PR #451 · Merged on its own · 09:41 · $0.38"; what ended without a merge says why.
+    private static func finishedNote(_ job: FactoryJob) -> String {
+        if job.status == .shipped, job.initiative == nil, let pr = job.pr {
+            let merged = FactoryLightsOutWords.merged(job)
+            return ["PR #\(pr.number)", merged.prefix(1).uppercased() + merged.dropFirst(), job.endedAt.map(FactoryWords.time), FactoryWords.usd(job.usd)].compactMap { $0 }.joined(separator: " · ")
+        }
+        return [job.status == .shipped ? (job.initiative == nil ? "shipped" : "done") : (job.why ?? job.status.rawValue), FactoryYou.words(job.initiative?.youMs ?? job.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
     // MARK: Actions

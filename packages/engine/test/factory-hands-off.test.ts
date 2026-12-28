@@ -36,7 +36,7 @@ test("Supervised asks for the brief, and a job keeps the way it started with", a
 	expect(s.told.specify).not.toContain("## Touches");
 	s.factories.update(s.f.id, { preset: "hands_off" });
 	expect(s.factories.job(job.id).config.factory.preset).toBe("supervised");
-	expect(() => s.factories.update(s.f.id, { preset: "lights_out" })).toThrow("can't merge by itself yet");
+	expect(() => s.factories.update(s.f.id, { preset: "lights_out" })).toThrow("turned on by itself");
 });
 
 test("it asks about a brief that it can't vouch for, with why, and approving it yourself counts as reading it", async () => {

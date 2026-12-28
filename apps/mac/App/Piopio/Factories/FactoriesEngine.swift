@@ -178,6 +178,17 @@ extension EngineController {
         await loadFactories()
     }
 
+    /// What Lights out needs before it can be turned on (SF56). A server's engine from before it has no answer.
+    func factoryLightsOut(_ id: String) async throws -> FactoriesLightsOutResult {
+        try await connected().call("factories.lightsOut", FactoriesLightsOutParams(id: id), as: FactoriesLightsOutResult.self)
+    }
+
+    /// You saw that a revert took it back to Hands-off.
+    func sawFactoryLightsOff(_ id: String) async throws {
+        _ = try await connected().call("factories.lightsOut.seen", FactoriesLightsOutSeenParams(id: id), as: Empty.self)
+        await loadFactories()
+    }
+
     /// You say its merge was undone by hand, or that it wasn't (SF52).
     func markFactoryJob(_ job: String, reverted: Bool) async throws {
         _ = try await connected().call("factories.reverted", FactoriesRevertedParams(job: job, reverted: reverted), as: FactoriesRevertedResult.self)

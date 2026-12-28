@@ -23,6 +23,7 @@ import { caughtBy, rulesFrom, withRule, type Rule, type Rules } from "./rules.js
 import { scenarioFrom, type Scenario, type ScenarioTry } from "./scenarios.js";
 import { trackerFilter, trackerSource, TRACKERS } from "./trackers.js";
 import { EngineError } from "../models.js";
+import { MERGES_FIRST, mergesInARow } from "./lights-out.js";
 import { lookAt } from "./look.js";
 import { nextOf, scheduleOf, type ScheduleDraft } from "./schedule.js";
 import { threeInARow } from "./failures.js";
@@ -302,7 +303,7 @@ export class Factories {
 		if (change.limits) next.limits = withLimits(f.limits, change.limits);
 		if (change.keepAwake !== undefined) next.keepAwake = change.keepAwake;
 		if (change.preset !== undefined) {
-			if (change.preset === "lights_out") throw new EngineError("INVALID", "A factory can't merge by itself yet: it asks you before the merge.");
+			if (change.preset === "lights_out" && f.preset !== "lights_out") throw new EngineError("INVALID", "Lights out is turned on by itself, once GitHub says what it requires.");
 			next.preset = change.preset;
 		}
 		if (change.look) next.look = lookAt(change.look);
@@ -377,6 +378,50 @@ export class Factories {
 		f = next;
 		this.host.changed(f.id);
 		return f;
+	}
+
+	// ── Lights out (SF56) ──
+
+	/** How many of the merges it needs it has, and what's missing here: GitHub's part is the caller's. */
+	lightsNeeds(id: string): { merges: number; trusted: boolean } {
+		const f = this.get(id);
+		return { merges: mergesInARow(this.jobs(id), f.lightsOff?.at), trusted: this.host.project(f.project)?.trusted === true };
+	}
+
+	/** Throws what keeps it from being turned on. `required`: the checks GitHub requires on its base branch, read now. */
+	lightsOutReady(id: string, required: readonly string[]): void {
+		const f = this.mine(id);
+		if (f.state === "draft") throw new EngineError("INVALID", "Activate it first.");
+		const { merges, trusted } = this.lightsNeeds(id);
+		if (!trusted) throw new EngineError("INVALID", "Trust the project first.");
+		if (merges < MERGES_FIRST) throw new EngineError("INVALID", `Lights out needs its last ${MERGES_FIRST} merges with none reverted: it has ${merges}.`);
+		if (!required.length) throw new EngineError("INVALID", "GitHub requires no check on its base branch: without one, a change that breaks something could merge.");
+	}
+
+	/** Turns it on, for new jobs: `lightsOutReady` said it can be. */
+	lightsOut(id: string): Factory {
+		const { lightsOff: _l, ...f } = this.mine(id);
+		// A Mac that sleeps halfway leaves the merge for later.
+		const next: Factory = { ...f, preset: "lights_out", ...(f.place === "mac" ? { keepAwake: true } : {}), updatedAt: this.now() };
+		this.store.put(next);
+		this.host.changed(id);
+		return next;
+	}
+
+	/** One of its merges was undone: it asks you before each merge again (SF25). */
+	undone(job: Job): void {
+		const f = this.get(job.factory);
+		if (f.preset !== "lights_out") return;
+		this.store.put({ ...f, preset: "hands_off", lightsOff: { at: this.now(), job: job.id, title: job.item.title, ...(job.pr ? { pr: job.pr.number } : {}) }, updatedAt: this.now() });
+		this.host.changed(f.id);
+	}
+
+	/** You saw that it's back to Hands-off. */
+	sawLightsOff(id: string): void {
+		const f = this.get(id);
+		if (!f.lightsOff || f.lightsOff.seen) return;
+		this.store.put({ ...f, lightsOff: { ...f.lightsOff, seen: true } });
+		this.host.changed(id);
 	}
 
 	// ── The line (SF45) ──
@@ -467,7 +512,17 @@ export class Factories {
 		if (reverted ? job.reverted : !job.reverted) return job;
 		if (!reverted && !job.reverted!.byYou) throw new EngineError("INVALID", "Its branch's history says it was reverted.");
 		const { reverted: _r, ...rest } = job;
-		return this.saveJob(reverted ? { ...rest, reverted: { at: this.now(), byYou: true } } : rest);
+		const saved = this.saveJob(reverted ? { ...rest, reverted: { at: this.now(), byYou: true } } : rest);
+		if (reverted) this.undone(saved);
+		else {
+			// Marked by mistake: its merges count again, and you turn it on again.
+			const { lightsOff, ...f } = this.get(job.factory);
+			if (lightsOff?.job === jobId) {
+				this.store.put(f);
+				this.host.changed(f.id);
+			}
+		}
+		return saved;
 	}
 
 	/** What GitHub shows of its base branch while it fails; nothing once it passes, which also ends a Start Anyway. */

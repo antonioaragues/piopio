@@ -18,6 +18,7 @@ import type { Handlers } from "./types.js";
 import { jobFiles, type Pack } from "../factories/arrivals.js";
 import { figures } from "../factories/figures.js";
 import { take } from "../factories/lookback-host.js";
+import { MERGES_FIRST } from "../factories/lights-out.js";
 import { rulesInFile } from "../factories/rules.js";
 import { roomFor } from "../factories/move-host.js";
 import { serverOnly } from "./sessions.js";
@@ -101,6 +102,19 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			const job = f().setReverted(p.job, p.reverted);
 			return { job: jobView(f().get(job.factory), job, engine) } satisfies Result<"factories.reverted">;
 		},
+		"factories.lightsOut": async (params, _call) => {
+			const { id } = params as Params<"factories.lightsOut">;
+			const { path, branch } = engine.projects.get(f().get(id).project);
+			const [read, url] = await Promise.all([
+				engine.factoryRunner.requiredChecks(id).then((required) => ({ required }), (error: unknown) => ({ required: [], error: (error as Error).message })),
+				engine.github.repoOf(path).then((r) => `https://github.com/${r.owner}/${r.name}/settings/branches`, () => undefined),
+			]);
+			return { ...f().lightsNeeds(id), of: MERGES_FIRST, branch: branch ?? "main", ...(url ? { url } : {}), ...read } satisfies Result<"factories.lightsOut">;
+		},
+		"factories.lightsOut.seen": async (params, _call) => {
+			f().sawLightsOff((params as Params<"factories.lightsOut.seen">).id);
+			return {} satisfies Result<"factories.lightsOut.seen">;
+		},
 		"factories.discard": async (params, _call) => {
 			// A trial of it that's still there stops first, and its worktree goes.
 			await engine.factoryRunner.discardDraft((params as Params<"factories.discard">).id);
@@ -116,7 +130,11 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 				if (found?.runsAs === APP_REFRESH) throw new EngineError("INVALID", `${found.name} only refreshes an app: it finds nothing.`);
 				if (a.auto && found && found.on !== "time") throw new EngineError("INVALID", `${found.name} reads what others send, so each thing it finds waits for your Accept.`);
 			}
-			const factory = f().update(id, change);
+			// Last of all it's turned on, and only if GitHub says now that it requires something.
+			const lights = change.preset === "lights_out" && f().get(id).preset !== "lights_out";
+			if (lights) f().lightsOutReady(id, await engine.factoryRunner.requiredChecks(id));
+			let factory = f().update(id, lights ? { ...change, preset: undefined } : change);
+			if (lights) factory = f().lightsOut(id);
 			// A source just turned on is read now: what matches is the backlog (SF19).
 			if ((change.github || change.linear || change.jira) && factory.state === "active") void engine.factoryIntake.scan(id).catch(() => undefined);
 			return { factory: factoryView(engine, factory) } satisfies Result<"factories.update">;
@@ -446,7 +464,7 @@ export async function rulesView(engine: Engine, factory: Factory, there: readonl
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
-	const { config, touches: _t, failure: _f, gathered: _g, initiative: _i, oneJob: _o, corrections: _c, ...rest } = job;
+	const { config, touches: _t, failure: _f, gathered: _g, initiative: _i, oneJob: _o, corrections: _c, merging: _m, remarks: _r, ...rest } = job;
 	const initiative = initiativeView(job, engine);
 	const parent = job.item.part && engine.factories.store.job(job.item.part.of);
 	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...issueView(o.item.issue), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));

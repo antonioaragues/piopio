@@ -126,9 +126,7 @@ enum FactoryWords {
         switch job.status {
         case .shipped where job.initiative != nil: return "Done · \(FactoryInitiatives.progress(job.initiative!.parts)), and the whole works"
         case .shipped:
-            // Merged from Piopio is by you; a merge GitHub reports names who made it.
-            let ours = job.merged != nil || job.ops.contains { $0.what == .merge && $0.result?.hasPrefix("merged") == true }
-            return "Shipped · \(pr.map { "\($0) " } ?? "")merged \(ours ? "by you" : job.mergedBy.map { "by \($0) on GitHub" } ?? "on GitHub")"
+            return "Shipped · \(pr.map { "\($0) " } ?? "")\(FactoryLightsOutWords.merged(job))"
         case .declined, .cancelled, .failed:
             let word = job.status == .declined ? "Declined" : job.status == .cancelled ? "Cancelled" : "Failed"
             guard let why = job.why, !why.isEmpty else { return word }

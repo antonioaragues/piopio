@@ -34,6 +34,12 @@ struct FactoryPage: View {
                         if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
                         if f.move != nil || f.away != nil { FactoryPlaceStrip(engine: engine, factory: f, underWay: detail!.jobs.filter { !FactoryWords.finished($0) }.count) }
                         FactoryHoldStrip(engine: engine, factory: f, item: $item) { row in setupRow = row; tab = .setup }
+                        // A revert turned Lights out off (SF56): until you open the job, or say OK on Home.
+                        if let off = FactoryLightsOutWords.off(f), let l = f.lightsOff {
+                            FactoryStrip(symbol: "arrow.uturn.backward", title: off.title, note: off.note) {
+                                Button("Open Job") { act { try await engine.sawFactoryLightsOff(f.id) }; item = .factoryJob(l.job) }.buttonStyle(PillStyle(kind: .outline))
+                            }
+                        }
                         switch tab {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
@@ -62,7 +68,7 @@ struct FactoryPage: View {
         .background(Color.dsWin)
         .task(id: engine.factoriesGeneration) { await load() }
         // Captures: PIOPIO_DEMO_FACTORY_TAB=intake, history or setup opens on that tab; linear, jira, schedule or automations, on Setup with its sheet.
-        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap({ FactoryTab(rawValue: FactoryTracker(rawValue: $0) != nil || ["schedule", "automations", "scenario", "rule"].contains($0) ? "setup" : $0) }) { tab = t } }
+        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap({ FactoryTab(rawValue: FactoryTracker(rawValue: $0) != nil || ["schedule", "automations", "scenario", "rule", "lights"].contains($0) ? "setup" : $0) }) { tab = t } }
         .confirmationDialog("Discard this draft?", isPresented: $confirmDiscard) {
             Button("Discard Draft", role: .destructive) {
                 Task {

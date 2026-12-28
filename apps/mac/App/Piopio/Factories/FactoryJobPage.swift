@@ -436,7 +436,7 @@ struct FactoryJobPage: View {
                     Spacer()
                     if let pr = job.pr, let url = FactoryWords.link(pr.url) { Button("\(FactoryWords.pr(job) ?? "PR") on GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 13)) }
                 }
-                Text("GitHub's checks run on \(job.ci.map { String($0.head.prefix(7)) } ?? "the job's commit"). A failure goes back to \(fixer) as one of the \(job.limits.returns) automatic returns; a pass brings the merge to you. Waiting holds no place on the line.")
+                Text("GitHub's checks run on \(job.ci.map { String($0.head.prefix(7)) } ?? "the job's commit"). A failure goes back to \(fixer) as one of the \(job.limits.returns) automatic returns; \(factory?.preset == .lightsOut ? "after a pass it merges on its own, unless there's a reason to ask you" : "a pass brings the merge to you"). Waiting holds no place on the line.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 ciRows(job)
             }
@@ -466,6 +466,19 @@ struct FactoryJobPage: View {
             .settingsRows()
     }
 
+    /// Why it asks you though it could go on by itself.
+    @ViewBuilder private func becauseBox(_ title: String, _ gate: FactoryGate?) -> some View {
+        if let because = gate?.because, !because.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                ForEach(because, id: \.self) { Text.withCode($0, size: 13).fixedSize(horizontal: false, vertical: true) }
+            }
+            .foregroundStyle(Color.dsFg)
+            .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+    }
+
     @ViewBuilder private func gateCard(_ job: FactoryJob, _ station: FactoryStation, _ gate: FactoryGate) -> some View {
         switch gate.kind {
         case .brief:
@@ -476,15 +489,7 @@ struct FactoryJobPage: View {
                     if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                 }
                 // Hands-off, and it asks all the same (SF51).
-                if let because = gate.because, !because.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Why it asks you about this one").font(.system(size: 13, weight: .semibold))
-                        ForEach(because, id: \.self) { Text($0).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true) }
-                    }
-                    .foregroundStyle(Color.dsFg)
-                    .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
+                becauseBox("Why it asks you about this one", gate)
                 if let brief { FactoryBriefBody(brief: brief) } else { ProgressView().controlSize(.small) }
                 answers {
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
@@ -748,6 +753,8 @@ struct FactoryJobPage: View {
                 Spacer()
                 Text([FactoryWords.pr(job), FactoryWords.ci(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             }
+            // Lights out, and it asks all the same (SF56).
+            becauseBox("Why it didn't merge on its own", job.gate)
             if let diff = job.diff, !diff.isEmpty {
                 HStack(spacing: 10) {
                     DiffSummaryChip(diff: diff)

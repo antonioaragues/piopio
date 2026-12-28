@@ -241,6 +241,12 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			const repo = await engine.github.repoOf(cwd);
 			await engine.github.markReady(`${repo.owner}/${repo.name}`, number);
 		},
+		async beforeMerge(cwd, branch, number) {
+			const { owner, name } = await engine.github.repoOf(cwd);
+			const repo = `${owner}/${name}`;
+			const [required, review] = await Promise.all([engine.github.requiredChecks(repo, branch), number === undefined ? false : engine.github.needsReview(repo, number)]);
+			return { required, ...(review ? { review: true as const } : {}) };
+		},
 		async merge(cwd, number, sha) {
 			const { owner, name } = await engine.github.repoOf(cwd);
 			const repo = `${owner}/${name}`;

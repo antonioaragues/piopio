@@ -46,7 +46,12 @@ struct FactorySetupView: View {
     @State private var choosing = false
     @State private var keepAwake = false
     /// When it asks you (SF15).
-    @State private var handsOff = false
+    @State private var preset: Factory.Preset = .supervised
+    private var handsOff: Bool { preset != .supervised }
+    /// What Lights out needs (SF56); nothing until it's read, or from a server that doesn't know it.
+    @State private var lights: FactoriesLightsOutResult?
+    @State private var lightsUnknown = false
+    @State private var turningOn = false
     /// What to look at closely before a merge (SF44): your paths, and the lines as you type them.
     @State private var lookPaths: [String] = []
     @State private var lookLines = ""
@@ -90,7 +95,7 @@ struct FactorySetupView: View {
 
     private var stations: [FactoryStation] { factory.playbook.stations }
     private var changed: Bool {
-        limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || handsOff != (factory.preset != .supervised) || lookChanged || runtimes != Self.runtimes(factory)
+        limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || preset != factory.preset || lookChanged || runtimes != Self.runtimes(factory)
             || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) } || scheduleChanged || automationsChanged
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
     }
@@ -158,6 +163,15 @@ struct FactorySetupView: View {
         }
         .onAppear(perform: reset)
         .onChange(of: factory) { _, _ in if !changed { reset() } }
+        // A revert turned Lights out off while this was open: what's here isn't a change of yours.
+        .onChange(of: factory.preset) { _, now in preset = now }
+        .task(id: factory.updatedAt) { await loadLights() }
+        .sheet(isPresented: $turningOn) {
+            FactoryLightsOutSheet(engine: engine, factory: factory, branch: lights?.branch ?? "main") { on in
+                turningOn = false
+                if on { preset = .lightsOut }
+            }
+        }
         .sheet(isPresented: $previewing) { FactoryPreviewSheet(engine: engine, factory: factory, source: .label(wantedLabel)) { previewing = false } }
         .sheet(item: $trackerSheet) { sheet in
             FactoryTrackerSheet(engine: engine, factory: factory, tracker: sheet.id, source: trackers[sheet.id]) { s in
@@ -201,10 +215,10 @@ struct FactorySetupView: View {
             }
         }
         .onChange(of: asked.factory, initial: true) { if factory.state == .draft, asked.take(factory.id) { trying = true } }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=activate, preview, try, line, schedule, automations, linear or jira opens that sheet.
+        // Captures: PIOPIO_DEMO_FACTORY_TAB=lights, activate, preview, try, line, schedule, automations, linear or jira opens that sheet.
         .onAppear {
             guard DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] else { return }
-            if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if tab == "schedule" { scheduling = true } else if tab == "automations" { choosing = true } else if let t = FactoryTracker(rawValue: tab) { trackerSheet = .init(id: t) }
+            if tab == "lights" { turningOn = true } else if tab == "activate" { activating = true } else if tab == "preview" { previewing = true } else if tab == "try" { trying = true } else if tab == "line" { editing = true } else if tab == "schedule" { scheduling = true } else if tab == "automations" { choosing = true } else if let t = FactoryTracker(rawValue: tab) { trackerSheet = .init(id: t) }
         }
         .sheet(isPresented: $moving) { FactoryMoveSheet(engine: engine, factory: factory, to: factory.place == .server ? .mac : .server) { moving = false } }
         .onAppear { if FactoryMoveDemo.kind == "sheet" || FactoryMoveDemo.kind == "back" { moving = true } }
@@ -214,7 +228,7 @@ struct FactorySetupView: View {
     private func reset() {
         limits = LimitsDraft(factory.limits)
         keepAwake = factory.keepAwake ?? false
-        handsOff = factory.preset != .supervised
+        preset = factory.preset
         lookPaths = factory.look?.paths ?? []
         lookLines = factory.look.map { "\($0.lines)" } ?? ""
         runtimes = Self.runtimes(factory)
@@ -321,7 +335,7 @@ struct FactorySetupView: View {
             Spacer(minLength: 8)
             runtime(s)
             if s.gate == true {
-                FactoryAsksChip(words: s.kind == .specify && handsOff ? "May ask" : "Asks you")
+                FactoryAsksChip(words: (s.kind == .specify && handsOff) || (s.kind == .ship && preset == .lightsOut) ? "May ask" : "Asks you")
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -661,10 +675,10 @@ struct FactorySetupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("When it asks you").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
-                asksRow("Supervised", "The brief, and the pull request", on: !handsOff) { handsOff = false }
+                asksRow("Supervised", "The brief, and the pull request", on: preset == .supervised) { preset = .supervised }
                 Divider().padding(.leading, 40)
                 VStack(alignment: .leading, spacing: 6) {
-                    asksRow("Hands-off", "Only the pull request. It starts from its own brief, unless one of these is true:", on: handsOff) { handsOff = true }
+                    asksRow("Hands-off", "Only the pull request. It starts from its own brief, unless one of these is true:", on: preset == .handsOff) { preset = .handsOff }
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Self.asksAnyway, id: \.self) { reason in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -678,13 +692,60 @@ struct FactorySetupView: View {
                 }
                 .disabled(!canBeHandsOff)
                 .opacity(canBeHandsOff ? 1 : 0.5)
+                Divider().padding(.leading, 40)
+                lightsRow
             }
             .settingsRows()
             .accessibilityElement(children: .contain)
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "asks" ? Color.accentColor : .clear, lineWidth: 1.5))
             .id("asks")
-            Text(canBeHandsOff ? "New jobs work this way. Nothing merges without you." : "Your server needs an update for Hands-off. Choose Update in Settings › Cloud.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            Text(asksNote).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var asksNote: String {
+        if !canBeHandsOff { return "Your server needs an update for Hands-off. Choose Update in Settings › Cloud." }
+        return preset == .lightsOut ? "New jobs work this way. If a merge is reverted, it goes back to Hands-off." : "New jobs work this way. Nothing merges without you."
+    }
+
+    // MARK: Lights out (SF56)
+
+    private var lightsReady: Bool { factory.preset == .lightsOut || lights.map(FactoryLightsOutWords.ready) == true }
+
+    private var lightsRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            asksRow("Lights out", "Nothing, unless there's a reason. It merges on its own.", on: preset == .lightsOut) {
+                if factory.preset == .lightsOut { preset = .lightsOut } else { turningOn = true }
+            }
+            .disabled(!lightsReady)
+            if factory.preset != .lightsOut, !lightsReady {
+                VStack(alignment: .leading, spacing: 5) {
+                    if let lights {
+                        Text("Not yet:")
+                        ForEach(FactoryLightsOutWords.needs(lights)) { need in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: need.done ? "checkmark" : "circle").font(.system(size: 10, weight: .semibold)).foregroundStyle(need.done ? Color.dsGreen : Color.dsFg3).frame(width: 12)
+                                    .accessibilityLabel(need.done ? "Done" : "Missing")
+                                Text(need.text).fixedSize(horizontal: false, vertical: true)
+                                if need.what == .checks, !need.done, let url = lights.url.flatMap(FactoryWords.link) {
+                                    Button("Open GitHub") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.system(size: 12)).fixedSize()
+                                }
+                            }
+                        }
+                    } else if lightsUnknown {
+                        Text(factory.place == .server ? "Your server doesn't say what it needs. If it's an older version, choose Update in Settings › Cloud." : "Piopio couldn't read what it needs.")
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                .padding(.leading, 40).padding(.trailing, 16).padding(.bottom, 12)
+            }
+        }
+    }
+
+    private func loadLights() async {
+        do { lights = try await engine.factoryLightsOut(factory.id); lightsUnknown = false } catch { if !Task.isCancelled { lights = nil; lightsUnknown = true } }
     }
 
     /// What Hands-off still asks about (SF51), as the engine decides it.
@@ -810,7 +871,8 @@ struct FactorySetupView: View {
                     limits: .init(atOnce: limits.atOnce, perJobUsd: perJob, perDayUsd: perDay, jobMinutes: Int(minutes), jobTurns: Int(turns), waitingForYou: Int(waiting), outputCap: Int(cap)),
                     bind: bind,
                     keepAwake: keepAwake,
-                    preset: handsOff == (factory.preset != .supervised) ? nil : handsOff ? .handsOff : .supervised,
+                    // Lights out is turned on in its sheet, never by Save.
+                    preset: preset == factory.preset ? nil : preset == .handsOff ? .handsOff : preset == .supervised ? .supervised : nil,
                     look: look,
                     github: githubChange,
                     linear: change(.linear),

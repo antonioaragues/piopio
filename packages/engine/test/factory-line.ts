@@ -57,6 +57,8 @@ export function setup(script: Script = {}) {
 	const clock = { now: undefined as number | undefined };
 	const now = () => clock.now ?? Date.now();
 	const remote = new Map<string, string>();
+	/** What GitHub requires before a merge. */
+	const protection = { required: ["test"] as string[], review: false, down: false };
 	let implementTurn = 0;
 	let reviewTurn = 0;
 	let saysTurn = 0;
@@ -147,6 +149,10 @@ export function setup(script: Script = {}) {
 			calls.push(`ready:${n}`);
 			prs[n - 1]!.draft = false;
 		},
+		async beforeMerge() {
+			if (protection.down) throw new Error("GitHub didn't answer");
+			return { required: protection.required, ...(protection.review ? { review: true as const } : {}) };
+		},
 		async merge(_cwd, n, sha) {
 			calls.push(`merge:${n}@${sha.slice(0, 7)}`);
 			const pr = prs[n - 1]!;
@@ -202,5 +208,5 @@ export function setup(script: Script = {}) {
 		await runner.answer(job.id, { gate: gate.id, answer: a, ...o, ...(gate.head && !o.head ? { head: gate.head } : {}) });
 		return settled(job.id);
 	};
-	return { home, repo, factories, runner, factory, host, calls, told, prs, remote, fail, ci, comments, settled, start, answer, refusals, main, out, clock };
+	return { home, repo, factories, runner, factory, host, calls, told, prs, remote, fail, ci, comments, settled, start, answer, refusals, main, out, clock, protection };
 }

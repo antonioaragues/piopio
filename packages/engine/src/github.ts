@@ -379,6 +379,40 @@ export class GitHub {
 		return typeof r?.private === "boolean" ? (r.private ? "private" : "public") : undefined;
 	}
 
+	/**
+	 * The checks a branch requires before a merge (56 SF56), from its protection and from the repository's rules. Both can
+	 * be read without being an administrator. A plan without rules answers 403 for them: then there are none.
+	 */
+	async requiredChecks(repo: string, branch: string): Promise<string[]> {
+		validBranch(branch);
+		const at = encodeURIComponent(branch);
+		type Named = { context: string };
+		const [classic, rules] = await Promise.all([
+			this.request<{ protection?: { required_status_checks?: { enforcement_level?: string; contexts?: string[]; checks?: Named[] } } }>(`/repos/${repo}/branches/${at}`).then((b) => b.protection?.required_status_checks),
+			this.request<{ type: string; parameters?: { required_status_checks?: Named[] } }[]>(`/repos/${repo}/rules/branches/${at}?per_page=100`).catch((error: unknown) => {
+				if (/^GitHub said (403|404)\b/.test((error as Error).message) && !/rate limit/i.test((error as Error).message)) return [];
+				throw error;
+			}),
+		]);
+		const own = classic && classic.enforcement_level !== "off" ? [...(classic.contexts ?? []), ...(classic.checks ?? []).map((c) => c.context)] : [];
+		return [...new Set([...own, ...rules.filter((r) => r.type === "required_status_checks").flatMap((r) => (r.parameters?.required_status_checks ?? []).map((c) => c.context))])];
+	}
+
+	/**
+	 * Whether GitHub wants a person's review that a pull request doesn't have. Asked because an administrator's merge
+	 * goes through without it.
+	 */
+	async needsReview(repo: string, number: number): Promise<boolean> {
+		const [owner, name] = repo.split("/");
+		const r = await this.request<{ data?: { repository?: { pullRequest?: { reviewDecision: string | null } | null } | null }; errors?: { message?: string }[] }>("/graphql", {
+			method: "POST",
+			body: { query: "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewDecision } } }", variables: { owner, name, number } },
+		});
+		const pr = r.data?.repository?.pullRequest;
+		if (!pr) throw new EngineError("INVALID", `GitHub didn't say whether #${number} needs a review${r.errors?.length ? `: ${r.errors.map((e) => e.message).filter(Boolean).join("; ")}` : "."}`);
+		return pr.reviewDecision !== null && pr.reviewDecision !== "APPROVED";
+	}
+
 	/** The merge methods a repository allows, in the order a factory picks from: squash, then a merge commit, then rebase. */
 	async mergeMethods(repo: string): Promise<MergeMethod[]> {
 		const r = await this.request<{ allow_squash_merge?: boolean; allow_merge_commit?: boolean; allow_rebase_merge?: boolean }>(`/repos/${repo}`);

@@ -43,6 +43,7 @@ import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { corrected, edited } from "./corrections.js";
 import { asksAnyway, SAYS_WHAT_IT_TOUCHES, TRIAGE_ASKS } from "./hands-off.js";
+import { asksBeforeMerge, forThePerson, SAYS_WHAT_TO_SEE, type BeforeMerge } from "./lights-out.js";
 import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
 import { logArgs, mayBeReverted, parseLog, revertOf } from "./reverts.js";
 import { ruled, rulesInFile, rulesPrompt, sendsBack, toldOfRules } from "./rules.js";
@@ -105,6 +106,8 @@ export type RunnerHost = {
 	fetchBase(cwd: string, branch: string): Promise<string>;
 	/** Marks a draft pull request ready for review (SF12). */
 	markReady(cwd: string, number: number): Promise<void>;
+	/** What GitHub asks for before pull request `number` merges into `branch` (SF56); without `number`, the branch's checks only. Throws when it can't be read. */
+	beforeMerge(cwd: string, branch: string, number?: number): Promise<BeforeMerge>;
 	/** Merges the pull request at `sha`, with a method the repository allows; GitHub refuses if its head moved (SF12). */
 	merge(cwd: string, number: number, sha: string): Promise<{ sha: string; method: string }>;
 	/**
@@ -202,6 +205,8 @@ export class FactoryRunner {
 	/** Your answers under way, by job: one at a time each. */
 	private readonly answering = new Map<string, Promise<Job>>();
 	private stopped = false;
+	/** Jobs the factory is merging now, by itself. */
+	private readonly mergingNow = new Set<string>();
 	/** When each factory's merges were last looked for on its base branch. */
 	private readonly revertsAt = new Map<string, number>();
 
@@ -796,7 +801,7 @@ export class FactoryRunner {
 					// You may have marked it meanwhile: what the log shows says more.
 					const job = this.factories.store.job(id);
 					const reverted = job && revertOf(job, log);
-					if (reverted) this.factories.saveJob({ ...job, reverted });
+					if (reverted) this.factories.undone(this.factories.saveJob({ ...job, reverted }));
 				}
 			} catch (error) {
 				this.host.log(`Factory ${f.id}: looking for reverts: ${(error as Error).message}`);
@@ -821,6 +826,8 @@ export class FactoryRunner {
 
 	private async watchCi(job: Job): Promise<void> {
 		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
+		// A merge of its own that a quit left open.
+		job = this.settleMerge(job, pr);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
 		const head = job.ci?.head ?? job.pr!.head;
 		const ci: CiState = { head, summary: pr.summary, checks: pr.checks, since: job.ci?.since ?? this.iso(), at: this.iso(), ...(job.ci?.again && job.ci.head === head ? { again: job.ci.again } : {}) };
@@ -929,13 +936,73 @@ export class FactoryRunner {
 		} catch {
 			unknown = true;
 		}
-		const { baseMoved: _b, ...rest } = job;
+		// One that asked you already isn't taken back: it waits for your answer.
+		let because = job.gate?.because;
+		if (!job.gate && this.lightsOut(job)) {
+			const why = unknown ? "later" : await this.mergesItself(job, ship, head, moved!);
+			if (typeof why === "string") return;
+			because = why;
+		}
+		const { baseMoved: _b, ...rest } = this.factories.job(job.id);
 		job = this.factories.saveJob(moved?.commits ? { ...rest, baseMoved: moved } : rest);
 		const ci = job.ci?.summary === "passing" ? "CI passed" : "no CI ran";
 		const n = moved?.commits ?? 0;
 		const title = n ? `Base moved · ${n} commit${n === 1 ? "" : "s"} · PR #${job.pr!.number} · ${ci}` : `Ready to merge · PR #${job.pr!.number} · ${ci}${unknown ? " · couldn't read the base" : ""}`;
 		const evidence = job.evidence.map((e) => `${e.requirement}:${e.result}:${e.commit}`).join(",");
-		this.wait(job, { kind: "ship", station: ship.id, head, title, content: `${evidence}|${job.ci?.summary ?? ""}|${moved?.head ?? ""}`, answers: [n ? "update_merge" : "merge", "send_back", "close_pr"] });
+		this.wait(job, { kind: "ship", station: ship.id, head, title, ...(because?.length ? { because } : {}), content: `${evidence}|${job.ci?.summary ?? ""}|${moved?.head ?? ""}`, answers: [n ? "update_merge" : "merge", "send_back", "close_pr"] });
+	}
+
+	/** Whether it may merge by itself: the job started that way, and the factory still is. */
+	private lightsOut(job: Job): boolean {
+		return job.config.factory.preset === "lights_out" && this.factories.get(job.factory).preset === "lights_out";
+	}
+
+	/**
+	 * Lights out (SF56): merges the job at `head`, or takes the base in first when it moved, one job of the line at a time
+	 * (SF13); or says why it asks you. `later`: nothing can be said now (the line is stopped or on hold, another one is
+	 * merging, GitHub doesn't answer), so the job stays where it waits for CI and is looked at again.
+	 */
+	private async mergesItself(job: Job, ship: Station, head: string, moved: { head: string; commits: number }): Promise<"done" | "later" | string[]> {
+		if (this.mergingNow.has(job.id) || this.stopped || this.host.off?.()) return "later";
+		this.mergingNow.add(job.id);
+		try {
+			await this.watchMain(job.factory);
+			const f = this.factories.get(job.factory);
+			if (f.state !== "active" || (f.mainFailing && !f.mainFailing.anyway)) return "later";
+			const others = this.factories.jobs(f.id).filter((j) => j.id !== job.id && !FINISHED.has(j.status) && j.status !== "waiting_you");
+			if (others.some((j) => j.merging || this.mergingNow.has(j.id))) return "later";
+			let github: BeforeMerge;
+			try {
+				github = await this.host.beforeMerge(this.cwdOf(job), job.base!.branch, job.pr!.number);
+			} catch (error) {
+				this.host.log(`Factory job ${job.id}: what GitHub requires before a merge: ${(error as Error).message}`);
+				return "later";
+			}
+			job = this.factories.job(job.id);
+			// You cancelled it, or turned Lights out off, meanwhile.
+			if (job.status !== "waiting_ci" || !this.lightsOut(job)) return "later";
+			const why = asksBeforeMerge(job, { brief: this.brief(job), head, github, trusted: this.factories.lightsNeeds(f.id).trusted, budgetSpent: this.factories.dayIsSpent(f), mainFails: Boolean(f.mainFailing) });
+			if (why.length) return why;
+			if (moved.commits) {
+				this.factories.saveJob({ ...job, merging: true });
+				await this.takeBase(this.factories.job(job.id), moved.head, head, ship);
+				void this.kick(job.factory);
+				return "done";
+			}
+			job = this.factories.saveJob({ ...job, mergedItself: true });
+			// What GitHub refuses becomes a gate with why, and yours to answer.
+			await this.merge(job, { id: "itself", kind: "ship", station: ship.id, title: "", head, hash: "", answers: ["merge", "send_back", "close_pr"], at: this.iso() }).catch((error: unknown) => this.host.log(`Factory job ${job.id}: merging it: ${(error as Error).message}`));
+			return "done";
+		} finally {
+			this.mergingNow.delete(job.id);
+		}
+	}
+
+	/** The checks GitHub requires on a factory's base branch (SF56). */
+	async requiredChecks(factoryId: string): Promise<string[]> {
+		const project = this.host.project(this.factories.get(factoryId).project);
+		if (!project) throw new EngineError("INVALID", "Its project isn't there.");
+		return (await this.host.beforeMerge(project.path, project.branch)).required;
 	}
 
 	/** Nothing merges while the base branch fails on GitHub, looked at now, unless you said Start Anyway (SF16). */
@@ -1302,7 +1369,8 @@ export class FactoryRunner {
 		const { content, ...rest } = g;
 		if (job.trial) rest.answers = rest.answers.filter((a) => !NOT_IN_A_TRIAL.has(a));
 		const gate: Gate = { ...rest, id: `g-${randomUUID().slice(0, 8)}`, hash: hash(`${g.kind}\n${g.head ?? ""}\n${content ?? g.title}`), at: this.iso() };
-		this.factories.saveJob({ ...this.factories.job(job.id), status: "waiting_you", gate });
+		const { merging: _m, mergedItself: _i, ...now } = this.factories.job(job.id);
+		this.factories.saveJob({ ...now, status: "waiting_you", gate });
 		return "wait";
 	}
 
@@ -1355,7 +1423,7 @@ export class FactoryRunner {
 		}
 		// On a server this also brings what it reads up to date.
 		await this.host.tip(this.repoOf(job), this.host.project(job.config.factory.project)!.branch);
-		const text = `${station.instructions}${job.config.factory.preset === "hands_off" ? `\n\n${TRIAGE_ASKS}` : ""}\n\nThe item:\n\n${this.itemText(job)}`;
+		const text = `${station.instructions}${job.config.factory.preset !== "supervised" ? `\n\n${TRIAGE_ASKS}` : ""}\n\nThe item:\n\n${this.itemText(job)}`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: this.repoOf(job), signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
@@ -1492,7 +1560,7 @@ export class FactoryRunner {
 	}
 
 	private async writeBriefOf(job: Job, station: Station, w: { conversation?: string }, signal: AbortSignal, repo: string): Promise<"next" | "wait"> {
-		const handsOff = job.config.factory.preset === "hands_off";
+		const handsOff = job.config.factory.preset !== "supervised";
 		const commit = (await this.host.git(repo, ["rev-parse", "HEAD"])).trim();
 		const plans = !job.trial && !job.item.part && !job.oneJob;
 		const text = `${station.instructions}${plans ? `\n\n${PLAN}` : job.item.part ? `\n\n${IS_A_PART}` : ""}${handsOff ? `\n\n${SAYS_WHAT_IT_TOUCHES}` : ""}\n\nThe item:\n\n${this.itemText(job)}${this.notesText(job, station)}\n\nYou're reading commit ${commit}.\n\nAnswer with job.md's text only: Piopio saves it${handsOff ? "" : " and asks the person to approve it"}.`;
@@ -2084,12 +2152,15 @@ export class FactoryRunner {
 		// Read as they are now, as scenarios are: a rule you add reaches the jobs under way.
 		const own = this.factories.rulesKept(job.factory).list;
 		const file = rulesInFile(await this.host.git(worktree, ["show", `${base.commit}:REVIEW.md`]).catch(() => ""));
-		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
+		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}${this.lightsOut(job) ? `\n\n${SAYS_WHAT_TO_SEE}` : ""}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
 		if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
 		writeFileSync(join(this.dir(job), "review.md"), `${turn.text.trim()}\n`);
+		const { [station.id]: _said, ...others } = job.remarks ?? {};
+		const remarks = this.lightsOut(job) ? forThePerson(turn.text) : undefined;
+		job = this.factories.saveJob({ ...this.factories.job(job.id), remarks: { ...others, ...(remarks ? { [station.id]: remarks } : {}) } });
 		const verdict = /verdict:\s*(ship|send back)\s*\.?\s*$/i.exec(turn.text.trim())?.[1]?.toLowerCase();
 		if (own.length || file.length) {
 			const changed = new Set((await this.host.git(worktree, ["diff", "--name-only", "-z", `${base.commit}...HEAD`])).split("\0").filter(Boolean));

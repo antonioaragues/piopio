@@ -200,6 +200,32 @@ The factory approves its own briefs from then on. It still asks you about one wh
 
 When the job is ready to merge, its page starts with the brief you haven't read. Nothing merges without you. To go back, choose **Supervised**.
 
+## Let it merge on its own
+
+With **Lights out**, a factory merges its pull requests without asking you. GitHub shows those merges as yours. In **Setup**, under **When it asks you**, the option says what's still missing:
+
+- its last 10 merges are done and none was reverted
+- GitHub requires at least one check on the main branch. **Open GitHub** takes you to where it's set
+- you trust the project
+
+When nothing is missing, choose **Lights out**, read what it will do and press **Turn On**. It's for new jobs: the ones that had already started still ask you. On a Mac it also turns on **Keep this Mac awake while jobs run**.
+
+It still asks you before a merge when something isn't clearly fine, and the job's page says why under **Why it didn't merge on its own**:
+
+- something critical isn't proved, or a check didn't pass, in Piopio or on GitHub
+- GitHub wants someone to review it first
+- Review found something, even something small, or one of your rules is broken
+- it changes CI, stored data, agents’ instructions, a file that may hold a key, one of your paths or tests that were already there, adds a dependency, or is a lot to read at once
+- someone outside wrote the issue, the issue changed since the job started, or someone commented on the pull request
+- you sent the job back before
+- the day's budget is spent
+
+If the main branch moves, it brings the change up to date and checks it again, one job at a time. If the main branch is failing, it waits.
+
+You don't get a notification for each merge. **Line** and **History** say which were **Merged on its own**.
+
+If one of its merges is reverted within a week, or you mark it as reverted, the whole factory goes back to **Hands-off** and Piopio tells you. You can turn Lights out on again after 10 more merges. To turn it off yourself, choose **Hands-off** or **Supervised** and press **Save**; that also stops the jobs under way from merging on their own.
+
 ## See how it did
 
 **History** starts with the last 4 weeks beside the 4 before: how many jobs shipped, your time and the cost for each one, how many were right first time, and how many were reverted. Right first time means that nothing sent the job back, neither a step, CI nor you. Below it says why jobs went back, and what didn’t ship and what that cost.

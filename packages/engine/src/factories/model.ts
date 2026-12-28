@@ -226,6 +226,11 @@ export type Factory = {
 	boundThere?: Binding[];
 	limits: Limits;
 	bind: Binding[];
+	/**
+	 * A merge of its that was reverted turned Lights out off (SF56): merges before `at` don't count towards turning it on
+	 * again. `seen`: you were told.
+	 */
+	lightsOff?: { at: string; job: string; title: string; pr?: number; seen?: true };
 	/** Keep this Mac awake while a job works (52 PH3). */
 	keepAwake?: boolean;
 	/** What you want to look at closely before a merge (SF44); none, the defaults. */
@@ -453,7 +458,7 @@ export type Gate = {
 	parts?: string[];
 	/** `plan`: what stops it from being approved. */
 	problems?: string[];
-	/** `brief`, in Hands-off: why it asks you after all (SF51). */
+	/** `brief`, in Hands-off, and `ship`, in Lights out: why it asks you after all (SF51, SF56). */
 	because?: string[];
 	/** `part`: which one. */
 	part?: number;
@@ -539,6 +544,12 @@ export type Job = {
 	reviewStands?: string;
 	/** The merge commit, once Piopio merged it (SF12). */
 	merged?: { sha: string; method: string };
+	/** The factory merged it, or is about to (Lights out, SF56). */
+	mergedItself?: true;
+	/** It's taking the base in to merge itself: the others of its line wait their turn (SF13). */
+	merging?: true;
+	/** What each Review had to tell you, by station, where nobody reads the change before its merge (SF56). */
+	remarks?: Record<string, string[]>;
 	/** Who merged it on GitHub, when it wasn't merged from Piopio. */
 	mergedBy?: string;
 	/** Its merge was undone (SF52): when, by which commit and pull request, or because you said so. */

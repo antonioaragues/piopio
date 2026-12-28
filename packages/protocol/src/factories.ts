@@ -274,6 +274,8 @@ export const Factory = named("Factory", Type.Object({
 	away: Type.Optional(Type.Object({ since: Type.String(), why: literals("unreachable", "gone"), text: Type.String() })),
 	limits: FactoryLimits,
 	keepAwake: Type.Optional(Type.Boolean()),
+	/** A revert turned Lights out off (SF56): of which job, and whether you were told. */
+	lightsOff: Type.Optional(Type.Object({ at: Type.String(), job: Type.String(), title: Type.String(), pr: Type.Optional(Type.Integer()), seen: Type.Optional(Type.Boolean()) })),
 	/** What to look at closely before a merge (SF44); none from an engine before it. */
 	look: Type.Optional(FactoryLookAt),
 	/** Open GitHub issues with this label, and Linear's and Jira's, as sources (SF4 a, SF32); `since`: when each was turned on. */
@@ -404,7 +406,7 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	question: Type.Optional(Type.String()),
 	parts: Type.Optional(Type.Array(Type.String())),
 	problems: Type.Optional(Type.Array(Type.String())),
-	because: Type.Optional(Type.Array(Type.String({ description: "A brief's, in Hands-off: why it asks you after all" }))),
+	because: Type.Optional(Type.Array(Type.String({ description: "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all" }))),
 	part: Type.Optional(Type.Integer()),
 	said: Type.Optional(Type.String({ description: "What Implement answered last, when a check kept failing; a note's first sentence" })),
 	hash: Type.String(),
@@ -560,6 +562,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
 	/** What Review said of each rule (SF54), the last time it ran. */
 	rules: Type.Optional(Type.Array(FactoryJobRule)),
+	/** The factory merged it by itself (SF56). */
+	mergedItself: Type.Optional(Type.Boolean()),
 	/** Its merge was undone (SF52): by which commit and pull request, or because you marked it (`byYou`). */
 	reverted: Type.Optional(Type.Object({ at: Type.String(), sha: Type.Optional(Type.String()), pr: Type.Optional(Type.Integer()), byYou: Type.Optional(Type.Boolean()) })),
 	/** Who merged it on GitHub, when it wasn't merged from Piopio. */
@@ -691,8 +695,8 @@ export const factoryMethods = {
 			limits: Type.Optional(Type.Partial(FactoryLimits)),
 			bind: Type.Optional(Type.Array(Type.Object({ station: Type.String(), runtime: Type.Optional(Type.String()), outputCap: Type.Optional(Type.Integer()) }))),
 			keepAwake: Type.Optional(Type.Boolean()),
-			/** When it asks you, for new jobs (SF51): the brief and the merge, or the merge. */
-			preset: Type.Optional(literals("supervised", "hands_off")),
+			/** When it asks you, for new jobs (SF51): the brief and the merge, the merge, or neither (SF56): refused until `factories.lightsOut` has nothing missing. */
+			preset: Type.Optional(literals("supervised", "hands_off", "lights_out")),
 			look: Type.Optional(FactoryLookAt),
 			/** GitHub issues with this label as a source, or null to stop reading them (SF4 a). */
 			github: Type.Optional(Type.Union([Type.Object({ label: Type.String() }), Type.Null()])),
@@ -841,6 +845,13 @@ export const factoryMethods = {
 	/** On a server: its Mac's rules for a factory that's there, whole. */
 	"factories.rules.take": { params: Type.Object({ id: Type.String(), rules: Type.Unknown() }), result: Type.Object({}) },
 	/** You say a shipped job's merge was undone by hand, or that it wasn't (SF52). */
+	/**
+	 * What Lights out needs before it can be turned on (SF56): how many of its last `of` merges it has with none reverted,
+	 * your trust, and the checks GitHub requires on its base branch. `error`: GitHub couldn't be read.
+	 */
+	"factories.lightsOut": { params: id, result: Type.Object({ merges: Type.Integer(), of: Type.Integer(), trusted: Type.Boolean(), required: Type.Array(Type.String()), branch: Type.String(), url: Type.Optional(Type.String({ description: "Where that branch's checks are set on GitHub" })), error: Type.Optional(Type.String()) }) },
+	/** You saw that a revert turned Lights out off. */
+	"factories.lightsOut.seen": { params: id, result: Type.Object({}) },
 	"factories.reverted": { params: Type.Object({ job: Type.String(), reverted: Type.Boolean() }), result: Type.Object({ job: FactoryJob }) },
 	"factories.jobs": { params: Type.Object({ factory: Type.String() }), result: Type.Object({ jobs: Type.Array(FactoryJob) }) },
 	"factories.job": { params: id, result: Type.Object({ job: FactoryJob }) },

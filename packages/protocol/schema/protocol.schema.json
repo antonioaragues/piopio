@@ -36,6 +36,7 @@
 			"factories.activate",
 			"factories.intake",
 			"factories.intake.pick",
+			"factories.lightsOut",
 			"factories.move",
 			"factories.move.review",
 			"factories.preview",
@@ -44,6 +45,7 @@
 			"factories.startHere",
 			"factories.tracker",
 			"factories.trial",
+			"factories.update",
 			"git.commit",
 			"git.sync",
 			"github.clone",
@@ -30715,6 +30717,31 @@
 							"keepAwake": {
 								"type": "boolean"
 							},
+							"lightsOff": {
+								"type": "object",
+								"required": [
+									"at",
+									"job",
+									"title"
+								],
+								"properties": {
+									"at": {
+										"type": "string"
+									},
+									"job": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"pr": {
+										"type": "integer"
+									},
+									"seen": {
+										"type": "boolean"
+									}
+								}
+							},
 							"look": {
 								"type": "object",
 								"required": [
@@ -32144,6 +32171,31 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
 						},
 						"look": {
 							"type": "object",
@@ -34359,6 +34411,9 @@
 									"title": "FactoryJobRule"
 								}
 							},
+							"mergedItself": {
+								"type": "boolean"
+							},
 							"reverted": {
 								"type": "object",
 								"required": [
@@ -34567,7 +34622,7 @@
 										"type": "array",
 										"items": {
 											"type": "string",
-											"description": "A brief's, in Hands-off: why it asks you after all"
+											"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 										}
 									},
 									"part": {
@@ -35723,6 +35778,31 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
+						},
 						"look": {
 							"type": "object",
 							"required": [
@@ -36453,6 +36533,10 @@
 						{
 							"type": "string",
 							"const": "hands_off"
+						},
+						{
+							"type": "string",
+							"const": "lights_out"
 						}
 					]
 				},
@@ -37375,6 +37459,31 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
 						},
 						"look": {
 							"type": "object",
@@ -38970,6 +39079,31 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
 						},
 						"look": {
 							"type": "object",
@@ -41017,6 +41151,9 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"mergedItself": {
+							"type": "boolean"
+						},
 						"reverted": {
 							"type": "object",
 							"required": [
@@ -41225,7 +41362,7 @@
 									"type": "array",
 									"items": {
 										"type": "string",
-										"description": "A brief's, in Hands-off: why it asks you after all"
+										"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 									}
 								},
 								"part": {
@@ -42845,6 +42982,9 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"mergedItself": {
+							"type": "boolean"
+						},
 						"reverted": {
 							"type": "object",
 							"required": [
@@ -43053,7 +43193,7 @@
 									"type": "array",
 									"items": {
 										"type": "string",
-										"description": "A brief's, in Hands-off: why it asks you after all"
+										"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 									}
 								},
 								"part": {
@@ -44296,6 +44436,31 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
+						},
 						"look": {
 							"type": "object",
 							"required": [
@@ -45511,6 +45676,31 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
+						},
 						"look": {
 							"type": "object",
 							"required": [
@@ -46723,6 +46913,31 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
+						},
 						"look": {
 							"type": "object",
 							"required": [
@@ -47934,6 +48149,31 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
 						},
 						"look": {
 							"type": "object",
@@ -49561,6 +49801,69 @@
 			"type": "object",
 			"properties": {}
 		},
+		"factories.lightsOut.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.lightsOut.result": {
+			"type": "object",
+			"required": [
+				"merges",
+				"of",
+				"trusted",
+				"required",
+				"branch"
+			],
+			"properties": {
+				"merges": {
+					"type": "integer"
+				},
+				"of": {
+					"type": "integer"
+				},
+				"trusted": {
+					"type": "boolean"
+				},
+				"required": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"branch": {
+					"type": "string"
+				},
+				"url": {
+					"type": "string",
+					"description": "Where that branch's checks are set on GitHub"
+				},
+				"error": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.lightsOut.seen.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.lightsOut.seen.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"factories.reverted.params": {
 			"type": "object",
 			"required": [
@@ -50942,6 +51245,9 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"mergedItself": {
+							"type": "boolean"
+						},
 						"reverted": {
 							"type": "object",
 							"required": [
@@ -51150,7 +51456,7 @@
 									"type": "array",
 									"items": {
 										"type": "string",
-										"description": "A brief's, in Hands-off: why it asks you after all"
+										"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 									}
 								},
 								"part": {
@@ -52630,6 +52936,9 @@
 									"title": "FactoryJobRule"
 								}
 							},
+							"mergedItself": {
+								"type": "boolean"
+							},
 							"reverted": {
 								"type": "object",
 								"required": [
@@ -52838,7 +53147,7 @@
 										"type": "array",
 										"items": {
 											"type": "string",
-											"description": "A brief's, in Hands-off: why it asks you after all"
+											"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 										}
 									},
 									"part": {
@@ -54317,6 +54626,9 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"mergedItself": {
+							"type": "boolean"
+						},
 						"reverted": {
 							"type": "object",
 							"required": [
@@ -54525,7 +54837,7 @@
 									"type": "array",
 									"items": {
 										"type": "string",
-										"description": "A brief's, in Hands-off: why it asks you after all"
+										"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 									}
 								},
 								"part": {
@@ -56006,6 +56318,9 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"mergedItself": {
+							"type": "boolean"
+						},
 						"reverted": {
 							"type": "object",
 							"required": [
@@ -56214,7 +56529,7 @@
 									"type": "array",
 									"items": {
 										"type": "string",
-										"description": "A brief's, in Hands-off: why it asks you after all"
+										"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 									}
 								},
 								"part": {
@@ -57706,6 +58021,9 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"mergedItself": {
+							"type": "boolean"
+						},
 						"reverted": {
 							"type": "object",
 							"required": [
@@ -57914,7 +58232,7 @@
 									"type": "array",
 									"items": {
 										"type": "string",
-										"description": "A brief's, in Hands-off: why it asks you after all"
+										"description": "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all"
 									}
 								},
 								"part": {
@@ -58572,6 +58890,31 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
 						},
 						"look": {
 							"type": "object",
@@ -60048,6 +60391,31 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
 						},
 						"look": {
 							"type": "object",
@@ -61825,6 +62193,31 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
+						},
 						"look": {
 							"type": "object",
 							"required": [
@@ -63037,6 +63430,31 @@
 						"keepAwake": {
 							"type": "boolean"
 						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
+						},
 						"look": {
 							"type": "object",
 							"required": [
@@ -64248,6 +64666,31 @@
 						},
 						"keepAwake": {
 							"type": "boolean"
+						},
+						"lightsOff": {
+							"type": "object",
+							"required": [
+								"at",
+								"job",
+								"title"
+							],
+							"properties": {
+								"at": {
+									"type": "string"
+								},
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"pr": {
+									"type": "integer"
+								},
+								"seen": {
+									"type": "boolean"
+								}
+							}
 						},
 						"look": {
 							"type": "object",
