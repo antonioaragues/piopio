@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
+import { gitMissing } from "@piopio/pi-extensions";
 import { git as userGit, workshopOf } from "./git.js";
 import { EngineError } from "./models.js";
 import type { WorkshopProjects } from "./workshop/projects.js";
@@ -246,6 +247,8 @@ function gitRunner(gitDir: string, workTree: string): Git {
 	};
 	return (args, stdin) =>
 		new Promise((resolve, reject) => {
+			const missing = gitMissing();
+			if (missing) return reject(new Error(missing));
 			const child = spawn("git", [...SHADOW_CONFIG, ...args], { cwd: workTree, env });
 			let out = "";
 			let err = "";

@@ -15,3 +15,4 @@ export { continuation, goalExtension, goalFrom, goalPrompt, GOAL_ENTRY, MAX_ROUN
 export { MAX_REVIEWED_COMMAND, parseVerdict, REVIEW_SYSTEM, reviewable, reviewPrompt, type Verdict } from "./review.js";
 export { outsideText } from "./outside.js";
 export { filterSocket } from "./sandbox-linux.js";
+export { GIT_MISSING, gitMissing } from "./developer-tools.js";

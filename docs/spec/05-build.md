@@ -197,6 +197,7 @@ Three modes, set per session (default per project; global default = **Auto-edit*
 
 ### v1
 - **G1** Status in the header: branch, ahead/behind, dirty count. Branch switcher.
+- **G0** (2026-12-28) **No Command Line Tools:** on a Mac without them `/usr/bin/git` is a stand-in that brings up macOS's install dialog on every run. Before running git (its own calls, checkpoints, the sandbox's look at the repository, worktree clean-up) the engine checks the files, running nothing (`gitMissing`, extensions/developer-tools.ts), and says to run `xcode-select --install`. A confined command that meets the stand-in gets a note telling the agent to ask the user, not to install them itself.
 - **G2** **Commit:** stage panel + message (an "✨ Generate" button uses the utility model on the diff). Commit/amend.
 - **G3** Push / pull / fetch. Creates upstream on first push. The conversation's … menu has "Push 2 Commits" with the branch beside it, only while there's something to send; on a branch with no upstream, that's the commits no remote has.
 - **G4** **Auth:** if `gh` is installed and authenticated, use `gh auth token`. Otherwise GitHub **OAuth device flow** with Piopio's public OAuth App client ID. The token is stored in Keychain.

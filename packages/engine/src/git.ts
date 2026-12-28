@@ -7,7 +7,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { sandboxArgv, sandboxProfile, sandboxUnavailable } from "@piopio/pi-extensions";
+import { gitMissing, sandboxArgv, sandboxProfile, sandboxUnavailable } from "@piopio/pi-extensions";
 import { EngineError } from "./models.js";
 import type { WorkshopProjects } from "./workshop/projects.js";
 
@@ -80,6 +80,8 @@ export async function git(cwd: string, args: string[], options: { stdin?: string
 		if (r.exit === 0 || (r.exit !== null && r.exit === options.allow)) return r.out.toString();
 		throw new EngineError("INVALID", friendly(args[0] ?? "git", (r.err.toString() || r.out.toString()).trim(), r.exit));
 	}
+	const missing = gitMissing();
+	if (missing) throw new EngineError("INVALID", missing);
 	return new Promise((resolve, reject) => {
 		const { command, args: argv } = gitCommand(cwd, args);
 		const child = spawn(command, argv, {

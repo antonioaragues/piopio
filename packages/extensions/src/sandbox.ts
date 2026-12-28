@@ -39,6 +39,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createBashToolDefinition, createEditToolDefinition, createWriteToolDefinition, getShellConfig, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { startInBackground, type ProcessManager } from "./background.js";
+import { gitMissing } from "./developer-tools.js";
 import { bwrapUnavailable, linuxArgv, linuxProfile, makeRoots } from "./sandbox-linux.js";
 import { credentials, expandToolPath, physical, piopioHome, PROJECT_CONTROL, PROJECT_CONTROL_DIRS, under, underIgnoringCase } from "./paths.js";
 
@@ -239,6 +240,8 @@ const gitDirs = new Map<string, { common?: string; worktree: boolean }>();
 /** The repository's shared git folder, and whether `cwd` is in a worktree, which has a git folder of its own too. */
 function gitFolders(cwd: string): { common?: string; worktree: boolean } {
 	let found = gitDirs.get(cwd);
+	// Without git (no Command Line Tools), asking would bring up macOS's dialog to install them on every command.
+	if (!found && gitMissing()) return { worktree: false };
 	if (!found) {
 		const r = spawnSync("git", ["rev-parse", "--git-common-dir", "--git-dir"], { cwd, encoding: "utf8", timeout: 5_000 });
 		const [common, own] = (r.status === 0 ? r.stdout.trim().split("\n") : []).map((out) => real(isAbsolute(out) ? out : join(cwd, out)));
@@ -697,7 +700,7 @@ export function sandboxUnavailable(): string | undefined {
 	return probed;
 }
 
-export const SANDBOX_GUIDELINE = `Commands run in a sandbox: they can't open apps, files or URLs with \`open\`, script other apps (osascript), or use Docker; they can read almost anything (not Piopio's own data, sign-ins and credentials: gh and git over HTTPS are signed out there) and use the network (in a project that isn't trusted yet, only package registries, GitHub and the sites the user allows: Piopio asks them about others; in a project whose network the user turned off, only this Mac; in both, no Keychain either: no certificate to sign with, no saved password), but write only inside the project folder, temporary folders and package/build caches. If a command must write elsewhere (a global install, a file in the home folder), run it again with ${OUTSIDE_PROJECT}: true; the user is asked first.`;
+export const SANDBOX_GUIDELINE = `Commands run in a sandbox: they can't open apps, files or URLs with \`open\`, script other apps (osascript), or use Docker; they can read almost anything (not Piopio's own data, sign-ins and credentials: gh and git over HTTPS are signed out there) and use the network (in a project that isn't trusted yet, only package registries, GitHub and the sites the user allows: Piopio asks them about others; in a project whose network the user turned off, only this Mac), but write only inside the project folder, temporary folders and package/build caches. If a command must write elsewhere (a global install, a file in the home folder), run it again with ${OUTSIDE_PROJECT}: true; the user is asked first.`;
 
 const NESTED_HINT = `\n\n[A tool tried to start its own macOS sandbox, which can't run inside Piopio's ("sandbox_apply: Operation not permitted"). Piopio already turns it off for swift and xcodebuild. For another tool, look for its flag that disables its own sandbox and run it again; Piopio's sandbox still keeps writes inside the project.]`;
 
@@ -709,11 +712,14 @@ const MAIN_CHECKOUT_HINT = `\n\n[This conversation works in a git worktree, alre
 
 const KEYCHAIN_HINT = `\n\n[In a project that isn't trusted yet, or whose network the user turned off, commands can't use the Keychain: no certificate to sign with, no saved password. Don't look for another way to reach it. If this needs one (signing for a device or for release, a private registry), run it again with ${OUTSIDE_PROJECT}: true and the user will be asked, or tell them to trust the project.]`;
 
+const DEVELOPER_TOOLS_HINT = `\n\n[This Mac doesn't have Apple's Command Line Tools, which git, make, clang and the Swift compiler come with. Don't try to install them yourself: macOS asks the user in a window of its own. Tell the user to run \`xcode-select --install\` in Terminal (or install Xcode), and go on without these tools until they say it's done.]`;
+
 const SIGNED_OUT_HINT = `\n\n[Inside Piopio's sandbox gh and git over HTTPS are signed out: the Keychain, where their GitHub sign-in is, is out of reach. Don't ask the user to sign in. If this needs their account (a push, a pull request, a private repository), run it again with ${OUTSIDE_PROJECT}: true and the user will be asked.]`;
 
 /** What to add to a confined command's failure, so the agent knows what stopped it and what to do. */
 export function sandboxHint(output: string, filtered = false): string | undefined {
 	if (/sandbox_apply/.test(output)) return NESTED_HINT;
+	if (/xcrun: error: invalid active developer path|missing xcrun at|No developer tools were found/i.test(output)) return DEVELOPER_TOOLS_HINT;
 	if (/kLS[A-Za-z]+Err|LSOpen|No application knows how to open|Cannot connect to the Docker daemon|docker\.sock/i.test(output)) return OPEN_HINT;
 	if (/no oauth token found|gh auth login|could not read Username|Authentication failed|terminal prompts disabled|Bad credentials|HTTP 401/i.test(output)) return SIGNED_OUT_HINT;
 	// What signing and credential helpers say when the Keychain doesn't answer (codesign, xcodebuild, docker, Security).

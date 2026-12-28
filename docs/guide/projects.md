@@ -38,6 +38,8 @@ If you’re making a website or an app, Piopio offers a preview once it’s runn
 
 ## Save and publish it
 
+Piopio needs Git for this, and on a Mac Git comes with Apple’s Command Line Tools. If yours doesn’t have them, Piopio tells you: run `xcode-select --install` in Terminal, or install Xcode.
+
 If the project uses Git, the menu next to the branch’s name, in the **Summary** column, has what you need, from **Commit…** to **Create Pull Request…**. Piopio writes the message and the description for you to correct.
 
 A commit stays on your Mac until you push it. When the branch has commits to send, the **…** menu shows **Push** with how many there are.

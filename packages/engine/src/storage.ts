@@ -7,6 +7,7 @@ import { gitCommand } from "./git.js";
 import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { gitMissing } from "@piopio/pi-extensions";
 import type { StorageResult } from "@piopio/protocol";
 
 const run = promisify(execFile);
@@ -72,6 +73,7 @@ export function worktrees(home: string, inUse: ReadonlySet<string>, repoOf: (pro
 export async function removable(w: Worktree): Promise<boolean> {
 	if (w.inUse) return false;
 	if (!existsSync(join(w.path, ".git"))) return readdirSync(w.path).length === 0;
+	if (gitMissing()) return false;
 	try {
 		const status = gitCommand(w.path, ["status", "--porcelain"]);
 		const { stdout } = await run(status.command, status.args, { cwd: w.path, timeout: 15_000 });
@@ -83,7 +85,7 @@ export async function removable(w: Worktree): Promise<boolean> {
 
 /** Removes a worktree: through its repository when git knows it (so the branch's worktree entry goes too), else the folder. */
 export async function removeWorktreeFolder(w: Worktree): Promise<void> {
-	if (w.repo && existsSync(join(w.path, ".git"))) {
+	if (w.repo && existsSync(join(w.path, ".git")) && !gitMissing()) {
 		try {
 			await run("git", ["-C", w.repo, "worktree", "remove", w.path], { timeout: 30_000 });
 			return;
