@@ -74,6 +74,38 @@ test("a requirement whose test passes on the base proves nothing, and a critical
 	expect(job.steps.find((st) => st.station === "check")?.summary).toMatch(/0 of 2 proved .* 2 critical unverified/);
 });
 
+test("a test that fails on the base because nothing is built there proves nothing, until Setup builds it (SF9)", async () => {
+	const brief = "## Done when\n1. **critical** The feature works. Check: `test -f built && test -f feature.txt`";
+	// The project's check builds it, in the job's worktree only; what's built isn't in git.
+	const line = () => {
+		const s = setup({ brief, check: "touch built" });
+		writeFileSync(join(s.repo, ".gitignore"), "built\n");
+		git(s.repo, "add", "-A");
+		git(s.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "ignore");
+		return s;
+	};
+	const s = line();
+	const job = await s.answer(await s.start(), "approve");
+	const e = job.evidence.find((x) => x.requirement === "1")!;
+	expect(e).toMatchObject({ result: "unverified", exit: 0, why: expect.stringContaining("fails with the change too") });
+	expect(e.failedOnBase).toBeUndefined();
+	expect(readFileSync(join(s.factories.store.jobDir(job), e.output), "utf8")).toContain("in a clean copy with the change, attempt 2, exit 1");
+	expect(job.steps.find((x) => x.station === "check")?.summary).toMatch(/0 of 1 proved .* 1 critical unverified/);
+	expect(decisionOf(s.factories, job, job.gate!).content.body).toMatch(/^! 1 · .*The feature works.* \(in a clean copy its test fails with the change too/m);
+	// Both copies are gone: only the project and the job's worktree are left.
+	expect(git(s.repo, "worktree", "list").trim().split("\n")).toHaveLength(2);
+
+	const built = line();
+	const make = built.host.baseWorktree;
+	built.host.baseWorktree = async (...args) => {
+		const copy = await make(...args);
+		writeFileSync(join(copy.path, "built"), "");
+		return copy;
+	};
+	const proved = await built.answer(await built.start(), "approve");
+	expect(proved.evidence.find((x) => x.requirement === "1")).toMatchObject({ result: "passed", failedOnBase: true });
+});
+
 test("Check sends the job back with what failed; after two returns it waits for you (SF10)", async () => {
 	let n = 0;
 	const wrong = (cwd: string) => writeFileSync(join(cwd, `wrong-${n++}.txt`), "\n");

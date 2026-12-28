@@ -222,7 +222,7 @@ export const FactoryEvidence = named("FactoryEvidence", Type.Object({
 	result: literals("passed", "failed", "unverified", "not_covered"),
 	/** The project's check: failed tests listed as not covered here, which don't fail the job. */
 	excused: Type.Optional(Type.Array(Type.String())),
-	/** The reproduction: why it isn't proved. */
+	/** Why it isn't proved, where there's more to say than its result. */
 	why: Type.Optional(Type.String()),
 	output: Type.String(),
 	attempts: Type.Integer(),

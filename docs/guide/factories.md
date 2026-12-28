@@ -47,6 +47,8 @@ A job waits for you twice:
 
 Both are also on **Home**, under **Waiting on you**. Press the row to open it. For a pull request, what to look at comes first: anything that failed or isn’t proved, the existing tests the job changed, and whether the project moved on since. What’s proved is folded into one line; press it to see each requirement and the command that checked it.
 
+A new test counts as proof when it fails without the change and passes with it, each time in a clean copy of the project. If yours has to be built before its tests run, put that command in **Setup**, in the project’s settings. Without it, those tests can’t run in a clean copy and the job says they prove nothing.
+
 If the pull request’s checks fail on GitHub, the factory runs them again once. If they fail again, the job goes back to be fixed.
 
 An issue written by someone outside the repository waits too, before any model reads it, until you accept it.

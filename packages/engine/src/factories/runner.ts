@@ -32,7 +32,7 @@
  */
 import { stripVTControlCharacters } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { listed, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
@@ -148,6 +148,9 @@ function overLimit(job: Job, limits: ReturnType<typeof effectiveLimits>): string
 const REPRODUCE_ROUNDS = 3;
 /** A runner's words for having found no test to run: it exits with an error, but no test failed. */
 const NO_TESTS = /no tests? (?:files? )?(?:found|ran|were run|matched|collected|to run)|no test files|collected 0 items/i;
+
+/** Why a test that failed on the base isn't proof: the copy it ran in was what's missing, not the change. */
+const NEEDS_MORE = "in a clean copy its test fails with the change too, so failing without it proves nothing; if the project has to be built first, add that to Setup in the project's settings";
 
 /** Gate answers that write to GitHub or to the line: a trial's gates don't offer them (SF21). */
 const NOT_IN_A_TRIAL = new Set(["post", "split", "requeue", "merge", "update_merge", "close_pr"]);
@@ -1412,6 +1415,10 @@ export class FactoryRunner {
 		// A new test must fail on the base before it counts (SF9): run those on a worktree at the base commit.
 		const needBase = brief.requirements.filter((r) => r.command && !r.keepsWorking);
 		let base: { path: string; remove(): Promise<void> } | undefined;
+		// The job's own commit in a worktree made as the base's, only once something failed there: the job's worktree may
+		// hold what earlier runs built, and the base's doesn't.
+		let clean: ReturnType<RunnerHost["baseWorktree"]> | undefined;
+		const cleanCopy = async () => (await (clean ??= this.host.baseWorktree(project.path, head, signal, job.trial))).path;
 		try {
 			if (needBase.length) {
 				base = await this.host.baseWorktree(project.path, from.commit, signal, job.trial);
@@ -1420,8 +1427,9 @@ export class FactoryRunner {
 				const tests = (await this.host.git(worktree, ["diff", "--name-only", "--diff-filter=AMR", `${from.commit}...HEAD`])).split("\n").filter((f) => f && TEST_FILE.test(f));
 				if (tests.length) await this.host.git(base.path, ["checkout", "-q", head, "--", ...tests]);
 			}
-			for (const r of brief.requirements) evidence.push(await this.requirementEvidence(job, r, head, project.path, base?.path, signal, notCovered));
+			for (const r of brief.requirements) evidence.push(await this.requirementEvidence(job, r, head, project.path, base && { path: base.path, cleanCopy }, signal, notCovered));
 		} finally {
+			await clean?.then((c) => c.remove()).catch(() => undefined);
 			await base?.remove().catch(() => undefined);
 		}
 		const changed = await this.host.git(worktree, ["diff", "--name-status", `${from.commit}...HEAD`]);
@@ -1432,7 +1440,16 @@ export class FactoryRunner {
 			.map(([, path]) => path!);
 		// The reproduction stands beside Check's evidence, on its own commit; a brief that names another test drops it.
 		const shown = job.evidence.find((e) => e.requirement === "reproduction");
-		if (shown && shown.command === (reproductionOf(brief)?.command ?? "")) evidence.push(shown);
+		const bug = reproductionOf(brief);
+		if (shown && shown.command === (bug?.command ?? "")) {
+			// Its test can't run in a clean copy even with the fix: that it failed before the fix showed nothing either.
+			// Once it can (a Setup that builds the project, and Check again), it stands.
+			const now = bug && evidence.find((e) => e.requirement === String(bug.n));
+			const { why, ...rest } = shown;
+			if (now?.why === NEEDS_MORE && shown.result === "passed") evidence.push({ ...rest, result: "unverified", why: NEEDS_MORE });
+			else if (now?.result === "passed" && why === NEEDS_MORE) evidence.push({ ...rest, result: "passed" });
+			else evidence.push(shown);
+		}
 		const proved = job.reproduction;
 		if (proved?.files.length) {
 			const since = (await this.host.git(worktree, ["diff", "--name-only", proved.commit, "HEAD", "--", ...proved.files])).split("\n").filter(Boolean);
@@ -1463,17 +1480,28 @@ export class FactoryRunner {
 		return stuck ? this.returnsUsed(job, station, `${station.name} failed again, and ${this.fixer(job).name} changed nothing`, what) : this.sendBack(job, station, what);
 	}
 
-	private async requirementEvidence(job: Job, r: Requirement, head: string, repo: string, basePath: string | undefined, signal: AbortSignal, notCovered: Set<string>): Promise<Evidence> {
+	private async requirementEvidence(job: Job, r: Requirement, head: string, repo: string, base: { path: string; cleanCopy(): Promise<string> } | undefined, signal: AbortSignal, notCovered: Set<string>): Promise<Evidence> {
 		const blank = { requirement: String(r.n), how: r.how, command: r.command ?? "", commit: head, exit: -1, output: "", attempts: 0 };
 		if (!r.command) return { ...blank, result: "unverified" };
 		if ([...notCovered].some((t) => r.command!.includes(t))) return { ...blank, result: "not_covered" };
 		const e = await this.runRecorded(job, String(r.n), r.how, r.command, this.factories.job(job.id).worktree!, repo, head, signal, `requirement-${r.n}`);
-		if (r.keepsWorking || !basePath || e.result !== "passed") return e;
-		const onBase = await this.host.run(r.command, basePath, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) });
+		if (r.keepsWorking || !base || e.result !== "passed") return e;
+		const run = (cwd: string) => this.host.run(r.command!, cwd, repo, { timeoutMs: CHECK_TIMEOUT_MS, signal, ...trialOf(job) });
+		const onBase = await run(base.path);
 		const failedOnBase = onBase.exit !== 0;
 		writeFileSync(join(this.dir(job), `evidence/requirement-${r.n}-base.txt`), `$ ${r.command}   # on the base, exit ${onBase.exit ?? "none"}\n${onBase.output}`);
 		// A test that passes without the change proves nothing (SF9).
-		return { ...e, failedOnBase, result: failedOnBase ? "passed" : "unverified" };
+		if (!failedOnBase) return { ...e, failedOnBase, result: "unverified" };
+		// Nor does one that fails there because of the copy and not the code (a project that has to be built first, with
+		// no Setup that builds it): in a copy made the same way with the change in it, it has to pass.
+		const cwd = await base.cleanCopy();
+		const runs = [await run(cwd)];
+		if (runs[0]!.exit !== 0 && !runs[0]!.timedOut) runs.push(await run(cwd));
+		if (signal.aborted) throw new Error("Stopped.");
+		if (runs.at(-1)!.exit === 0) return { ...e, failedOnBase };
+		// Beside the run that passed, so See Output shows why it isn't proof.
+		appendFileSync(join(this.dir(job), e.output), `\n\n${runs.map((a, i) => `$ ${r.command}   # in a clean copy with the change, attempt ${i + 1}, exit ${a.exit ?? "none"}${a.timedOut ? ", timed out" : ""}\n${a.output}`).join("\n\n")}`);
+		return { ...e, result: "unverified", why: NEEDS_MORE };
 	}
 
 	/** One of the shared automatic returns to Implement (SF10), or a wait for you once they're used. */

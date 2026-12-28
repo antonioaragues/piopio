@@ -320,6 +320,7 @@ enum FactoryWords {
         case .unverified:
             if e.command.isEmpty { return "\(critical)no command checks it · look yourself" }
             if e.failedOnBase == false { return "\(critical)its test passes on the base too, so it proves nothing" }
+            if let why = e.why { return "\(critical)\(why)" }
             return "\(critical)unverified"
         case .notCovered: return "\(critical)can't run here · run it yourself"
         }

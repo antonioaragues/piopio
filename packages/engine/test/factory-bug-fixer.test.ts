@@ -149,6 +149,30 @@ test("a new test that passes on the base's code proves nothing, though its file 
 	expect(job.evidence[0]).toMatchObject({ result: "unverified", failedOnBase: false });
 });
 
+test("a reproduction that failed because nothing was built isn't one: Check says so once it's fixed", async () => {
+	const s = bugFixer({ check: "touch built", implement: [(c) => writeTest(c, 'test -f built && test "$(sh total.sh)" = 0\n'), fix] });
+	writeFileSync(join(s.repo, ".gitignore"), "built\n");
+	git(s.repo, "add", "-A");
+	git(s.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "ignore");
+	let job = await s.answer(await s.issue(), "approve");
+	expect(job.gate?.kind).toBe("ship");
+	for (const requirement of ["1", "reproduction"]) expect(job.evidence.find((e) => e.requirement === requirement)).toMatchObject({ result: "unverified", why: expect.stringContaining("in a clean copy") });
+
+	// With a Setup that builds it, the next Check proves both.
+	const make = s.host.baseWorktree;
+	s.host.baseWorktree = async (...args) => {
+		const copy = await make(...args);
+		writeFileSync(join(copy.path, "built"), "");
+		return copy;
+	};
+	job = await s.answer(job, "send_back", { text: "Setup builds it now." });
+	for (const requirement of ["1", "reproduction"]) {
+		const e = job.evidence.find((x) => x.requirement === requirement)!;
+		expect(e).toMatchObject({ result: "passed", failedOnBase: true });
+		expect(e.why).toBeUndefined();
+	}
+});
+
 test("a brief with no command for the bug says so before you approve it, and Reproduce spends nothing", async () => {
 	const s = bugFixer({ brief: "## Done when\n1. **critical** The empty cart looks right. Check: look at the cart", implement: [fix] });
 	let job = await s.issue();

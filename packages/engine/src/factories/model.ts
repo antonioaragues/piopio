@@ -303,7 +303,7 @@ export type Evidence = {
 	result: "passed" | "failed" | "unverified" | "not_covered";
 	/** The project's check: tests that failed and are listed as not covered here (SF30), so they don't fail the job. */
 	excused?: string[];
-	/** The reproduction: why it isn't proved ("the test passes without the fix"). */
+	/** Why it isn't proved: the reproduction's ("it passes without a fix"), or a test that fails in any clean copy. */
 	why?: string;
 	/** The output's file in the job's folder. */
 	output: string;
