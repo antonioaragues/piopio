@@ -162,6 +162,39 @@ export const FactoryPack = named("FactoryPack", Type.Object({
 }));
 export type FactoryPack = Static<typeof FactoryPack>;
 
+/** Its base branch fails on GitHub: the commit, and the checks that failed (SF16). */
+export const FactoryMainFailing = named("FactoryMainFailing", Type.Object({
+	what: Type.Literal("main"),
+	branch: Type.String(),
+	commit: Type.String(),
+	checks: Type.Array(Type.Object({ name: Type.String(), url: Type.Optional(Type.String()) })),
+	url: Type.Optional(Type.String()),
+}));
+
+/** Why the line is on hold (SF16). It goes on by itself once that's over; `until`, epoch ms, when it's known. */
+export const FactoryHold = named("FactoryHold", Type.Object({
+	what: literals("main", "budget", "plan"),
+	/** `main`. */
+	branch: Type.Optional(Type.String()),
+	commit: Type.Optional(Type.String()),
+	checks: Type.Optional(Type.Array(Type.Object({ name: Type.String(), url: Type.Optional(Type.String()) }))),
+	url: Type.Optional(Type.String()),
+	/** `budget`: the day's. */
+	usd: Type.Optional(Type.Number()),
+	/** `plan`: “Claude”; `credits`: an account paid per use, not a plan. */
+	who: Type.Optional(Type.String()),
+	credits: Type.Optional(Type.Boolean()),
+	until: Type.Optional(Type.Number()),
+}));
+
+/** Three jobs in a row that failed at one step with the same error (SF16): what stopped the line. */
+export const FactoryFailures = named("FactoryFailures", Type.Object({
+	station: Type.String(),
+	name: Type.String(),
+	error: Type.String(),
+	jobs: Type.Array(Type.Object({ id: Type.String(), title: Type.String(), issue: Type.Optional(Type.Integer()) })),
+}));
+
 export const Factory = named("Factory", Type.Object({
 	id: Type.String(),
 	project: Type.String(),
@@ -171,6 +204,11 @@ export const Factory = named("Factory", Type.Object({
 	state: literals("draft", "active", "stopped"),
 	stoppedWhy: Type.Optional(Type.String()),
 	stoppedAt: Type.Optional(Type.String()),
+	/** It stopped by itself; none when you stopped it. */
+	failures: Type.Optional(FactoryFailures),
+	hold: Type.Optional(FactoryHold),
+	/** Its base branch fails and you said Start Anyway. */
+	startedAnyway: Type.Optional(Type.Boolean()),
 	preset: literals("supervised", "hands_off", "lights_out"),
 	/** Where it runs (SF42): this Mac, or your server. One side at a time. */
 	place: FactoryPlace,
@@ -307,6 +345,10 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	/** What the job changed against its base, per file (binary files count 0). */
 	diff: Type.Optional(Type.Array(Type.Object({ path: Type.String(), added: Type.Integer(), removed: Type.Integer() }))),
 	look: Type.Optional(FactoryLook),
+	/** Unfinished jobs of the project that change files this one changes too (SF23), the ones that share most first. */
+	sameFiles: Type.Optional(Type.Array(Type.Object({ job: Type.String(), factory: Type.String(), title: Type.String(), issue: Type.Optional(Type.Integer()), files: Type.Array(Type.String()), station: Type.String(), status: FactoryJobStatus }))),
+	/** At Ship, while its base branch fails on GitHub: it can't be merged (SF16). */
+	mainFailing: Type.Optional(FactoryMainFailing),
 	returns: Type.Integer(),
 	pr: Type.Optional(Type.Object({ number: Type.Integer(), url: Type.String(), head: Type.String(), draft: Type.Boolean() })),
 	/** GitHub's checks on the head (SF12): read while it waits for CI, and on the Ship card. */
@@ -517,6 +559,8 @@ export const factoryMethods = {
 	"factories.stop": { params: Type.Object({ id: Type.String(), why: Type.Optional(Type.String()) }), result: Type.Object({ factory: Factory }) },
 	/** Resume, after checking the project's trust again. */
 	"factories.resume": { params: id, result: Type.Object({ factory: Factory }) },
+	/** Starts jobs, and lets them merge, though the base branch fails on GitHub, until it passes again (SF16). */
+	"factories.startAnyway": { params: id, result: Type.Object({ factory: Factory }) },
 	/** An item for the queue (SF4 b): typed or pasted, sent from a conversation, or a phase of a spec. */
 	"factories.items.add": {
 		params: Type.Object({

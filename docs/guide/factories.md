@@ -114,6 +114,20 @@ Some things stay, so nothing changes before you approve the brief and nothing sh
 
 Piopio’s own lines never change: saving makes a copy of yours. If other factories use that copy, you choose which ones get the new line. Jobs under way finish with the line they started on.
 
+## When it stops or waits by itself
+
+**It stops** when three jobs in a row fail at the same step with the same error, since the next one would fail too. **Home** tells you once, and the factory’s page has the error and the jobs. Work under way finishes and nothing new starts. Solve it and press **Resume**.
+
+**It goes on hold**, and goes on by itself, in three cases. The factory’s page says which:
+
+- **Your main branch is failing on GitHub.** No job starts and none can be merged until it passes. Jobs under way go on. To start one that fixes it, press **Start Anyway**: jobs start and can be merged until the branch passes again.
+- **Today’s budget is spent.** Jobs wait where they are until midnight. To go on now, press **Change Limit…** and raise it.
+- **Your plan reached its limit**, or an account ran out of credits. Jobs wait where they are. The page says when the plan resets, if its provider does. To go on now, press **Use Another Model…** and pick one for that step.
+
+## When two jobs change the same files
+
+Both jobs say so, for example **Also changed by #415 Dark receipts**, with the files and a link to the other job. Nothing stops. Whichever you merge second has to be updated with the first one’s changes and checked again, which **Update and Merge…** does.
+
 ## Stop it
 
 **Stop the Line** stops new jobs, the work under way and anything on its way to GitHub. What was done is kept, and **Resume** goes on from there.

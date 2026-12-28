@@ -13,6 +13,8 @@ struct FactorySetupView: View {
     let missing: [FactoryMissing]
     @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
+    /// The part to open on (“limits”, “line”), taken once.
+    @Binding var row: String?
     /// The draft was turned on: the selected issues that couldn't start.
     let activated: ([FactoriesActivateResult.Left]) -> Void
     @State private var activating = false
@@ -75,6 +77,13 @@ struct FactorySetupView: View {
         Dictionary(uniqueKeysWithValues: f.playbook.stations.compactMap { s in s.runtime.map { (s.id, $0) } })
     }
 
+    /// Scrolls to a part and lights it for a moment.
+    private func show(_ row: String, _ proxy: ScrollViewProxy) {
+        withAnimation { proxy.scrollTo(row, anchor: .center) }
+        lit = row
+        Task { try? await Task.sleep(for: .seconds(1.2)); if lit == row { lit = nil } }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 18) {
@@ -94,11 +103,7 @@ struct FactorySetupView: View {
                             .keyboardShortcut("s", modifiers: .command)
                     }
                 }
-                sentence { row in
-                    withAnimation { proxy.scrollTo(row, anchor: .center) }
-                    lit = row
-                    Task { try? await Task.sleep(for: .seconds(1.2)); if lit == row { lit = nil } }
-                }
+                sentence { show($0, proxy) }
                 if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
                 // A draft's last trial; once it's on, only one that's still going (SF21).
                 if let t = factory.trial, factory.state == .draft || FactoryWords.ongoing(t) { FactoryTrialRow(trial: t) { item = .factoryJob(t.job) } }
@@ -115,6 +120,12 @@ struct FactorySetupView: View {
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            }
+            .onChange(of: row, initial: true) { _, wanted in
+                guard let wanted else { return }
+                row = nil
+                // Once the page has its width: before that nothing has a place to scroll to.
+                Task { try? await Task.sleep(for: .milliseconds(150)); show(wanted, proxy) }
             }
             // Captures: PIOPIO_DEMO_FACTORY_TAB=setup and PIOPIO_DEMO_FACTORY_ROW=look scrolls to what's worth a closer look.
             .task {

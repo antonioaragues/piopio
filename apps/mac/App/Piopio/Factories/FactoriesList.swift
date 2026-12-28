@@ -275,7 +275,7 @@ struct FactoryCard: View {
                     Text(FactoryWords.short(f)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg).layoutPriority(1)
                     Text(f.projectName).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                     Spacer(minLength: 8)
-                    Text(FactoryWords.mark(f)).font(.system(size: 13)).foregroundStyle(f.state == .stopped ? Color.dsWarn : Color.dsFg2).fixedSize()
+                    Text(FactoryWords.mark(f)).font(.system(size: 13)).foregroundStyle(f.state == .stopped || f.hold != nil ? Color.dsWarn : Color.dsFg2).fixedSize()
                 }
                 .lineLimit(1)
                 FactoryLine(factory: f)

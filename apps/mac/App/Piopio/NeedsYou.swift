@@ -231,7 +231,7 @@ struct WaitingItem: View {
         switch entry.kind {
         case .buildPrompt: entry.session.flatMap { engine.project(of: $0)?.name } ?? "Build"
         // A factory's gate names its factory; a conversation's or an agent's names what it's about (the command, the options).
-        case .decision: entry.decision.map { d in (d.source.kind == .factory ? [d.source.title, d.line] : [d.source.kind == .agent ? "Agent" : "Conversation", d.line]).filter { !$0.isEmpty }.joined(separator: " · ") } ?? "Waits for you"
+        case .decision: entry.decision.map { d in (d.isStoppedLine ? [d.line] : d.source.kind == .factory ? [d.source.title, d.line] : [d.source.kind == .agent ? "Agent" : "Conversation", d.line]).filter { !$0.isEmpty }.joined(separator: " · ") } ?? "Waits for you"
         case .watchdog: entry.watchdog.map { NeedsYouText.noted($0.text) } ?? "Watchdog"
         case .problem: station.map { FactoryRow.job(title: entry.session?.title ?? "", station: $0.name) } ?? (entry.inbox != nil ? "Agent" : "Reported a problem")
         case .budget where entry.held != nil: "Automation · \(NeedsYouText.what(entry))"
@@ -291,6 +291,7 @@ struct WaitingItem: View {
                     if !isOpen { Button("Review") { withAnimation(.snappy(duration: 0.18)) { expanded = entry.id } }.buttonStyle(PillStyle(kind: .primary, compact: true)) }
                 } else if let d = entry.decision {
                     let quick = d.quickAnswers.sorted { ($0.role == .allow ? 1 : 0) < ($1.role == .allow ? 1 : 0) }
+                    if d.isStoppedLine, let opens = d.opens(engine) { Button("Open") { item = opens }.buttonStyle(PillStyle(kind: .outline, compact: true)) }
                     ForEach(quick.prefix(2)) { a in
                         Button(a.label) { answerDecision(d, a) }.buttonStyle(PillStyle(kind: a.role == .allow ? .primary : .outline, compact: true))
                     }

@@ -117,11 +117,14 @@ extension Decision {
     /// Where the decision opens in full: a factory job's page, the conversation, or the agent.
     @MainActor func opens(_ engine: EngineController?) -> SidebarItem? {
         switch source.kind {
-        case .factory: .factoryJob(source.ref)
+        case .factory: isStoppedLine ? .factory(source.ref) : .factoryJob(source.ref)
         case .conversation: engine?.item(for: source.ref) ?? .session(source.ref)
         case .agent: .agent(source.ref)
         }
     }
+
+    /// A factory's line that stopped by itself (56 SF16): it's about the factory, not one of its jobs.
+    var isStoppedLine: Bool { source.kind == .factory && source.ref.hasPrefix("f-") }
 
     /// Home's row: "Fix the login asks: Run a command", "Family helper: “Which supermarket?”", a factory's gate as is.
     var row: String {
@@ -157,6 +160,8 @@ struct DecisionCard: View {
     @State private var writing: DecisionAnswer?
     @State private var note = ""
     @State private var busy = false
+    /// A pull request that can't be merged now: main is failing on GitHub (56 SF16).
+    @State private var cantMerge = false
     @State private var error: String?
     /// What you changed and isn't saved yet, by field.
     @State private var edits: [String: DecisionFieldValue] = [:]
@@ -169,7 +174,7 @@ struct DecisionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // A finished job is read by what wants your eyes; its text is what the phone and notifications have.
-            if !inPanel, decision.source.kind == .factory, decision.content.type == .evidence { ShipGlanceView(engine: engine, decision: decision) { well } } else { well }
+            if !inPanel, decision.source.kind == .factory, decision.content.type == .evidence { ShipGlanceView(engine: engine, decision: decision, item: $item, cantMerge: $cantMerge) { well } } else { well }
             if let locked = decision.content.locked { Text(locked).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
             if let writing {
                 TextField("", text: $note, prompt: Text(writing.id == "edit" || writing.id == "edit_brief" ? "As you want it…" : "What should change…").foregroundStyle(Color.dsFg3), axis: .vertical)
@@ -213,7 +218,7 @@ struct DecisionCard: View {
             if inPanel { FlowLayout(spacing: 6) { answers }.disabled(busy) }
         }
         // A factory's gate open on Home counts as your time on its job (56 §4).
-        .factoryAttention(decision.source.kind == .factory ? decision.source.ref : nil, while: true)
+        .factoryAttention(decision.source.kind == .factory && !decision.isStoppedLine ? decision.source.ref : nil, while: true)
     }
 
     /// Its content as it came: the fields of a call, or its text.
@@ -250,6 +255,7 @@ struct DecisionCard: View {
                     if a.note == .required { writing = a } else { answer(a) }
                 }
                 .buttonStyle(PillStyle(kind: a.role == .allow && a.id != "always" ? .primary : .outline, compact: true))
+                .disabled(cantMerge && (a.id == "merge" || a.id == "update_merge"))
                 .help(a.label)
             }
         }

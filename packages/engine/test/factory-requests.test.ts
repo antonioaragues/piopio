@@ -39,7 +39,7 @@ test("a request that could cost more than the job, the day or the month has left
 	expect("id" in r.reserve("j1", priced, 100_000, 16_000)).toBe(true);
 	expect("refuse" in r.reserve("j1", priced, 100_000, 16_000)).toBe(true);
 	// The runner reads why, once.
-	expect(r.refusal("j1")).toMatch(/could cost up to/);
+	expect(r.refusal("j1")?.why).toMatch(/could cost up to/);
 	expect(r.refusal("j1")).toBeUndefined();
 });
 

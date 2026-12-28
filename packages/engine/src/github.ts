@@ -406,14 +406,11 @@ export class GitHub {
 
 	// ── G7 ──
 
-	async pullRequest(repo: string, number: number): Promise<PrStatus> {
-		const pr = toPr(repo, await this.request<RawPr>(`/repos/${repo}/pulls/${number}`));
-		const [runs, statuses, reviewComments, reviews, issueComments] = await Promise.all([
-			this.request<{ check_runs: { name: string; status: Check["status"]; conclusion: string | null; html_url?: string; details_url?: string; id: number }[] }>(`/repos/${repo}/commits/${pr.headSha}/check-runs?per_page=100`).catch(() => ({ check_runs: [] })),
-			this.request<{ statuses: { context: string; state: string; target_url?: string }[] }>(`/repos/${repo}/commits/${pr.headSha}/status`).catch(() => ({ statuses: [] })),
-			this.request<RawComment[]>(`/repos/${repo}/pulls/${number}/comments?per_page=100`).catch(() => []),
-			this.request<{ id: number; user: RawUser; body: string; state: string; submitted_at?: string; html_url?: string; author_association?: string }[]>(`/repos/${repo}/pulls/${number}/reviews?per_page=100`).catch(() => []),
-			this.request<RawComment[]>(`/repos/${repo}/issues/${number}/comments?per_page=100`).catch(() => []),
+	/** What the checks and statuses on a commit say. One that can't be read counts as having none. */
+	private async checksOn(repo: string, sha: string): Promise<Pick<PrStatus, "checks" | "summary">> {
+		const [runs, statuses] = await Promise.all([
+			this.request<{ check_runs: { name: string; status: Check["status"]; conclusion: string | null; html_url?: string; details_url?: string; id: number }[] }>(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`).catch(() => ({ check_runs: [] })),
+			this.request<{ statuses: { context: string; state: string; target_url?: string }[] }>(`/repos/${repo}/commits/${sha}/status`).catch(() => ({ statuses: [] })),
 		]);
 		const checks: Check[] = [
 			...runs.check_runs.map((c) => {
@@ -424,6 +421,23 @@ export class GitHub {
 		];
 		const failing = checks.some((c) => c.status === "completed" && c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
 		const summary = !checks.length ? "none" : failing ? "failing" : checks.some((c) => c.status !== "completed") ? "pending" : "passing";
+		return { checks, summary };
+	}
+
+	/** The head of a branch as GitHub has it, and what its checks say. */
+	async branchStatus(repo: string, branch: string): Promise<Pick<PrStatus, "checks" | "summary"> & { commit: string; url: string }> {
+		const head = await this.request<{ sha: string; html_url: string }>(`/repos/${repo}/commits/${encodeURIComponent(branch)}`);
+		return { commit: head.sha, url: head.html_url, ...(await this.checksOn(repo, head.sha)) };
+	}
+
+	async pullRequest(repo: string, number: number): Promise<PrStatus> {
+		const pr = toPr(repo, await this.request<RawPr>(`/repos/${repo}/pulls/${number}`));
+		const [{ checks, summary }, reviewComments, reviews, issueComments] = await Promise.all([
+			this.checksOn(repo, pr.headSha),
+			this.request<RawComment[]>(`/repos/${repo}/pulls/${number}/comments?per_page=100`).catch(() => []),
+			this.request<{ id: number; user: RawUser; body: string; state: string; submitted_at?: string; html_url?: string; author_association?: string }[]>(`/repos/${repo}/pulls/${number}/reviews?per_page=100`).catch(() => []),
+			this.request<RawComment[]>(`/repos/${repo}/issues/${number}/comments?per_page=100`).catch(() => []),
+		]);
 		const comments: PrComment[] = [
 			...reviewComments.map((c) => ({ id: `rc${c.id}`, author: c.user.login, bot: c.user.type === "Bot", trusted: TRUSTED.has(c.author_association ?? ""), body: c.body, at: c.created_at, ...(c.html_url ? { url: c.html_url } : {}), ...(c.path ? { path: c.path } : {}), ...(c.line ?? c.original_line ? { line: (c.line ?? c.original_line)! } : {}), kind: "review" as const })),
 			...reviews.filter((r) => r.body?.trim() || r.state === "CHANGES_REQUESTED").map((r) => ({ id: `rv${r.id}`, author: r.user.login, bot: r.user.type === "Bot", trusted: TRUSTED.has(r.author_association ?? ""), body: r.body?.trim() || (r.state === "CHANGES_REQUESTED" ? "Requested changes." : ""), at: r.submitted_at ?? "", ...(r.html_url ? { url: r.html_url } : {}), kind: "verdict" as const })),

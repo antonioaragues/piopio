@@ -43,7 +43,7 @@ struct FactoryLineView: View {
             FactoryTitleRow(factory: factory, tab: $tab) {
                 Text(factory.state == .draft ? "" : FactoryWords.today(factory)).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
-            if factory.state == .stopped { stopped }
+            if factory.state == .stopped, factory.failures == nil { stopped }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             if factory.state == .draft { draft } else {
                 if !waiting.isEmpty { needsYou }
@@ -286,7 +286,7 @@ struct FactoryLineView: View {
                     }
             }
             if count == 0 {
-                Text("Empty. Add a change below: the line takes it at once, writes a brief and asks you before anything changes.")
+                Text(factory.state == .stopped || factory.hold != nil ? "Empty. Add a change below: it waits here until the line goes on." : "Empty. Add a change below: the line takes it at once, writes a brief and asks you before anything changes.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg3).fixedSize(horizontal: false, vertical: true)
             }
             FactoryQueueField(engine: engine, factory: factory, error: $error)

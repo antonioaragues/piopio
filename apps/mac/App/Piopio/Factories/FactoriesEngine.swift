@@ -135,6 +135,12 @@ extension EngineController {
         await loadFactories()
     }
 
+    /// Jobs start, and can be merged, though the base branch fails on GitHub (SF16).
+    func startFactoryAnyway(_ id: String) async throws {
+        _ = try await connected().call("factories.startAnyway", FactoriesStartAnywayParams(id: id), as: FactoriesStartAnywayResult.self)
+        await loadFactories()
+    }
+
     /// An item for the queue (SF4 b); `spec`: a phase of a spec, whose Done when become the brief's first requirements.
     func addFactoryItem(factory: String, title: String, body: String? = nil, spec: FactoriesItemsAddParams.Spec? = nil) async throws {
         _ = try await connected().call("factories.items.add", FactoriesItemsAddParams(factory: factory, title: title, body: body, spec: spec), as: FactoriesItemsAddResult.self)

@@ -100,6 +100,21 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 	};
 	/** The conversations that worked in the job's worktree, in order: the first one made it (Reproduce, in Bug fixer). */
 	const implementsOf = (job: Job) => [...new Set(job.steps.filter((s) => s.conversation && job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement").map((s) => s.conversation!))];
+	/** A turn that ended because its plan or credits ran out says so: its line waits for them (SF16). */
+	const checked = async (ref: ContainerRef, runtime: Runtime, turn: Turn): Promise<Turn> => {
+		if (!(await engine.sessions.stationRanOut(ref, runtime))) return turn;
+		await engine.factoryModels.refresh();
+		const out = engine.factoryModels.of(engine.sessions.list().find((s) => s.ref.id === ref.id)?.model);
+		return out ? { ...turn, out } : turn;
+	};
+	/** A conversation whose model ran out goes on with the one its station has now, if you picked another. */
+	const onModelThatWorks = async (conversation: string) => {
+		const s = engine.sessions.list().find((x) => x.ref.id === conversation);
+		if (!s?.factory || !engine.factoryModels.of(s.model)) return;
+		const bind = engine.factories.job(s.factory.job).config.factory.bind.find((b) => b.station === s.factory!.station);
+		const model = bind?.runtime ? modelOf(bind.runtime) : engine.hub.defaultModel;
+		if (!engine.factoryModels.of(model) && !isCodingAgent(model.provider)) await engine.sessions.configure(s.ref, { model });
+	};
 	return {
 		async startStation(o) {
 			const project = engine.projects.get(o.job.config.factory.project);
@@ -121,10 +136,13 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			});
 			const runtime = await engine.sessions.runtime(ref);
 			const turn = await turnOf(runtime, ref.id, o.job.trial ? `${o.text}\n\n${TRIAL_NOTE}` : o.text, o.signal, o.attachment);
-			return { ...turn, cwd: engine.sessions.cwdOf(ref) ?? o.cwd };
+			return { ...(await checked(ref, runtime, turn)), cwd: engine.sessions.cwdOf(ref) ?? o.cwd };
 		},
 		async continueStation(conversation, text, signal) {
-			return turnOf(await engine.sessions.runtime(build(conversation)), conversation, text, signal);
+			const ref = build(conversation);
+			await onModelThatWorks(conversation);
+			const runtime = await engine.sessions.runtime(ref);
+			return checked(ref, runtime, await turnOf(runtime, conversation, text, signal));
 		},
 		stopStation: (conversation) => engine.sessions.stopSession(conversation),
 		project(id) {
@@ -194,6 +212,11 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 				// Only the repository's own people reach the Ship card (SF12); bots and outsiders don't.
 				comments: pr.comments.filter((c) => c.trusted && !c.bot && c.body.trim()).map((c) => ({ author: c.author, body: c.body, at: c.at, ...(c.url ? { url: c.url } : {}), ...(c.path ? { path: c.path } : {}) })),
 			};
+		},
+		async mainChecks(cwd, branch) {
+			const repo = await engine.github.repoOf(cwd);
+			const { commit, url, summary, checks } = await engine.github.branchStatus(`${repo.owner}/${repo.name}`, branch);
+			return { commit, url, summary, checks: checks.map((c) => ({ name: c.name, ...(c.conclusion ? { conclusion: c.conclusion } : {}), ...(c.url ? { url: c.url } : {}) })) };
 		},
 		async failingLogs(cwd, number) {
 			const repo = await engine.github.repoOf(cwd);

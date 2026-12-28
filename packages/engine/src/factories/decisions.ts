@@ -13,7 +13,8 @@ import type { Decision, DecisionAnswer } from "@piopio/protocol";
 import type { DecisionSource } from "../decisions.js";
 import { parseBrief } from "./brief.js";
 import { lookLine } from "./look.js";
-import { fixerOf, isRequirement, type Gate, type Job } from "./model.js";
+import { fixerOf, isRequirement, type Factory, type Gate, type Job } from "./model.js";
+import { sameFilesLine } from "./same-files.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
 
@@ -102,12 +103,12 @@ function content(factories: Factories, job: Job, gate: Gate): Decision["content"
 }
 
 /** The short line a notification may show. */
-function line(job: Job, gate: Gate): string {
+function line(factories: Factories, job: Job, gate: Gate): string {
 	if (gate.kind === "ship") {
 		const reqs = job.evidence.filter(isRequirement);
 		const ci = job.ci?.summary === "passing" ? "CI passed" : job.ci?.summary === "none" ? "no CI" : undefined;
 		const moved = job.baseMoved?.commits ? `base moved ${job.baseMoved.commits}` : undefined;
-		return [job.pr ? `PR #${job.pr.number}` : undefined, ci, `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`, moved].filter(Boolean).join(" · ");
+		return [job.pr ? `PR #${job.pr.number}` : undefined, ci, sameFilesLine(factories.sameFiles(job)), `${reqs.filter((e) => e.result === "passed").length} of ${reqs.length} proved`, moved].filter(Boolean).join(" · ");
 	}
 	if (gate.kind === "clarify") return gate.question ?? gate.title;
 	if (gate.kind === "note") return gate.said ?? gate.title;
@@ -120,7 +121,18 @@ export function decisionOf(factories: Factories, job: Job, gate: Gate): Decision
 	const body = content(factories, job, gate);
 	const answers = gate.answers.map((id) => ({ id, ...(ANSWERS[id] ?? { label: id, role: "other" as const, phone: false }), ...(WORDS[`${gate.kind}:${id}`] ? { label: WORDS[`${gate.kind}:${id}`]! } : {}), ...(job.trial && id === "cancel" ? { label: "Discard Trial" } : {}) }));
 	const hash = createHash("sha256").update(JSON.stringify([gate.kind, source, body, answers.map((a) => a.id), gate.hash, gate.head ?? ""])).digest("hex").slice(0, 24);
-	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${job.trial && gate.kind !== "trial" ? "Trial · " : ""}${gate.kind === "note" ? gate.title : TITLE[gate.kind]} · ${job.item.title}`, line: line(job, gate), content: body, hash, answers, at: gate.at };
+	return { id: `factory:${job.id}:${gate.id}`, source, kind: "gate", title: `${job.trial && gate.kind !== "trial" ? "Trial · " : ""}${gate.kind === "note" ? gate.title : TITLE[gate.kind]} · ${job.item.title}`, line: line(factories, job, gate), content: body, hash, answers, at: gate.at };
+}
+
+/** A line that stopped by itself waits for your Resume (SF16). One you stopped, or on hold, isn't a decision. */
+function stopOf(factory: Factory): Decision | undefined {
+	const { failures: f } = factory;
+	if (factory.state !== "stopped" || !f) return undefined;
+	const source: Decision["source"] = { kind: "factory", ref: factory.id, title: factory.name, place: factory.place === "mac" ? "mac" : "cloud" };
+	const body = [`Three jobs in a row failed at ${f.name}, all with the same error:`, "", f.error, "", ...f.jobs.map((j) => `- ${j.issue ? `#${j.issue} ` : ""}${j.title}`), "", "No new job starts until you resume the line."].join("\n");
+	const id = `factory:${factory.id}:stopped-${Date.parse(factory.stoppedAt ?? "") || 0}`;
+	const hash = createHash("sha256").update(JSON.stringify([id, body])).digest("hex").slice(0, 24);
+	return { id, source, kind: "gate", title: `The line stopped · ${factory.name}`, line: `Three jobs in a row failed at ${f.name} with the same error`, content: { type: "text", body }, hash, answers: [{ id: "resume", label: "Resume", role: "allow", phone: true }], at: factory.stoppedAt ?? factory.updatedAt };
 }
 
 /** Every factory's waiting gates, and answers sent back through the runner. */
@@ -128,12 +140,20 @@ export function factoryDecisions(factories: Factories, runner: FactoryRunner): D
 	return {
 		kind: "factory",
 		list: () =>
-			factories.list().flatMap((f) =>
-				[...factories.jobs(f.id), ...factories.trials(f.id)]
+			factories.list().flatMap((f) => [
+				...(factories.runsHere(f.id) ? [stopOf(f)] : []).filter((d) => d !== undefined),
+				...[...factories.jobs(f.id), ...factories.trials(f.id)]
 					.filter((j) => (j.status === "waiting_you" || j.status === "waiting_accept") && j.gate)
 					.map((j) => decisionOf(factories, j, j.gate!)),
-			),
+			]),
 		answer: async (decision, answer, note) => {
+			const factory = factories.list().find((f) => f.id === decision.source.ref);
+			if (factory) {
+				if (stopOf(factory)?.id !== decision.id) throw new Error("That was already answered.");
+				factories.resume(factory.id);
+				void runner.kick(factory.id);
+				return;
+			}
 			const job = factories.job(decision.source.ref);
 			const gate = job.gate;
 			if (!gate || decision.id !== `factory:${job.id}:${gate.id}`) throw new Error("That was already answered.");

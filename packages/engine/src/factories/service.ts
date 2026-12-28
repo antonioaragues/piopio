@@ -21,7 +21,9 @@ import { resolve } from "node:path";
 import { isCodingAgent } from "../coding-agents.js";
 import { EngineError } from "../models.js";
 import { lookAt } from "./look.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
+import { threeInARow } from "./failures.js";
+import { sameFiles, type SameFiles } from "./same-files.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type IntakeEntry, type IssueRef, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type QueueItem, type Station } from "./model.js";
 import { ISSUE_TO_PR, lineIssues, partsFor, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
 
@@ -43,6 +45,8 @@ export type FactoriesHost = {
 	ended?(job: Job): void;
 	/** A job finished, whichever way (shipped, declined, cancelled, failed). */
 	finished?(job: Job): void;
+	/** Whether what a station's model is paid with is used up now (docs/spec/62), and when it's back. `runtime`: none is the default model. */
+	outOf?(runtime: string | undefined): Omit<Extract<Hold, { what: "plan" }>, "what"> | undefined;
 	now?: () => number;
 };
 
@@ -295,9 +299,11 @@ export class Factories {
 	/** Stop the line (SF16): no new job, no write to the remote; steps in flight pause at their next safe boundary. */
 	stop(id: string, why = "Stopped by you."): Factory {
 		const f = this.mine(id);
-		if (f.state === "stopped") return f;
+		// One that stopped by itself lets its jobs finish: stopping it yourself stops them too.
+		if (f.state === "stopped" && !f.failures) return f;
 		if (f.state === "draft") throw new EngineError("INVALID", "It's a draft: nothing runs until you activate it.");
-		const next: Factory = { ...f, state: "stopped", stoppedWhy: why, stoppedAt: this.now(), updatedAt: this.now() };
+		const { failures: _f, ...rest } = f;
+		const next: Factory = { ...rest, state: "stopped", stoppedWhy: why, stoppedAt: this.now(), updatedAt: this.now() };
 		this.store.put(next);
 		this.host.stopped?.(id);
 		this.host.changed(id);
@@ -309,11 +315,106 @@ export class Factories {
 		const f = this.mine(id);
 		if (f.state !== "stopped") return f;
 		this.projectFor(f.project);
-		const { stoppedWhy: _w, stoppedAt: _a, ...rest } = f;
-		const next: Factory = { ...rest, state: "active", updatedAt: this.now() };
+		const { stoppedWhy: _w, stoppedAt: _a, failures: _f, ...rest } = f;
+		const next: Factory = { ...rest, state: "active", resumedAt: this.now(), updatedAt: this.now() };
 		this.store.put(next);
 		this.host.changed(id);
 		return next;
+	}
+
+	/** A job failed for good at `station`, or used up its returns there; the third in a row with one error stops the line (SF16). */
+	failedAt(jobId: string, station: { id: string; name: string }, error: string): void {
+		const job = this.saveJob({ ...this.job(jobId), failure: { station: station.id, name: station.name, error, at: this.now() } });
+		if (job.trial) return;
+		const f = this.get(job.factory);
+		if (f.state !== "active") return;
+		const failures = threeInARow(this.jobs(f.id), station.id, f.resumedAt);
+		if (!failures) return;
+		// Its jobs under way finish: nothing here stops them.
+		this.store.put({ ...f, state: "stopped", failures, stoppedWhy: `Three jobs in a row failed at ${failures.name} with the same error: ${failures.error}`, stoppedAt: this.now(), updatedAt: this.now() });
+		this.host.changed(f.id);
+	}
+
+	// ── Holds: it goes on by itself (SF16) ──
+
+	/** What GitHub shows of its base branch while it fails; nothing once it passes, which also ends a Start Anyway. */
+	setMain(id: string, failing: Omit<MainFailing, "anyway"> | undefined): void {
+		const f = this.get(id);
+		const { mainFailing: had, ...rest } = f;
+		if (!had && !failing) return;
+		const next = failing && { ...failing, ...(had?.anyway ? { anyway: true as const } : {}) };
+		const { at: _h, ...before } = had ?? ({} as MainFailing);
+		const { at: _n, ...now } = next ?? ({} as MainFailing);
+		if (had && next && JSON.stringify(before) === JSON.stringify(now)) return;
+		this.store.put({ ...rest, ...(next ? { mainFailing: next } : {}) });
+		this.host.changed(id);
+	}
+
+	/** Start Anyway: jobs start, and can be merged, though the base branch fails: the one that fixes it, for instance. */
+	startAnyway(id: string): Factory {
+		const f = this.mine(id);
+		if (!f.mainFailing || f.mainFailing.anyway) return f;
+		const next: Factory = { ...f, mainFailing: { ...f.mainFailing, anyway: true }, updatedAt: this.now() };
+		this.store.put(next);
+		this.host.changed(id);
+		return next;
+	}
+
+	/** A request could have cost more than the day has left: nothing more is spent until midnight, or a higher limit. */
+	dayRanOut(id: string): void {
+		const f = this.get(id);
+		this.store.put({ ...f, dayOut: { until: this.midnight(), usd: f.limits.perDayUsd } });
+		this.host.changed(id);
+	}
+
+	private midnight(): number {
+		const d = new Date(this.host.now?.() ?? Date.now());
+		d.setHours(24, 0, 0, 0);
+		return d.getTime();
+	}
+
+	/** Why it's on hold now, or nothing: worked out each time, so it ends when its reason does. */
+	hold(id: string): Hold | undefined {
+		const f = this.get(id);
+		return f.state === "active" ? this.holdOf(f) : undefined;
+	}
+
+	private holdOf(f: Factory): Hold | undefined {
+		const m = f.mainFailing;
+		if (m && !m.anyway) return { what: "main", branch: m.branch, commit: m.commit, checks: m.checks, ...(m.url ? { url: m.url } : {}) };
+		if (this.dayIsSpent(f)) return { what: "budget", usd: f.limits.perDayUsd, until: this.midnight() };
+		for (const s of this.playbooks.get(f.playbook).stations) {
+			const out = KIND_IS_CODE[s.kind] ? undefined : this.host.outOf?.(f.bind.find((b) => b.station === s.id)?.runtime);
+			if (out) return { what: "plan", ...out };
+		}
+		return undefined;
+	}
+
+	dayIsSpent(f: Factory): boolean {
+		const now = this.host.now?.() ?? Date.now();
+		return this.spentToday(f.id) >= f.limits.perDayUsd || Boolean(f.dayOut && now < f.dayOut.until && f.limits.perDayUsd <= f.dayOut.usd);
+	}
+
+	/**
+	 * What a job's station runs on: its own model or, when that's used up and you've picked another for the station
+	 * since, that one. `out`: neither can be used now, so the job waits where it is.
+	 */
+	modelFor(job: Job): { bind?: Binding; out?: Extract<Hold, { what: "plan" }> } {
+		const station = job.config.playbook.stations.find((s) => s.id === job.station);
+		if (!station || KIND_IS_CODE[station.kind]) return {};
+		const of = (bind: readonly Binding[]) => bind.find((b) => b.station === station.id);
+		const mine = of(job.config.factory.bind);
+		const out = this.host.outOf?.(mine?.runtime);
+		if (!out) return {};
+		const now = of(this.get(job.factory).bind);
+		if (now?.runtime !== mine?.runtime && !this.host.outOf?.(now?.runtime)) return { bind: now ?? { station: station.id } };
+		return { out: { what: "plan", ...out } };
+	}
+
+	/** The project's unfinished jobs that change the same files as this one (SF23), in any of its factories. */
+	sameFiles(job: Job): SameFiles[] {
+		const project = this.store.find(job.factory)?.project;
+		return project ? sameFiles(job, this.list(project).flatMap((f) => this.jobs(f.id))) : [];
 	}
 
 	/** Tells the app a factory changed when nothing in its record did (its check on the base started or ended). */
@@ -445,11 +546,15 @@ export class Factories {
 		const f = this.get(id);
 		const elsewhere = this.elsewhere(f);
 		if (elsewhere) return elsewhere;
-		if (f.state === "stopped") return f.stoppedWhy ?? "The line is stopped.";
+		// Stopped by itself, what had begun finishes (SF16).
+		if (f.state === "stopped" && !(begun && f.failures)) return f.stoppedWhy ?? "The line is stopped.";
 		if (f.state === "draft") return "It's a draft: nothing runs until you activate it.";
 		// The check on the base first: a base whose check gives no useful result doesn't start a factory (SF30).
 		if (!f.baseCheck) return "Checking the base first.";
 		if (f.baseCheck.result === "unavailable") return `The project's check gives no useful result on the base${f.baseCheck.why ? `: ${f.baseCheck.why}` : ""}. Fix it, then Run Again in Setup.`;
+		// With its base failing or a plan out, what had begun goes on as far as it can; with the day spent, nothing does.
+		const hold = this.holdOf(f);
+		if (hold && (!begun || hold.what === "budget")) return holdWords(hold);
 		const jobs = this.jobs(id);
 		const waiting = jobs.filter((j) => j.status === "waiting_you").length;
 		if (!begun && waiting >= f.limits.waitingForYou) return `Waiting for you: ${waiting} decision${waiting === 1 ? "" : "s"} before the next job.`;
@@ -478,7 +583,7 @@ export class Factories {
 	 */
 	next(id: string): { job: Job } | { item: QueueItem } | undefined {
 		if (this.held(id, true) || this.full(id)) return undefined;
-		const queued = this.jobs(id).filter((j) => j.status === "queued");
+		const queued = this.jobs(id).filter((j) => j.status === "queued" && !this.modelFor(j).out);
 		const begun = queued.find((j) => j.brief?.approvedAt) ?? queued.find((j) => j.steps.length);
 		if (begun) return { job: begun };
 		if (this.held(id)) return undefined;
@@ -507,7 +612,7 @@ export class Factories {
 	/** The factory's configuration and playbook as they are now: what a job keeps of them (SF1). */
 	snapshot(id: string): Job["config"] {
 		const f = this.get(id);
-		const { baseCheck: _b, move: _m, boundThere: _t, ...factory } = f;
+		const { baseCheck: _b, move: _m, boundThere: _t, mainFailing: _f, dayOut: _d, ...factory } = f;
 		return { factory: structuredClone(factory), playbook: structuredClone(this.playbooks.get(f.playbook)) };
 	}
 
@@ -654,6 +759,17 @@ function itemText(input: Pick<NewItem, "title" | "body">): { title: string; body
 	if (title.length > 300 || body.length > MAX_TEXT) throw new EngineError("INVALID", "That's too long for one item: split it, or put the details in a file the item names.");
 	return { title, body };
 }
+
+/** A hold in a line, for lists. */
+export function holdWords(h: Hold): string {
+	if (h.what === "main") return `On hold: ${h.branch} is failing on GitHub.`;
+	if (h.what === "budget") return `On hold: today's $${h.usd.toFixed(2)} is spent. It goes on at midnight.`;
+	const words = outWords(h);
+	return `On hold: ${h.credits ? words : `y${words.slice(1)}`}.`;
+}
+
+/** A plan or an account that ran out, in words. */
+export const outWords = (o: { who: string; credits?: true }): string => (o.credits ? `${o.who} is out of credits` : `Your ${o.who} plan reached its limit`);
 
 /** Whether two configurations make the same job (SF21): the line, its instructions, its models and its limits. */
 export function sameConfig(a: Job["config"], b: Job["config"]): boolean {

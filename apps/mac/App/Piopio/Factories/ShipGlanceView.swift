@@ -8,6 +8,8 @@ import SwiftUI
 struct ShipGlanceView<Plain: View>: View {
     let engine: EngineController
     let decision: Decision
+    @Binding var item: SidebarItem
+    @Binding var cantMerge: Bool
     @ViewBuilder let text: Plain
     @State private var job: FactoryJob?
     @State private var brief: FactoryBrief?
@@ -34,6 +36,8 @@ struct ShipGlanceView<Plain: View>: View {
         let glance = ShipGlance(job.evidence)
         return VStack(alignment: .leading, spacing: 0) {
             Rows {
+                ForEach(job.sameFiles ?? [], id: \.job) { s in SameFilesRow(same: s, quiet: Color.dsWaitingText) { item = .factoryJob(s.job) }.padding(.vertical, 10) }
+                if let hold = job.mainFailing { row(.unverified, FactoryWords.cantMerge(hold)) { Text(FactoryWords.mergeWhen).font(.system(size: 12)).foregroundStyle(Color.dsWaitingText) } }
                 // What Implement answered last: it may be the brief's check that's wrong.
                 if let said = gate.said, !said.isEmpty {
                     row(.unverified, "\(FactoryWords.fixer(job.stations, from: job.gate?.station)) said") { Text.withCode(said).foregroundStyle(Color.dsFg) }
@@ -191,9 +195,10 @@ struct ShipGlanceView<Plain: View>: View {
     private func factory(_ job: FactoryJob) -> Factory? { engine.factories.first { $0.id == job.factory } }
 
     private func load() async {
-        guard let got = await engine.factoryJob(decision.source.ref) else { job = nil; return }
+        guard let got = await engine.factoryJob(decision.source.ref) else { job = nil; cantMerge = false; return }
         if let text = await engine.factoryFile(job: got.id, name: "job.md") { brief = FactoryBrief(text) }
         job = got
+        cantMerge = got.mainFailing != nil
     }
 
     private func open(_ e: FactoryEvidence, _ job: FactoryJob) {

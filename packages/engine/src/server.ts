@@ -50,7 +50,8 @@ import { Automations } from "./automations/service.js";
 import { FINISHED } from "./factories/model.js";
 import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
-import { factoryGuard, factoryReservations, factoryRunnerHost } from "./factories/engine-host.js";
+import { factoryGuard, factoryReservations, factoryRunnerHost, modelOf } from "./factories/engine-host.js";
+import { ModelsOut } from "./factories/models-out.js";
 import { FactoryIntake } from "./factories/intake.js";
 import { FactoryArrivals } from "./factories/arrivals.js";
 import { FactoryMoves } from "./factories/moves.js";
@@ -191,6 +192,8 @@ export class Engine {
 	private factoryTimer?: ReturnType<typeof setInterval>;
 	/** What a factory's model requests have reserved (docs/spec/56 SF17). */
 	readonly factoryReservations: Reservations;
+	/** Which stations' models are used up now (56 SF16). */
+	readonly factoryModels: ModelsOut;
 	/** Everything that waits for you, in one shape (docs/spec/57 PP6). */
 	readonly decisions: Decisions;
 	/** Apps (docs/spec/35 §14): pages that read their data from files. */
@@ -326,6 +329,7 @@ export class Engine {
 			for (const conn of this.authed) conn.notify("decisions.finished", event);
 		};
 		this.sessions.onCallEnded = (id, outcome, reason) => this.decisions.ended(id, outcome, reason);
+		this.factoryModels = new ModelsOut(this.sessions.whenOut.usedUp, () => this.hub.listModels(), () => this.hub.defaultModel);
 		this.factories = new Factories({
 			home: options.paths.home,
 			skillsRoot: join(agentDir, "skills"),
@@ -343,6 +347,7 @@ export class Engine {
 				for (const conn of this.authed) conn.notify("factory.changed", { factory });
 				void this.decisions?.refresh("factory");
 			},
+			outOf: (runtime) => this.factoryModels.of(runtime ? modelOf(runtime) : undefined),
 			// Stop reaches the jobs in flight at once; a job that ends gives up its worktree (SF16, SF22).
 			stopped: (factory) => void this.factoryRunner.stopFactory(factory),
 			ended: (job) => void factoryHost.endWorktree(job).catch((error: unknown) => this.log(`Factory job ${job.id}: ${(error as Error).message}`)),
@@ -847,8 +852,17 @@ export class Engine {
 			this.factoryRunner.recover();
 			this.factoryRunner.kickAll();
 			if (this.factoriesOn()) void this.factoryIntake.scanAll();
+			const look = () => {
+				if (!this.factoriesOn()) return;
+				const failed = (error: unknown) => this.log(`Factories: ${(error as Error).message}`);
+				void this.factoryModels.refresh().catch(failed);
+				void this.factoryRunner.watchMain().catch(failed);
+				void this.factoryRunner.watchFiles().catch(failed);
+			};
+			look();
 			this.factoryTimer = setInterval(() => {
 				if (!this.factoriesOn()) return;
+				look();
 				void this.factoryIntake.scanAll().then(() => this.factoryRunner.kickAll());
 				this.factoryRunner.kickAll();
 				void this.factoryRunner.watchPullRequests().catch((error: unknown) => this.log(`Factories: ${(error as Error).message}`));

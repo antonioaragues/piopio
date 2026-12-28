@@ -53,6 +53,11 @@ export class UsedUp {
 		this.save();
 	}
 
+	/** Whether anything is used up now. */
+	any(): boolean {
+		return Object.values(this.rests).some((r) => r.until > this.now());
+	}
+
 	is(m: Paid): boolean {
 		return this.keysOf(m).some((k) => (this.rests[k]?.until ?? 0) > this.now());
 	}

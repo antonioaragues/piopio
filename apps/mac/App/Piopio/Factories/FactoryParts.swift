@@ -196,6 +196,7 @@ enum FactoryWords {
         if f.state == .draft { return "Draft" }
         let now = now([f])
         if f.state == .stopped { return now.isEmpty ? "Stopped" : "Stopped · \(now)" }
+        if f.hold != nil { return now.isEmpty ? "On hold" : "On hold · \(now)" }
         return now.isEmpty ? "Quiet" : now
     }
 
@@ -220,6 +221,7 @@ enum FactoryWords {
         switch f.state {
         case .draft: "Draft"
         case .stopped: "Stopped"
+        case .active where f.hold != nil: "On hold"
         case .active: f.shippedThisWeek == 0 ? "Nothing shipped this week" : "\(f.shippedThisWeek) shipped this week"
         }
     }

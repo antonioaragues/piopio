@@ -51,13 +51,18 @@ export function setup(script: Script = {}) {
 	const prs: { number: number; head: string; state: "open" | "closed" | "merged"; draft: boolean; mergedBy?: string }[] = [];
 	/** What GitHub's checks say on the pushed head, and each failing check's log. */
 	const ci = { summary: "passing" as "pending" | "passing" | "failing" | "none", log: "Error: expected 1 to be 2", running: false, attempt: 1, again: undefined as (() => void) | undefined };
+	/** What GitHub's checks say on main, and the models whose plan ran out (`default`: the default one). */
+	const main = { summary: "passing" as "pending" | "passing" | "failing" | "none", commit: "3ef5a45" };
+	const out = new Map<string, { who: string; credits?: true; until?: number }>();
+	const clock = { now: undefined as number | undefined };
+	const now = () => clock.now ?? Date.now();
 	const remote = new Map<string, string>();
 	let implementTurn = 0;
 	let reviewTurn = 0;
 	let saysTurn = 0;
 	/** Comments on issues, as GitHub has them. */
 	const comments: { repo: string; issue: number; body: string }[] = [];
-	const factories = new Factories({ home, skillsRoot: join(home, "skills"), project: (id) => (id === "p1" ? { id, name: "shop", path: repo, git: true, trusted: true } : undefined), changed: () => {} });
+	const factories = new Factories({ home, skillsRoot: join(home, "skills"), project: (id) => (id === "p1" ? { id, name: "shop", path: repo, git: true, trusted: true } : undefined), changed: () => {}, outOf: (r) => out.get(r ?? "default"), now });
 	const turn = (conversation: string, text: string): Turn => ({ conversation, text, usd: 0.1, turns: 1, ms: 1000 });
 	const fail = { pr: false, findPr: false, comment: false };
 	const host: RunnerHost = {
@@ -135,6 +140,7 @@ export function setup(script: Script = {}) {
 			ci.again();
 			return true;
 		},
+		mainChecks: async () => ({ commit: main.commit, url: `https://github.com/o/shop/commit/${main.commit}`, summary: main.summary, checks: [{ name: "test", ...(main.summary === "pending" ? {} : { conclusion: main.summary === "failing" ? "failure" : "success", url: "https://github.com/o/shop/actions/runs/9" }) }] }),
 		failingLogs: async () => [{ name: "test", log: ci.log }],
 		fetchBase: async (_cwd, branch) => git(repo, "rev-parse", branch).trim(),
 		async markReady(_cwd, n) {
@@ -159,10 +165,11 @@ export function setup(script: Script = {}) {
 			if (job.worktree && existsSync(job.worktree)) git(repo, "worktree", "remove", "--force", job.worktree);
 		},
 		log: () => {},
+		now,
 	};
 	const runner = new FactoryRunner(factories, host);
 	const factory = factories.activate(factories.create({ project: "p1", ...(script.playbook ? { playbook: script.playbook } : {}) }).id);
-	const refusals = new Map<string, string>();
+	const refusals = new Map<string, { why: string; day?: true }>();
 	host.refusal = (job) => {
 		const why = refusals.get(job);
 		refusals.delete(job);
@@ -195,5 +202,5 @@ export function setup(script: Script = {}) {
 		await runner.answer(job.id, { gate: gate.id, answer: a, ...o, ...(gate.head && !o.head ? { head: gate.head } : {}) });
 		return settled(job.id);
 	};
-	return { home, repo, factories, runner, factory, host, calls, told, prs, remote, fail, ci, comments, settled, start, answer, refusals };
+	return { home, repo, factories, runner, factory, host, calls, told, prs, remote, fail, ci, comments, settled, start, answer, refusals, main, out, clock };
 }

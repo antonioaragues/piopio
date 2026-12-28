@@ -40,12 +40,15 @@ type Saved = { live?: { job: string; base: number; settled: number }[]; open?: O
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 
+/** `day`: only the line's day is short, so the job goes on tomorrow or with a higher limit (SF16). */
+export type Refusal = { why: string; day?: true };
+
 export class Reservations {
 	private readonly open = new Map<string, Open>();
 	/** Per job: what it had spent when this process first saw it, and what its requests settled since. */
 	private readonly live = new Map<string, { base: number; settled: number }>();
 	/** Why a job's last request was refused, until the runner reads it. */
-	private readonly refused = new Map<string, string>();
+	private readonly refused = new Map<string, Refusal>();
 	private readonly leftovers = new Map<string, Leftover>();
 
 	/**
@@ -138,7 +141,7 @@ export class Reservations {
 		// What every job of the line settled that its record doesn't show yet (a turn still going), and what they reserved.
 		const unrecorded = this.unrecorded((j) => j.factory === job.factory);
 		const dayLeft = limits.perDayUsd - this.host.spentToday(job.factory) - unrecorded - this.reserved((o) => this.jobOf(o.job)?.factory === job.factory);
-		if (cost > dayLeft) return this.refuse(jobId, `Its next request could cost up to ${usd(cost)}, and the line has ${usd(Math.max(0, dayLeft))} of today's ${usd(limits.perDayUsd)} left.`);
+		if (cost > dayLeft) return this.refuse(jobId, `Its next request could cost up to ${usd(cost)}, and the line has ${usd(Math.max(0, dayLeft))} of today's ${usd(limits.perDayUsd)} left.`, cost <= limits.perDayUsd);
 		const month = this.host.monthLeft();
 		if (month !== undefined && cost > month - this.reserved(() => true)) return this.refuse(jobId, `Its next request could cost up to ${usd(cost)}, past what's left of Piopio's budget this month.`);
 		return { id: this.next(jobId, cost), usd: cost };
@@ -169,8 +172,8 @@ export class Reservations {
 		return id;
 	}
 
-	private refuse(jobId: string, why: string): { refuse: string } {
-		this.refused.set(jobId, why);
+	private refuse(jobId: string, why: string, day = false): { refuse: string } {
+		this.refused.set(jobId, { why, ...(day ? { day: true as const } : {}) });
 		return { refuse: why };
 	}
 
@@ -193,7 +196,7 @@ export class Reservations {
 	}
 
 	/** Why the job's last request was refused, once. */
-	refusal(jobId: string): string | undefined {
+	refusal(jobId: string): Refusal | undefined {
 		const why = this.refused.get(jobId);
 		this.refused.delete(jobId);
 		return why;

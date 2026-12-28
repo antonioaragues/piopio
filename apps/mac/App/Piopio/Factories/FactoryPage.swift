@@ -8,6 +8,8 @@ struct FactoryPage: View {
     let id: String
     @Binding var item: SidebarItem
     @State private var tab: FactoryTab = .line
+    /// The part of Setup a strip sent you to.
+    @State private var setupRow: String?
     @State private var detail: FactoriesGetResult?
     @State private var missing = false
     @State private var error: String?
@@ -31,11 +33,12 @@ struct FactoryPage: View {
                     VStack(alignment: .leading, spacing: 18) {
                         if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
                         if f.move != nil || f.away != nil { FactoryPlaceStrip(engine: engine, factory: f, underWay: detail!.jobs.filter { !FactoryWords.finished($0) }.count) }
+                        FactoryHoldStrip(engine: engine, factory: f, item: $item) { row in setupRow = row; tab = .setup }
                         switch tab {
                         case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
                         case .history: FactoryHistoryView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], tab: $tab, item: $item) { left in
+                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], tab: $tab, item: $item, row: $setupRow) { left in
                             // Selected issues GitHub couldn't give in full: they didn't start.
                             error = FactoryWords.left(left)
                             tab = .line

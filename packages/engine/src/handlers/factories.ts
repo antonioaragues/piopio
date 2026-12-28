@@ -87,6 +87,11 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			void engine.factoryRunner.kick(factory.id);
 			return { factory: factoryView(engine, factory) } satisfies Result<"factories.resume">;
 		},
+		"factories.startAnyway": async (params, _call) => {
+			const factory = f().startAnyway((params as Params<"factories.startAnyway">).id);
+			void engine.factoryRunner.kick(factory.id);
+			return { factory: factoryView(engine, factory) } satisfies Result<"factories.startAnyway">;
+		},
 		"factories.items.add": async (params, _call) => {
 			const { factory, ...item } = params as Params<"factories.items.add">;
 			const added = f().addItem(factory, item);
@@ -296,7 +301,8 @@ export function factoryView(engine: Engine, factory: Factory): FactoryView {
 	} catch {
 		// removed since: its id
 	}
-	const { bind, playbook: _p, move, boundThere: _t, ...rest } = factory;
+	const { bind, playbook: _p, move, boundThere: _t, mainFailing, dayOut: _d, resumedAt: _r, ...rest } = factory;
+	const hold = engine.factories.hold(factory.id);
 	const underWay = move?.state === "waiting" ? engine.factories.underWay(factory.id).length : 0;
 	return {
 		...rest,
@@ -308,6 +314,8 @@ export function factoryView(engine: Engine, factory: Factory): FactoryView {
 		working: jobs.filter((j) => j.status === "working").length,
 		queued: engine.factories.store.queue(factory.id).length + jobs.filter((j) => j.status === "queued").length,
 		...(why ? { whyNotStart: why } : {}),
+		...(hold ? { hold } : {}),
+		...(mainFailing?.anyway ? { startedAnyway: true } : {}),
 		...(trial ? { trial } : {}),
 		...lineView(jobs),
 		checkingBase: engine.factoryRunner.checkingBase(factory.id),
@@ -324,7 +332,9 @@ function trialView(engine: Engine, factory: Factory): FactoryView["trial"] {
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
-	const { config, ...rest } = job;
+	const { config, touches: _t, failure: _f, ...rest } = job;
+	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...(o.item.issue ? { issue: o.item.issue.number } : {}), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));
+	const hold = engine.factories.hold(factory.id);
 	const earlier = job.trial && !sameConfig(config, engine.factories.snapshot(factory.id));
-	return { ...rest, ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
+	return { ...rest, ...(same.length ? { sameFiles: same } : {}), ...(job.gate?.kind === "ship" && hold?.what === "main" ? { mainFailing: hold } : {}), ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
 }

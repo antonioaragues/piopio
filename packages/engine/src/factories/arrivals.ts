@@ -34,7 +34,7 @@ const MAX_FILES = 40 * 1024 * 1024;
 
 /** What goes with a factory: its records, and its jobs' that ended. Their files stay where they were made. */
 export function packed(factories: Factories, id: string): Pack {
-	const { baseCheck: _b, move: _m, boundThere: _t, ...factory } = factories.get(id);
+	const { baseCheck: _b, move: _m, boundThere: _t, mainFailing: _f, dayOut: _d, ...factory } = factories.get(id);
 	const playbook = factories.playbooks.get(factory.playbook);
 	const intake = factories.store.intake(id);
 	return {

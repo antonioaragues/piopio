@@ -827,6 +827,11 @@ export class Sessions {
 		return entry.projectPath ?? (entry.helper ? this.projectNamed?.(entry.helper.project)?.path : undefined) ?? entry.cwd!;
 	}
 
+	/** A factory's station ended its turn: whether its plan or credits ran out (docs/spec/56 SF16). */
+	stationRanOut(ref: ContainerRef, runtime: Runtime): Promise<boolean> {
+		return this.whenOut.stationRanOut(this.entry(ref), runtime);
+	}
+
 	async configure(ref: ContainerRef, change: SessionChange): Promise<void> {
 		if (change.model) this.whenOut.picked(this.entry(ref));
 		await this.applyChange(ref, change);

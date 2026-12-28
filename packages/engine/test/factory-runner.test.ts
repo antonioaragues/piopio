@@ -452,7 +452,7 @@ test("a request refused before it's sent leaves the job waiting at its limit, it
 	const original = s.host.startStation;
 	s.host.startStation = async (o) => {
 		if (o.station.kind === "implement") {
-			s.refusals.set(o.job.id, "Its next request could cost up to $0.80, and the job has $0.40 of its $3.00 left.");
+			s.refusals.set(o.job.id, { why: "Its next request could cost up to $0.80, and the job has $0.40 of its $3.00 left." });
 			throw new Error("Implement stopped: aborted");
 		}
 		return original(o);

@@ -72,6 +72,10 @@ struct FactoryJobPage: View {
                             }
                         }
                         if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
+                        // At Ship its card says it (SF23).
+                        if job.gate?.kind != .ship, let same = job.sameFiles {
+                            VStack(alignment: .leading, spacing: 12) { sameFiles(same) }.padding(16).frame(maxWidth: .infinity, alignment: .leading).settingsRows()
+                        }
                         timeline(job)
                     }
                     .padding(.horizontal, 40).padding(.top, 18).padding(.bottom, 40)
@@ -557,6 +561,10 @@ struct FactoryJobPage: View {
 
     // MARK: Ship (SF12, §5.3)
 
+    private func sameFiles(_ same: [FactoryJob.SameFile]) -> some View {
+        ForEach(same, id: \.job) { s in SameFilesRow(same: s) { item = .factoryJob(s.job) } }
+    }
+
     private func shipCard(_ job: FactoryJob, _ station: FactoryStation) -> some View {
         card {
             HStack(alignment: .firstTextBaseline) {
@@ -572,6 +580,8 @@ struct FactoryJobPage: View {
                     Button("View Changes") { openDiff(job, title: "The job's changes") }.buttonStyle(.link).font(.system(size: 13))
                 }
             }
+            // Another job changes the same files (SF23).
+            if let same = job.sameFiles { sameFiles(same) }
             // 1. What's worth a closer look (SF44), and the existing tests the job changed (SF9).
             if let look = job.look, !look.reasons.isEmpty {
                 let paths = CloserLook.paths(look)
@@ -621,6 +631,12 @@ struct FactoryJobPage: View {
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
+            if let hold = job.mainFailing {
+                Text("\(FactoryWords.cantMerge(hold)). \(FactoryWords.mergeWhen)")
+                    .font(.system(size: 12)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
             if let comments = job.prComments, !comments.isEmpty { commentRows(comments) }
             if job.trial == true {
                 Text("This is what its pull request would hold. Took \(FactoryWords.minutes(job.workMs)) min of work and \(FactoryWords.usd(job.usd)).").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
@@ -646,9 +662,9 @@ struct FactoryJobPage: View {
                 if job.trial == true {
                     if factory?.state == .draft { Button("Activate…") { activating = true }.buttonStyle(PillStyle(kind: .primary)).help("Turn the factory on; this can go on to Ship as its first job") }
                 } else if job.gate?.answers.contains("update_merge") == true {
-                    Button("Update and Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary))
+                    Button("Update and Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
                 } else if job.gate?.answers.contains("merge") == true {
-                    Button("Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary))
+                    Button("Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
                 }
             }
         }

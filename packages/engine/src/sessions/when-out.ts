@@ -104,6 +104,19 @@ export class WhenOut {
 		return true;
 	}
 
+	/** A factory's station ended its turn: whether it ran out, noted for every conversation. Its line waits for it (56 SF16). */
+	async stationRanOut(entry: CatalogEntry, runtime: Runtime): Promise<boolean> {
+		const out = ranOut(innerOf(runtime), runtime.snapshot().items, this.now());
+		if (!out) {
+			await this.noteAnswer(entry, runtime, false);
+			return false;
+		}
+		const m = find(await this.host.models(), entry.model ?? this.host.defaultModel());
+		if (!m || isLocal(m)) return false;
+		this.usedUp.mark(m, out.until, out.family);
+		return true;
+	}
+
 	/** Busy while `work` runs. The next turn can end, and move again, before `work` does: the last one says when it's over. */
 	private async whileMoving<T>(entry: CatalogEntry, work: () => Promise<T>): Promise<T> {
 		const mine = Symbol();

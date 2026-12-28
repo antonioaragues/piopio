@@ -170,6 +170,27 @@ export type BaseCheck = {
 	notCovered: { test: string; why: "base" | "sandbox"; note?: string }[];
 };
 
+/** What the base branch's checks show on GitHub while they fail (SF16): its commit and the checks that failed. */
+export type MainFailing = {
+	branch: string;
+	commit: string;
+	checks: { name: string; url?: string }[];
+	url?: string;
+	at: string;
+	/** You said Start Anyway: jobs start and merge though it fails, until it passes again. */
+	anyway?: true;
+};
+
+/** Three jobs in a row that failed at one step with the same error (SF16): what stopped the line. */
+export type Failures = { station: string; name: string; error: string; jobs: { id: string; title: string; issue?: number }[] };
+
+/** Why a line is on hold (SF16): it goes on by itself once that's over. `until`, epoch ms, when it's known. */
+export type Hold =
+	| { what: "main"; branch: string; commit: string; checks: { name: string; url?: string }[]; url?: string }
+	| { what: "budget"; usd: number; until: number }
+	/** `credits`: an account paid per use, not a plan. */
+	| { what: "plan"; who: string; credits?: true; until?: number };
+
 export type Factory = {
 	id: string;
 	project: string;
@@ -178,6 +199,14 @@ export type Factory = {
 	state: FactoryState;
 	stoppedWhy?: string;
 	stoppedAt?: string;
+	/** It stopped by itself (SF16): its jobs under way finish, and none new starts. */
+	failures?: Failures;
+	/** When you last resumed it: failures before don't stop it again. */
+	resumedAt?: string;
+	/** Its base branch fails on GitHub, as last looked at. */
+	mainFailing?: MainFailing;
+	/** The day's room ran out before the day's budget did: a request could have cost more than what was left. */
+	dayOut?: { until: number; usd: number };
 	preset: Preset;
 	place: Place;
 	/** Grows with each change of side (SF42); a factory that never moved has none. */
@@ -372,7 +401,7 @@ export type Job = {
 	id: string;
 	factory: string;
 	/** The factory's configuration and playbook when the job was made (SF1). */
-	config: { factory: Omit<Factory, "baseCheck">; playbook: Playbook };
+	config: { factory: Omit<Factory, "baseCheck" | "mainFailing" | "dayOut">; playbook: Playbook };
 	/**
 	 * A trial (SF21): a real run of one item with no way to publish, which ends at a local preview. It isn't one of the
 	 * line's jobs (`Factories.trials`, not `jobs`) until you activate with it (`carried`).
@@ -395,6 +424,8 @@ export type Job = {
 	evidence: Evidence[];
 	/** What the job changed against its base, per file, as Check last saw it (the Ship card's "3 files +86 −12"). */
 	diff?: { path: string; added: number; removed: number }[];
+	/** The files it changes, as last looked at in its worktree while it works (SF23). */
+	touches?: string[];
 	/** What of it is worth a closer look (SF44). None: Check hasn't seen it, or did before there was one. */
 	look?: JobLook;
 	/** Tests that existed on the base and the job changed: first on the Ship card (SF9). */
@@ -436,6 +467,8 @@ export type Job = {
 	youMs: number;
 	/** Why it stopped, was cancelled or failed. */
 	why?: string;
+	/** Where it failed for good, or used up its returns, and with what error (SF16). */
+	failure?: { station: string; name: string; error: string; at: string };
 	createdAt: string;
 	updatedAt: string;
 	endedAt?: string;
@@ -448,6 +481,8 @@ export type Job = {
 export function effectiveLimits(job: Pick<Job, "config">, factory: Pick<Factory, "limits">): Limits {
 	const out = { ...job.config.factory.limits };
 	for (const k of Object.keys(out) as (keyof Limits)[]) out[k] = Math.min(out[k], factory.limits[k]);
+	// The day's is the line's, not the job's: raising it lets the jobs that wait go on (SF16).
+	out.perDayUsd = factory.limits.perDayUsd;
 	return out;
 }
 

@@ -101,6 +101,8 @@ export class FactoryMoves {
 
 	/** Whether a job is of a factory there: one that isn't known yet is, while any is there. */
 	hasJob(job: string): boolean {
+		// A line that stopped by itself is asked about as a factory, not as a job (SF16).
+		if (this.factories.list().some((f) => f.id === job)) return this.isThere(job);
 		return !this.factories.store.job(job) && this.factories.list().some((f) => f.place === "server");
 	}
 
@@ -255,12 +257,12 @@ export class FactoryMoves {
 		if (known) this.factories.store.setQueue(id, known.queue);
 		// What matches now is the backlog (SF19): the server may have done part of it.
 		if (label) this.factories.store.setIntake(id, { label, since: at, primed: false, entries: this.factories.store.intake(id)?.entries.filter((e) => e.state === "declined") ?? [] });
-		const { stoppedWhy: _w, stoppedAt: _a, ...plain } = rest;
+		const { stoppedWhy: _w, stoppedAt: _a, failures: _f, ...plain } = rest;
 		const here = this.factories.put({
 			...plain,
 			place: "mac",
 			turn: Math.max(f.turn ?? 0, move?.turn ?? 0) + 1,
-			...(last ? { name: last.name, limits: last.limits, ...(last.look ? { look: last.look } : {}), state: last.state, ...(last.stoppedWhy ? { stoppedWhy: last.stoppedWhy } : {}), ...(last.stoppedAt ? { stoppedAt: last.stoppedAt } : {}) } : {}),
+			...(last ? { name: last.name, limits: last.limits, ...(last.look ? { look: last.look } : {}), state: last.state, ...(last.stoppedWhy ? { stoppedWhy: last.stoppedWhy } : {}), ...(last.stoppedAt ? { stoppedAt: last.stoppedAt } : {}), ...(last.failures ? { failures: last.failures } : {}) } : {}),
 			sources: label ? { github: { label, since: at } } : {},
 			updatedAt: at,
 		});

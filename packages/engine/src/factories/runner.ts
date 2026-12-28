@@ -30,7 +30,7 @@
  *   where Ship would push it stops at a local preview. It runs on a draft, which has no line: `kick` starts it apart
  *   from the line's jobs. `carry` makes it one of them when you activate with it: straight to Ship when nothing changed.
  * - Before every step: the line isn't stopped, and the job is within its dollars, turns and minutes (SF17, SF28);
- *   a spent day stops the line (SF17).
+ *   a spent day, or a plan that ran out, leaves it where it is until there's more (SF16).
  */
 import { stripVTControlCharacters } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
@@ -39,11 +39,13 @@ import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
 import { firstLine, listed, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
-import { effectiveLimits, FINISHED, fixerOf, isRequirement, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
-import { sameConfig, type Factories } from "./service.js";
+import { effectiveLimits, FINISHED, fixerOf, isRequirement, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Hold, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
+import { CI_STATION, errorIn } from "./failures.js";
+import type { Refusal } from "./reservations.js";
+import { outWords, sameConfig, type Factories } from "./service.js";
 
 /** How one turn of a station's conversation went. */
-export type Turn = { conversation: string; text: string; usd: number; turns: number; ms: number; error?: string };
+export type Turn = { conversation: string; text: string; usd: number; turns: number; ms: number; error?: string; /** It ended because what pays its model ran out (SF16). */ out?: Omit<Extract<Hold, { what: "plan" }>, "what"> };
 export type CommandRun = { exit: number | null; output: string; ms: number; timedOut: boolean };
 
 export type RunnerHost = {
@@ -81,6 +83,8 @@ export type RunnerHost = {
 	 * head; and the comments of the repository's people (bots and outsiders left out).
 	 */
 	prStatus(cwd: string, number: number): Promise<{ state: "open" | "closed" | "merged"; draft: boolean; headSha: string; mergedBy?: string; summary: CiState["summary"]; checks: CiState["checks"]; comments: PrComment[] }>;
+	/** The base branch's head as GitHub has it, and what its checks say (SF16); throws without GitHub. */
+	mainChecks?(cwd: string, branch: string): Promise<{ commit: string; url: string; summary: CiState["summary"]; checks: CiState["checks"] }>;
 	/** The end of each failing check's log, for Implement (SF10). */
 	failingLogs(cwd: string, number: number): Promise<{ name: string; log: string }[]>;
 	/** Runs its failed CI jobs again; false when one of them can't be. */
@@ -102,7 +106,7 @@ export type RunnerHost = {
 	 * Why a station's last model request was refused before it was sent (SF17: it could cost more than the job, the
 	 * day or the month has left, or its model has no known price), once; nothing when none was.
 	 */
-	refusal?(job: string): string | undefined;
+	refusal?(job: string): Refusal | undefined;
 	/** A job has waited for you `days` days (SF22): say so again, where you'd see it (a notification). */
 	remind?(job: Job, days: number): void;
 	/** You or Triage declined an issue (SF5, SF6): the intake records it with why, so it isn't taken again. */
@@ -146,6 +150,15 @@ function overLimit(job: Job, limits: ReturnType<typeof effectiveLimits>): string
 	if (job.workMs >= limits.jobMinutes * 60_000) return `It worked its ${limits.jobMinutes} minutes.`;
 	return undefined;
 }
+
+/** The error a return is about, for the row of failures that stops the line. `at`: when it isn't the station's own. */
+type Failure = ReturnType<typeof errorIn> & { at?: string };
+
+/** What a station's model is paid with ran out (SF16): the job waits at its station and goes on by itself. */
+class RanOut extends Error {}
+
+/** The checks that failed, by name. */
+const failedOf = (checks: CiState["checks"]) => checks.filter((c) => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
 
 /** Rounds Reproduce gets, within the factory's own: a bug that doesn't show after these is yours to look at. */
 const REPRODUCE_ROUNDS = 3;
@@ -338,6 +351,8 @@ export class FactoryRunner {
 	}
 
 	private async runBaseCheck(factoryId: string, trial?: AbortSignal): Promise<void> {
+		// The line starts after this: whether its base fails on GitHub is known by then.
+		await this.watchMain(factoryId);
 		const factory = this.factories.get(factoryId);
 		const project = this.host.project(factory.project);
 		if (!project) throw new Error("The factory's project is gone.");
@@ -647,6 +662,43 @@ export class FactoryRunner {
 		}
 	}
 
+	/**
+	 * What GitHub shows of each project's base branch (SF16): while its checks fail the line starts nothing and merges
+	 * nothing, and it goes on once they pass. A new commit whose checks still run changes nothing yet. When GitHub can't
+	 * be read, what was known stays.
+	 */
+	async watchMain(only?: string): Promise<void> {
+		const read = new Map<string, Promise<Awaited<ReturnType<NonNullable<RunnerHost["mainChecks"]>>> | undefined>>();
+		await Promise.all(
+			this.factories.list().map(async (f) => {
+				if ((only && f.id !== only) || f.state === "draft" || !this.factories.runsHere(f.id)) return;
+				const project = this.host.project(f.project);
+				if (!project || !this.host.mainChecks) return;
+				if (!read.has(f.project)) read.set(f.project, this.host.mainChecks(project.path, project.branch).catch(() => undefined));
+				const now = await read.get(f.project);
+				if (!now || now.summary === "pending" || !this.factories.store.find(f.id)) return;
+				const failed = failedOf(now.checks);
+				this.factories.setMain(f.id, now.summary === "failing" ? { branch: project.branch, commit: now.commit, checks: failed.map(({ name, url }) => ({ name, ...(url ? { url } : {}) })), url: failed[0]?.url ?? now.url, at: this.iso() } : undefined);
+				if (now.summary !== "failing") void this.kick(f.id);
+			}),
+		);
+	}
+
+	/** The files each job under way changes, for the jobs that change the same ones (SF23). */
+	async watchFiles(): Promise<void> {
+		for (const f of this.factories.list()) for (const job of this.factories.jobs(f.id)) if (!FINISHED.has(job.status) && job.worktree && job.base) await this.touches(job.id);
+	}
+
+	private async touches(jobId: string): Promise<void> {
+		const { worktree, base } = this.factories.job(jobId);
+		if (!worktree || !base) return;
+		// A rename touches both names. Files it hasn't committed yet count too.
+		const read = (args: string[]) => this.host.git(worktree, args).then((out) => out.split("\0").filter(Boolean));
+		const files = await Promise.all([read(["diff", "--name-only", "--no-renames", "-z", base.commit]), read(["ls-files", "--others", "--exclude-standard", "-z"])]).then((all) => [...new Set(all.flat())].sort(), () => undefined);
+		const job = this.factories.job(jobId);
+		if (files && !FINISHED.has(job.status) && files.join("\0") !== (job.touches ?? []).join("\0")) this.factories.saveJob({ ...job, touches: files });
+	}
+
 	private async watchCi(job: Job): Promise<void> {
 		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
@@ -663,11 +715,11 @@ export class FactoryRunner {
 		if (pr.summary === "failing") {
 			if (await this.runCiAgain(job, ci, ship)) return;
 			const logs = await this.host.failingLogs(this.cwdOf(job), job.pr!.number).catch(() => []);
-			const failed = pr.checks.filter((c) => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
+			const failed = failedOf(pr.checks);
 			job = this.begin(job, ship);
 			this.end(job.id, { status: "sent_back", summary: `CI failed · ${failed.map((c) => c.name).join(", ") || "a check"}` });
 			const what = (logs.length ? logs : failed.map((c) => ({ name: c.name, log: c.url ? `See ${c.url}` : "(no log)" }))).map((l) => `- CI's ${l.name} failed on ${head.slice(0, 7)}:\n${tail(l.log, 2_000)}`).join("\n\n");
-			if (this.sendBack(this.factories.job(job.id), { ...ship, name: "CI" }, what) === "again") this.factories.saveJob({ ...this.factories.job(job.id), status: "queued" });
+			if (this.sendBack(this.factories.job(job.id), { ...ship, name: "CI" }, what, { ...errorIn(logs[0]?.log ?? ""), at: CI_STATION }) === "again") this.factories.saveJob({ ...this.factories.job(job.id), status: "queued" });
 			void this.kick(job.factory);
 			return;
 		}
@@ -679,7 +731,7 @@ export class FactoryRunner {
 	 * nothing to fix. True while that second run is what the job waits for. When it can't be run again, it counts.
 	 */
 	private async runCiAgain(job: Job, ci: CiState, ship: Station): Promise<boolean> {
-		const failed = ci.checks.filter((c) => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion));
+		const failed = failedOf(ci.checks);
 		if (ci.again) {
 			// The new run's jobs have links of their own: the same ones are the old result, not a second failure.
 			const old = new Set(ci.again.failed);
@@ -766,12 +818,20 @@ export class FactoryRunner {
 		this.wait(job, { kind: "ship", station: ship.id, head, title, content: `${evidence}|${job.ci?.summary ?? ""}|${moved?.head ?? ""}`, answers: [n ? "update_merge" : "merge", "send_back", "close_pr"] });
 	}
 
+	/** Nothing merges while the base branch fails on GitHub, looked at now, unless you said Start Anyway (SF16). */
+	private async mainPasses(job: Job): Promise<void> {
+		await this.watchMain(job.factory);
+		const m = this.factories.get(job.factory).mainFailing;
+		if (m && !m.anyway) throw new EngineError("CONFLICT", `${m.branch} is failing on GitHub (${m.checks.map((c) => c.name).join(", ") || "a check"}): you can merge this when it passes, or choose Start Anyway on the factory's page.`);
+	}
+
 	/**
 	 * Merge (SF12): marks the draft ready and merges it **at the verified commit**, each write recorded before and
 	 * after (SF14). If the base moved since the gate was shown, it's Update and merge now, and the gate says so. If
 	 * GitHub refuses, what it shows settles the writes and the gate is shown again with why.
 	 */
 	private async merge(job: Job, gate: Gate): Promise<Job> {
+		await this.mainPasses(job);
 		const moved = await this.baseMoved(job).catch(() => undefined);
 		if (moved?.commits) {
 			await this.shipGate(job);
@@ -817,6 +877,7 @@ export class FactoryRunner {
 	 * the shared returns (SF10): Implement resolves it.
 	 */
 	private async updateAndMerge(job: Job, gate: Gate): Promise<Job> {
+		await this.mainPasses(job);
 		const head = (await this.host.fetchBase(this.cwdOf(job), job.base!.branch)).trim();
 		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
 		await this.takeBase(job, head, gate.head!, ship);
@@ -968,6 +1029,8 @@ export class FactoryRunner {
 				}
 				this.host.log(`Factory job ${jobId}: ${(error as Error).stack ?? error}`);
 				this.factories.saveJob({ ...j, status: "failed", why: (error as Error).message, endedAt: this.iso(), steps: j.steps.map((s) => (s.status === "working" ? { ...s, status: "failed" as const, endedAt: this.iso() } : s)) });
+				const at = j.config.playbook.stations.find((s) => s.id === j.station);
+				this.factories.failedAt(jobId, { id: j.station, name: at?.name ?? j.station }, firstLine((error as Error).message));
 			})
 			.finally(() => {
 				this.working.delete(jobId);
@@ -986,7 +1049,7 @@ export class FactoryRunner {
 			let job = this.factories.job(jobId);
 			const factory = this.factories.get(job.factory);
 			// A trial runs on a draft; a stopped line stops everything of it.
-			if (factory.state !== "active" && !(job.trial && factory.state === "draft")) {
+			if (factory.state !== "active" && !factory.failures && !(job.trial && factory.state === "draft")) {
 				w.controller.abort();
 				throw new Error("The line stopped.");
 			}
@@ -994,13 +1057,15 @@ export class FactoryRunner {
 			const limits = effectiveLimits(job, factory);
 			const over = overLimit(job, limits);
 			if (over) return void this.wait(job, { kind: "limit", station: job.station, title: `${over} Its diff is kept.`, answers: ["cancel", "requeue"] });
-			const spent = this.spentToday(factory.id) >= limits.perDayUsd;
+			const { bind, out } = this.factories.modelFor(job);
+			if (out && job.trial) return void this.wait(job, { kind: "limit", station: job.station, title: `${outWords(out)}.`, answers: ["go_on", "cancel"] });
+			// The line is on hold: the job waits where it is, and goes on by itself (SF16).
+			if (out) return void this.factories.saveJob({ ...job, status: "queued" });
+			if (bind) job = this.factories.saveJob({ ...job, config: { ...job.config, factory: { ...job.config.factory, bind: [...job.config.factory.bind.filter((b) => b.station !== bind.station), bind] } } });
+			const spent = this.factories.dayIsSpent(factory);
 			// A draft has no line to stop: its trial waits for you.
 			if (spent && job.trial) return void this.wait(job, { kind: "limit", station: job.station, title: `The day's budget of $${limits.perDayUsd.toFixed(2)} is spent; it starts again at midnight.`, answers: ["go_on", "cancel"] });
-			if (spent) {
-				this.factories.stop(factory.id, `The day's budget of $${limits.perDayUsd.toFixed(2)} is spent; it starts again at midnight.`);
-				throw new Error("The day's budget is spent.");
-			}
+			if (spent) return void this.factories.saveJob({ ...job, status: "queued" });
 			// The line's jobs wait for the check on the base (SF30); a trial runs it itself, before it spends anything.
 			if (job.trial && !job.steps.length && !(await this.baseForTrial(job, signal))) return;
 			const station = job.config.playbook.stations.find((s) => s.id === job.station);
@@ -1011,11 +1076,18 @@ export class FactoryRunner {
 			} catch (error) {
 				// A model request refused before it was sent (SF17): the job waits at its limit, its diff kept.
 				const refused = this.host.refusal?.(jobId);
-				if (!refused) throw error;
+				const ranOut = error instanceof RanOut;
+				if (!refused && !ranOut) throw error;
 				const j = this.factories.job(jobId);
-				const steps = j.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso(), summary: "Stopped before a request it couldn't afford" } : s));
+				const steps = j.steps.map((s) => (s.status === "working" ? { ...s, status: "stopped" as const, endedAt: this.iso(), summary: ranOut ? error.message : "Stopped before a request it couldn't afford" } : s));
 				this.factories.saveJob({ ...j, steps });
-				return void this.wait(this.factories.job(jobId), { kind: "limit", station: station.id, title: `${refused} Its diff is kept.`, answers: ["cancel", "requeue"] });
+				// Only the day or the plan is short: it waits at its station until there's more. A trial looks again and asks you.
+				if (ranOut || (refused!.day && !job.trial)) {
+					if (!ranOut) this.factories.dayRanOut(j.factory);
+					if (job.trial) continue;
+					return void this.factories.saveJob({ ...this.factories.job(jobId), status: "queued" });
+				}
+				return void this.wait(this.factories.job(jobId), { kind: "limit", station: station.id, title: `${refused!.why} Its diff is kept.`, answers: ["cancel", "requeue"] });
 			}
 			if (go === "wait") return;
 			job = this.factories.job(jobId);
@@ -1080,12 +1152,14 @@ export class FactoryRunner {
 	}
 
 	/** Adds a turn's cost to the job and its working step (the limits read these). */
-	private spend(jobId: string, turn: Pick<Turn, "usd" | "turns" | "ms"> & { conversation?: string }): Job {
+	private spend(jobId: string, turn: Pick<Turn, "usd" | "turns" | "ms" | "out"> & { conversation?: string }): Job {
 		const job = this.factories.job(jobId);
 		const steps = [...job.steps];
 		const last = steps.at(-1);
 		if (last?.status === "working") steps[steps.length - 1] = { ...last, usd: (last.usd ?? 0) + turn.usd, turns: (last.turns ?? 0) + turn.turns, ms: (last.ms ?? 0) + turn.ms, ...(turn.conversation ? { conversation: turn.conversation } : {}) };
-		return this.factories.saveJob({ ...job, steps, usd: job.usd + turn.usd, turns: job.turns + turn.turns, workMs: job.workMs + turn.ms });
+		const saved = this.factories.saveJob({ ...job, steps, usd: job.usd + turn.usd, turns: job.turns + turn.turns, workMs: job.workMs + turn.ms });
+		if (turn.out) throw new RanOut(outWords(turn.out));
+		return saved;
 	}
 
 	private spentToday(factory: string): number {
@@ -1323,6 +1397,8 @@ export class FactoryRunner {
 			job = this.spend(job.id, turn);
 		}
 		await this.commitLeftovers(job);
+		await this.touches(job.id);
+		job = this.factories.job(job.id);
 		writeFileSync(join(this.dir(job), "implement.md"), `${turn.text.trim()}\n`);
 		const failed = last && last.exit !== 0 ? last : undefined;
 		const how = failed ? `${failed.command === check ? "the check" : "the test that reproduces it"} still fails (exit ${failed.exit})` : !commands.length ? "no project check set" : check ? "the check passes" : "the test that reproduces it passes";
@@ -1550,7 +1626,8 @@ export class FactoryRunner {
 		}
 		this.end(job.id, { status: "sent_back", summary });
 		const what = failed.map((e) => `- ${e.requirement === "project" ? "The project's check" : `Requirement ${e.requirement}`}: \`${e.command}\` exited ${e.exit}.\n${tail(this.factories.readFile(job, e.output) ?? "", 1_500)}`).join("\n\n");
-		return stuck ? this.returnsUsed(job, station, `${station.name} failed again, and ${this.fixer(job, station.id).name} changed nothing`, what) : this.sendBack(job, station, what);
+		const error = errorIn(this.factories.readFile(job, failed[0]!.output) ?? "");
+		return stuck ? this.returnsUsed(job, station, `${station.name} failed again, and ${this.fixer(job, station.id).name} changed nothing`, what, error) : this.sendBack(job, station, what, error);
 	}
 
 	private async requirementEvidence(job: Job, r: Requirement, head: string, repo: string, base: { path: string; cleanCopy(): Promise<string> } | undefined, signal: AbortSignal, notCovered: Set<string>): Promise<Evidence> {
@@ -1578,11 +1655,11 @@ export class FactoryRunner {
 	}
 
 	/** One of the shared automatic returns to Implement (SF10), or a wait for you once they're used. */
-	private sendBack(job: Job, station: Station, what: string): "again" | "wait" {
+	private sendBack(job: Job, station: Station, what: string, error?: Failure): "again" | "wait" {
 		job = this.factories.job(job.id);
 		const limits = effectiveLimits(job, this.factories.get(job.factory));
 		if (job.returns >= limits.returns) {
-			return this.returnsUsed(job, station, `${station.name} failed after ${limits.returns} returns`, what);
+			return this.returnsUsed(job, station, `${station.name} failed after ${limits.returns} returns`, what, error);
 		}
 		const implement = this.fixer(job, station.id);
 		const { reviewStands: _r, ...rest } = job;
@@ -1591,9 +1668,12 @@ export class FactoryRunner {
 	}
 
 	/** You decide, with what failed and what Implement said of it: it may be the brief's check that's wrong, not the code. */
-	private returnsUsed(job: Job, station: Station, title: string, what: string): "wait" {
+	private returnsUsed(job: Job, station: Station, title: string, what: string, error?: Failure): "wait" {
 		const said = this.factories.readFile(job, "implement.md")?.trim();
-		return this.wait(job, { kind: "returns_used", station: station.id, title, content: `${what}\n${said ?? ""}`, ...(said ? { said: tail(said, 3_000) } : {}), answers: ["edit_brief", "cancel", "requeue"] });
+		this.wait(job, { kind: "returns_used", station: station.id, title, content: `${what}\n${said ?? ""}`, ...(said ? { said: tail(said, 3_000) } : {}), answers: ["edit_brief", "cancel", "requeue"] });
+		// An output that says nothing clear never matches another, but it breaks a row.
+		if (error) this.factories.failedAt(job.id, { id: error.at ?? station.id, name: station.name }, error.clear ? error.text : "");
+		return "wait";
 	}
 
 	// ── Review ──
@@ -1636,7 +1716,8 @@ export class FactoryRunner {
 		// A trial publishes nothing (SF21): whatever asked for this is a mistake, and it stops here.
 		if (this.factories.job(job.id).trial) throw new EngineError("INVALID", "That's a trial: nothing is sent to GitHub.");
 		// Stop blocks every write to the remote at once (SF16).
-		if (this.factories.get(job.factory).state === "stopped") throw new EngineError("INVALID", "The line is stopped: nothing is sent to GitHub until you resume it.");
+		const f = this.factories.get(job.factory);
+		if (f.state === "stopped" && !f.failures) throw new EngineError("INVALID", "The line is stopped: nothing is sent to GitHub until you resume it.");
 		const op = { id: `op-${randomUUID().slice(0, 8)}`, what, at: this.iso() };
 		job = this.factories.saveJob({ ...this.factories.job(job.id), ops: [...this.factories.job(job.id).ops, op] });
 		const result = await act(job);

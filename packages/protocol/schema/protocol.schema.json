@@ -30256,6 +30256,114 @@
 							"stoppedAt": {
 								"type": "string"
 							},
+							"failures": {
+								"type": "object",
+								"required": [
+									"station",
+									"name",
+									"error",
+									"jobs"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"error": {
+										"type": "string"
+									},
+									"jobs": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"id",
+												"title"
+											],
+											"properties": {
+												"id": {
+													"type": "string"
+												},
+												"title": {
+													"type": "string"
+												},
+												"issue": {
+													"type": "integer"
+												}
+											}
+										}
+									}
+								},
+								"title": "FactoryFailures"
+							},
+							"hold": {
+								"type": "object",
+								"required": [
+									"what"
+								],
+								"properties": {
+									"what": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "main"
+											},
+											{
+												"type": "string",
+												"const": "budget"
+											},
+											{
+												"type": "string",
+												"const": "plan"
+											}
+										]
+									},
+									"branch": {
+										"type": "string"
+									},
+									"commit": {
+										"type": "string"
+									},
+									"checks": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"name"
+											],
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"url": {
+													"type": "string"
+												}
+											}
+										}
+									},
+									"url": {
+										"type": "string"
+									},
+									"usd": {
+										"type": "number"
+									},
+									"who": {
+										"type": "string"
+									},
+									"credits": {
+										"type": "boolean"
+									},
+									"until": {
+										"type": "number"
+									}
+								},
+								"title": "FactoryHold"
+							},
+							"startedAnyway": {
+								"type": "boolean"
+							},
 							"preset": {
 								"anyOf": [
 									{
@@ -31085,6 +31193,114 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
@@ -32343,6 +32559,130 @@
 								},
 								"title": "FactoryLook"
 							},
+							"sameFiles": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"job",
+										"factory",
+										"title",
+										"files",
+										"station",
+										"status"
+									],
+									"properties": {
+										"job": {
+											"type": "string"
+										},
+										"factory": {
+											"type": "string"
+										},
+										"title": {
+											"type": "string"
+										},
+										"issue": {
+											"type": "integer"
+										},
+										"files": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"station": {
+											"type": "string"
+										},
+										"status": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "waiting_accept"
+												},
+												{
+													"type": "string",
+													"const": "queued"
+												},
+												{
+													"type": "string",
+													"const": "working"
+												},
+												{
+													"type": "string",
+													"const": "waiting_you"
+												},
+												{
+													"type": "string",
+													"const": "waiting_ci"
+												},
+												{
+													"type": "string",
+													"const": "unverified"
+												},
+												{
+													"type": "string",
+													"const": "shipped"
+												},
+												{
+													"type": "string",
+													"const": "declined"
+												},
+												{
+													"type": "string",
+													"const": "cancelled"
+												},
+												{
+													"type": "string",
+													"const": "failed"
+												}
+											],
+											"title": "FactoryJobStatus"
+										}
+									}
+								}
+							},
+							"mainFailing": {
+								"type": "object",
+								"required": [
+									"what",
+									"branch",
+									"commit",
+									"checks"
+								],
+								"properties": {
+									"what": {
+										"type": "string",
+										"const": "main"
+									},
+									"branch": {
+										"type": "string"
+									},
+									"commit": {
+										"type": "string"
+									},
+									"checks": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"name"
+											],
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"url": {
+													"type": "string"
+												}
+											}
+										}
+									},
+									"url": {
+										"type": "string"
+									}
+								},
+								"title": "FactoryMainFailing"
+							},
 							"returns": {
 								"type": "integer"
 							},
@@ -33001,6 +33341,114 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
@@ -33797,6 +34245,114 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
@@ -34610,6 +35166,114 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
@@ -35772,6 +36436,130 @@
 								}
 							},
 							"title": "FactoryLook"
+						},
+						"sameFiles": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"job",
+									"factory",
+									"title",
+									"files",
+									"station",
+									"status"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"factory": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"issue": {
+										"type": "integer"
+									},
+									"files": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"station": {
+										"type": "string"
+									},
+									"status": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting_accept"
+											},
+											{
+												"type": "string",
+												"const": "queued"
+											},
+											{
+												"type": "string",
+												"const": "working"
+											},
+											{
+												"type": "string",
+												"const": "waiting_you"
+											},
+											{
+												"type": "string",
+												"const": "waiting_ci"
+											},
+											{
+												"type": "string",
+												"const": "unverified"
+											},
+											{
+												"type": "string",
+												"const": "shipped"
+											},
+											{
+												"type": "string",
+												"const": "declined"
+											},
+											{
+												"type": "string",
+												"const": "cancelled"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										],
+										"title": "FactoryJobStatus"
+									}
+								}
+							}
+						},
+						"mainFailing": {
+							"type": "object",
+							"required": [
+								"what",
+								"branch",
+								"commit",
+								"checks"
+							],
+							"properties": {
+								"what": {
+									"type": "string",
+									"const": "main"
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryMainFailing"
 						},
 						"returns": {
 							"type": "integer"
@@ -36989,6 +37777,130 @@
 							},
 							"title": "FactoryLook"
 						},
+						"sameFiles": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"job",
+									"factory",
+									"title",
+									"files",
+									"station",
+									"status"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"factory": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"issue": {
+										"type": "integer"
+									},
+									"files": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"station": {
+										"type": "string"
+									},
+									"status": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting_accept"
+											},
+											{
+												"type": "string",
+												"const": "queued"
+											},
+											{
+												"type": "string",
+												"const": "working"
+											},
+											{
+												"type": "string",
+												"const": "waiting_you"
+											},
+											{
+												"type": "string",
+												"const": "waiting_ci"
+											},
+											{
+												"type": "string",
+												"const": "unverified"
+											},
+											{
+												"type": "string",
+												"const": "shipped"
+											},
+											{
+												"type": "string",
+												"const": "declined"
+											},
+											{
+												"type": "string",
+												"const": "cancelled"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										],
+										"title": "FactoryJobStatus"
+									}
+								}
+							}
+						},
+						"mainFailing": {
+							"type": "object",
+							"required": [
+								"what",
+								"branch",
+								"commit",
+								"checks"
+							],
+							"properties": {
+								"what": {
+									"type": "string",
+									"const": "main"
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryMainFailing"
+						},
 						"returns": {
 							"type": "integer"
 						},
@@ -38129,6 +39041,114 @@
 						"stoppedAt": {
 							"type": "string"
 						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
+						},
 						"preset": {
 							"anyOf": [
 								{
@@ -38818,6 +39838,114 @@
 						"stoppedAt": {
 							"type": "string"
 						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
+						},
 						"preset": {
 							"anyOf": [
 								{
@@ -39503,6 +40631,908 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
+						},
+						"preset": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "supervised"
+								},
+								{
+									"type": "string",
+									"const": "hands_off"
+								},
+								{
+									"type": "string",
+									"const": "lights_out"
+								}
+							]
+						},
+						"place": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "mac"
+								},
+								{
+									"type": "string",
+									"const": "server"
+								}
+							],
+							"title": "FactoryPlace"
+						},
+						"turn": {
+							"type": "integer"
+						},
+						"move": {
+							"type": "object",
+							"required": [
+								"to",
+								"state",
+								"at"
+							],
+							"properties": {
+								"to": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "mac"
+										},
+										{
+											"type": "string",
+											"const": "server"
+										}
+									],
+									"title": "FactoryPlace"
+								},
+								"state": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "waiting"
+										},
+										{
+											"type": "string",
+											"const": "moving"
+										},
+										{
+											"type": "string",
+											"const": "unanswered"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										}
+									]
+								},
+								"jobs": {
+									"type": "integer"
+								},
+								"problem": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryMove"
+						},
+						"away": {
+							"type": "object",
+							"required": [
+								"since",
+								"why",
+								"text"
+							],
+							"properties": {
+								"since": {
+									"type": "string"
+								},
+								"why": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "unreachable"
+										},
+										{
+											"type": "string",
+											"const": "gone"
+										}
+									]
+								},
+								"text": {
+									"type": "string"
+								}
+							}
+						},
+						"limits": {
+							"type": "object",
+							"required": [
+								"atOnce",
+								"perJobUsd",
+								"perDayUsd",
+								"jobMinutes",
+								"jobTurns",
+								"waitingForYou",
+								"rounds",
+								"returns",
+								"outputCap"
+							],
+							"properties": {
+								"atOnce": {
+									"type": "integer"
+								},
+								"perJobUsd": {
+									"type": "number"
+								},
+								"perDayUsd": {
+									"type": "number"
+								},
+								"jobMinutes": {
+									"type": "integer"
+								},
+								"jobTurns": {
+									"type": "integer"
+								},
+								"waitingForYou": {
+									"type": "integer"
+								},
+								"rounds": {
+									"type": "integer"
+								},
+								"returns": {
+									"type": "integer"
+								},
+								"outputCap": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLimits"
+						},
+						"keepAwake": {
+							"type": "boolean"
+						},
+						"look": {
+							"type": "object",
+							"required": [
+								"paths",
+								"lines"
+							],
+							"properties": {
+								"paths": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
+								"lines": {
+									"type": "integer"
+								}
+							},
+							"title": "FactoryLookAt"
+						},
+						"sources": {
+							"type": "object",
+							"properties": {
+								"github": {
+									"type": "object",
+									"required": [
+										"label",
+										"since"
+									],
+									"properties": {
+										"label": {
+											"type": "string"
+										},
+										"since": {
+											"type": "string"
+										}
+									}
+								}
+							}
+						},
+						"baseCheck": {
+							"type": "object",
+							"required": [
+								"commit",
+								"at",
+								"command",
+								"result",
+								"notCovered"
+							],
+							"properties": {
+								"commit": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								},
+								"command": {
+									"type": "string"
+								},
+								"result": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "passed"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "unavailable"
+										},
+										{
+											"type": "string",
+											"const": "none"
+										}
+									]
+								},
+								"why": {
+									"type": "string",
+									"description": "Why it's unavailable, in a line"
+								},
+								"ms": {
+									"type": "number"
+								},
+								"notCovered": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"test",
+											"why"
+										],
+										"properties": {
+											"test": {
+												"type": "string"
+											},
+											"why": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "base"
+													},
+													{
+														"type": "string",
+														"const": "sandbox"
+													}
+												]
+											},
+											"note": {
+												"type": "string"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryBaseCheck"
+						},
+						"checkingBase": {
+							"type": "boolean"
+						},
+						"waiting": {
+							"type": "integer"
+						},
+						"working": {
+							"type": "integer"
+						},
+						"queued": {
+							"type": "integer"
+						},
+						"whyNotStart": {
+							"type": "string"
+						},
+						"stationJobs": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"station",
+									"waiting",
+									"working",
+									"held"
+								],
+								"properties": {
+									"station": {
+										"type": "string"
+									},
+									"waiting": {
+										"type": "integer"
+									},
+									"working": {
+										"type": "integer"
+									},
+									"held": {
+										"type": "integer"
+									}
+								}
+							}
+						},
+						"last": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"what",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										},
+										{
+											"type": "string",
+											"const": "station"
+										}
+									]
+								},
+								"summary": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							}
+						},
+						"trial": {
+							"type": "object",
+							"required": [
+								"job",
+								"title",
+								"status",
+								"done",
+								"earlier",
+								"usd",
+								"at"
+							],
+							"properties": {
+								"job": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"issue": {
+									"type": "integer"
+								},
+								"status": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "waiting_accept"
+										},
+										{
+											"type": "string",
+											"const": "queued"
+										},
+										{
+											"type": "string",
+											"const": "working"
+										},
+										{
+											"type": "string",
+											"const": "waiting_you"
+										},
+										{
+											"type": "string",
+											"const": "waiting_ci"
+										},
+										{
+											"type": "string",
+											"const": "unverified"
+										},
+										{
+											"type": "string",
+											"const": "shipped"
+										},
+										{
+											"type": "string",
+											"const": "declined"
+										},
+										{
+											"type": "string",
+											"const": "cancelled"
+										},
+										{
+											"type": "string",
+											"const": "failed"
+										}
+									],
+									"title": "FactoryJobStatus"
+								},
+								"done": {
+									"type": "boolean"
+								},
+								"earlier": {
+									"type": "boolean"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"why": {
+									"type": "string"
+								},
+								"at": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryTrial"
+						},
+						"shippedThisWeek": {
+							"type": "integer"
+						},
+						"spentTodayUsd": {
+							"type": "number"
+						},
+						"nextResetAt": {
+							"type": "number"
+						},
+						"createdAt": {
+							"type": "string"
+						},
+						"updatedAt": {
+							"type": "string"
+						}
+					},
+					"title": "Factory"
+				}
+			}
+		},
+		"factories.startAnyway.params": {
+			"type": "object",
+			"required": [
+				"id"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"factories.startAnyway.result": {
+			"type": "object",
+			"required": [
+				"factory"
+			],
+			"properties": {
+				"factory": {
+					"type": "object",
+					"required": [
+						"id",
+						"project",
+						"projectName",
+						"name",
+						"playbook",
+						"state",
+						"preset",
+						"place",
+						"limits",
+						"checkingBase",
+						"waiting",
+						"working",
+						"queued",
+						"stationJobs",
+						"shippedThisWeek",
+						"spentTodayUsd",
+						"nextResetAt",
+						"createdAt",
+						"updatedAt"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"project": {
+							"type": "string"
+						},
+						"projectName": {
+							"type": "string"
+						},
+						"name": {
+							"type": "string"
+						},
+						"playbook": {
+							"type": "object",
+							"required": [
+								"ref",
+								"name",
+								"description",
+								"builtIn",
+								"stations"
+							],
+							"properties": {
+								"ref": {
+									"type": "string",
+									"description": "builtin:<name>, or the library skill's name"
+								},
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"builtIn": {
+									"type": "boolean"
+								},
+								"label": {
+									"type": "string"
+								},
+								"stations": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"name",
+											"kind",
+											"does",
+											"instructions",
+											"allows",
+											"code"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"name": {
+												"type": "string"
+											},
+											"kind": {
+												"anyOf": [
+													{
+														"type": "string",
+														"const": "triage"
+													},
+													{
+														"type": "string",
+														"const": "research"
+													},
+													{
+														"type": "string",
+														"const": "specify"
+													},
+													{
+														"type": "string",
+														"const": "design"
+													},
+													{
+														"type": "string",
+														"const": "implement"
+													},
+													{
+														"type": "string",
+														"const": "check"
+													},
+													{
+														"type": "string",
+														"const": "review"
+													},
+													{
+														"type": "string",
+														"const": "ship"
+													}
+												],
+												"title": "FactoryStationKind"
+											},
+											"does": {
+												"type": "string",
+												"description": "A few words for Setup's row: “Writes the brief”"
+											},
+											"instructions": {
+												"type": "string"
+											},
+											"gate": {
+												"type": "boolean",
+												"description": "It asks you before the job goes on (Setup's “Asks you”)"
+											},
+											"reproduces": {
+												"type": "boolean"
+											},
+											"allows": {
+												"type": "array",
+												"items": {
+													"anyOf": [
+														{
+															"type": "string",
+															"const": "read"
+														},
+														{
+															"type": "string",
+															"const": "edit"
+														},
+														{
+															"type": "string",
+															"const": "bash"
+														},
+														{
+															"type": "string",
+															"const": "push"
+														}
+													],
+													"title": "FactoryCapability"
+												}
+											},
+											"code": {
+												"type": "boolean"
+											},
+											"runtime": {
+												"type": "string",
+												"description": "A model id or a coding agent; none: the project's Build role"
+											},
+											"outputCap": {
+												"type": "integer"
+											}
+										},
+										"title": "FactoryStation"
+									}
+								}
+							},
+							"title": "FactoryPlaybook"
+						},
+						"state": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "draft"
+								},
+								{
+									"type": "string",
+									"const": "active"
+								},
+								{
+									"type": "string",
+									"const": "stopped"
+								}
+							]
+						},
+						"stoppedWhy": {
+							"type": "string"
+						},
+						"stoppedAt": {
+							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
@@ -41075,6 +43105,130 @@
 								},
 								"title": "FactoryLook"
 							},
+							"sameFiles": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"job",
+										"factory",
+										"title",
+										"files",
+										"station",
+										"status"
+									],
+									"properties": {
+										"job": {
+											"type": "string"
+										},
+										"factory": {
+											"type": "string"
+										},
+										"title": {
+											"type": "string"
+										},
+										"issue": {
+											"type": "integer"
+										},
+										"files": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"station": {
+											"type": "string"
+										},
+										"status": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "waiting_accept"
+												},
+												{
+													"type": "string",
+													"const": "queued"
+												},
+												{
+													"type": "string",
+													"const": "working"
+												},
+												{
+													"type": "string",
+													"const": "waiting_you"
+												},
+												{
+													"type": "string",
+													"const": "waiting_ci"
+												},
+												{
+													"type": "string",
+													"const": "unverified"
+												},
+												{
+													"type": "string",
+													"const": "shipped"
+												},
+												{
+													"type": "string",
+													"const": "declined"
+												},
+												{
+													"type": "string",
+													"const": "cancelled"
+												},
+												{
+													"type": "string",
+													"const": "failed"
+												}
+											],
+											"title": "FactoryJobStatus"
+										}
+									}
+								}
+							},
+							"mainFailing": {
+								"type": "object",
+								"required": [
+									"what",
+									"branch",
+									"commit",
+									"checks"
+								],
+								"properties": {
+									"what": {
+										"type": "string",
+										"const": "main"
+									},
+									"branch": {
+										"type": "string"
+									},
+									"commit": {
+										"type": "string"
+									},
+									"checks": {
+										"type": "array",
+										"items": {
+											"type": "object",
+											"required": [
+												"name"
+											],
+											"properties": {
+												"name": {
+													"type": "string"
+												},
+												"url": {
+													"type": "string"
+												}
+											}
+										}
+									},
+									"url": {
+										"type": "string"
+									}
+								},
+								"title": "FactoryMainFailing"
+							},
 							"returns": {
 								"type": "integer"
 							},
@@ -42164,6 +44318,130 @@
 								}
 							},
 							"title": "FactoryLook"
+						},
+						"sameFiles": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"job",
+									"factory",
+									"title",
+									"files",
+									"station",
+									"status"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"factory": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"issue": {
+										"type": "integer"
+									},
+									"files": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"station": {
+										"type": "string"
+									},
+									"status": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting_accept"
+											},
+											{
+												"type": "string",
+												"const": "queued"
+											},
+											{
+												"type": "string",
+												"const": "working"
+											},
+											{
+												"type": "string",
+												"const": "waiting_you"
+											},
+											{
+												"type": "string",
+												"const": "waiting_ci"
+											},
+											{
+												"type": "string",
+												"const": "unverified"
+											},
+											{
+												"type": "string",
+												"const": "shipped"
+											},
+											{
+												"type": "string",
+												"const": "declined"
+											},
+											{
+												"type": "string",
+												"const": "cancelled"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										],
+										"title": "FactoryJobStatus"
+									}
+								}
+							}
+						},
+						"mainFailing": {
+							"type": "object",
+							"required": [
+								"what",
+								"branch",
+								"commit",
+								"checks"
+							],
+							"properties": {
+								"what": {
+									"type": "string",
+									"const": "main"
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryMainFailing"
 						},
 						"returns": {
 							"type": "integer"
@@ -43256,6 +45534,130 @@
 								}
 							},
 							"title": "FactoryLook"
+						},
+						"sameFiles": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"job",
+									"factory",
+									"title",
+									"files",
+									"station",
+									"status"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"factory": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"issue": {
+										"type": "integer"
+									},
+									"files": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"station": {
+										"type": "string"
+									},
+									"status": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting_accept"
+											},
+											{
+												"type": "string",
+												"const": "queued"
+											},
+											{
+												"type": "string",
+												"const": "working"
+											},
+											{
+												"type": "string",
+												"const": "waiting_you"
+											},
+											{
+												"type": "string",
+												"const": "waiting_ci"
+											},
+											{
+												"type": "string",
+												"const": "unverified"
+											},
+											{
+												"type": "string",
+												"const": "shipped"
+											},
+											{
+												"type": "string",
+												"const": "declined"
+											},
+											{
+												"type": "string",
+												"const": "cancelled"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										],
+										"title": "FactoryJobStatus"
+									}
+								}
+							}
+						},
+						"mainFailing": {
+							"type": "object",
+							"required": [
+								"what",
+								"branch",
+								"commit",
+								"checks"
+							],
+							"properties": {
+								"what": {
+									"type": "string",
+									"const": "main"
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryMainFailing"
 						},
 						"returns": {
 							"type": "integer"
@@ -44360,6 +46762,130 @@
 							},
 							"title": "FactoryLook"
 						},
+						"sameFiles": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"job",
+									"factory",
+									"title",
+									"files",
+									"station",
+									"status"
+								],
+								"properties": {
+									"job": {
+										"type": "string"
+									},
+									"factory": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"issue": {
+										"type": "integer"
+									},
+									"files": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
+									"station": {
+										"type": "string"
+									},
+									"status": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "waiting_accept"
+											},
+											{
+												"type": "string",
+												"const": "queued"
+											},
+											{
+												"type": "string",
+												"const": "working"
+											},
+											{
+												"type": "string",
+												"const": "waiting_you"
+											},
+											{
+												"type": "string",
+												"const": "waiting_ci"
+											},
+											{
+												"type": "string",
+												"const": "unverified"
+											},
+											{
+												"type": "string",
+												"const": "shipped"
+											},
+											{
+												"type": "string",
+												"const": "declined"
+											},
+											{
+												"type": "string",
+												"const": "cancelled"
+											},
+											{
+												"type": "string",
+												"const": "failed"
+											}
+										],
+										"title": "FactoryJobStatus"
+									}
+								}
+							}
+						},
+						"mainFailing": {
+							"type": "object",
+							"required": [
+								"what",
+								"branch",
+								"commit",
+								"checks"
+							],
+							"properties": {
+								"what": {
+									"type": "string",
+									"const": "main"
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								}
+							},
+							"title": "FactoryMainFailing"
+						},
 						"returns": {
 							"type": "integer"
 						},
@@ -44971,6 +47497,114 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
@@ -45684,6 +48318,114 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
@@ -46830,6 +49572,114 @@
 						"stoppedAt": {
 							"type": "string"
 						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
+						},
 						"preset": {
 							"anyOf": [
 								{
@@ -47516,6 +50366,114 @@
 						"stoppedAt": {
 							"type": "string"
 						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
+						},
 						"preset": {
 							"anyOf": [
 								{
@@ -48201,6 +51159,114 @@
 						},
 						"stoppedAt": {
 							"type": "string"
+						},
+						"failures": {
+							"type": "object",
+							"required": [
+								"station",
+								"name",
+								"error",
+								"jobs"
+							],
+							"properties": {
+								"station": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"jobs": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"id",
+											"title"
+										],
+										"properties": {
+											"id": {
+												"type": "string"
+											},
+											"title": {
+												"type": "string"
+											},
+											"issue": {
+												"type": "integer"
+											}
+										}
+									}
+								}
+							},
+							"title": "FactoryFailures"
+						},
+						"hold": {
+							"type": "object",
+							"required": [
+								"what"
+							],
+							"properties": {
+								"what": {
+									"anyOf": [
+										{
+											"type": "string",
+											"const": "main"
+										},
+										{
+											"type": "string",
+											"const": "budget"
+										},
+										{
+											"type": "string",
+											"const": "plan"
+										}
+									]
+								},
+								"branch": {
+									"type": "string"
+								},
+								"commit": {
+									"type": "string"
+								},
+								"checks": {
+									"type": "array",
+									"items": {
+										"type": "object",
+										"required": [
+											"name"
+										],
+										"properties": {
+											"name": {
+												"type": "string"
+											},
+											"url": {
+												"type": "string"
+											}
+										}
+									}
+								},
+								"url": {
+									"type": "string"
+								},
+								"usd": {
+									"type": "number"
+								},
+								"who": {
+									"type": "string"
+								},
+								"credits": {
+									"type": "boolean"
+								},
+								"until": {
+									"type": "number"
+								}
+							},
+							"title": "FactoryHold"
+						},
+						"startedAnyway": {
+							"type": "boolean"
 						},
 						"preset": {
 							"anyOf": [
