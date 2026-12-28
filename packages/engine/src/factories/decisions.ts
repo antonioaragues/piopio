@@ -38,12 +38,17 @@ const ANSWERS: Record<string, Omit<DecisionAnswer, "id">> = {
 	keep: { label: "Keep as One Job", role: "other", phone: false },
 	go_on: { label: "Fix Without It", role: "other", phone: false },
 	keep_going: { label: "Keep Going", role: "allow", phone: true },
+	one_job: { label: "Make It One Job", role: "other", phone: true },
+	again: { label: "Do It Again", role: "allow", phone: true },
+	without: { label: "Go On Without It", role: "other", phone: false },
+	add_fix: { label: "Add a Job to Fix It", role: "allow", phone: true },
+	check_again: { label: "Check Again", role: "other", phone: true },
 	it_is_there: { label: "It's There", role: "allow", phone: false },
 	it_is_not: { label: "It Isn't There", role: "other", phone: false },
 };
 
 /** An answer that says something else at another gate. */
-const WORDS: Record<string, string> = { "limit:go_on": "Go On" };
+const WORDS: Record<string, string> = { "limit:go_on": "Go On", "part:cancel": "Stop the Initiative", "whole:cancel": "Stop the Initiative" };
 
 const TITLE: Record<Gate["kind"], string> = {
 	brief: "Brief ready",
@@ -58,6 +63,9 @@ const TITLE: Record<Gate["kind"], string> = {
 	reproduce: "Couldn't reproduce it",
 	trial: "Trial done",
 	item_ended: "Its issue is over",
+	plan: "Plan ready",
+	part: "A job didn't make it",
+	whole: "The whole doesn't work yet",
 };
 
 const mark = { passed: "✓", failed: "✗", unverified: "!", not_covered: "!" } as const;
@@ -68,16 +76,25 @@ const noteOf = (factories: Factories, job: Job, gate: Gate) => {
 	return ((path && factories.readFile(job, path)) || gate.title).trim();
 };
 
+/** Which of an initiative's jobs ended, why, and what waits for it (SF50). */
+function partWords(factories: Factories, job: Job, gate: Gate): string {
+	const parts = job.initiative?.parts ?? [];
+	const waits = parts.filter((p) => p.after.includes(gate.part!) && factories.partState(job, p) === "waiting").map((p) => p.n);
+	return [`${gate.title}.${gate.said ? ` ${gate.said}` : ""}`, waits.length ? `${waits.length === 1 ? `Job ${waits[0]} waits` : `Jobs ${waits.join(" and ")} wait`} for it. The rest goes on.` : "The rest goes on."].join("\n\n");
+}
+
 /** What the gate shows, as text: the brief, or the Ship card in §5.3's order. */
 function content(factories: Factories, job: Job, gate: Gate): Decision["content"] {
 	const brief = factories.readFile(job, "job.md") ?? "";
+	if (gate.kind === "plan") return { type: "text", body: [...(gate.problems ?? []).map((p) => `! ${p}`), ...(gate.problems?.length ? [""] : []), brief.trim()].join("\n") };
+	if (gate.kind === "part") return { type: "text", body: partWords(factories, job, gate) };
 	if (gate.kind === "brief") return { type: "text", body: brief.trim() };
 	if (gate.kind === "note") return { type: "text", body: noteOf(factories, job, gate) };
 	// An outsider's issue, fenced: you read it before any model does (SF5).
 	if (gate.kind === "accept") return { type: "text", body: `${gate.title}\n\n${job.item.title}\n\n${job.item.body.trim() || "(no description)"}${job.item.issue?.commentsLeftOut ? `\n\n${job.item.issue.commentsLeftOut} comment${job.item.issue.commentsLeftOut === 1 ? "" : "s"} from outside ${job.item.issue.tracker ? "your workspace" : "the repository"} left out` : ""}` };
 	if (gate.kind === "clarify") return { type: "text", body: gate.question ?? gate.title };
 	if (gate.kind === "split") return { type: "text", body: (gate.parts ?? []).map((p, i) => `${i + 1}. ${p}`).join("\n") };
-	if (gate.kind === "ship" || gate.kind === "returns_used" || gate.kind === "trial") {
+	if (gate.kind === "ship" || gate.kind === "returns_used" || gate.kind === "trial" || gate.kind === "whole") {
 		const requirements = parseBrief(brief).requirements;
 		const lines: string[] = [];
 		if (job.testsChanged.length) lines.push(`Changed ${job.testsChanged.length === 1 ? "1 existing test" : `${job.testsChanged.length} existing tests`}: ${job.testsChanged.join(", ")}`);
@@ -116,6 +133,7 @@ function line(factories: Factories, job: Job, gate: Gate): string {
 	const over = job.itemEnded && !job.itemKept && job.item.issue ? `${issueName(job.item.issue)} ${job.itemEnded}` : undefined;
 	if (gate.kind === "item_ended") return `${job.item.title} · waits at ${job.config.playbook.stations.find((s) => s.id === gate.station)?.name ?? gate.station}`;
 	if (over) return over;
+	if (gate.kind === "whole") return job.steps.at(-1)?.summary ?? gate.title;
 	if (gate.kind === "clarify") return gate.question ?? gate.title;
 	if (gate.kind === "note") return gate.said ?? gate.title;
 	return gate.title;

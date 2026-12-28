@@ -31,12 +31,15 @@ struct FactoryLineView: View {
     private var waiting: [FactoryJob] {
         detail.jobs.filter { $0.status == .waitingYou || $0.status == .waitingAccept }.sorted { ($0.gate?.kind == .brief ? 0 : 1, $0.gate?.at ?? "") < ($1.gate?.kind == .brief ? 0 : 1, $1.gate?.at ?? "") }
     }
-    private var working: [FactoryJob] { detail.jobs.filter { $0.status == .working } }
+    private var working: [FactoryJob] { detail.jobs.filter { $0.status == .working && !inInitiative($0) } }
+    /// Initiatives under way (SF50), with their jobs under them: those aren't in Working or Finished too.
+    private var initiatives: [FactoryJob] { detail.jobs.filter { $0.initiative?.approved == true && !FactoryWords.finished($0) } }
+    private func inInitiative(_ job: FactoryJob) -> Bool { let id = job.partOf?.job ?? job.id; return initiatives.contains { $0.id == id } }
     /// Jobs waiting for CI on their pull request: on the Line, though they hold no place (SF12).
-    private var waitingCi: [FactoryJob] { detail.jobs.filter { $0.status == .waitingCi } }
+    private var waitingCi: [FactoryJob] { detail.jobs.filter { $0.status == .waitingCi && !inInitiative($0) } }
     /// Jobs back in the queue go first, a job past its brief before the others (SF27), then the queue's items.
-    private var queuedJobs: [FactoryJob] { detail.jobs.filter { $0.status == .queued }.sorted { ($0.brief?.approvedAt != nil ? 0 : 1) < ($1.brief?.approvedAt != nil ? 0 : 1) } }
-    private var finished: [FactoryJob] { detail.jobs.filter(FactoryWords.finished).sorted { ($0.endedAt ?? "") > ($1.endedAt ?? "") } }
+    private var queuedJobs: [FactoryJob] { detail.jobs.filter { $0.status == .queued && !inInitiative($0) }.sorted { ($0.brief?.approvedAt != nil ? 0 : 1) < ($1.brief?.approvedAt != nil ? 0 : 1) } }
+    private var finished: [FactoryJob] { detail.jobs.filter { FactoryWords.finished($0) && !inInitiative($0) }.sorted { ($0.endedAt ?? "") > ($1.endedAt ?? "") } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -47,6 +50,7 @@ struct FactoryLineView: View {
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
             if factory.state == .draft { draft } else {
                 if !waiting.isEmpty { needsYou }
+                if !initiatives.isEmpty { initiativesSection }
                 workingSection
                 queueSection
                 if !finished.isEmpty { finishedSection }
@@ -213,6 +217,7 @@ struct FactoryLineView: View {
         case .clarify: job.gate?.question ?? ""
         case .split: job.gate?.parts?.joined(separator: " · ") ?? ""
         case .reproduce: job.evidence.first { $0.requirement == "reproduction" }?.why ?? ""
+        case .whole: job.steps.last?.summary ?? ""
         default: job.gate?.title ?? ""
         }
         return [what, job.gate.flatMap(FactoryWords.waited)].compactMap { $0 }.joined(separator: " · ")
@@ -221,13 +226,26 @@ struct FactoryLineView: View {
     /// Whole days a gate has waited.
     private func gateAge(_ gate: FactoryGate) -> Int { FactoryWords.parse(gate.at).map { Int(Date().timeIntervalSince($0) / 86_400) } ?? 0 }
 
+    // MARK: Initiatives (SF50)
+
+    private var initiativesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FactorySectionHead(title: initiatives.count == 1 ? "Initiative" : "Initiatives", note: "ends when all its jobs are merged and the whole works")
+            ForEach(initiatives) { job in
+                if let i = job.initiative { FactoryInitiativeCard(job: job, initiative: i) { item = .factoryJob($0) } }
+            }
+        }
+        .padding(.top, 2)
+        .overlay(alignment: .top) { if !waiting.isEmpty { Rectangle().fill(Color.dsLine).frame(height: 0.5).offset(y: -12) } }
+    }
+
     // MARK: Working
 
     private var workingSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             FactorySectionHead(title: "Working", note: factory.limits.atOnce == 1 ? "1 at a time" : "\(factory.limits.atOnce) at once")
             if working.isEmpty && waitingCi.isEmpty {
-                Text(factory.state == .stopped ? "Nothing: the line is stopped." : "Nothing right now.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                Text(factory.state == .stopped ? "Nothing: the line is stopped." : detail.jobs.contains { $0.status == .working } ? "Only what's in the initiative above." : "Nothing right now.").font(.system(size: 13)).foregroundStyle(Color.dsFg3)
             }
             ForEach(working) { job in
                 Button { item = .factoryJob(job.id) } label: {
@@ -270,7 +288,7 @@ struct FactoryLineView: View {
         let count = queuedJobs.count + detail.queue.count
         return VStack(alignment: .leading, spacing: 8) {
             FactorySectionHead(title: "Queue", note: count == 0 ? "" : "\(count) · finishing what's begun goes first")
-            if let why = factory.whyNotStart, count > 0, factory.state != .stopped, working.isEmpty {
+            if let why = factory.whyNotStart, count > 0, factory.state != .stopped, working.isEmpty, !detail.jobs.contains(where: { $0.status == .working }) {
                 Text(why).font(.system(size: 12)).foregroundStyle(Color.dsWarn)
             }
             ForEach(Array(queuedJobs.enumerated()), id: \.element.id) { i, job in
@@ -326,7 +344,7 @@ struct FactoryLineView: View {
                             .frame(width: 18)
                         Text(job.item.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
                         Spacer()
-                        Text([job.status == .shipped ? "shipped" : (job.why ?? job.status.rawValue), FactoryYou.words(job.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        Text([job.status == .shipped ? (job.initiative == nil ? "shipped" : "done") : (job.why ?? job.status.rawValue), FactoryYou.words(job.initiative?.youMs ?? job.youMs).map { "you \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
                     }
                     .frame(height: 26)
                     .contentShape(Rectangle())

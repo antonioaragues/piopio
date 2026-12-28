@@ -363,3 +363,72 @@ test("a server that's gone for good leaves its scenarios as it last said them, a
 	const good = { id: "S1", name: "n", ...one };
 	for (const bad of [null, { next: 1, list: [good] }, { next: 5, list: [good, good] }, { next: 5, list: [{ ...good, id: "../x" }] }, { next: 5, list: [{ ...good, command: "" }] }]) expect(() => scenariosFrom(bad)).toThrow(EngineError);
 }, 60_000);
+
+test("an initiative is planned, done and checked whole on the server, and comes back once it ends (SF50)", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	await c.call("factories.update", { id: s.id, limits: { atOnce: 2, waitingForYou: 10 } });
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+
+	const { fauxAssistantMessage, fauxToolCall } = await import("@earendil-works/pi-ai");
+	const plan = "## Done when\n1. **critical** The whole works. Check: `sh whole.sh`\n\n## Jobs\n1. The table\n2. The form\n3. Join them (after 1, 2) (tests 1)";
+	const files = ["table", "form", "whole.sh"];
+	const answer = (context: unknown) => {
+		const text = JSON.stringify(context);
+		const n = Number(/This is job (\d) of 3/.exec(text)?.[1] ?? 0);
+		if (text.includes("Write the brief for this item")) return fauxAssistantMessage(n ? `## Done when\n1. **critical** It's there. Check: \`test -f ${files[n - 1]}\`` : plan);
+		if (text.includes("Review the job's diff")) return fauxAssistantMessage("Nothing blocking.\nVerdict: ship");
+		if (text.includes("toolResult")) return fauxAssistantMessage("Done.");
+		return fauxAssistantMessage([fauxToolCall("bash", { command: `echo 'test -f table && test -f form' > ${/Check: `test -f ([\w.]+)`/.exec(text)![1]}; git add -A && git commit -qm part` })], { stopReason: "toolUse" });
+	};
+	s.there.engine.hub.faux!.setResponses(Array.from({ length: 60 }, () => answer) as never);
+	await c.call("factories.resume", { id: s.id });
+	const jobs = () => s.there.engine.factories.jobs(s.id);
+	const of = () => jobs().find((j) => !j.item.part)!;
+	await expect.poll(() => of()?.gate?.kind, { timeout: 15_000 }).toBe("plan");
+	// Its page on the Mac has the plan, from the server.
+	expect((await c.call<{ job: FactoryJob }>("factories.job", { id: of().id })).job.initiative).toMatchObject({ approved: false, parts: [{ n: 1 }, { n: 2 }, { n: 3, after: [1, 2], tests: [1] }] });
+	await c.call("factories.gate", { job: of().id, gate: of().gate!.id, answer: "approve" });
+
+	// Asked back halfway, it waits for the whole of it: the jobs still to start do, there.
+	await expect.poll(() => jobs().length, { timeout: 15_000 }).toBe(3);
+	await c.call("factories.move", { id: s.id, to: "mac", jobs: "wait" });
+	await s.settled((f) => f.move?.state === "waiting");
+	const merged: string[] = [];
+	await expect
+		.poll(async () => {
+			await s.there.engine.factoryRunner.watchPullRequests();
+			for (const j of jobs().filter((j) => j.item.part && j.gate)) {
+				const answer = ["approve", "merge", "update_merge"].find((a) => j.gate!.answers.includes(a))!;
+				if (!answer) throw new Error(`${j.item.title} asks ${j.gate!.title}: ${j.evidence.map((e) => `${e.requirement} ${e.result} ${e.why ?? ""}`).join(", ")} ${j.steps.map((x) => x.summary).join(" / ")}`);
+				if (answer === "merge") merged.push(j.item.title);
+				await c.call("factories.gate", { job: j.id, gate: j.gate!.id, answer, ...(j.gate!.head ? { head: j.gate!.head } : {}) });
+			}
+			return (await s.get()).factory.place;
+		}, { timeout: 60_000, interval: 200 })
+		.toBe("mac");
+	expect(merged.at(-1)).toBe("Join them");
+	const back = await s.get();
+	expect(back.jobs).toHaveLength(4);
+	const whole = back.jobs.find((j) => j.initiative)!;
+	expect(whole).toMatchObject({ status: "shipped", initiative: { approved: true, parts: [{ state: "merged" }, { state: "merged" }, { state: "merged" }] } });
+	expect(whole.evidence.find((e) => e.requirement === "1")).toMatchObject({ result: "passed", commit: s.there.github.there("rev-parse", "trunk") });
+	expect((await c.call<{ text?: string }>("factories.file", { job: whole.id, name: "job.md" })).text).toContain("## Jobs");
+	await c.call("factories.stop", { id: s.id });
+}, 120_000);
+
+test("a queued job of an initiative that was lost with its server doesn't start here", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	const { store } = s.there.engine.factories;
+	store.setQueue(s.id, [...store.queue(s.id), { id: "i-00000001", title: "Join them", body: "", source: "initiative", addedAt: new Date().toISOString(), part: { of: "j-00000001", n: 3 } }]);
+	await c.call("factories.update", { id: s.id, name: "Seen again" });
+	await expect.poll(async () => (await s.get()).queue.length, { timeout: 10_000 }).toBe(2);
+	await s.down();
+	await s.settled((f) => f.away?.why === "unreachable");
+	await c.call("factories.startHere", { id: s.id });
+	expect((await s.get()).queue.map((i) => i.title)).toEqual(["Add the feature"]);
+}, 60_000);

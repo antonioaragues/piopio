@@ -64,7 +64,7 @@ factory ends at a merged pull request.
 | **Job** | One item going through the line, in its own worktree. |
 | **Brief** | `job.md`: what the job changes, its numbered requirements and how each will be checked. |
 | **Evidence** | What a check showed for one requirement, on one commit. |
-| **Initiative** | A big item that becomes several jobs with dependencies, closed when the integrated result passes its own requirements (SF26, later). |
+| **Initiative** | A big item that becomes several jobs with dependencies, closed when the integrated result passes its own requirements (SF26, SF50). |
 
 ## 3. Decisions (proposed 2026-12-17; FA-0a's confirmed 2026-12-18)
 
@@ -171,7 +171,8 @@ code hosts other than GitHub.
 | ID | Decision | When |
 |---|---|---|
 | SF25 | **The line learns into the places that already exist** (26 CL7), with no store of its own. A nightly Look back per factory (46) reads each job's signals (your edits to briefs, returns, merges you refused, pull request comments, reverts) and proposes, on one Learn card with its sources: lessons about the project for `NOTES.md`; changes to how the work is made for the playbook; rules for `REVIEW.md` (49); and, when you corrected the same thing in several jobs, **a permanent regression test** for it, as a new item. Nothing changes without your Save. A revert of a factory merge within 7 days is an **escape**: it proposes the scenario that would have caught it, and a Lights out factory falls back to Hands-off. | FA-4 |
-| SF26 | **Initiatives.** An item can be big ("Sign-up and sign-in"): its Specify station writes the initiative's own requirements and splits it into jobs with **dependencies** (the data model before the sign-up API; the screens' design before the screens; the integration after both). Jobs with nothing left to wait for run, within the jobs at once; each is an ordinary job with its own brief, evidence and pull request. When they've merged, an integration job proves the initiative's requirements on the integrated product, and the initiative closes **only when those pass** ("a person can sign up and sign in"), even if every pull request merged before. You approve the split as you approve a brief. It's 32's `/parallel` for a factory: that splits one conversation's task; this splits an item of the line. | FA-3 |
+| SF26 | **Initiatives.** An item can be big ("Sign-up and sign-in"): its Specify station writes the initiative's own requirements and splits it into jobs with **dependencies** (the data model before the sign-up API; the screens' design before the screens; the integration after both). Jobs with nothing left to wait for run, within the jobs at once; each is an ordinary job with its own brief, evidence and pull request. When they've merged, an integration job proves the initiative's requirements on the integrated product, and the initiative closes **only when those pass** ("a person can sign up and sign in"), even if every pull request merged before. You approve the split as you approve a brief. It's 32's `/parallel` for a factory: that splits one conversation's task; this splits an item of the line. *As built, no integration job runs: Piopio itself checks the whole (SF50).* | FA-3 |
+| SF50 | **Initiatives, as you see and run them** (confirmed by the user on 2026-12-28, with mockups). **Any** factory's Specify can write a plan, so there's no playbook for it: 2 to 8 jobs, what each waits for, and which one writes the checks of the whole. You approve it, edit it, decline it or ask for one job instead. Split stays, for parts that have nothing to do with each other. A job starts when the ones it waits for are **merged**, and its brief is written then, on the code they left. If one is cancelled, declined or fails, what depends on it waits, the rest goes on, and you choose: do it again, go on without it, or stop the initiative. Once all are merged, Piopio runs the whole's requirements, the project's check and your scenarios on a clean copy of the base, **with no model**. If anything fails the initiative stays open: add a job to fix it, check again or stop. No button closes it anyway. It has no budget of its own: each job has its limit and the day has the line's, and the plan says the most it can spend. The name is **Initiative**. | FA-3 |
 
 ## 4. The model
 
@@ -187,7 +188,7 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
                      writeBack?: { states?: { started?, pr?, shipped? }, comment: bool },              (SF34)
                      criteriaField?, estimateMax? }
          codeHost  "github"                                       (SF36; "gitlab" | "bitbucket" in FA-6)
-         job       { id, factory, config: snapshot, initiative?, dependsOn?: job[], trial?: bool,
+         job       { id, factory, config: snapshot, initiative?: { parts: Part[] }, oneJob?: bool, trial?: bool,
                      item: { source, ref, key, url, title, author, trusted, snapshot: ref, excludedComments: n,
                              changed?: "edited" | "closed" | "out_of_filter" | "reassigned" | "gone" },  (SF35)
                      station, steps: StepResult[], worktree, branch, brief: { path, approvedAt? },
@@ -195,9 +196,10 @@ catalog  factory   { id, project, name, playbook: skillRef, state: "draft" | "ac
                                 scenario?: { name, critical?, observed?, told?, caught? } }[],        (SF49)
                      testsChanged: path[], returns: 0..2,
                      pr?: { number, head, draft }, reservations: { id, usd, settled? }[], usd, youMs,
-                     status: "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "unverified"
+                     status: "waiting_accept" | "queued" | "working" | "waiting_you" | "waiting_ci" | "waiting_jobs" | "unverified"
                            | "shipped" | "declined" | "cancelled" | "failed" }
-         initiative{ id, factory, item, brief: path, jobs: job[], integration?: job, status }      (FA-3)
+         Part      { n, title, text?, after: n[], tests?: requirement[], job?, dropped?, fix? }     (SF50: the item's own
+                     job is the initiative; each part becomes an ordinary job, whose item says { of: job, n })
 playbook <skill>/SKILL.md + line.json   { stations: { name, kind, instructions, inputs, outputs }[], bar }
 files    factories/<id>/scenarios.json       Piopio's data folder, never the repository (SF11)
          factories/<id>/jobs/<job>/           job.md, a note-<n>.md per Research or Design, the item's snapshot, evidence outputs, patches
@@ -264,8 +266,8 @@ Header: name, project, place, preset, today's spend against the day's limit with
   - *Queue*, in the order jobs will start (a job past its brief goes first, SF27). An item from a spec phase says so
     ("from a spec · 4 requirements"), and a box at the end adds one.
 
-  From FA-0b, jobs waiting for CI join it. An initiative (FA-3) is one row with its jobs under it and what each waits
-  for. B's board of stations may come back as a second view once several jobs run at once.
+  From FA-0b, jobs waiting for CI join it. An initiative (SF50) is one row with its jobs under it and what each waits
+  for, above *Working*; those jobs aren't repeated further down, and one that waits for you is in *Needs you* too. B's board of stations may come back as a second view once several jobs run at once.
 - **A job's page** (`D-Ship`). It opens from Line as a page, under "Issue to PR › the item"; opening it beside the line
   (37) comes later. Its bar shows the time, turns and spend against the job's limits and the runtime.
   - Under the title: where the item came from, and that the job works from its copy (SF5).
@@ -325,6 +327,10 @@ On the Line tab, in Home's Waiting on you, as notifications and, once 57 is buil
   carry the comments the pull request received.
 - **A note is ready** (SF45) · “Design · #412 Export receipts as PDF” · its first sentence · Read · Edit… · Send Back… ·
   Approve.
+- **Plan ready** (SF50) · what the whole must do, the jobs with what each waits for, and the most it can spend · Decline · Make It
+  One Job · Edit… · Approve.
+- **A job of an initiative ended without merging** · which jobs wait for it · Stop the Initiative · Go On Without It · Do It Again.
+- **The whole doesn't work yet** · the evidence on the base's commit · Stop the Initiative · Check Again · Add a Job to Fix It.
 - **Two returns used** · what failed twice · Inspect · Edit brief · Cancel job · Re-queue.
 - **The line stopped** (SF16) · three jobs in a row failed at Check with the same error · Open · Resume. Not when you
   stopped it, nor when it's on hold.
@@ -350,7 +356,6 @@ Or from **New › Factory**: pick a git project and a playbook, or describe the 
 | **Dependency keeper** | Research (what's outdated) · Specify · Update · Check · Review · Ship, one pull request a week | FA-1 |
 | **Test writer** | Research (changes that came without tests) · Specify · Write tests · Check (they fail on the old code where they should) · Review · Ship, once a week | FA-1 |
 | **Docs keeper** | Research (what was merged) · Specify · Write docs · Check · Review · Ship, once a week | FA-1 |
-| **Spec to software** | Specify (an initiative) · jobs with dependencies · integration Check · Ship | FA-3 |
 
 ## 6. Engine
 
@@ -437,7 +442,7 @@ out on a Mac.
 | **FA-0b · Open to issues, and merging** | GitHub issues, every page, with outsiders and the code filter (SF4–SF6); Bug fixer; drafts, preview, activation and the confined trial (SF19–SF21); CI's returns, Merge on the verified commit, Update and merge (SF12–SF14); two jobs at once with reservations (SF17); All factories, Intake and History | Five real items go from the queue or an issue to merged without leaving Piopio, and §11's tests pass |
 | **FA-1 · Your own lines** | Adding, removing and reordering stations from the kinds; Linear, Jira and automation results with Triage, through tracker adapters, who's one of yours per tracker, linking and writing back (SF31–SF35); jobs that touch the same files; automatic stops; Dependency keeper, Test writer and Docs keeper | A line you composed (Research · Specify · Design · Implement · Check · Review · Ship) passes the validator and ships a job; a line with Check before Implement is refused with the rule it breaks; one item from Linear and one from Jira go to merged, each pull request showing on its issue, and with writing back on each item moves In Progress → In Review → Done once, across a quit |
 | **FA-2 · Scenarios** | SF11 | In a seeded trial, an Implement that special-cases a test is caught by a scenario it never saw, and no transcript contains scenario text |
-| **FA-3 · Initiatives** | SF26; Spec to software | "Sign-up and sign-in" splits into five jobs, runs the independent ones together, and closes only after the integration job proves both on the merged product |
+| **FA-3 · Initiatives** | SF26, SF50 | "Sign-up and sign-in" splits into five jobs, runs the independent ones together, and closes only after the final check proves both on the merged product |
 | **FA-4 · Your bar, learning, numbers** | 49's brief at the Ship gate; Hands-off; SF25; History's figures | A week of a line shows your minutes per job beside reverts and failed jobs; three corrections of the same thing propose a regression test |
 | **FA-5a · On your server** (next, after FA-0b) | §17: the workshop, the line on a Piopio Server, Move and Bring Back (SF18, SF37–SF42) | §17.3's |
 | **FA-5b · Lights out** (after FA-4) | SF15's Lights out; Linear's and Jira's events on a server instead of looking every 5 minutes (SF32) | A Dependency keeper merges ten updates with no gate, and falls back to Hands-off the day one touches a workflow |
@@ -499,7 +504,7 @@ requests on this repository run just the Linux TypeScript job.
 
 And: a cancelled job keeps its evidence and loses its worktree; nothing pushes to the default branch (a bare repository
 with a hook that fails on it); the ledger rows add up to the job's cost. From FA-1: a line that puts Check before
-Implement doesn't validate. The read tools refuse Piopio's data folder, where the scenarios are. From FA-5b: Lights out refuses a diff
+Implement doesn't validate. From FA-3: an initiative whose jobs are all merged doesn't end while the whole fails. The read tools refuse Piopio's data folder, where the scenarios are. From FA-5b: Lights out refuses a diff
 under `.github/workflows`, a job with a critical requirement unproved, and a repository whose protection it can't read.
 
 ## 12. Open questions
@@ -512,7 +517,6 @@ under `.github/workflows`, a job with a critical requirement unproved, and a rep
 - **Scenarios outside Piopio:** export them to a private repository for backup and a Piopio Server (FA-5), or keep
   them only in Piopio's data?
 - **The abandoned-job clock:** 7 and 30 days?
-- **Initiatives' name in the app:** Initiative, Feature or Goal (taken by `/goal`)?
 - **Trackers through MCP or their APIs:** SF32 reads Linear and Jira through their MCP servers (one sign-in, already
   built), but Linear doesn't publish its tool list and may rename tools. Is an API key in the Keychain (Linear's
   personal key, a Jira API token) a fallback worth offering, or is failing clearly in Preview enough?
@@ -963,6 +967,32 @@ doesn't run on a server. How it will is in §17.
   the conversation that writes one there. A server from before them says it can't take them, and the move asks for its update.
 - A call to the server that's slow by nature (`SLOW_METHODS`) now waits as long as the app does. It used to be cut at a minute,
   and the connection with it.
+
+### FA-3, as it's built (from 2026-12-28)
+
+- **The item's own job is the initiative** (`factories/initiatives.ts`). Its `job.md` is the plan: a brief with a `## Jobs` part,
+  one job a line, `(after 1, 2)` for what it waits for and `(tests 1)` for the requirements whose checks it writes. The engine tells
+  every Specify how to write one, whatever the playbook. A trial, a job of an initiative and one you asked to keep as one job never plan.
+- **A plan that can't work** (a cycle, a job that isn't there, a critical requirement with no command, more than 8 jobs) goes back to
+  Specify once. If it's still wrong, the card says what's wrong and has no Approve: you edit it.
+- **While its jobs run** the initiative's status is `waiting_jobs`. It takes no place in the jobs at once, doesn't count against the
+  decisions waiting, and isn't reminded or cancelled for waiting. Its jobs go before the queue.
+- **A job starts from the base as GitHub has it**, since what it waits for was merged there and not in your folder. Specify reads
+  that commit too, in a copy that then goes when your folder doesn't have it.
+- **Its pull request** says "Part 3 of 5 of" the initiative and names the issue without closing it. The factory doesn't close the
+  issue when the whole works either: the initiative's page says to do it yourself, with a link. In Linear and Jira, writing back
+  moves the issue once, for the whole.
+- **The final check** fetches the base and runs the requirements, the project's check and the scenarios on that commit in a clean
+  copy. One that fails runs once more, as in Check. The commit and the evidence stay on the initiative's page.
+- **Do It Again** makes a fresh job for the same part. **Go On Without It** counts it as done for what waited. **Add a Job to Fix It**
+  makes one job more, told what failed with its output, and the final check runs again after it.
+- **Tested** with a whole initiative on a real engine and a pretend GitHub: five jobs, the independent ones at once, the last one
+  merged with the base broken by someone else, a job to fix it, and the end only once the whole passes.
+- **On your server too** (SF42): it's planned, done and checked whole there, in the workshop, with its page and its questions on your
+  Mac. A factory doesn't move with an initiative halfway: asked to wait, it goes on until the whole ends, starting the jobs it has
+  left, and then goes with all of them. Start Again on This Mac loses the one under way there, and a job of it left in the queue.
+  A server from before them writes one brief, as it did.
+- **Not yet:** a plan written by a real model.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

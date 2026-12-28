@@ -8,6 +8,7 @@ import type { Factory as FactoryView, FactoryJob, FactoryPack, FactoryPlaybook, 
 import { effectiveLimits, FINISHED, issueView, KIND_ALLOWS, KIND_IS_CODE, type Binding, type Factory, type Job, type Playbook } from "../factories/model.js";
 import { DEFAULT_LOOK } from "../factories/look.js";
 import { lineCheck, sameConfig } from "../factories/service.js";
+import { parsePlan } from "../factories/initiatives.js";
 import { trialPlan } from "../factories/trial.js";
 import { folderThere } from "../factories/engine-host.js";
 import { git } from "../git.js";
@@ -311,6 +312,8 @@ export function lineView(jobs: readonly Job[], now = new Date()): Pick<FactoryVi
 			if (newer(j.endedAt) || (j.endedAt && last?.job === j.id && j.endedAt === last.at)) last = { ...about, what: j.status as "shipped" | "declined" | "cancelled" | "failed", ...(j.why ? { summary: j.why } : {}), at: j.endedAt! };
 			continue;
 		}
+		// An initiative is where its jobs are.
+		if (j.status === "waiting_jobs") continue;
 		const s = at.get(j.station) ?? { station: j.station, waiting: 0, working: 0, held: 0 };
 		if (j.status === "waiting_you" || j.status === "waiting_accept") s.waiting++;
 		else if (j.status === "working") s.working++;
@@ -367,10 +370,31 @@ function trialView(engine: Engine, factory: Factory): FactoryView["trial"] {
 	return { job: j.id, title: j.item.title, ...issueView(j.item.issue), ...(j.item.issue?.tracker ? { tracker: j.item.issue.tracker } : {}), status: j.status, done: j.gate?.kind === "trial", earlier: !sameConfig(j.config, engine.factories.snapshot(factory.id)), usd: j.usd, ...(j.why ? { why: j.why } : {}), at: j.endedAt ?? j.updatedAt };
 }
 
+/** An initiative as the app draws it (SF50): its plan's jobs, or the ones it would be while you decide. */
+function initiativeView(job: Job, engine: Engine): FactoryJob["initiative"] {
+	const parts = job.initiative?.parts ?? (job.brief && !job.brief.approvedAt ? parsePlan(engine.factories.readFile(job, "job.md") ?? "")?.parts : undefined);
+	if (!parts) return undefined;
+	const approved = Boolean(job.initiative);
+	const { usd, youMs } = engine.factories.spentOn(job.id);
+	const limits = effectiveLimits(job, engine.factories.get(job.factory));
+	return {
+		approved,
+		usd,
+		youMs,
+		mostUsd: parts.length * limits.perJobUsd,
+		parts: parts.map((p) => {
+			const part = p.job ? engine.factories.store.job(p.job) : undefined;
+			return { ...p, state: approved ? engine.factories.partState(job, p) : "waiting", ...(part ? { status: part.status, station: part.config.playbook.stations.find((s) => s.id === part.station)?.name ?? part.station, ...(part.pr ? { pr: part.pr.number } : {}) } : {}) };
+		}),
+	};
+}
+
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
-	const { config, touches: _t, failure: _f, gathered: _g, ...rest } = job;
+	const { config, touches: _t, failure: _f, gathered: _g, initiative: _i, oneJob: _o, ...rest } = job;
+	const initiative = initiativeView(job, engine);
+	const parent = job.item.part && engine.factories.store.job(job.item.part.of);
 	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...issueView(o.item.issue), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));
 	const hold = engine.factories.hold(factory.id);
 	const earlier = job.trial && !sameConfig(config, engine.factories.snapshot(factory.id));
-	return { ...rest, ...(same.length ? { sameFiles: same } : {}), ...(job.gate?.kind === "ship" && hold?.what === "main" ? { mainFailing: hold } : {}), ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
+	return { ...rest, ...(initiative ? { initiative } : {}), ...(parent?.initiative ? { partOf: { job: parent.id, title: parent.item.title, n: job.item.part!.n, of: parent.initiative.parts.length } } : {}), ...(same.length ? { sameFiles: same } : {}), ...(job.gate?.kind === "ship" && hold?.what === "main" ? { mainFailing: hold } : {}), ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
 }

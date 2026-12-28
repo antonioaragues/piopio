@@ -39,6 +39,10 @@ especially SF3, SF9, SF14 and §4.4. The screens and defaults below are proposal
 > base, a job one of them sent back, with the exact words Implement was told, and the Ship card, where they come last.
 > Spec 56 SF11 and SF49 have the decisions.
 
+> **Initiatives (2026-12-28, chosen by the user; built).** Items too big for one job were drawn in the conversation, in four
+> pictures: the plan waiting for you, the initiative as one row on Line with its jobs under it, a job that didn't make it,
+> and the initiative's page when everything is merged and the whole doesn't work. Spec 56 SF26 and SF50 have the decisions.
+
 > **Merged into spec 56 (2026-12-17), then revised after two reviews.** This proposal set the first version's
 > scope; the spec now holds the decisions (SF1–SF26), and the SF numbers and section references above are from an
 > earlier draft. Where they differ, the spec wins. The main differences:
