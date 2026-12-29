@@ -96,6 +96,64 @@ test("Swift Testing's totals and suites aren't tests", () => {
 	]);
 });
 
+test("pytest -v: a line per test", () => {
+	// Written from pytest's format, not captured: a line for each test it ran, in the order it printed them, the
+	// progress column and a skip's reason left out of the name.
+	const output = ["tests/test_cart.py::test_empty PASSED [ 33%]", "tests/test_cart.py::test_skip SKIPPED (no network) [ 66%]", "tests/test_cart.py::test_later FAILED [100%]"].join("\n");
+	expect(parseTests(output)).toEqual([
+		{ name: "tests/test_cart.py::test_empty", result: "passed" },
+		{ name: "tests/test_cart.py::test_skip", result: "skipped" },
+		{ name: "tests/test_cart.py::test_later", result: "failed" },
+	]);
+	// pytest pads the progress column to line up, and a skip may give a reason.
+	expect(parseTests("tests/test_x.py::test_a PASSED                          [ 50%]")).toEqual([{ name: "tests/test_x.py::test_a", result: "passed" }]);
+	expect(parseTests("tests/test_x.py::test_s SKIPPED (no network)                    [ 50%]")).toEqual([{ name: "tests/test_x.py::test_s", result: "skipped" }]);
+	// A suite longer than the cap, failing at its end: the failure is the one Check looks for by name, so the cap
+	// makes room for it.
+	const passes = Array.from({ length: 500 }, (_, i) => `tests/test_cart.py::test_${i} PASSED [ ${i % 100}%]`);
+	const tests = parseTests([...passes, "tests/test_cart.py::test_last FAILED [100%]"].join("\n"));
+	expect(tests).toContainEqual({ name: "tests/test_cart.py::test_last", result: "failed" });
+	expect(tests).toHaveLength(500);
+});
+
+test("pytest -v: a parametrized name keeps its spaces", () => {
+	expect(parseTests("tests/test_cart.py::test_add[1 + 2 = 3] PASSED [ 50%]")).toEqual([{ name: "tests/test_cart.py::test_add[1 + 2 = 3]", result: "passed" }]);
+	expect(parseTests("tests/test_cart.py::test_add[two items] FAILED [ 66%]")).toEqual([{ name: "tests/test_cart.py::test_add[two items]", result: "failed" }]);
+});
+
+test("pytest -v: a failed test in the short summary counts once", () => {
+	// The summary prints again the ids -v printed whole, spaces and " - " with them: they're named once, beside the
+	// tests only -v names.
+	const output = [
+		"tests/test_cart.py::test_empty FAILED [ 33%]",
+		"tests/test_cart.py::test_add[1 + 2 = 3] FAILED [ 66%]",
+		"tests/test_cart.py::test_ok PASSED [100%]",
+		"",
+		"FAILED tests/test_cart.py::test_empty - assert 1 == 0",
+		"FAILED tests/test_cart.py::test_add[1 + 2 = 3] - assert 3 == 4",
+		"============ 2 failed, 1 passed in 0.01s ============",
+	].join("\n");
+	expect(parseTests(output)).toEqual([
+		{ name: "tests/test_cart.py::test_empty", result: "failed" },
+		{ name: "tests/test_cart.py::test_add[1 + 2 = 3]", result: "failed" },
+		{ name: "tests/test_cart.py::test_ok", result: "passed" },
+	]);
+	// Without a session header to say a run began, a test -v prints twice is still two results: only the summary is
+	// deduplicated against the verbose lines.
+	expect(parseTests("tests/test_cart.py::test_empty PASSED [ 50%]\ntests/test_cart.py::test_empty FAILED [100%]")).toEqual([
+		{ name: "tests/test_cart.py::test_empty", result: "passed" },
+		{ name: "tests/test_cart.py::test_empty", result: "failed" },
+	]);
+});
+
+test("pytest's short summary alone still names its tests", () => {
+	expect(parseTests("FAILED tests/test_cart.py::test_empty - assert 1 == 0\nPASSED tests/test_cart.py::test_ok\nSKIPPED tests/test_cart.py::test_s")).toEqual([
+		{ name: "tests/test_cart.py::test_empty", result: "failed" },
+		{ name: "tests/test_cart.py::test_ok", result: "passed" },
+		{ name: "tests/test_cart.py::test_s", result: "skipped" },
+	]);
+});
+
 test("Check doesn't count a requirement whose command ran no test, and says why", async () => {
 	const skip = "printf '﹣ later (0.8ms) # SKIP\\nℹ pass 0\\nℹ fail 0\\nℹ skipped 1\\n'";
 	const s = setup({ brief: `## Done when\n1. **critical** The feature. Check: \`test -f feature.txt\`\n2. It stays (**keeps working**). Check: \`${skip}\`` });

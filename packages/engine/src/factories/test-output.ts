@@ -14,6 +14,8 @@ export const saysNoTests = (output: string): boolean => NO_TESTS.test(stripVTCon
 /** Test names and results from a runner's output, where it reports them (vitest, jest, node --test, XCTest, Swift Testing, pytest, go test). */
 export function parseTests(output: string): TestResult[] {
 	const out: TestResult[] = [];
+	// The ids pytest's -v printed whole: its short summary prints them again, and a test is named once.
+	const verboseIds = new Set<string>();
 	// In colour when the tool wants it: Vitest colours its output wherever `CI` is set, as it is here.
 	for (const line of stripVTControlCharacters(output).split(/\r?\n/)) {
 		// Swift Testing: "✘ Test parses() failed after 0.01 seconds with 1 issue." (the time isn't part of its name).
@@ -37,10 +39,25 @@ export function parseTests(output: string): TestResult[] {
 			out.push({ name: tap[2]!, result: tap[3] ? "skipped" : tap[1] ? "failed" : "passed" });
 			continue;
 		}
-		// pytest's summary: "FAILED tests/test_cart.py::test_empty - assert 1 == 0".
+		// pytest -v, a line for each test: "tests/test_cart.py::test_empty PASSED [ 33%]", "… SKIPPED (no network) [ 50%]".
+		// The name is the node id whole, a parametrized id's spaces and brackets with it; the progress, padded to line up,
+		// and the reason aren't part of it. A test printed twice is printed by a run that reran it, so both results stay.
+		const verbose = /^(\S+::.+?) (PASSED|FAILED|SKIPPED)(?:\s+\(.*\))?\s*(?:\[\s*\d+%\])?\s*$/.exec(line);
+		if (verbose) {
+			out.push({ name: verbose[1]!, result: verbose[2]!.toLowerCase() as TestResult["result"] });
+			verboseIds.add(verbose[1]!);
+			continue;
+		}
+		// pytest's summary: "FAILED tests/test_cart.py::test_empty - assert 1 == 0". Its name runs to the first space, so
+		// an id with spaces or " - " in it is the one -v printed whole; one -v named isn't named again.
 		const pytest = /^(PASSED|FAILED|SKIPPED)\s+(\S+::\S+)/.exec(line);
 		if (pytest) {
-			out.push({ name: pytest[2]!, result: pytest[1]!.toLowerCase() as TestResult["result"] });
+			const rest = line.slice(pytest[1]!.length).trimStart();
+			const whole = [...verboseIds]
+				.filter((id) => id.length > pytest[2]!.length && rest.startsWith(id) && /^(?: - |$)/.test(rest.slice(id.length)))
+				.sort((a, b) => b.length - a.length)[0];
+			const name = whole ?? pytest[2]!;
+			if (!verboseIds.has(name)) out.push({ name, result: pytest[1]!.toLowerCase() as TestResult["result"] });
 			continue;
 		}
 		const vitest = /^\s*([✓✔×✗↓]|PASS|FAIL|SKIP)\s+(.+?)(?:\s+\d+ms)?\s*$/.exec(line);
@@ -57,7 +74,10 @@ export function parseTests(output: string): TestResult[] {
 		const go = /^--- (PASS|FAIL|SKIP): (\S+)/.exec(line);
 		if (go) out.push({ name: go[2]!, result: go[1] === "PASS" ? "passed" : go[1] === "SKIP" ? "skipped" : "failed" });
 	}
-	return out.slice(0, 500);
+	// The first 500 say what happened, but never at the cost of a test that failed or was skipped: those are the ones
+	// Check looks for by name.
+	let passes = Math.max(0, 500 - out.filter((t) => t.result !== "passed").length);
+	return out.filter((t) => t.result !== "passed" || passes-- > 0);
 }
 
 /** How many tests ran, and how many were skipped, as the runner counts them. */
