@@ -253,7 +253,7 @@ struct FactoryLineView: View {
                     }
                     Spacer()
                     Button("Ask for a Change") { askChangeJob = job.id; askChangeText = "" }.buttonStyle(PillStyle())
-                    Button("Review") { item = .factoryJob(job.id) }.buttonStyle(PillStyle(kind: .toolbar))
+                    Button("Review") { FactoryReviewFocus.open(job: job.id) }.buttonStyle(PillStyle(kind: .toolbar))
                     if job.gate?.answers.contains("update_merge") == true {
                         Button("Update and Merge…") { merging = job }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
                     } else if job.gate?.answers.contains("merge") == true {

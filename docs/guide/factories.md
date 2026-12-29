@@ -108,7 +108,7 @@ By default, a new factory starts in **Hands-off**: it writes its brief internall
 1. **The brief.** Shown before coding in **Supervised**, or in **Hands-off** when the factory can’t vouch for it. It summarizes what will change and lists **Done when** in plain words; open **Technical details** to see the exact verification commands, what’s out of scope and the expected files. Approve it, edit it or decline it. No code changes before that.
 2. **The pull request.** Shows what changed, the diff size, whether checks, CI and Review passed, and anything that needs attention (failed or unproved checks, Review remarks, what’s worth a closer look, existing tests changed, or whether the base moved). Open **Evidence and details** to inspect each requirement’s command, tests, output, Review notes and the full brief. Merge it, send it back with a note or close it.
 
-Both are also on **Home**, under **Waiting on you**. Press the row to open it. For a pull request, what changed and anything that needs attention come first; what’s proved is folded into one line you can expand to inspect each requirement and the command that checked it.
+When any factory has something waiting for you, **Home** shows a single grouped row under **Waiting on you** that takes you straight to **Factories**, so pull requests never crowd your Home page. Open **Factories** in the sidebar to review and merge across all your factories in one place, with the diff inline and **Merge (`⌘↩`)** moving straight to the next item.
 
 A new test counts as proof when it fails without the change and passes with it, each time in a clean copy of the project. If yours has to be built before its tests run, put that command in **Setup**, under **Code** in the project’s settings. Without it, those tests can’t run in a clean copy and the job says they prove nothing.
 
@@ -189,9 +189,13 @@ Inside a factory, everything lives in one stream with no tabs:
 - The bottom field only adds new work to the queue.
 - Click the summary in the header (or **History** in the inspector) to open History, and press the right-side inspector button to change settings.
 
-**Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.
+**Factories** in the sidebar adapts to what needs you:
 
-A factory that's on also has a row in its project, in the sidebar, marked with a package. It says how many jobs are being worked on, and its yellow number how many wait for you. Press it to open the factory.
+- With no factories yet, it opens straight into the one-sentence creator.
+- With items waiting on you, it opens the review deck across all your factories: pull requests and questions on the left, the summary, anything to look at first and the diff inline on the right, with **Merge (`⌘↩`)** advancing to the next one.
+- With nothing waiting on you (or when you press **All Factories**), it shows a calm overview of what’s running now, your factories and recent merges. If a new pull request arrives while you’re looking at the overview, a quiet banner appears at the top instead of rearranging the screen under your cursor.
+
+A factory that's on also has a row in its project, in the sidebar, marked with a package. It says how many jobs are being worked on, and its yellow number how many wait for you. Press it to open the factory’s stream.
 
 ## Choose Hands-off or Supervised
 
