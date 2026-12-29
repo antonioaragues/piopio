@@ -147,17 +147,20 @@ struct FactorySetupView: View {
                         PageHeading(factory.playbook.name).lineLimit(1)
                         Spacer(minLength: 12)
                         if factory.state == .draft {
-                            Button(saving ? "Saving…" : "Save Draft") { save() }.buttonStyle(PillStyle(kind: .toolbar)).disabled(!changed || saving)
-                                .keyboardShortcut("s", modifiers: .command)
+                            if changed {
+                                Button(saving ? "Saving…" : "Save Draft") { save() }.buttonStyle(PillStyle(kind: .toolbar, compact: true)).disabled(saving)
+                                    .keyboardShortcut("s", modifiers: .command)
+                            }
                             Button("Try One Issue…") { if changed { save { trying = true } } else { trying = true } }
                                 .buttonStyle(PillStyle(kind: .toolbar)).disabled(saving || factory.trial.map(FactoryWords.ongoing) == true)
                                 .help(factory.trial.map(FactoryWords.ongoing) == true ? "It has a trial already: finish it, or discard it first" : "A real run of one issue on \(factory.place == .server ? "your server" : "this Mac"), which publishes nothing")
                             Button("Activate…") { if changed { save { activating = true } } else { activating = true } }
                                 .buttonStyle(PillStyle(kind: .primary)).disabled(saving || !missing.isEmpty)
                                 .help(missing.isEmpty ? "See what it will do and what it may cost, then turn it on" : missing.map(\.text).joined(separator: "\n"))
-                        } else {
-                            if changed { Text("New jobs get your changes").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                            Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary)).disabled(!changed || saving)
+                        } else if changed {
+                            Text("New jobs get your changes").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                            Button("Revert") { reset() }.buttonStyle(PillStyle(compact: true)).disabled(saving)
+                            Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary, compact: true)).disabled(saving)
                                 .keyboardShortcut("s", modifiers: .command)
                         }
                     }

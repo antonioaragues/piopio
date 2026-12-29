@@ -30,7 +30,7 @@ You can also ask in a project’s conversation:
 
 ## Set it up and turn it on
 
-A draft opens on its full **Setup** page, with the essentials first and finer controls folded under **Advanced**. Once active, open the right-hand **Details** panel (`⌘I`) to see its status, sources, preset, spending limits and **History**, or choose **Line, rules and limits** to open its full **Setup** page:
+A draft opens on its full **Setup** page, with the essentials first and finer controls folded under **Advanced**. Once active, open the right-hand **Details** panel (`⌘I`) to change the essentials directly (running state, GitHub issues and label, when it asks you, jobs at once and spending limits), open **History**, or choose **More settings** to open its full **Setup** page:
 
 - **Where work comes from:** turn on GitHub issues and give the label they carry, take [issues from Linear or Jira](#take-issues-from-linear-or-jira), or leave them off and add changes to the queue yourself.
 - **Asks you:** **Only before merging** (`Hands-off`) by default, **The brief, and before merging** (`Supervised`), or **Never: it merges by itself** (`Lights out`).
