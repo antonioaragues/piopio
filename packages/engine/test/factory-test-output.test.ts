@@ -89,6 +89,20 @@ test("the counts are the runner's own, and nothing where it gives none", () => {
 	expect(testCounts("x", "nothing to commit")).toBeUndefined();
 });
 
+// Written from mocha's format, not captured: a monorepo's packages each print a summary of their own.
+const MOCHA = (passing: number, failing = 0, pending = 0) => `\n  ${passing} passing (5ms)\n${pending ? `  ${pending} pending\n` : ""}${failing ? `  ${failing} failing\n` : ""}`;
+
+test("mocha: several runs add up", () => {
+	expect(testCounts("the check", `${MOCHA(2)}${MOCHA(3)}`)).toEqual({ passed: 5, failed: 0, skipped: 0 });
+	expect(testCounts("the check", MOCHA(2))).toEqual({ passed: 2, failed: 0, skipped: 0 });
+});
+
+test("mocha: failing, pending and none passing add up", () => {
+	expect(testCounts("the check", `${MOCHA(0, 1)}${MOCHA(2, 0, 1)}`)).toEqual({ passed: 2, failed: 1, skipped: 1 });
+	// A run that reported 0 passing counts as a run, not one whose numbers were dropped.
+	expect(ranNothing("the check", `${MOCHA(0, 1)}${MOCHA(2)}`)).toBeUndefined();
+});
+
 test("Swift Testing's totals and suites aren't tests", () => {
 	expect(parseTests(`${SWIFT}✔ Suite "Cart" passed after 0.001 seconds.\n✔ Test adds(x:) with 3 test cases passed after 0.001 seconds.\n✔ Test run with 2 tests in 1 suite passed after 0.001 seconds.`)).toEqual([
 		{ name: "two()", result: "skipped" },
