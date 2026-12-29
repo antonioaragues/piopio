@@ -47,10 +47,12 @@ struct FactoriesPage: View {
         }
         .background(Color.dsWin)
         .sheet(item: $making) { m in
-            NewFactorySheet(engine: engine, project: m.project, playbook: m.playbook) { made in
+            NewFactorySheet(engine: engine, project: m.project, playbook: m.playbook, done: { made in
                 making = nil
                 if let made { item = .factory(made.id) }
-            }
+            }, onOpenJob: { jobId in
+                item = .factoryJob(jobId)
+            })
         }
         // New › Factory, ⌘K and a project's settings open the sheet here, with the project chosen.
         .onAppear {
@@ -67,22 +69,14 @@ struct FactoriesPage: View {
         making = Making(project: asked.project)
     }
 
-    /// With no factory: a card per playbook with its line drawn; one opens New factory with it chosen.
+    /// With no factory (Day 0): open the one-sentence creator directly.
     private var empty: some View {
-        AskPage {
-            TitleTag("Experimental").padding(.bottom, 10)
-            AskTitle("What shall we turn into pull requests?")
-            VStack(spacing: 14) {
-                ForEach(engine.factoryPlaybooks, id: \.ref) { p in
-                    Button { making = Making(project: nil, playbook: p.ref) } label: { FactoryPlaybookCard(playbook: p) }.buttonStyle(.plain)
-                }
-            }
-            HStack(spacing: 8) {
-                WaitingDot(size: 9).accessibilityHidden(true)
-                Text("Runs from issue to pull request. You decide when to merge.").fixedSize(horizontal: false, vertical: true)
-            }
-            .askFoot()
-        }
+        NewFactoryView(
+            engine: engine,
+            onCancel: nil,
+            onActivated: { made in item = .factory(made.id) },
+            onOpenJob: { jobId in item = .factoryJob(jobId) }
+        )
     }
 }
 

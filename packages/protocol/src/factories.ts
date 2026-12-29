@@ -737,7 +737,7 @@ export const factoryMethods = {
 	 * selected issues from a tracker ("linear:ENG-123").
 	 */
 	"factories.activate": {
-		params: Type.Object({ id: Type.String(), issues: Type.Optional(Type.Array(Type.Integer())), refs: Type.Optional(Type.Array(Type.String())), trial: Type.Optional(Type.Boolean()) }),
+		params: Type.Object({ id: Type.String(), issues: Type.Optional(Type.Array(Type.Integer())), refs: Type.Optional(Type.Array(Type.String())), allOpen: Type.Optional(Type.Boolean()), trial: Type.Optional(Type.Boolean()) }),
 		result: Type.Object({ factory: Factory, left: Type.Array(Type.Object({ number: Type.Integer(), tracker: Type.Optional(FactoryTracker), key: Type.Optional(Type.String()), why: Type.String() })), carried: Type.Optional(FactoryJob) }),
 	},
 	/** What a trial of this draft needs, runs and may spend (SF21). Reads nothing from GitHub. */

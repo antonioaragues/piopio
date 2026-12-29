@@ -3189,8 +3189,9 @@ public struct FactoriesActivateParams: Codable, Sendable, Hashable, Identifiable
     public var id: String
     public var issues: [Int]?
     public var refs: [String]?
+    public var allOpen: Bool?
     public var trial: Bool?
-    public init(id: String, issues: [Int]? = nil, refs: [String]? = nil, trial: Bool? = nil) { self.id = id; self.issues = issues; self.refs = refs; self.trial = trial }
+    public init(id: String, issues: [Int]? = nil, refs: [String]? = nil, allOpen: Bool? = nil, trial: Bool? = nil) { self.id = id; self.issues = issues; self.refs = refs; self.allOpen = allOpen; self.trial = trial }
 }
 
 /// The result of `factories.activate`.

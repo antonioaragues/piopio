@@ -38538,6 +38538,9 @@
 						"type": "string"
 					}
 				},
+				"allOpen": {
+					"type": "boolean"
+				},
 				"trial": {
 					"type": "boolean"
 				}

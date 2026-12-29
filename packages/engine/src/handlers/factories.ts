@@ -47,7 +47,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.activate": async (params, _call) => {
 			const p = params as Params<"factories.activate">;
-			const { left, carried } = await engine.factoryIntake.activate(p.id, [...(p.issues ?? []), ...(p.refs ?? [])], { ...(p.trial ? { trial: true } : {}) });
+			const { left, carried } = await engine.factoryIntake.activate(p.id, [...(p.issues ?? []), ...(p.refs ?? [])], { ...(p.trial ? { trial: true } : {}), ...(p.allOpen ? { allOpen: true } : {}) });
 			// The check on the base runs now, on the base as it is; the line starts after it (SF30).
 			void engine.factoryRunner.checkBase(p.id);
 			const factory = f().get(p.id);

@@ -14,15 +14,15 @@ The project needs Git, a repository on GitHub and your GitHub sign-in. It also h
 
 Jobs run on your Mac, and only while it’s awake. To have it work with your Mac closed, [move it to your server](#move-it-to-your-server).
 
-## Choose what kind of factory
+## Create a factory
 
-Press **Factories** in the sidebar and pick one:
+Press **Factories** in the sidebar (or right-click a git project and choose **New Factory…**). Describe in one sentence what you want it to keep doing, or pick one of the three starters (**Issues to PRs**, **Fix bugs, test first**, **Weekly upkeep**):
 
 - **Issue to PR** takes any change. It writes a brief, makes the change, checks it, reviews it and opens a draft pull request.
 - **Bug fixer** first decides whether it’s one clear bug, then writes a test that fails because of it, and only then fixes it.
 - **Dependency keeper**, **Test writer** and **Docs keeper** [find their own work](#have-it-find-its-own-work), once a week.
 
-A yellow dot marks where it waits for you: by default, a factory runs from issue to pull request and waits for you to merge. Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page. You can also right-click a project in the sidebar and choose **New Factory…**: the project is already chosen.
+Piopio shows a draft card with what it will take (and how many open issues match right now), when it asks you and its limits. You can adjust the draft directly on the card or by typing a change below it, try one issue privately with **Try One Issue…**, choose whether to **Start with the N open issues**, and press **Turn On** right there.
 
 You can also ask in a project’s conversation:
 
