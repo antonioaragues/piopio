@@ -562,6 +562,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
 	/** What Review said of each rule (SF54), the last time it ran. */
 	rules: Type.Optional(Type.Array(FactoryJobRule)),
+	/** Remarks Review left for you, per review station (SF56): an empty list means Review explicitly found nothing. */
+	remarks: Type.Optional(Type.Record(Type.String(), Type.Array(Type.String()))),
 	/** The factory merged it by itself (SF56). */
 	mergedItself: Type.Optional(Type.Boolean()),
 	/** Its merge was undone (SF52): by which commit and pull request, or because you marked it (`byYou`). */

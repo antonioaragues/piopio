@@ -34411,6 +34411,17 @@
 									"title": "FactoryJobRule"
 								}
 							},
+							"remarks": {
+								"type": "object",
+								"patternProperties": {
+									"^.*$": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									}
+								}
+							},
 							"mergedItself": {
 								"type": "boolean"
 							},
@@ -41151,6 +41162,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -42980,6 +43002,17 @@
 									}
 								},
 								"title": "FactoryJobRule"
+							}
+						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
 							}
 						},
 						"mergedItself": {
@@ -51245,6 +51278,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -52934,6 +52978,17 @@
 										}
 									},
 									"title": "FactoryJobRule"
+								}
+							},
+							"remarks": {
+								"type": "object",
+								"patternProperties": {
+									"^.*$": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									}
 								}
 							},
 							"mergedItself": {
@@ -54626,6 +54681,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -56316,6 +56382,17 @@
 									}
 								},
 								"title": "FactoryJobRule"
+							}
+						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
 							}
 						},
 						"mergedItself": {
@@ -58019,6 +58096,17 @@
 									}
 								},
 								"title": "FactoryJobRule"
+							}
+						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
 							}
 						},
 						"mergedItself": {

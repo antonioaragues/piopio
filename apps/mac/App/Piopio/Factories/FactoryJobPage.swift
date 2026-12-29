@@ -16,8 +16,8 @@ struct FactoryJobPage: View {
     @State private var job: FactoryJob?
     @State private var missing = false
     @State private var brief: FactoryBrief?
-    /// The brief you hadn't read, folded at Ship.
-    @State private var briefHidden = false
+    /// Verification details, review and CI folded at Ship until opened.
+    @State private var showShipDetails = false
     /// The note waiting for you (SF45).
     @State private var note: String?
     @State private var reading: FactoryReading?
@@ -112,7 +112,7 @@ struct FactoryJobPage: View {
         .factoryAttention(job?.id, while: job?.status == .waitingYou || job?.status == .waitingAccept || reading != nil || writing != nil)
         .task(id: engine.factoriesGeneration) { await load() }
         // Captures: PIOPIO_DEMO_FACTORY_TAB=brief opens the brief, as its job.md button does; evidence:1,3 opens those rows; end starts at the page's end.
-        .onAppear { if DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"], tab.hasPrefix("evidence:") { opened = Set(tab.dropFirst(9).split(separator: ",").map(String.init)) } }
+        .onAppear { if DebugAutomation.enabled, let tab = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"], tab.hasPrefix("evidence:") { opened = Set(tab.dropFirst(9).split(separator: ",").map(String.init)); showShipDetails = true } }
         .task(id: job?.id) { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "brief", let job { open("The brief", file: "job.md", job) } }
         .sheet(item: $reading) { r in FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced, markdown: r.markdown) }
         .sheet(item: $writing) { w in
@@ -483,13 +483,9 @@ struct FactoryJobPage: View {
         switch gate.kind {
         case .brief:
             card {
-                HStack {
-                    Text("\(station.name) · waits for you").font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                }
+                Text("\(station.name) · waits for you").font(.system(size: 13, weight: .semibold))
                 // Hands-off, and it asks all the same (SF51).
-                becauseBox("Why it asks you about this one", gate)
+                becauseBox("Why it paused to ask you", gate)
                 if let brief { FactoryBriefBody(brief: brief) } else { ProgressView().controlSize(.small) }
                 answers {
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
@@ -499,11 +495,7 @@ struct FactoryJobPage: View {
             }
         case .plan:
             card {
-                HStack {
-                    Text("\(station.name) · the plan waits for you").font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
-                }
+                Text("\(station.name) · the plan waits for you").font(.system(size: 13, weight: .semibold))
                 Text("Too big for one job. Each of these has its own brief and pull request, and asks you as always. Done when is checked on \(job.base?.branch ?? "your main branch") once they're all merged.")
                     .font(.system(size: 13)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 if let problems = gate.problems, !problems.isEmpty {
@@ -724,50 +716,89 @@ struct FactoryJobPage: View {
         ForEach(same, id: \.job) { s in SameFilesRow(same: s) { item = .factoryJob(s.job) } }
     }
 
-    private func unreadBrief(_ brief: FactoryBrief) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("You haven't read its brief").font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button(briefHidden ? "Show" : "Hide") { withAnimation(.snappy(duration: 0.18)) { briefHidden.toggle() } }.buttonStyle(.link).font(.system(size: 13))
-            }
-            if !briefHidden {
-                if !brief.changes.isEmpty {
-                    Text("What changes").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    Text(Inline.attributed(brief.changes)).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                }
-                if !brief.wontDo.isEmpty {
-                    Text("Won't do").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    Text(Inline.attributed(brief.wontDo)).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
     private func shipCard(_ job: FactoryJob, _ station: FactoryStation) -> some View {
-        card {
+        let glance = ShipGlance(job.evidence)
+        let ciFailed = job.ci?.summary == .failing
+        let ciPending = job.ci?.summary == .pending
+        let brokenRules = job.rules.map { !FactoryRuleWords.broken($0).isEmpty } ?? false
+        let reviewStations = job.stations.filter { $0.kind == .review }
+        let reviewRemarks = reviewStations.flatMap { job.remarks?[$0.id] ?? [] }
+        let reviewClear = !reviewStations.isEmpty && !brokenRules && reviewStations.allSatisfy { job.remarks?[$0.id]?.isEmpty == true }
+        let review = steps(job, reviewStations.last ?? station).last
+        let hasNotCovered = !(factory?.baseCheck?.notCovered.isEmpty ?? true)
+        let checksOk = glance.look.isEmpty && !hasNotCovered
+        let checksFailed = glance.look.contains { FactoryScenarios.mark($0) == .failed }
+        return card {
             HStack(alignment: .firstTextBaseline) {
-                Text(job.trial == true ? "Local preview · nothing was sent" : "\(station.name) · waits for you").font(.system(size: 13, weight: .semibold))
+                Text(job.trial == true ? "Local preview · nothing was sent" : "Ready to merge").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Text([FactoryWords.pr(job), FactoryWords.ci(job)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                if let pr = FactoryWords.pr(job) {
+                    Text(pr).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
             }
             // Lights out, and it asks all the same (SF56).
             becauseBox("Why it didn't merge on its own", job.gate)
-            if let diff = job.diff, !diff.isEmpty {
-                HStack(spacing: 10) {
-                    DiffSummaryChip(diff: diff)
-                    Text((diff.map { ($0.path as NSString).lastPathComponent } + [CloserLook.quiet(job)].compactMap { $0 }).joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
-                    Spacer()
+            // Plain summary of what changed, plus a quiet note when Hands-off approved its own brief.
+            if let brief, !brief.changes.isEmpty || job.brief?.byItself == true {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !brief.changes.isEmpty {
+                        Text(Inline.attributed(brief.changes))
+                            .font(.system(size: 13)).foregroundStyle(Color.dsFg).lineSpacing(2)
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if job.brief?.byItself == true {
+                        HStack(spacing: 6) {
+                            Text("Started on its own brief ·").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                            Button("Read it") { open("The brief", file: "job.md", job) }.buttonStyle(.link).font(.system(size: 12))
+                        }
+                    }
+                }
+            }
+            // One scannable status strip: diff size, checks, CI, review, and View Changes.
+            HStack(spacing: 10) {
+                if let diff = job.diff, !diff.isEmpty { DiffSummaryChip(diff: diff) }
+                if !job.evidence.isEmpty {
+                    shipPill(
+                        ok: checksOk,
+                        failed: checksFailed,
+                        text: checksOk ? "Checks passed" : checksFailed ? "Checks failed" : "Checks need a look"
+                    )
+                }
+                if let ciText = FactoryWords.ci(job), job.ci?.summary != FactoryJob.Ci.Summary.none {
+                    shipPill(ok: job.ci?.summary == .passing, failed: ciFailed, text: ciText)
+                }
+                if review != nil {
+                    if reviewClear {
+                        shipPill(ok: true, failed: false, text: "Review found nothing")
+                    } else if brokenRules {
+                        shipPill(ok: false, failed: false, text: "Review rule broken")
+                    } else if !reviewRemarks.isEmpty {
+                        shipPill(ok: false, failed: false, text: reviewRemarks.count == 1 ? "Review left a remark" : "Review left \(reviewRemarks.count) remarks")
+                    } else {
+                        shipNeutralPill(text: "Reviewed")
+                    }
+                }
+                Spacer(minLength: 8)
+                if job.diff?.isEmpty == false {
                     Button("View Changes") { openDiff(job, title: "The job's changes") }.buttonStyle(.link).font(.system(size: 13))
                 }
             }
-            // The factory approved it (SF51): what it set out to do, before what shows it did.
-            if job.brief?.byItself == true, let brief { unreadBrief(brief) }
-            // Another job changes the same files (SF23).
+            // Only show attention items when there is actually something to look at.
             if let same = job.sameFiles { sameFiles(same) }
-            // 1. What's worth a closer look (SF44), and the existing tests the job changed (SF9).
+            if !reviewRemarks.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(reviewRemarks.count == 1 ? "Review left a remark" : "Review left \(reviewRemarks.count) remarks").font(.system(size: 13, weight: .semibold))
+                        ForEach(Array(reviewRemarks.enumerated()), id: \.offset) { _, line in
+                            Text.withCode(line, size: 12).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
             if let look = job.look, !look.reasons.isEmpty {
                 let paths = CloserLook.paths(look)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -792,25 +823,12 @@ struct FactoryJobPage: View {
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            // 2. The evidence, on the exact commit; 3. what isn't covered here.
-            if let commit = job.evidence.first(where: { $0.requirement != "reproduction" })?.commit {
-                (Text("Evidence on ") + Text(String(commit.prefix(7))).font(.system(size: 12, design: .monospaced)) + Text(", run by Piopio"))
-                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            if !glance.look.isEmpty {
+                evidenceRows(job, only: { $0.result != .passed })
             }
-            evidenceRows(job, only: { _ in true })
             notCoveredRows
-            // 4. The review.
-            if let review = steps(job, job.stations.first { $0.kind == .review } ?? station).last {
-                HStack(spacing: 8) {
-                    Text("Review").font(.system(size: 13, weight: .semibold))
-                    Text(Inline.attributed(review.summary ?? "")).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                    Spacer()
-                    Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
-                }
-            }
-            if let rules = job.rules { FactoryJobRules(rules: rules) }
-            // 5. The pull request: its CI, the base, and comments from the repository's people (SF12, SF13).
-            ciRows(job)
+            if brokenRules, let rules = job.rules { FactoryJobRules(rules: rules) }
+            if ciFailed || ciPending { ciRows(job) }
             if let moved = job.baseMoved, moved.commits > 0 {
                 Text("The base moved · \(moved.commits) commit\(moved.commits == 1 ? "" : "s"). Update and merge merges it into the job's branch and runs Check again on the new commit; Review runs again only if the job's own diff changed. Then CI, and the merge comes back to you.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
@@ -824,6 +842,8 @@ struct FactoryJobPage: View {
                     .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             if let comments = job.prComments, !comments.isEmpty { commentRows(comments) }
+            // Full verification details, review notes, CI checks, and brief folded under one toggle.
+            shipDetailsSection(job: job, glance: glance, review: review, showCiInside: !(ciFailed || ciPending), showRulesInside: !brokenRules)
             if job.trial == true {
                 Text("This is what its pull request would hold. Took \(FactoryWords.minutes(job.workMs)) min of work and \(FactoryWords.usd(job.usd)).").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             } else if let gate = job.gate, !gate.answers.contains("merge"), !gate.answers.contains("update_merge") {
@@ -861,6 +881,77 @@ struct FactoryJobPage: View {
                 }
             }
         }
+    }
+
+    private func shipPill(ok: Bool, failed: Bool, text: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: ok ? "checkmark" : failed ? "xmark" : "exclamationmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(ok ? Color.dsGreen : failed ? Color.dsRed : Color.dsWarn)
+            Text(text).font(.system(size: 12)).foregroundStyle(ok ? Color.dsFg2 : failed ? Color.dsRed : Color.dsFg)
+        }
+        .padding(.horizontal, 8).frame(height: 24)
+        .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    private func shipNeutralPill(text: String) -> some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            .padding(.horizontal, 8).frame(height: 24)
+            .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    private func shipDetailsSection(job: FactoryJob, glance: ShipGlance, review: FactoryStep?, showCiInside: Bool, showRulesInside: Bool) -> some View {
+        let subtitle = [glance.provedLine, review != nil ? "Review" : nil, job.ci?.checks.isEmpty == false ? "CI" : nil].compactMap { $0 }.joined(separator: " · ")
+        return VStack(alignment: .leading, spacing: 10) {
+            Button { withAnimation(.snappy(duration: 0.18)) { showShipDetails.toggle() } } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                        .rotationEffect(.degrees(showShipDetails ? 90 : 0))
+                    Text("Evidence and details").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                    if !showShipDetails, !subtitle.isEmpty {
+                        Text("· \(subtitle)").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if showShipDetails {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let commit = job.evidence.first(where: { $0.requirement != "reproduction" })?.commit {
+                        Text("Evidence on \(Text(String(commit.prefix(7))).font(.system(size: 12, design: .monospaced))), run by Piopio")
+                            .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
+                    if !job.evidence.isEmpty {
+                        evidenceRows(job, only: { _ in true })
+                    }
+                    if let review {
+                        HStack(spacing: 8) {
+                            Text("Review").font(.system(size: 13, weight: .semibold))
+                            Text(Inline.attributed(review.summary ?? "")).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                            Spacer()
+                            Button("Read It") { open("The review", file: "review.md", job) }.buttonStyle(.link).font(.system(size: 13))
+                        }
+                    }
+                    if showRulesInside, let rules = job.rules { FactoryJobRules(rules: rules) }
+                    if showCiInside { ciRows(job) }
+                    if let brief {
+                        HStack(spacing: 8) {
+                            Text("Brief").font(.system(size: 13, weight: .semibold))
+                            if !brief.wontDoItems.isEmpty {
+                                Text("\(brief.wontDoItems.count) out of scope").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                            }
+                            Spacer()
+                            Button("Read Full Brief") { open("The brief", file: "job.md", job) }.buttonStyle(.link).font(.system(size: 13))
+                        }
+                    }
+                }
+                .padding(12)
+                .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+        }
+        .padding(.top, 2)
     }
 
     /// The checks on the job's head, one line each.
@@ -1096,32 +1187,51 @@ struct FactoryJobPage: View {
     }
 }
 
-/// The brief drawn for a decision: what changes, Done when with each requirement's marks, and Won't do.
+/// The brief drawn for a human decision: plain summary + clean checklist first; test commands, tags, Won't do and
+/// expected files folded under "Technical details".
 struct FactoryBriefBody: View {
     let brief: FactoryBrief
+    @State private var showDetails = false
+
+    private var hasDetails: Bool {
+        brief.requirements.contains { $0.command != nil || $0.critical || $0.keepsWorking || $0.reproduces }
+            || !brief.wontDoItems.isEmpty
+            || !brief.touches.isEmpty
+    }
+
+    private var detailsSummary: String {
+        let checks = brief.requirements.count { $0.command != nil }
+        let parts = [
+            checks > 0 ? "\(checks) \(checks == 1 ? "check" : "checks")" : nil,
+            !brief.wontDoItems.isEmpty ? "won't do" : nil,
+            !brief.touches.isEmpty ? "\(brief.touches.count) \(brief.touches.count == 1 ? "file" : "files")" : nil,
+        ].compactMap { $0 }
+        return parts.joined(separator: " · ")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !brief.clarify.isEmpty {
-                Text(Inline.attributed("It needs clarifying: \(brief.clarify)")).font(.system(size: 13)).foregroundStyle(Color.dsFg)
+                Text(Inline.attributed("Needs clarifying: \(brief.clarify)")).font(.system(size: 13)).foregroundStyle(Color.dsFg)
             }
             if !brief.changes.isEmpty {
-                Text(Inline.attributed(brief.changes)).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
+                Text(Inline.attributed(brief.changes))
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg).lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !brief.requirements.isEmpty {
-                Text("Done when").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Done when").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
                     ForEach(brief.requirements) { r in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text("\(r.n).").foregroundStyle(Color.dsFg2).monospacedDigit()
-                            // What you approve is how it's proved too: the command, whole, under what it proves.
-                            VStack(alignment: .leading, spacing: 3) {
-                                (Text(Inline.attributed(r.text)).foregroundStyle(Color.dsFg) + Text(marks(r)).foregroundStyle(Color.dsFg2))
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text("\(r.n).").foregroundStyle(Color.dsFg3).monospacedDigit()
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(Inline.attributed(r.text))
+                                    .foregroundStyle(Color.dsFg)
                                     .fixedSize(horizontal: false, vertical: true)
-                                if let command = r.command {
-                                    Text(verbatim: command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                } else {
-                                    Text("No command checks it: it stays unproved, for you to look at").font(.system(size: 12)).foregroundStyle(Color.dsWarn).fixedSize(horizontal: false, vertical: true)
+                                if r.command == nil {
+                                    Text("Nothing checks it: look yourself")
+                                        .font(.system(size: 11.5)).foregroundStyle(r.critical ? Color.dsWarn : Color.dsFg2)
                                 }
                             }
                         }
@@ -1129,15 +1239,76 @@ struct FactoryBriefBody: View {
                     }
                 }
             }
-            if !brief.wontDo.isEmpty {
-                Text(Inline.attributed("Won't do · \(brief.wontDo)")).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            if hasDetails {
+                VStack(alignment: .leading, spacing: 8) {
+                    Button { withAnimation(.snappy(duration: 0.18)) { showDetails.toggle() } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                                .rotationEffect(.degrees(showDetails ? 90 : 0))
+                            Text("Technical details").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                            if !showDetails, !detailsSummary.isEmpty {
+                                Text("· \(detailsSummary)").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                            }
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if showDetails {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !brief.requirements.isEmpty {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("How each item is checked").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                                    ForEach(brief.requirements) { r in
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                                Text("\(r.n).").font(.system(size: 12)).foregroundStyle(Color.dsFg3).monospacedDigit()
+                                                if let command = r.command {
+                                                    Text(verbatim: command).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                                } else {
+                                                    Text("No automated command").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
+                                                }
+                                            }
+                                            let note = marks(r)
+                                            if !note.isEmpty {
+                                                Text(note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).padding(.leading, 18)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if !brief.wontDoItems.isEmpty {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Won't do").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                                    ForEach(Array(brief.wontDoItems.enumerated()), id: \.offset) { _, line in
+                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                            Text("•").foregroundStyle(Color.dsFg3).accessibilityHidden(true)
+                                            Text(Inline.attributed(line)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
+                                }
+                            }
+                            if !brief.touches.isEmpty {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Expected files").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
+                                    ForEach(Array(brief.touches.enumerated()), id: \.offset) { _, path in
+                                        Text(Inline.attributed(path)).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+                .padding(.top, 2)
             }
         }
     }
 
-    /// "  critical · shown by a test before the fix", "  keeps working", after the requirement's text.
     private func marks(_ r: FactoryBrief.Requirement) -> String {
-        let said = [r.critical ? "critical" : nil, r.reproduces ? "shown by a test before the fix" : nil, r.keepsWorking ? "keeps working" : nil].compactMap { $0 }
-        return said.isEmpty ? "" : "  " + said.joined(separator: " · ")
+        [r.critical ? "critical" : nil, r.reproduces ? "shown by a test before the fix" : nil, r.keepsWorking ? "keeps working" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 }

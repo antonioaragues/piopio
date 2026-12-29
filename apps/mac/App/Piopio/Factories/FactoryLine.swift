@@ -140,7 +140,16 @@ struct FactoryLineView: View {
                 StatusDot(status: .waiting)
                 Text("Brief ready · \(job.item.title)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(2)
                 Spacer()
-                if let brief { Text(brief.reading).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                Button("Open") { item = .factoryJob(job.id) }.buttonStyle(.link).font(.system(size: 12))
+            }
+            if let because = job.gate?.because, !because.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Paused to ask you").font(.system(size: 12, weight: .semibold))
+                    ForEach(because, id: \.self) { Text.withCode($0, size: 12).fixedSize(horizontal: false, vertical: true) }
+                }
+                .foregroundStyle(Color.dsFg)
+                .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.dsYolkSoft, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             if let brief {
                 FactoryBriefBody(brief: brief)

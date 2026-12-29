@@ -46,8 +46,11 @@ struct FactorySetupView: View {
     @State private var choosing = false
     @State private var keepAwake = false
     /// When it asks you (SF15).
-    @State private var preset: Factory.Preset = .supervised
+    @State private var preset: Factory.Preset = .handsOff
     private var handsOff: Bool { preset != .supervised }
+    /// Advanced setup (stations, base check, scenarios, review rules, closer-look paths, fine limits) starts folded.
+    @State private var showAdvanced = false
+    @State private var showHandsOffWhy = false
     /// What Lights out needs (SF56); nothing until it's read, or from a server that doesn't know it.
     @State private var lights: FactoriesLightsOutResult?
     @State private var lightsUnknown = false
@@ -104,8 +107,21 @@ struct FactorySetupView: View {
         Dictionary(uniqueKeysWithValues: f.playbook.stations.compactMap { s in s.runtime.map { (s.id, $0) } })
     }
 
-    /// Scrolls to a part and lights it for a moment.
+    private static let advancedRows: Set<String> = ["line", "look", "rules", "base", "scenarios", "advanced"]
+
+    /// Scrolls to a part and lights it for a moment, opening Advanced first when needed.
     private func show(_ row: String, _ proxy: ScrollViewProxy) {
+        if Self.advancedRows.contains(row), !showAdvanced {
+            withAnimation(.snappy(duration: 0.2)) { showAdvanced = true }
+            Task {
+                try? await Task.sleep(for: .milliseconds(120))
+                withAnimation { proxy.scrollTo(row, anchor: .center) }
+                lit = row
+                try? await Task.sleep(for: .seconds(1.2))
+                if lit == row { lit = nil }
+            }
+            return
+        }
         withAnimation { proxy.scrollTo(row, anchor: .center) }
         lit = row
         Task { try? await Task.sleep(for: .seconds(1.2)); if lit == row { lit = nil } }
@@ -135,18 +151,19 @@ struct FactorySetupView: View {
                 // A draft's last trial; once it's on, only one that's still going (SF21).
                 if let t = factory.trial, factory.state == .draft || FactoryWords.ongoing(t) { FactoryTrialRow(trial: t) { item = .factoryJob(t.job) } }
                 if factory.state == .draft, !missing.isEmpty { missingBox }
-                // Two columns where the page is wide enough; one on narrow windows (§5.2).
+                // Essential settings first; stations, checks, scenarios, rules and fine limits folded under Advanced.
                 Group {
                     if width >= 900 {
                         HStack(alignment: .top, spacing: 24) {
-                            VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox }.frame(maxWidth: .infinity)
-                            VStack(alignment: .leading, spacing: 22) { sourcesBox; limitsBox; placeBox; asksBox; lookBox }.frame(width: min(440, width * 0.42))
+                            VStack(alignment: .leading, spacing: 22) { sourcesBox; asksBox }.frame(maxWidth: .infinity)
+                            VStack(alignment: .leading, spacing: 22) { limitsBox; placeBox }.frame(width: min(440, width * 0.42))
                         }
                     } else {
-                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox; sourcesBox; limitsBox; placeBox; asksBox; lookBox }
+                        VStack(alignment: .leading, spacing: 22) { sourcesBox; asksBox; limitsBox; placeBox }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                advancedSection
             }
             .onChange(of: row, initial: true) { _, wanted in
                 guard let wanted else { return }
@@ -157,6 +174,7 @@ struct FactorySetupView: View {
             // Captures: PIOPIO_DEMO_FACTORY_TAB=setup and PIOPIO_DEMO_FACTORY_ROW=look scrolls to what's worth a closer look; `asks`, to when it asks.
             .task {
                 guard DebugAutomation.enabled, let to = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_ROW"], ["look", "asks", "rules"].contains(to) else { return }
+                if Self.advancedRows.contains(to) { showAdvanced = true }
                 try? await Task.sleep(for: .seconds(1))
                 proxy.scrollTo(to, anchor: .center)
             }
@@ -267,14 +285,14 @@ struct FactorySetupView: View {
         return from.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
     }
 
-    /// "Takes work from your queue in piopio, one job at a time, on this Mac. A job may spend $3 and 90 min · 150 turns;
-    /// the line spends at most $15 a day and waits once 3 decisions wait for you."
+    /// "Takes work from your queue in piopio · Hands-off · up to $3/job, $15/day · on this Mac."
     private func sentence(open: @escaping (String) -> Void) -> some View {
         let l = factory.limits
         let words: [(String, String?)] = [
-            ("Takes work from", nil), (Self.takes(factory), "sources"), ("in \(factory.projectName),", nil), (l.atOnce == 1 ? "one job at a time," : "two jobs at once,", "limits"), ("on", nil), (factory.place == .server ? "your server." : "this Mac.", "place"),
-            ("A job may spend", nil), (FactoryWords.usd(l.perJobUsd), "limits"), ("and", nil), ("\(l.jobMinutes) min · \(l.jobTurns) turns;", "limits"),
-            ("the line spends at most", nil), ("\(FactoryWords.usd(l.perDayUsd)) a day", "limits"), ("and waits once", nil), ("\(l.waitingForYou) decisions", "limits"), ("wait for you.", nil),
+            ("Takes work from", nil), (Self.takes(factory), "sources"), ("in \(factory.projectName),", nil),
+            (FactoryWords.preset(factory.preset), "asks"), ("·", nil),
+            ("up to \(FactoryWords.usd(l.perJobUsd))/job and \(FactoryWords.usd(l.perDayUsd))/day", "limits"), ("·", nil),
+            (factory.place == .server ? "on your server." : "on this Mac.", "place"),
         ]
         return Flow(spacing: 4, lineSpacing: 6) {
             ForEach(Array(words.enumerated()), id: \.offset) { _, w in
@@ -287,6 +305,54 @@ struct FactorySetupView: View {
                     .buttonStyle(.plain)
                 } else {
                     Text(w.0).font(.system(size: 15)).foregroundStyle(Color.dsFg)
+                }
+            }
+        }
+    }
+
+    // MARK: Advanced
+
+    private var advancedSummary: String {
+        var parts = ["\(stations.count) steps"]
+        if let s = scenarios, !s.isEmpty {
+            parts.append("\(s.count) \(s.count == 1 ? "scenario" : "scenarios")")
+        }
+        if let r = rules {
+            let count = r.list.count + r.file.count
+            if count > 0 { parts.append("\(count) review \(count == 1 ? "rule" : "rules")") }
+        }
+        parts.append("base check")
+        parts.append("fine limits")
+        return parts.joined(separator: " · ")
+    }
+
+    private var advancedSection: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Divider().padding(.top, 4)
+            Button { withAnimation(.snappy(duration: 0.2)) { showAdvanced.toggle() } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                        .rotationEffect(.degrees(showAdvanced ? 90 : 0))
+                    Text("Advanced").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    if !showAdvanced {
+                        Text("· \(advancedSummary)").font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+            .id("advanced")
+            if showAdvanced {
+                if width >= 900 {
+                    HStack(alignment: .top, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox }.frame(maxWidth: .infinity)
+                        VStack(alignment: .leading, spacing: 22) { fineLimitsBox; lookBox }.frame(width: min(440, width * 0.42))
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox; fineLimitsBox; lookBox }
                 }
             }
         }
@@ -597,7 +663,17 @@ struct FactorySetupView: View {
                 limitRow("Budget per job") { field($limits.perJobUsd, prefix: "$") }
                 Divider()
                 limitRow("Budget per day", note: "resets at midnight · counts toward Piopio's monthly budget") { field($limits.perDayUsd, prefix: "$") }
-                Divider()
+            }
+            .settingsRows()
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "limits" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .id("limits")
+        }
+    }
+
+    private var fineLimitsBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Fine-grained limits").font(.system(size: 13, weight: .semibold))
+            VStack(spacing: 0) {
                 limitRow("Work per job", note: "holds on a plan, where dollars don't") {
                     HStack(spacing: 4) {
                         field($limits.jobMinutes, width: 36)
@@ -617,8 +693,6 @@ struct FactorySetupView: View {
                 }
             }
             .settingsRows()
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "limits" ? Color.accentColor : .clear, lineWidth: 1.5))
-            .id("limits")
         }
     }
 
@@ -675,23 +749,35 @@ struct FactorySetupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("When it asks you").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
-                asksRow("Supervised", "The brief, and the pull request", on: preset == .supervised) { preset = .supervised }
-                Divider().padding(.leading, 40)
-                VStack(alignment: .leading, spacing: 6) {
-                    asksRow("Hands-off", "Only the pull request. It starts from its own brief, unless one of these is true:", on: preset == .handsOff) { preset = .handsOff }
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Self.asksAnyway, id: \.self) { reason in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text("•").accessibilityHidden(true)
-                                Text(reason).fixedSize(horizontal: false, vertical: true)
-                            }
+                VStack(alignment: .leading, spacing: 4) {
+                    asksRow("Hands-off", "Only before merging. Starts on its own, and asks earlier only if something is unclear or sensitive.", on: preset == .handsOff) { preset = .handsOff }
+                    Button { withAnimation(.snappy(duration: 0.18)) { showHandsOffWhy.toggle() } } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                                .rotationEffect(.degrees(showHandsOffWhy ? 90 : 0))
+                            Text("When does it pause earlier?").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
                         }
                     }
-                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    .padding(.leading, 40).padding(.trailing, 16).padding(.bottom, 12)
+                    .buttonStyle(.plain)
+                    .padding(.leading, 40).padding(.bottom, showHandsOffWhy ? 4 : 10)
+                    if showHandsOffWhy {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Self.asksAnyway, id: \.self) { reason in
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text("•").accessibilityHidden(true)
+                                    Text(reason).fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        .padding(.leading, 40).padding(.trailing, 16).padding(.bottom, 12)
+                    }
                 }
                 .disabled(!canBeHandsOff)
                 .opacity(canBeHandsOff ? 1 : 0.5)
+                Divider().padding(.leading, 40)
+                asksRow("Supervised", "The brief, and before merging.", on: preset == .supervised) { preset = .supervised }
                 Divider().padding(.leading, 40)
                 lightsRow
             }

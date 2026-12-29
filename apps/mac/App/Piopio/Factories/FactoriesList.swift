@@ -79,7 +79,7 @@ struct FactoriesPage: View {
             }
             HStack(spacing: 8) {
                 WaitingDot(size: 9).accessibilityHidden(true)
-                Text("These steps wait for you. You merge every pull request.").fixedSize(horizontal: false, vertical: true)
+                Text("Runs from issue to pull request. You decide when to merge.").fixedSize(horizontal: false, vertical: true)
             }
             .askFoot()
         }
@@ -143,9 +143,10 @@ struct FactoryPlaybookCard: View {
             .lineLimit(1)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Array(playbook.stations.enumerated()), id: \.element.id) { i, s in
+                    let waits = s.kind == .ship || (s.gate == true && s.kind != .specify)
                     VStack(spacing: 8) {
                         FactoryLineMark(first: i == 0, last: i == playbook.stations.count - 1) {
-                            if s.gate == true { WaitingDot(size: 14) } else { FactoryEmptyStop(size: 14) }
+                            if waits { WaitingDot(size: 14) } else { FactoryEmptyStop(size: 14) }
                         }
                         VStack(spacing: 2) {
                             Text(s.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1).minimumScaleFactor(0.8)
@@ -154,7 +155,7 @@ struct FactoryPlaybookCard: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .help(s.gate == true ? "\(s.does) · waits for you" : s.does)
+                    .help(waits ? "\(s.does) · waits for you" : s.does)
                 }
             }
         }

@@ -12,9 +12,8 @@ import { BRIEF, setup, type Script } from "./factory-line.js";
 const TOUCHES = "\n\n## Touches\n- `feature.txt`\n- `test/feature.test.ts`: its test";
 
 function line(script: Script = {}, preset: Preset = "hands_off") {
-	const s = setup({ brief: `${BRIEF}${TOUCHES}`, ...script });
-	const f = s.factories.update(s.factory.id, { preset });
-	return { ...s, f, add: async () => s.settled((await s.start()).id) };
+	const s = setup({ brief: `${BRIEF}${TOUCHES}`, preset, ...script });
+	return { ...s, f: s.factory, add: async () => s.settled((await s.start()).id) };
 }
 
 test("it goes from the item to Ship without asking, and says there that you haven't read its brief", async () => {
@@ -73,4 +72,15 @@ test("what you send back is kept in your words", async () => {
 	expect(after.corrections).toEqual([{ what: "send_back", at: expect.any(String), text: "Use the money helper" }]);
 	expect(after.brief!.byItself).toBe(true);
 	expect(edited("a\n b\nc", "a\nb\nd")).toBe("- c\n+ d");
+});
+
+test("Review reports non-blocking remarks in Hands-off too, and None records an empty list", async () => {
+	const clean = line({ review: ["Looks good.\n\n## For the person\nNone\n\nVerdict: ship"] });
+	const cleanJob = await clean.add();
+	expect(clean.told.review).toContain('"## For the person"');
+	expect(cleanJob.remarks).toEqual({ review: [] });
+
+	const noted = line({ review: ["Fine.\n\n## For the person\n- Double-check the cache timeout.\n\nVerdict: ship"] });
+	const notedJob = await noted.add();
+	expect(notedJob.remarks).toEqual({ review: ["Double-check the cache timeout."] });
 });

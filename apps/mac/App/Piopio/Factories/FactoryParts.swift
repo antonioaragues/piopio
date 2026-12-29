@@ -421,6 +421,8 @@ struct FactoryBrief {
     var changes = ""
     var requirements: [Requirement] = []
     var wontDo = ""
+    var wontDoItems: [String] = []
+    var touches: [String] = []
     var clarify = ""
     var text = ""
 
@@ -440,6 +442,8 @@ struct FactoryBrief {
         }
         changes = part("what changes")
         wontDo = part("won't do").isEmpty ? part("won’t do") : part("won't do")
+        wontDoItems = Self.bullets(wontDo)
+        touches = Self.bullets(part("touches"))
         clarify = part("needs clarifying")
         for line in part("done when").components(separatedBy: .newlines) {
             guard let match = line.firstMatch(of: /^\s*(\d+)[.)]\s+(.*)$/) else { continue }
@@ -451,6 +455,13 @@ struct FactoryBrief {
             requirements.append(Requirement(n: Int(match.1) ?? requirements.count + 1, text: plain, critical: body.localizedCaseInsensitiveContains("critical"), keepsWorking: body.localizedCaseInsensitiveContains("keeps working"), reproduces: body.localizedCaseInsensitiveContains("**reproduces**"), command: command))
         }
         if changes.isEmpty, requirements.isEmpty, clarify.isEmpty { changes = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    private static func bullets(_ section: String) -> [String] {
+        section.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .map { $0.replacing(/^[-*•]\s+/, with: "") }
     }
 
     /// "about 1 min to read".

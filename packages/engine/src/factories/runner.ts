@@ -2152,14 +2152,15 @@ export class FactoryRunner {
 		// Read as they are now, as scenarios are: a rule you add reaches the jobs under way.
 		const own = this.factories.rulesKept(job.factory).list;
 		const file = rulesInFile(await this.host.git(worktree, ["show", `${base.commit}:REVIEW.md`]).catch(() => ""));
-		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}${this.lightsOut(job) ? `\n\n${SAYS_WHAT_TO_SEE}` : ""}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
+		const forPersonPrompt = this.lightsOut(job) ? SAYS_WHAT_TO_SEE : `Before the verdict, write a "## For the person" part: one line for each thing the person should know before merging, blocking or not, or only "None".`;
+		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}\n\n${forPersonPrompt}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
 		if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
 		writeFileSync(join(this.dir(job), "review.md"), `${turn.text.trim()}\n`);
 		const { [station.id]: _said, ...others } = job.remarks ?? {};
-		const remarks = this.lightsOut(job) ? forThePerson(turn.text) : undefined;
+		const remarks = forThePerson(turn.text);
 		job = this.factories.saveJob({ ...this.factories.job(job.id), remarks: { ...others, ...(remarks ? { [station.id]: remarks } : {}) } });
 		const verdict = /verdict:\s*(ship|send back)\s*\.?\s*$/i.exec(turn.text.trim())?.[1]?.toLowerCase();
 		if (own.length || file.length) {
