@@ -59,7 +59,8 @@ export function dependencies(path: string, text: string): string[] | undefined {
 	if (name === "Package.swift") return all(text, /\burl:\s*"([^"]+)"/g).map((url) => base(url.replace(/\/$/, "")).replace(/\.git$/, ""));
 	if (name === "go.mod") return all(text, /^\s*(?:require\s+)?([\w.-]+\.[\w.-]+\/\S+)\s+v\d(?!.*\/\/ indirect)/gm);
 	if (name === "Gemfile") return all(text, /^\s*gem\s+["']([^"']+)["']/gm);
-	if (/^requirements.*\.txt$/.test(name)) return all(text, /^([A-Za-z0-9][\w.-]*)/gm);
+	// An entry may come indented, the way an edited file or a freeze writes it; a comment or a pip option (leading `#` or `-`) names none.
+	if (/^requirements.*\.txt$/.test(name)) return all(text, /^[ \t]*([A-Za-z0-9][\w.-]*)/gm);
 	if (name === "Cargo.toml") {
 		const out: string[] = [];
 		let section = "";

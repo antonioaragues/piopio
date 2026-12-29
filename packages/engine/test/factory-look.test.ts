@@ -52,6 +52,20 @@ test("a new dependency counts, not a new version of one it had", async () => {
 	expect((await closerLook([file("package.json")], DEFAULT_LOOK, read)).reasons).toEqual([]);
 });
 
+test("new indented entry", async () => {
+	const texts = {
+		base: { "requirements.txt": "flask==3\n" } as Record<string, string>,
+		head: { "requirements.txt": "flask==3\n\n  requests==2.32\n" } as Record<string, string>,
+	};
+	const read = async (path: string, side: "base" | "head") => texts[side][path] ?? "";
+	const found = await closerLook([file("requirements.txt"), file("src/a.ts")], DEFAULT_LOOK, read);
+	expect(found.reasons).toEqual([{ what: "dependency", paths: ["requirements.txt"], names: ["requests"] }]);
+	expect(lookLine(found)).toBe("adds a dependency (requests)");
+	// One it already had, indented too, is no news.
+	texts.base["requirements.txt"] = "flask==3\n\trequests==2.31\n";
+	expect((await closerLook([file("requirements.txt")], DEFAULT_LOOK, read)).reasons).toEqual([]);
+});
+
 test("the manifests it reads", () => {
 	expect(dependencies("Package.swift", '.package(url: "https://github.com/apple/swift-nio.git", from: "2.0.0"),')).toEqual(["swift-nio"]);
 	expect(dependencies("Cargo.toml", '[package]\nname = "x"\n[dependencies]\nserde = "1"\ntokio = { version = "1" }\n[dev-dependencies.insta]\nversion = "1"\n[features]\na = []')).toEqual(["serde", "tokio", "insta"]);
@@ -61,6 +75,17 @@ test("the manifests it reads", () => {
 	// Not JSON while someone's editing it: nothing, instead of stopping the job.
 	expect(dependencies("package.json", "{ not json")).toEqual([]);
 	expect(dependencies("src/package.ts", "")).toBeUndefined();
+});
+
+test("indented entries", () => {
+	// What `pip freeze` writes and hand edits add: a space or a tab before the name.
+	expect(dependencies("requirements.txt", "  requests==2.32\n\tnumpy>=2\n")).toEqual(["requests", "numpy"]);
+	expect(dependencies("requirements.txt", " \t \n\n  requests==2.32\n\n\n")).toEqual(["requests"]);
+	expect(dependencies("services/api/requirements-prod.txt", "    flask==3\n")).toEqual(["flask"]);
+});
+
+test("comments and pip options", () => {
+	expect(dependencies("requirements.txt", "# pinned\n  # pinned\n\t# notes\n-r base.txt\n  -r base.txt\n--index-url https://pypi.org/simple\n  --index-url https://pypi.org/simple\n-e .\n  -e .\n \t\n\n")).toEqual([]);
 });
 
 test("numstat with odd names, a file that moved and a binary one", () => {
