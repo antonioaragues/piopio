@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { decisionOf } from "../src/factories/decisions.js";
-import { closerLook, DEFAULT_LOOK, dependencies, lookLine, parseNumstat, type Changed } from "../src/factories/look.js";
+import { closerLook, DEFAULT_LOOK, delicate, dependencies, lookLine, parseNumstat, type Changed } from "../src/factories/look.js";
 import { git, setup } from "./factory-line.js";
 
 /** What's worth a closer look in a finished job (docs/spec/56 SF44). */
@@ -24,6 +24,26 @@ test("a path says what it touches; the rest of the diff says nothing", async () 
 	// A key taken away holds nothing now; a binary one counts though git counts no lines.
 	expect(await what([file("certs/old.pem", 0, 12)])).toEqual([]);
 	expect(await what([{ ...file("certs/new.p12", 0), binary: true }])).toEqual(["key"]);
+});
+
+test("a pfx file may hold a key too", async () => {
+	for (const path of ["certs/server.pfx", "CLIENT.PFX", "deploy/client.pfx"]) {
+		const found = await look([file(path)]);
+		expect(found.reasons, path).toEqual([{ what: "key", paths: [path] }]);
+		expect(lookLine(found), path).toBe(`may hold a key (${path})`);
+	}
+	expect(lookLine(await look([file("certs/server.pfx")]))).toBe("may hold a key (certs/server.pfx)");
+});
+
+test("a pfx path a brief plans to change counts too", () => {
+	for (const path of ["certs/server.pfx", "CLIENT.PFX"]) expect(delicate([path], DEFAULT_LOOK), path).toEqual([{ what: "key", paths: [path] }]);
+});
+
+test("an example of a key, or a backup of a pfx file, still isn't flagged", async () => {
+	for (const path of [".env.example", "certs/server.pfx.bak"]) {
+		expect(await what([file(path)]), path).toEqual([]);
+		expect(delicate([path], DEFAULT_LOOK), path).toEqual([]);
+	}
 });
 
 test("your paths are whole folders and files, and a file that moved counts where it was", async () => {
