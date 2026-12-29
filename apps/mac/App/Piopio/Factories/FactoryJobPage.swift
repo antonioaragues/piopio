@@ -616,6 +616,25 @@ struct FactoryJobPage: View {
                 Text("Needs clarifying · waits for you").font(.system(size: 13, weight: .semibold))
                 Text("\(station.name) can't go on without an answer:").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                 field { Text(Inline.attributed(gate.question ?? gate.title)).font(.system(size: 13)).foregroundStyle(Color.dsFg).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                if let options = gate.options, !options.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                            Button {
+                                answer("answer", text: option)
+                            } label: {
+                                Text(option)
+                                    .font(.system(size: 13)).foregroundStyle(Color.dsFg)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 12).padding(.vertical, 8)
+                                    .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .disabled(busy)
+                }
                 answers {
                     if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button(FactoryIssues.open(job.item.issue?.tracker)) { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Decline") { answer("decline") }.buttonStyle(PillStyle())

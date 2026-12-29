@@ -97,3 +97,23 @@ test("Specify asks for a plain one-sentence summary and plain requirements, and 
 	factoriesExtension({} as never)({ registerTool: (t: { description: string }) => { description = t.description; } } as never);
 	expect(description).toContain("asks the user before merging, and before coding only when something is unclear or sensitive");
 });
+
+test("Needs clarifying extracts proposed options onto the clarify gate and answering with one continues", async () => {
+	const clarifying = "## Needs clarifying\nAfter how many days should logs be archived?\n- Compress after 30 days, delete after 90\n- Only compress after 30 days";
+	let calls = 0;
+	const s = setup({ brief: clarifying, preset: "hands_off" });
+	const origStart = s.host.startStation;
+	s.host.startStation = async (o) => {
+		if (o.station.kind === "specify" && ++calls > 1) return { conversation: "c-specify-2", text: `${BRIEF}${TOUCHES}`, usd: 0.1, turns: 1, ms: 500, cwd: o.cwd };
+		return origStart(o);
+	};
+	const job = await s.settled((await s.start()).id);
+	expect(job.gate).toMatchObject({
+		kind: "clarify",
+		question: "After how many days should logs be archived?",
+		options: ["Compress after 30 days, delete after 90", "Only compress after 30 days"],
+	});
+	const after = await s.answer(job, "answer", { text: job.gate!.options![0]! });
+	expect(after.gate?.kind).toBe("ship");
+	expect(after.answers).toEqual([{ question: "After how many days should logs be archived?", answer: "Compress after 30 days, delete after 90" }]);
+});

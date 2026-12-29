@@ -404,6 +404,7 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
 	question: Type.Optional(Type.String()),
+	options: Type.Optional(Type.Array(Type.String())),
 	parts: Type.Optional(Type.Array(Type.String())),
 	problems: Type.Optional(Type.Array(Type.String())),
 	because: Type.Optional(Type.Array(Type.String({ description: "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all" }))),

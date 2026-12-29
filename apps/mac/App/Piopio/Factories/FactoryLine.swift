@@ -343,8 +343,28 @@ struct FactoryLineView: View {
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg).lineSpacing(2)
                 .padding(.leading, 16)
                 .fixedSize(horizontal: false, vertical: true)
+            if let options = job.gate?.options, !options.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                        Button {
+                            answer(job, "answer", text: option)
+                        } label: {
+                            Text(option)
+                                .font(.system(size: 12.5)).foregroundStyle(Color.dsFg)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.leading, 16)
+                .disabled(busy.contains(job.id))
+            }
             HStack(spacing: 8) {
-                TextField("", text: draft, prompt: Text("Answer in your words…").foregroundStyle(Color.dsFg3))
+                TextField("", text: draft, prompt: Text("Or answer in your words…").foregroundStyle(Color.dsFg3))
                     .textFieldStyle(.plain).font(.system(size: 13))
                     .padding(.horizontal, 10).frame(height: 32)
                     .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -625,7 +645,7 @@ struct FactoryLineView: View {
 
     private func loadLeftOutCount() async {
         guard factory.state != .draft else { leftOutCount = 0; return }
-        guard let res = await engine.factoryIntake(factory.id, look: false) else { return }
+        guard let res = try? await engine.factoryIntake(factory.id, look: false) else { return }
         let all = ([res.intake].compactMap { $0 } + (res.trackers ?? [])).flatMap(\.entries)
         leftOutCount = all.count { $0.closed != true && [.skipped, .declined, .asked].contains($0.state) }
     }

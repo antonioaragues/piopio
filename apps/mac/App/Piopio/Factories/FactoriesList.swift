@@ -674,6 +674,29 @@ struct FactoriesPage: View {
                     Text(job.item.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.dsFg)
                     Text(Inline.attributed(job.gate?.question ?? job.gate?.title ?? ""))
                         .font(.system(size: 14)).foregroundStyle(Color.dsFg).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    if let options = job.gate?.options, !options.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(options.enumerated()), id: \.offset) { idx, option in
+                                Button {
+                                    answer(job, "answer", text: option)
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Text(option).font(.system(size: 13)).foregroundStyle(Color.dsFg).multilineTextAlignment(.leading)
+                                        Spacer(minLength: 8)
+                                        Text("\(idx + 1)").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg3)
+                                    }
+                                    .padding(.horizontal, 14).padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .disabled(busy.contains(job.id))
+                        .padding(.top, 4)
+                    }
                 }
                 .padding(24)
             }

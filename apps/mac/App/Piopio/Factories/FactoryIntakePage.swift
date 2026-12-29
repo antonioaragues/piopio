@@ -9,6 +9,7 @@ struct FactoryIntakeView: View {
     let engine: EngineController
     let detail: FactoriesGetResult
     @Binding var item: SidebarItem
+    var onOpenSettings: (() -> Void)? = nil
     /// What was seen in each place it reads: GitHub, then its trackers.
     @State private var intakes: [FactoryIntake] = []
     /// Why an issue in its tracker couldn't be changed (SF34).
@@ -90,7 +91,9 @@ struct FactoryIntakeView: View {
                 if factory.state == .active { lookAgain }
             } else if !takesIssues {
                 if factory.sources?.schedule == nil, factory.sources?.automations == nil { note("Only what you add comes in.") }
-                Button("Take GitHub Issues…") { tab = .setup }.buttonStyle(.link).font(.system(size: 12))
+                if let onOpenSettings {
+                    Button("Take GitHub Issues…", action: onOpenSettings).buttonStyle(.link).font(.system(size: 12))
+                }
                 Spacer()
             }
         }

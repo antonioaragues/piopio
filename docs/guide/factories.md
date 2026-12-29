@@ -183,7 +183,7 @@ Your rules are for every factory of the project. They’re kept in Piopio, not i
 
 Inside a factory, everything lives in one stream with no tabs:
 
-- **Waiting on you** is always at the top, with cards for pull requests ready to merge, briefs, questions and anything else that needs your answer.
+- **Waiting on you** is always at the top, with cards for pull requests ready to merge, briefs, questions (with one-click proposed answers when available, or your own words) and anything else that needs your answer.
 - **Working now** and **Next** show running jobs and the queue in compact grey lines.
 - **Done** shows recent finished jobs and a link to **see why** issues were left out (which opens Intake).
 - The bottom field only adds new work to the queue.

@@ -42,7 +42,8 @@ passes without the change proves nothing otherwise. For example:
 What's left out on purpose.
 
 If the item is too vague to write requirements for, write only a "## Needs clarifying" part with the one question to
-ask. If it's more than one job, write a "## Split" part with the parts, one line each.`;
+ask, followed by 2 to 3 short proposed answers, one bullet per line. If it's more than one job, write a "## Split" part
+with the parts, one line each.`;
 
 const IMPLEMENT = `Make the change the approved brief (job.md) describes, in this worktree, and nothing else.
 
@@ -65,7 +66,8 @@ Read the item, then the code it's about, enough to tell. Then answer with one of
 - It's a bug in this project, clear enough to write a brief for: say in one sentence what's wrong and where.
   Last line: "Verdict: accept"
 - You can't tell what's wrong or how it should behave without asking whoever wrote it: write a "## Question" part with
-  the one question to ask them, polite and complete, as it would be posted on the issue.
+  the one question to ask them, polite and complete, as it would be posted on the issue, optionally followed by 2 to 3
+  short proposed answers as bullets.
   Last line: "Verdict: ask"
 - It's several separate bugs: write a "## Split" part with one line for each.
   Last line: "Verdict: split"
@@ -281,7 +283,8 @@ Read the item, then the code it's about, enough to tell. Then answer with one of
 - It's one change to this project, clear enough to write a brief for: say in one sentence what it changes and where.
   Last line: "Verdict: accept"
 - You can't tell what's wanted without asking whoever wrote it: write a "## Question" part with the one question to ask
-  them, polite and complete, as it would be posted on the issue.
+  them, polite and complete, as it would be posted on the issue, optionally followed by 2 to 3 short proposed answers as
+  bullets.
   Last line: "Verdict: ask"
 - It's several separate changes: write a "## Split" part with one line for each.
   Last line: "Verdict: split"

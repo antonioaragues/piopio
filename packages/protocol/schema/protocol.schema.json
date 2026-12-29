@@ -34617,6 +34617,12 @@
 									"question": {
 										"type": "string"
 									},
+									"options": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
 									"parts": {
 										"type": "array",
 										"items": {
@@ -41371,6 +41377,12 @@
 								"question": {
 									"type": "string"
 								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
 								"parts": {
 									"type": "array",
 									"items": {
@@ -43212,6 +43224,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -51487,6 +51505,12 @@
 								"question": {
 									"type": "string"
 								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								},
 								"parts": {
 									"type": "array",
 									"items": {
@@ -53189,6 +53213,12 @@
 									"question": {
 										"type": "string"
 									},
+									"options": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									},
 									"parts": {
 										"type": "array",
 										"items": {
@@ -54889,6 +54919,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -56592,6 +56628,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -58306,6 +58348,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",

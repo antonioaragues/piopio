@@ -38,9 +38,38 @@ export type Brief = {
 	requirements: Requirement[];
 	/** Specify couldn't write requirements: the question to ask (SF6's needs clarifying). */
 	needsClarifying?: string;
+	/** Proposed short answers for `needsClarifying`, when Specify offered any. */
+	clarifyOptions?: string[];
 	/** Specify found more than one job: the parts (SF6's split). */
 	split?: string[];
 };
+
+/** Splits a clarifying question from optional bulleted/numbered proposed answers below it. */
+export function parseClarify(raw: string): { question: string; options?: string[] } {
+	const lines = raw.trim().split(/\r?\n/);
+	const question: string[] = [];
+	const options: string[] = [];
+	const bullet = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/;
+	let inOptions = false;
+	for (const line of lines) {
+		const trimmed = line.trim();
+		if (!trimmed) continue;
+		if (/^options?:?$/i.test(trimmed)) {
+			inOptions = true;
+			continue;
+		}
+		const m = bullet.exec(line);
+		if (m && (question.length > 0 || inOptions)) {
+			inOptions = true;
+			const opt = m[1]!.trim();
+			if (opt) options.push(opt);
+			continue;
+		}
+		if (!inOptions) question.push(trimmed);
+	}
+	const q = question.join("\n").trim() || raw.trim();
+	return { question: q, ...(options.length ? { options } : {}) };
+}
 
 /** A part of the brief by its heading ("## Done when"), without the heading. */
 export function part(text: string, heading: RegExp): string | undefined {
@@ -86,12 +115,13 @@ export function parseBrief(raw: string): Brief {
 			r.how = command ?? check?.[1]?.trim() ?? "not said";
 		}
 	}
-	const clarify = part(text, /^needs clarifying/i);
+	const clarifyRaw = part(text, /^needs clarifying/i);
+	const clarify = clarifyRaw ? parseClarify(clarifyRaw) : undefined;
 	const split = part(text, /^split/i);
 	return {
 		text,
 		requirements,
-		...(clarify ? { needsClarifying: clarify } : {}),
+		...(clarify ? { needsClarifying: clarify.question, ...(clarify.options ? { clarifyOptions: clarify.options } : {}) } : {}),
 		...(split ? { split: listed(split) } : {}),
 	};
 }

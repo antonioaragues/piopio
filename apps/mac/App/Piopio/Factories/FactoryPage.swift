@@ -120,7 +120,11 @@ struct FactoryPage: View {
                         Group {
                             switch page {
                             case .history: FactoryHistoryView(engine: engine, detail: detail, item: $item)
-                            case .intake: FactoryIntakeView(engine: engine, detail: detail, item: $item)
+                            case .intake: FactoryIntakeView(engine: engine, detail: detail, item: $item) {
+                                sheet = nil
+                                setupRow = "sources"
+                                withAnimation(.snappy(duration: 0.2)) { inspectorOpen = true }
+                            }
                             }
                         }
                         .padding(20)
@@ -173,7 +177,7 @@ struct FactoryPage: View {
         FactorySetupView(
             engine: engine,
             factory: f,
-            missing: detail.missing,
+            missing: detail.missing ?? [],
             scenarios: detail.scenarios,
             rules: detail.rules,
             canBeHandsOff: detail.figures != nil,
@@ -641,7 +645,7 @@ struct NewFactoryView: View {
     }
 
     private func refreshDraftInfo(_ f: Factory) async {
-        if let got = await engine.factory(f.id) { missing = got.missing }
+        if let got = await engine.factory(f.id) { missing = got.missing ?? [] }
         if f.sources?.github != nil {
             loadingPreview = true
             defer { loadingPreview = false }

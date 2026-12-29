@@ -4311,6 +4311,7 @@ public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public var title: String
     public var head: String?
     public var question: String?
+    public var options: [String]?
     public var parts: [String]?
     public var problems: [String]?
     public var because: [String]?
@@ -4320,7 +4321,7 @@ public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public var hash: String
     public var answers: [String]
     public var at: String
-    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, parts: [String]? = nil, problems: [String]? = nil, because: [String]? = nil, part: Int? = nil, said: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.parts = parts; self.problems = problems; self.because = because; self.part = part; self.said = said; self.hash = hash; self.answers = answers; self.at = at }
+    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, options: [String]? = nil, parts: [String]? = nil, problems: [String]? = nil, because: [String]? = nil, part: Int? = nil, said: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.options = options; self.parts = parts; self.problems = problems; self.because = because; self.part = part; self.said = said; self.hash = hash; self.answers = answers; self.at = at }
 }
 
 public struct FactoryHold: Codable, Sendable, Hashable {

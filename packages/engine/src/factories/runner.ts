@@ -48,7 +48,7 @@ import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
 import { logArgs, mayBeReverted, parseLog, revertOf } from "./reverts.js";
 import { ruled, rulesInFile, rulesPrompt, sendsBack, toldOfRules } from "./rules.js";
 import { gather, DOC_FILE, TEST_FILE } from "./gather.js";
-import { firstLine, listed, nothingToDo, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
+import { firstLine, listed, nothingToDo, parseBrief, parseClarify, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, fixerOf, isRequirement, issueId, issueName, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Hold, type IssueId, type IssueRef, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
 import { IS_A_PART, parsePlan, partOfWhat, PLAN, planIssues, type Plan } from "./initiatives.js";
 import { CRITERIA, TRACKER_NAME } from "./trackers.js";
@@ -1444,9 +1444,12 @@ export class FactoryRunner {
 	}
 
 	/** Triage or Specify needs an answer (SF6): yours, or the issue's author's, asked there. */
-	private clarify(job: Job, station: Station, question: string): "wait" {
+	private clarify(job: Job, station: Station, rawQuestion: string, givenOptions?: string[]): "wait" {
+		const parsed = givenOptions ? { question: rawQuestion, options: givenOptions } : parseClarify(rawQuestion);
+		const question = parsed.question;
+		const options = parsed.options?.length ? parsed.options : undefined;
 		job = this.end(job.id, { status: "done", summary: "Needs clarifying" });
-		return this.wait(job, { kind: "clarify", station: station.id, title: "Needs clarifying", question, content: question, answers: [...(job.item.issue ? ["post"] : []), "answer", "decline"] });
+		return this.wait(job, { kind: "clarify", station: station.id, title: "Needs clarifying", question, ...(options ? { options } : {}), content: question, answers: [...(job.item.issue ? ["post"] : []), "answer", "decline"] });
 	}
 
 	/** Triage or Specify found more than one job in the item (SF6). */
@@ -1581,7 +1584,7 @@ export class FactoryRunner {
 		}
 		if (plan) return this.askPlan(job, station, plan, commit);
 		const brief = parseBrief(turn.text);
-		if (!brief.requirements.length && brief.needsClarifying) return this.clarify(job, station, brief.needsClarifying);
+		if (!brief.requirements.length && brief.needsClarifying) return this.clarify(job, station, brief.needsClarifying, brief.clarifyOptions);
 		if (!brief.requirements.length && (brief.split?.length ?? 0) > 1) return this.split(job, station, brief.split!);
 		this.writeBrief(job, brief.text);
 		const reproduces = job.config.playbook.stations.some((s) => s.reproduces);
