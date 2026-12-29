@@ -84,3 +84,16 @@ test("Review reports non-blocking remarks in Hands-off too, and None records an 
 	const notedJob = await noted.add();
 	expect(notedJob.remarks).toEqual({ review: ["Double-check the cache timeout."] });
 });
+
+test("Specify asks for a plain one-sentence summary and plain requirements, and make_factory describes Hands-off", async () => {
+	const { BUG_FIXER, DEPENDENCY_KEEPER, DOCS_KEEPER, ISSUE_TO_PR, TEST_WRITER } = await import("../src/factories/playbooks.js");
+	for (const p of [ISSUE_TO_PR, BUG_FIXER, DEPENDENCY_KEEPER, TEST_WRITER, DOCS_KEEPER]) {
+		const spec = p.stations.find((s) => s.kind === "specify")!.instructions;
+		expect(spec, p.ref).toContain("Start with one plain sentence in the user's words, with no file paths or code");
+		expect(spec, p.ref).toContain("Write each requirement as a plain sentence, with no file paths or test names");
+	}
+	const { factoriesExtension } = await import("../src/factories/tools.js");
+	let description = "";
+	factoriesExtension({} as never)({ registerTool: (t: { description: string }) => { description = t.description; } } as never);
+	expect(description).toContain("asks the user before merging, and before coding only when something is unclear or sensitive");
+});

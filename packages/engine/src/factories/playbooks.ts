@@ -22,16 +22,18 @@ const SPECIFY = `Write the brief for this item as job.md, and change nothing in 
 Read the item, the code it's about, AGENTS.md and NOTES.md first. Then write job.md with three parts:
 
 ## What changes
-A few sentences: what will be different when this is done, in the user's words.
+Start with one plain sentence in the user's words, with no file paths or code, saying what will be different when this
+is done. Add another sentence or two of detail after it only if needed.
 
 ## Done when
-Numbered requirements, one line each. Mark each **critical** or not, and end it with how it will be checked: "Check:"
-and the command in backticks (a test by its file and name, new or existing), or "Check:" and a screen to look at when
-no command can. A requirement that only has to stay true says **keeps working**. Prefer checks the engine can run: a
-test that fails today and passes after the change. Each command runs with /bin/sh from the project's folder once the
-change is committed, so \`HEAD\` already has it: to compare with how things were, use the commit you're reading now, by
-its hash (given below). Mark anything that's true today and has to stay true as **keeps working**: a check that passes without the
-change proves nothing otherwise. For example:
+Numbered requirements, one line each. Write each requirement as a plain sentence, with no file paths or test names;
+paths and test names go only after "Check:". Mark each **critical** or not, and end it with how it will be checked:
+"Check:" and the command in backticks (a test by its file and name, new or existing), or "Check:" and a screen to look
+at when no command can. A requirement that only has to stay true says **keeps working**. Prefer checks the engine can
+run: a test that fails today and passes after the change. Each command runs with /bin/sh from the project's folder once
+the change is committed, so \`HEAD\` already has it: to compare with how things were, use the commit you're reading now,
+by its hash (given below). Mark anything that's true today and has to stay true as **keeps working**: a check that
+passes without the change proves nothing otherwise. For example:
 
 1. **critical** Receipts use the dark theme. Check: \`pnpm vitest run test/receipts.test.ts -t "dark"\`
 2. Exporting still works (**keeps working**). Check: \`pnpm vitest run test/export.test.ts\`
@@ -81,8 +83,8 @@ writes that test and Piopio checks that it fails before anything is fixed. For e
 
 1. **critical** An empty cart shows a total of 0 (**reproduces**). Check: \`pnpm vitest run test/cart.test.ts -t "empty cart"\`
 
-Look for the cause in the code, and say in "What changes" where you think it is and how sure you are. In "Won't do",
-leave out anything near it that isn't this bug.`;
+Look for the cause in the code, and say in "What changes" (after the first plain sentence) where you think it is and
+how sure you are. In "Won't do", leave out anything near it that isn't this bug.`;
 
 const REPRODUCE = `Write the test that reproduces the bug in the approved brief (job.md), in this worktree, and nothing else.
 
@@ -155,9 +157,9 @@ Start with one sentence that says how many packages are behind and whether any l
 const SPECIFY_UPDATE = `${SPECIFY}
 
 This is an update of dependencies: one change with every package the notes say to update, and no new major version. In
-"What changes" list each package with its version now and its new one. In "Won't do" name the new major versions, one line
-each. One requirement is the update itself: **critical**, with a command that reads the lock file or the manifest and
-fails today. The rest is that everything **keeps working**.`;
+"What changes", after the first plain sentence, list each package with its version now and its new one. In "Won't do"
+name the new major versions, one line each. One requirement is the update itself: **critical**, with a command that
+reads the lock file or the manifest and fails today. The rest is that everything **keeps working**.`;
 
 const UPDATE = `Update the packages the approved brief (job.md) names, in this worktree, and nothing else.
 
