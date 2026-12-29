@@ -30,10 +30,10 @@ You can also ask in a project’s conversation:
 
 ## Set it up and turn it on
 
-A draft opens on **Setup**, with the essentials first and finer controls folded under **Advanced**:
+A draft opens on its settings, with the essentials first and finer controls folded under **Advanced**. Once active, open the right-side inspector button in the toolbar to adjust settings at any time:
 
 - **Where work comes from:** turn on GitHub issues and give the label they carry, take [issues from Linear or Jira](#take-issues-from-linear-or-jira), or leave them off and add changes to the queue yourself.
-- **When it asks you:** **Hands-off** by default (asks before merging, and earlier only when something is unclear or sensitive), **Supervised** (also asks before coding) or **Lights out**.
+- **Asks you:** **Only before merging** (`Hands-off`) by default, **The brief, and before merging** (`Supervised`), or **Never: it merges by itself** (`Lights out`).
 - **Limits:** how many jobs run at once, and the most a job and a day may spend.
 - **Advanced:** the line’s steps and models, the base check, scenarios, review rules, paths worth a closer look, and fine-grained limits.
 
@@ -180,6 +180,14 @@ Review checks each job against every rule. The job’s page shows the ones it br
 Your rules are for every factory of the project. They’re kept in Piopio, not in the repository, so a job can’t change them. If the repository has a `REVIEW.md`, Review reads the rules it lists too, but those only tell you.
 
 ## See how it's going
+
+Inside a factory, everything lives in one stream with no tabs:
+
+- **Waiting on you** is always at the top, with cards for pull requests ready to merge, briefs, questions and anything else that needs your answer.
+- **Working now** and **Next** show running jobs and the queue in compact grey lines.
+- **Done** shows recent finished jobs and a link to **see why** issues were left out (which opens Intake).
+- The bottom field only adds new work to the queue.
+- Click the summary in the header (or **History** in the inspector) to open History, and press the right-side inspector button to change settings.
 
 **Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.
 

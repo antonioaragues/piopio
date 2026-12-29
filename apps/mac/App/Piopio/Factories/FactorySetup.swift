@@ -17,7 +17,10 @@ struct FactorySetupView: View {
     let rules: FactoryRules?
     /// Its engine can approve briefs by itself (SF51): not a server's that needs an update.
     let canBeHandsOff: Bool
-    @Binding var tab: FactoryTab
+    /// Compact inspector layout (single column inside the factory's right side panel).
+    var compact = false
+    var onOpenHistory: (() -> Void)? = nil
+    var onToggleStop: (() -> Void)? = nil
     @Binding var item: SidebarItem
     /// The part to open on (“limits”, “line”), taken once.
     @Binding var row: String?
@@ -129,41 +132,70 @@ struct FactorySetupView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: 18) {
-                FactoryTitleRow(factory: factory, tab: $tab) {
-                    if factory.state == .draft {
-                        Button(saving ? "Saving…" : "Save Draft") { save() }.buttonStyle(PillStyle(kind: .toolbar)).disabled(!changed || saving)
-                            .keyboardShortcut("s", modifiers: .command)
-                        Button("Try One Issue…") { if changed { save { trying = true } } else { trying = true } }
-                            .buttonStyle(PillStyle(kind: .toolbar)).disabled(saving || factory.trial.map(FactoryWords.ongoing) == true)
-                            .help(factory.trial.map(FactoryWords.ongoing) == true ? "It has a trial already: finish it, or discard it first" : "A real run of one issue on \(factory.place == .server ? "your server" : "this Mac"), which publishes nothing")
-                        Button("Activate…") { if changed { save { activating = true } } else { activating = true } }
-                            .buttonStyle(PillStyle(kind: .primary)).disabled(saving || !missing.isEmpty)
-                            .help(missing.isEmpty ? "See what it will do and what it may cost, then turn it on" : missing.map(\.text).joined(separator: "\n"))
-                    } else {
-                        if changed { Text("New jobs get your changes").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                        Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary)).disabled(!changed || saving)
-                            .keyboardShortcut("s", modifiers: .command)
+            VStack(alignment: .leading, spacing: compact ? 16 : 18) {
+                if compact {
+                    HStack {
+                        Text("Settings").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+                        Spacer()
+                        if changed {
+                            Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary, compact: true)).disabled(saving)
+                                .keyboardShortcut("s", modifiers: .command)
+                        }
                     }
+                } else {
+                    HStack(alignment: .center, spacing: 12) {
+                        PageHeading(factory.playbook.name).lineLimit(1)
+                        Spacer(minLength: 12)
+                        if factory.state == .draft {
+                            Button(saving ? "Saving…" : "Save Draft") { save() }.buttonStyle(PillStyle(kind: .toolbar)).disabled(!changed || saving)
+                                .keyboardShortcut("s", modifiers: .command)
+                            Button("Try One Issue…") { if changed { save { trying = true } } else { trying = true } }
+                                .buttonStyle(PillStyle(kind: .toolbar)).disabled(saving || factory.trial.map(FactoryWords.ongoing) == true)
+                                .help(factory.trial.map(FactoryWords.ongoing) == true ? "It has a trial already: finish it, or discard it first" : "A real run of one issue on \(factory.place == .server ? "your server" : "this Mac"), which publishes nothing")
+                            Button("Activate…") { if changed { save { activating = true } } else { activating = true } }
+                                .buttonStyle(PillStyle(kind: .primary)).disabled(saving || !missing.isEmpty)
+                                .help(missing.isEmpty ? "See what it will do and what it may cost, then turn it on" : missing.map(\.text).joined(separator: "\n"))
+                        } else {
+                            if changed { Text("New jobs get your changes").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+                            Button(saving ? "Saving…" : "Save") { save() }.buttonStyle(PillStyle(kind: .primary)).disabled(!changed || saving)
+                                .keyboardShortcut("s", modifiers: .command)
+                        }
+                    }
+                    sentence { show($0, proxy) }
                 }
-                sentence { show($0, proxy) }
                 if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
                 // A draft's last trial; once it's on, only one that's still going (SF21).
                 if let t = factory.trial, factory.state == .draft || FactoryWords.ongoing(t) { FactoryTrialRow(trial: t) { item = .factoryJob(t.job) } }
                 if factory.state == .draft, !missing.isEmpty { missingBox }
                 // Essential settings first; stations, checks, scenarios, rules and fine limits folded under Advanced.
                 Group {
-                    if width >= 900 {
+                    if !compact && width >= 900 {
                         HStack(alignment: .top, spacing: 24) {
                             VStack(alignment: .leading, spacing: 22) { sourcesBox; asksBox }.frame(maxWidth: .infinity)
                             VStack(alignment: .leading, spacing: 22) { limitsBox; placeBox }.frame(width: min(440, width * 0.42))
                         }
                     } else {
-                        VStack(alignment: .leading, spacing: 22) { sourcesBox; asksBox; limitsBox; placeBox }
+                        VStack(alignment: .leading, spacing: compact ? 18 : 22) { sourcesBox; asksBox; limitsBox; placeBox }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 advancedSection
+                if compact {
+                    Divider()
+                    HStack {
+                        if let onOpenHistory {
+                            Button("History", action: onOpenHistory).buttonStyle(.link).font(.system(size: 12.5))
+                        }
+                        Spacer()
+                        if let onToggleStop {
+                            Button(factory.state == .stopped ? "Resume" : "Stop the Line", action: onToggleStop)
+                                .buttonStyle(.plain)
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(factory.state == .stopped ? Color.accentColor : Color.dsRed)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
             .onChange(of: row, initial: true) { _, wanted in
                 guard let wanted else { return }
@@ -346,13 +378,13 @@ struct FactorySetupView: View {
             .buttonStyle(.plain)
             .id("advanced")
             if showAdvanced {
-                if width >= 900 {
+                if !compact && width >= 900 {
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox }.frame(maxWidth: .infinity)
                         VStack(alignment: .leading, spacing: 22) { fineLimitsBox; lookBox }.frame(width: min(440, width * 0.42))
                     }
                 } else {
-                    VStack(alignment: .leading, spacing: 22) { line; baseCheck; scenariosBox; rulesBox; fineLimitsBox; lookBox }
+                    VStack(alignment: .leading, spacing: compact ? 18 : 22) { line; baseCheck; scenariosBox; rulesBox; fineLimitsBox; lookBox }
                 }
             }
         }
@@ -747,10 +779,10 @@ struct FactorySetupView: View {
 
     private var asksBox: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("When it asks you").font(.system(size: 13, weight: .semibold))
+            Text("Asks you").font(.system(size: 13, weight: .semibold))
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    asksRow("Hands-off", "Only before merging. Starts on its own, and asks earlier only if something is unclear or sensitive.", on: preset == .handsOff) { preset = .handsOff }
+                    asksRow("Only before merging", "And when something is unclear or sensitive.", on: preset == .handsOff) { preset = .handsOff }
                     Button { withAnimation(.snappy(duration: 0.18)) { showHandsOffWhy.toggle() } } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "chevron.right")
@@ -777,7 +809,7 @@ struct FactorySetupView: View {
                 .disabled(!canBeHandsOff)
                 .opacity(canBeHandsOff ? 1 : 0.5)
                 Divider().padding(.leading, 40)
-                asksRow("Supervised", "The brief, and before merging.", on: preset == .supervised) { preset = .supervised }
+                asksRow("The brief, and before merging", "Approve each brief before coding.", on: preset == .supervised) { preset = .supervised }
                 Divider().padding(.leading, 40)
                 lightsRow
             }
@@ -800,7 +832,7 @@ struct FactorySetupView: View {
 
     private var lightsRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            asksRow("Lights out", "Nothing, unless there's a reason. It merges on its own.", on: preset == .lightsOut) {
+            asksRow("Never: it merges by itself", "Unless there is a reason to ask you.", on: preset == .lightsOut) {
                 if factory.preset == .lightsOut { preset = .lightsOut } else { turningOn = true }
             }
             .disabled(!lightsReady)

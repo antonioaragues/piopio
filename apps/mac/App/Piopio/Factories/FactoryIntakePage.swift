@@ -8,7 +8,6 @@ import SwiftUI
 struct FactoryIntakeView: View {
     let engine: EngineController
     let detail: FactoriesGetResult
-    @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
     /// What was seen in each place it reads: GitHub, then its trackers.
     @State private var intakes: [FactoryIntake] = []
@@ -38,7 +37,6 @@ struct FactoryIntakeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            FactoryTitleRow(factory: factory, tab: $tab) { EmptyView() }
             if factory.state == .draft {
                 Text("It's a draft: it takes nothing and reads no issues until you activate it from Setup.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             } else {
@@ -384,23 +382,38 @@ struct FactoryIssueTitle: View {
     }
 }
 
-/// The box that adds to the queue (SF4 b), on Line and Intake: a change in your words, or a phase of a spec.
+/// The box that adds to the queue (SF4 b): a change in your words, an issue link, or a phase of a spec.
 struct FactoryQueueField: View {
     let engine: EngineController
     let factory: Factory
     @Binding var error: String?
+    var placeholder = "Add a change, or paste an issue link…"
     @State private var text = ""
     @FocusState private var focused: Bool
 
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var body: some View {
-        TextField("", text: $text, prompt: Text("Add to the queue: describe a change, or name a spec phase (“56 FA-0b”)…").foregroundStyle(Color.dsFg3))
-            .textFieldStyle(.plain)
-            .font(.system(size: 13))
-            .focused($focused)
-            .padding(.horizontal, 14).frame(height: 40)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(focused ? Color.dsFg3 : Color.dsLine, lineWidth: focused ? 1 : 0.5))
-            .onSubmit(add)
+        HStack(spacing: 8) {
+            TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.dsFg3))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused($focused)
+                .onSubmit(add)
+            Button(action: add) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(canSend ? Color.dsInvFg : Color.dsFg3)
+                    .frame(width: 26, height: 26)
+                    .background(canSend ? Color.dsInv : Color.dsTrack, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .accessibilityLabel("Add to queue")
+        }
+        .padding(.leading, 14).padding(.trailing, 7).frame(height: 40)
+        .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? Color.dsFg3 : Color.dsLine, lineWidth: focused ? 1 : 0.5))
     }
 
     /// "56 FA-0b" names a phase of docs/spec/56-*.md, when the project has that file (SF4's spec items).

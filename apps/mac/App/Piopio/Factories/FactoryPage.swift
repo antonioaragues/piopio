@@ -1,13 +1,14 @@
 import PiopioKit
 import SwiftUI
 
-/// A factory's page (docs/spec/56 §5.2, row D of docs/design/factories/concepts): its bar (name, project, place and
-/// preset, Stop the line), then its four tabs (SF24): Line, Intake, History and Setup.
+/// A factory's page (docs/design/factories-simplify.md): one stream with no tabs, a right-side inspector (`◨`) for
+/// settings, and sheets for History and Intake. A draft opens its setup directly until turned on.
 struct FactoryPage: View {
     let engine: EngineController
     let id: String
     @Binding var item: SidebarItem
-    @State private var tab: FactoryTab = .line
+    @State private var inspectorOpen = false
+    @State private var sheet: Subpage?
     /// The part of Setup a strip sent you to.
     @State private var setupRow: String?
     @State private var detail: FactoriesGetResult?
@@ -16,44 +17,74 @@ struct FactoryPage: View {
     @State private var confirmStop = false
     @State private var confirmDiscard = false
 
+    enum Subpage: String, Identifiable {
+        case history, intake
+        var id: String { rawValue }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            if let f = detail?.factory {
-                PageHeader(f.name, subtitle: FactoryWords.subtitle(f)) {
+            if let f = detail?.factory, let detail {
+                PageHeader(FactoryWords.short(f), subtitle: FactoryWords.subtitle(f)) {
                     if f.state == .draft {
                         Button("Discard Draft") { confirmDiscard = true }.buttonStyle(PillStyle(kind: .toolbar))
-                    } else if f.state == .stopped {
-                        Button("Resume") { act { try await engine.resumeFactory(f.id) } }.buttonStyle(PillStyle(kind: .toolbar))
                     } else {
-                        Button("Stop the Line") { confirmStop = true }.buttonStyle(PillStyle(kind: .toolbar))
-                            .help("No new job starts and nothing is sent to GitHub; work in flight stops at once and keeps its changes")
+                        if let summary = figuresSummary(detail) {
+                            Button(summary) { sheet = .history }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.dsFg2)
+                                .padding(.trailing, 4)
+                                .help("Open factory history")
+                        }
+                        if f.state == .stopped {
+                            Button("Resume") { act { try await engine.resumeFactory(f.id) } }.buttonStyle(PillStyle(kind: .toolbar))
+                        } else {
+                            Button("Stop the Line") { confirmStop = true }.buttonStyle(PillStyle(kind: .toolbar))
+                                .help("No new job starts and nothing is sent to GitHub; work in flight stops at once and keeps its changes")
+                        }
+                        ToolbarIcon(
+                            symbol: "sidebar.right",
+                            label: inspectorOpen ? "Hide factory settings" : "Show factory settings",
+                            on: inspectorOpen
+                        ) {
+                            withAnimation(.snappy(duration: 0.2)) { inspectorOpen.toggle() }
+                        }
                     }
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
-                        if f.move != nil || f.away != nil { FactoryPlaceStrip(engine: engine, factory: f, underWay: detail!.jobs.filter { !FactoryWords.finished($0) }.count) }
-                        FactoryHoldStrip(engine: engine, factory: f, item: $item) { row in setupRow = row; tab = .setup }
-                        // A revert turned Lights out off (SF56): until you open the job, or say OK on Home.
-                        if let off = FactoryLightsOutWords.off(f), let l = f.lightsOff {
-                            FactoryStrip(symbol: "arrow.uturn.backward", title: off.title, note: off.note) {
-                                Button("Open Job") { act { try await engine.sawFactoryLightsOff(f.id) }; item = .factoryJob(l.job) }.buttonStyle(PillStyle(kind: .outline))
+                if f.state == .draft {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
+                            setupView(f, detail, compact: false)
+                        }
+                        .padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 40)
+                        .frame(maxWidth: 1100)
+                        .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    HStack(spacing: 0) {
+                        VStack(spacing: 0) {
+                            strips(f, detail)
+                            FactoryLineView(
+                                engine: engine,
+                                detail: detail,
+                                item: $item,
+                                onOpenHistory: { sheet = .history },
+                                onOpenIntake: { sheet = .intake }
+                            )
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if inspectorOpen {
+                            Rectangle().fill(Color.dsLine).frame(width: 0.5)
+                            ScrollView {
+                                setupView(f, detail, compact: true)
+                                    .padding(18)
                             }
-                        }
-                        switch tab {
-                        case .line: FactoryLineView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .intake: FactoryIntakeView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .history: FactoryHistoryView(engine: engine, detail: detail!, tab: $tab, item: $item)
-                        case .setup: FactorySetupView(engine: engine, factory: f, missing: detail?.missing ?? [], scenarios: detail?.scenarios, rules: detail?.rules, canBeHandsOff: detail.map { $0.figures != nil } ?? true, tab: $tab, item: $item, row: $setupRow) { left in
-                            // Selected issues GitHub couldn't give in full: they didn't start.
-                            error = FactoryWords.left(left)
-                            tab = .line
-                        }
+                            .frame(width: 320)
+                            .background(Color.dsWin)
                         }
                     }
-                    .padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 40)
-                    .frame(maxWidth: tab == .setup ? 1100 : 900)
-                    .frame(maxWidth: .infinity)
                 }
             } else if missing {
                 VStack(spacing: 10) {
@@ -67,8 +98,39 @@ struct FactoryPage: View {
         }
         .background(Color.dsWin)
         .task(id: engine.factoriesGeneration) { await load() }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=intake, history or setup opens on that tab; linear, jira, schedule or automations, on Setup with its sheet.
-        .onAppear { if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"].flatMap({ FactoryTab(rawValue: FactoryTracker(rawValue: $0) != nil || ["schedule", "automations", "scenario", "rule", "lights"].contains($0) ? "setup" : $0) }) { tab = t } }
+        .onAppear {
+            if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] {
+                if t == "history" { sheet = .history }
+                else if t == "intake" { sheet = .intake }
+                else if t == "setup" || FactoryTracker(rawValue: t) != nil || ["schedule", "automations", "scenario", "rule", "lights"].contains(t) { inspectorOpen = true }
+            }
+        }
+        .sheet(item: $sheet) { page in
+            if let detail {
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(page == .history ? "History · \(FactoryWords.short(detail.factory))" : "Intake · \(FactoryWords.short(detail.factory))")
+                            .font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Button("Done") { sheet = nil }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 14)
+                    Divider()
+                    ScrollView {
+                        Group {
+                            switch page {
+                            case .history: FactoryHistoryView(engine: engine, detail: detail, item: $item)
+                            case .intake: FactoryIntakeView(engine: engine, detail: detail, item: $item)
+                            }
+                        }
+                        .padding(20)
+                    }
+                }
+                .frame(width: 740, height: 580)
+                .background(Color.dsWin)
+                .onChange(of: item) { _, _ in sheet = nil }
+            }
+        }
         .confirmationDialog("Discard this draft?", isPresented: $confirmDiscard) {
             Button("Discard Draft", role: .destructive) {
                 Task {
@@ -85,35 +147,66 @@ struct FactoryPage: View {
         }
     }
 
+    @ViewBuilder private func strips(_ f: Factory, _ detail: FactoriesGetResult) -> some View {
+        let hasStrip = error != nil || f.move != nil || f.away != nil || f.hold != nil || f.failures != nil || FactoryLightsOutWords.off(f) != nil
+        if hasStrip {
+            VStack(alignment: .leading, spacing: 10) {
+                if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
+                if f.move != nil || f.away != nil { FactoryPlaceStrip(engine: engine, factory: f, underWay: detail.jobs.filter { !FactoryWords.finished($0) }.count) }
+                FactoryHoldStrip(engine: engine, factory: f, item: $item) { row in
+                    setupRow = row
+                    withAnimation(.snappy(duration: 0.2)) { inspectorOpen = true }
+                }
+                if let off = FactoryLightsOutWords.off(f), let l = f.lightsOff {
+                    FactoryStrip(symbol: "arrow.uturn.backward", title: off.title, note: off.note) {
+                        Button("Open Job") { act { try await engine.sawFactoryLightsOff(f.id) }; item = .factoryJob(l.job) }.buttonStyle(PillStyle(kind: .outline))
+                    }
+                }
+            }
+            .padding(.horizontal, 36).padding(.top, 14)
+            .frame(maxWidth: 740, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func setupView(_ f: Factory, _ detail: FactoriesGetResult, compact: Bool) -> some View {
+        FactorySetupView(
+            engine: engine,
+            factory: f,
+            missing: detail.missing,
+            scenarios: detail.scenarios,
+            rules: detail.rules,
+            canBeHandsOff: detail.figures != nil,
+            compact: compact,
+            onOpenHistory: { sheet = .history },
+            onToggleStop: {
+                if f.state == .stopped { act { try await engine.resumeFactory(f.id) } }
+                else { confirmStop = true }
+            },
+            item: $item,
+            row: $setupRow
+        ) { left in
+            error = FactoryWords.left(left)
+            inspectorOpen = false
+        }
+    }
+
+    private func figuresSummary(_ detail: FactoriesGetResult) -> String? {
+        if let f = detail.figures, f.now.shipped > 0 {
+            return "\(f.now.shipped) merged · \(f.now.reverted) reverted"
+        }
+        return detail.jobs.contains(where: FactoryWords.finished) ? "History" : nil
+    }
+
     private func load() async {
         guard var got = await engine.factory(id) else { missing = true; detail = nil; return }
         got.factory = FactoryMoveDemo.shown(got.factory)
-        // A draft opens on Setup: there's nothing on its line.
-        if detail == nil, got.factory.state == .draft { tab = .setup }
         detail = got
     }
 
     private func act(_ work: @escaping () async throws -> Void) {
         Task {
             do { try await work(); error = nil } catch { self.error = error.localizedDescription }
-        }
-    }
-}
-
-enum FactoryTab: String { case line, intake, history, setup }
-
-/// The title row the tabs share: the name, Line · Intake · History · Setup, and what the tab puts on the right.
-struct FactoryTitleRow<Trailing: View>: View {
-    let factory: Factory
-    @Binding var tab: FactoryTab
-    @ViewBuilder var trailing: Trailing
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            PageHeading(factory.playbook.name).lineLimit(1)
-            NeutralSegmented(selection: $tab, options: [(FactoryTab.line, "Line"), (.intake, "Intake"), (.history, "History"), (.setup, "Setup")]).frame(width: 268)
-            Spacer(minLength: 12)
-            trailing
         }
     }
 }
