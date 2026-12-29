@@ -1,108 +1,85 @@
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
-/// A factory's page (docs/design/factories-simplify.md): one stream with no tabs, a right-side inspector (`◨`) for
-/// settings, and sheets for History and Intake. A draft opens its setup directly until turned on.
+/// A factory's page (modeled on `AgentPage`): its stream inside a content card, a resizable right-hand details panel on
+/// the window canvas (`FactoryDetailsPanel`), and a full-page Setup view ("Line, rules and limits") when you open it
+/// from the panel. Drafts open Setup directly until turned on.
 struct FactoryPage: View {
     let engine: EngineController
     let id: String
     @Binding var item: SidebarItem
-    @State private var inspectorOpen = false
+    @AppStorage("factoryDetails") private var showDetails = false
+    @AppStorage("factoryDetailsWidth") private var panelPreferred = 288.0
+    @State private var pageWidth: Double = 1200
+    @State private var detailsAutoHidden = false
+    @State private var showingSetup = false
     @State private var sheet: Subpage?
-    /// The part of Setup a strip sent you to.
+    /// The part of Setup a strip or details row sent you to.
     @State private var setupRow: String?
     @State private var detail: FactoriesGetResult?
     @State private var missing = false
     @State private var error: String?
     @State private var confirmStop = false
     @State private var confirmDiscard = false
+    @State private var moving = false
 
     enum Subpage: String, Identifiable {
         case history, intake
         var id: String { rawValue }
     }
 
+    private var panelMax: Double { max(260, min(420, pageWidth - 460)) }
+    private var panelWidth: Double { min(max(260, panelPreferred), panelMax) }
+    private var detailsShown: Bool { showDetails && !detailsAutoHidden && !showingSetup && detail?.factory.state != .draft }
+
     var body: some View {
-        VStack(spacing: 0) {
-            if let f = detail?.factory, let detail {
-                PageHeader(FactoryWords.short(f), subtitle: FactoryWords.subtitle(f)) {
-                    if f.state == .draft {
-                        Button("Discard Draft") { confirmDiscard = true }.buttonStyle(PillStyle(kind: .toolbar))
-                    } else {
-                        if let summary = figuresSummary(detail) {
-                            Button(summary) { sheet = .history }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.dsFg2)
-                                .padding(.trailing, 4)
-                                .help("Open factory history")
-                        }
-                        if f.state == .stopped {
-                            Button("Resume") { act { try await engine.resumeFactory(f.id) } }.buttonStyle(PillStyle(kind: .toolbar))
-                        } else {
-                            Button("Stop the Line") { confirmStop = true }.buttonStyle(PillStyle(kind: .toolbar))
-                                .help("No new job starts and nothing is sent to GitHub; work in flight stops at once and keeps its changes")
-                        }
-                        ToolbarIcon(
-                            symbol: "sidebar.right",
-                            label: inspectorOpen ? "Hide factory settings" : "Show factory settings",
-                            on: inspectorOpen
-                        ) {
-                            withAnimation(.snappy(duration: 0.2)) { inspectorOpen.toggle() }
-                        }
+        HStack(spacing: CardLayout.margin) {
+            main.contentCard()
+            if detailsShown, let f = detail?.factory, let detail {
+                FactoryDetailsPanel(
+                    engine: engine,
+                    factory: f,
+                    detail: detail,
+                    edit: { section in
+                        setupRow = section
+                        withAnimation(.easeOut(duration: 0.15)) { showingSetup = true }
+                    },
+                    onOpenHistory: { sheet = .history },
+                    onMove: { moving = true },
+                    onToggleStop: {
+                        if f.state == .stopped { act { try await engine.resumeFactory(f.id) } }
+                        else { confirmStop = true }
                     }
+                )
+                .frame(width: panelWidth)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .overlay(alignment: .leading) {
+                    ColumnResizeHandle(name: "Factory details", width: panelWidth, range: 260...panelMax, preferred: $panelPreferred)
                 }
-                if f.state == .draft {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
-                            setupView(f, detail, compact: false)
-                        }
-                        .padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 40)
-                        .frame(maxWidth: 1100)
-                        .frame(maxWidth: .infinity)
-                    }
-                } else {
-                    HStack(spacing: 0) {
-                        VStack(spacing: 0) {
-                            strips(f, detail)
-                            FactoryLineView(
-                                engine: engine,
-                                detail: detail,
-                                item: $item,
-                                onOpenHistory: { sheet = .history },
-                                onOpenIntake: { sheet = .intake }
-                            )
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if inspectorOpen {
-                            Rectangle().fill(Color.dsLine).frame(width: 0.5)
-                            ScrollView {
-                                setupView(f, detail, compact: true)
-                                    .padding(18)
-                            }
-                            .frame(width: 320)
-                            .background(Color.dsWin)
-                        }
-                    }
-                }
-            } else if missing {
-                VStack(spacing: 10) {
-                    Text("This factory is gone.").font(.system(size: 13, weight: .medium))
-                    Button("Factories") { item = .factories }.buttonStyle(PillStyle())
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.move(edge: .trailing))
             }
         }
-        .background(Color.dsWin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { width in
+            let narrow = width < 260 + CardLayout.margin + 440
+            let wasNarrow = pageWidth < 260 + CardLayout.margin + 440
+            pageWidth = width
+            if narrow != wasNarrow { withAnimation(.easeOut(duration: 0.15)) { detailsAutoHidden = narrow } }
+        }
+        .ownsContentCard()
+        .onDisappear { showingSetup = false }
         .task(id: engine.factoriesGeneration) { await load() }
         .onAppear {
             if DebugAutomation.enabled, let t = ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] {
                 if t == "history" { sheet = .history }
                 else if t == "intake" { sheet = .intake }
-                else if t == "setup" || FactoryTracker(rawValue: t) != nil || ["schedule", "automations", "scenario", "rule", "lights"].contains(t) { inspectorOpen = true }
+                else if t == "setup" || FactoryTracker(rawValue: t) != nil || ["schedule", "automations", "scenario", "rule", "lights"].contains(t) { showingSetup = true }
+            }
+        }
+        .sheet(isPresented: $moving) {
+            if let f = detail?.factory {
+                FactoryMoveSheet(engine: engine, factory: f, to: f.place == .server ? .mac : .server) { moving = false }
             }
         }
         .sheet(item: $sheet) { page in
@@ -123,7 +100,7 @@ struct FactoryPage: View {
                             case .intake: FactoryIntakeView(engine: engine, detail: detail, item: $item) {
                                 sheet = nil
                                 setupRow = "sources"
-                                withAnimation(.snappy(duration: 0.2)) { inspectorOpen = true }
+                                withAnimation(.easeOut(duration: 0.15)) { showingSetup = true }
                             }
                             }
                         }
@@ -151,6 +128,119 @@ struct FactoryPage: View {
         }
     }
 
+    @ViewBuilder private var main: some View {
+        VStack(spacing: 0) {
+            if let f = detail?.factory, let detail {
+                if f.state == .draft {
+                    PageHeader(FactoryWords.short(f), subtitle: FactoryWords.subtitle(f)) {
+                        Button("Discard Draft") { confirmDiscard = true }.buttonStyle(PillStyle(kind: .toolbar))
+                    }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+                    fullSetup(f, detail)
+                } else if showingSetup {
+                    setupBar(f)
+                    fullSetup(f, detail)
+                } else {
+                    PageHeader(FactoryWords.short(f), subtitle: FactoryWords.subtitle(f)) {
+                        if let summary = figuresSummary(detail) {
+                            Button(summary) { sheet = .history }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.dsFg2)
+                                .padding(.trailing, 4)
+                                .help("Open factory history")
+                        }
+                        if f.state == .stopped {
+                            Button("Resume") { act { try await engine.resumeFactory(f.id) } }.buttonStyle(PillStyle(kind: .toolbar))
+                        } else {
+                            Button("Stop the Line") { confirmStop = true }.buttonStyle(PillStyle(kind: .toolbar))
+                                .help("No new job starts and nothing is sent to GitHub; work in flight stops at once and keeps its changes")
+                        }
+                        ToolbarIcon(
+                            symbol: "sidebar.right",
+                            label: "Details",
+                            on: detailsShown,
+                            help: detailsShown ? "Hide the details (⌘I)" : "Details: sources, preset, limits and full setup (⌘I)"
+                        ) {
+                            withAnimation(.easeOut(duration: 0.15)) {
+                                showDetails = !detailsShown
+                                detailsAutoHidden = false
+                            }
+                        }
+                        .keyboardShortcut("i", modifiers: .command)
+                    }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+                    strips(f, detail)
+                    FactoryLineView(
+                        engine: engine,
+                        detail: detail,
+                        item: $item,
+                        onOpenHistory: { sheet = .history },
+                        onOpenIntake: { sheet = .intake }
+                    )
+                }
+            } else if missing {
+                VStack(spacing: 10) {
+                    Text("This factory is gone.").font(.system(size: 13, weight: .medium))
+                    Button("Factories") { item = .factories }.buttonStyle(PillStyle())
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Color.dsCard)
+    }
+
+    /// Back bar for full-page Setup, matching `AgentPage.setupBar`.
+    private func setupBar(_ f: Factory) -> some View {
+        PageHeader {
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) { showingSetup = false }
+                } label: {
+                    Label(FactoryWords.short(f), systemImage: "chevron.left").font(.system(size: 13))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.dsFg2)
+                .help("Back to the factory stream")
+                .keyboardShortcut(.cancelAction)
+                Text("Setup").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
+            }
+        } actions: { EmptyView() }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+    }
+
+    private func fullSetup(_ f: Factory, _ detail: FactoriesGetResult) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed) }
+                FactorySetupView(
+                    engine: engine,
+                    factory: f,
+                    missing: detail.missing ?? [],
+                    scenarios: detail.scenarios,
+                    rules: detail.rules,
+                    canBeHandsOff: detail.figures != nil,
+                    compact: false,
+                    onOpenHistory: { sheet = .history },
+                    onToggleStop: {
+                        if f.state == .stopped { act { try await engine.resumeFactory(f.id) } }
+                        else { confirmStop = true }
+                    },
+                    item: $item,
+                    row: $setupRow
+                ) { left in
+                    error = FactoryWords.left(left)
+                    showingSetup = false
+                }
+            }
+            .padding(.horizontal, 40).padding(.top, 20).padding(.bottom, 48)
+            .frame(maxWidth: 1060)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     @ViewBuilder private func strips(_ f: Factory, _ detail: FactoriesGetResult) -> some View {
         let hasStrip = error != nil || f.move != nil || f.away != nil || f.hold != nil || f.failures != nil || FactoryLightsOutWords.off(f) != nil
         if hasStrip {
@@ -159,7 +249,7 @@ struct FactoryPage: View {
                 if f.move != nil || f.away != nil { FactoryPlaceStrip(engine: engine, factory: f, underWay: detail.jobs.filter { !FactoryWords.finished($0) }.count) }
                 FactoryHoldStrip(engine: engine, factory: f, item: $item) { row in
                     setupRow = row
-                    withAnimation(.snappy(duration: 0.2)) { inspectorOpen = true }
+                    withAnimation(.easeOut(duration: 0.15)) { showingSetup = true }
                 }
                 if let off = FactoryLightsOutWords.off(f), let l = f.lightsOff {
                     FactoryStrip(symbol: "arrow.uturn.backward", title: off.title, note: off.note) {
@@ -170,28 +260,6 @@ struct FactoryPage: View {
             .padding(.horizontal, 36).padding(.top, 14)
             .frame(maxWidth: 740, alignment: .leading)
             .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func setupView(_ f: Factory, _ detail: FactoriesGetResult, compact: Bool) -> some View {
-        FactorySetupView(
-            engine: engine,
-            factory: f,
-            missing: detail.missing ?? [],
-            scenarios: detail.scenarios,
-            rules: detail.rules,
-            canBeHandsOff: detail.figures != nil,
-            compact: compact,
-            onOpenHistory: { sheet = .history },
-            onToggleStop: {
-                if f.state == .stopped { act { try await engine.resumeFactory(f.id) } }
-                else { confirmStop = true }
-            },
-            item: $item,
-            row: $setupRow
-        ) { left in
-            error = FactoryWords.left(left)
-            inspectorOpen = false
         }
     }
 
@@ -215,9 +283,136 @@ struct FactoryPage: View {
     }
 }
 
-/// One-sentence factory creator (docs/design/factories-simplify.md): describe what the factory should keep doing, review
-/// the live draft card with open issue count, tweak in place or via the bottom field, and press Turn On. Used both as
-/// Day 0 in Factories (when there are no factories yet) and inside NewFactorySheet.
+/// Everything about a factory, beside its stream (modeled directly on `AgentDetails`): a calm summary on the window
+/// canvas (`Color.dsWin`) with `SetupGroup(card: true)` cards. Editing line stations, rules and detailed limits opens
+/// the full-page Setup view ("Line, rules and limits") so nothing is crammed into a narrow panel.
+private struct FactoryDetailsPanel: View {
+    let engine: EngineController
+    let factory: Factory
+    let detail: FactoriesGetResult
+    let edit: (String?) -> Void
+    let onOpenHistory: () -> Void
+    let onMove: () -> Void
+    let onToggleStop: () -> Void
+
+    private var running: Bool { factory.state != .stopped }
+    private var onServer: Bool { factory.place == .server }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                identity
+                stateGroup
+                howItWorksGroup
+                SetupGroup("", card: true) {
+                    link("Line, rules and limits", "") { edit(nil) }
+                        .help("Full setup: sources, stations, review rules, scenarios and limits")
+                }
+            }
+            .padding(.leading, 6).padding(.trailing, 14).padding(.top, 20).padding(.bottom, 20)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private var identity: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.dsCard)
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+                Image(systemName: "shippingbox")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(running ? Color.dsFg : Color.dsFg3)
+            }
+            .frame(width: 52, height: 52)
+            .padding(.bottom, 6)
+            Text(FactoryWords.short(factory))
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Color.dsFg)
+                .lineLimit(2)
+            Text(factory.projectName)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.dsFg2)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var stateGroup: some View {
+        SetupGroup("", card: true) {
+            row(
+                running ? "Running" : "Stopped",
+                running
+                    ? (factory.working > 0 ? "Working on \(factory.working) \(factory.working == 1 ? "job" : "jobs")" : "Watches its sources and takes queued work")
+                    : "Won't start new jobs or send to GitHub"
+            ) {
+                Toggle("Running", isOn: Binding(get: { running }, set: { _ in onToggleStop() }))
+                    .toggleStyle(.switch).labelsHidden().controlSize(.mini)
+                    .help(running ? "Stop the line" : "Resume the line")
+            }
+            row(
+                onServer ? "Runs on your server" : "Runs on this Mac",
+                onServer ? "Keeps going with your Mac off" : "Only while your Mac is awake"
+            ) {
+                if onServer || engine.cloud?.kind == .server {
+                    Button("Move…", action: onMove)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+        }
+    }
+
+    private var howItWorksGroup: some View {
+        let sources = FactoryWords.sources(factory).joined(separator: ", ")
+        let spends = "\(FactoryWords.usd(factory.limits.perJobUsd))/job · \(FactoryWords.usd(factory.limits.perDayUsd))/day"
+        let historyText: String = {
+            if let f = detail.figures, f.now.shipped > 0 { return "\(f.now.shipped) merged" }
+            let done = detail.jobs.filter(FactoryWords.finished).count
+            return done > 0 ? "\(done) finished" : "None yet"
+        }()
+
+        return SetupGroup("How it works", card: true) {
+            link("Takes", sources.isEmpty ? "Queue only" : sources) { edit("sources") }
+            link("Asks you", FactoryWords.asksWords(factory.preset)) { edit("preset") }
+            link("Spends", spends) { edit("limits") }
+            link("History", historyText, action: onOpenHistory)
+        }
+    }
+
+    private func row<Control: View>(_ title: String, _ line: String?, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                if let line {
+                    Text(line).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            control()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
+    }
+
+    private func link(_ title: String, _ value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Spacer(minLength: 8)
+                if !value.isEmpty {
+                    Text(value).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
+                }
+                Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 38).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// One-sentence factory creator (aligned with Piopio's `AskPage` and Home composer): project selector sits inside the
+/// composer's bottom bar (just like Home and Start), followed by quick starters or the live draft card.
 struct NewFactoryView: View {
     let engine: EngineController
     var initialProject: String? = nil
@@ -258,30 +453,49 @@ struct NewFactoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if projects.isEmpty {
-                        VStack(spacing: 8) {
-                            Text("Factories work in a git project").font(.system(size: 16, weight: .semibold))
-                            Text("Add a git project first, then come back here to turn its issues into pull requests.")
-                                .font(.system(size: 13)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity).padding(.top, 80)
-                    } else if let draft {
-                        draftStage(draft)
-                    } else {
-                        initialStage
+            if inSheet { sheetHeader }
+            Group {
+                if projects.isEmpty {
+                    AskPage {
+                        AskTitle("Factories work in a git project")
+                        Text("Add a git project first, then come back here to turn its issues into pull requests.")
+                            .font(.system(size: 13.5)).foregroundStyle(Color.dsFg2)
                     }
-                    if let error {
-                        Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+                } else if let draft {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            draftStage(draft)
+                            if let error {
+                                Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.horizontal, inSheet ? 28 : 40)
+                        .padding(.top, inSheet ? 22 : 44)
+                        .padding(.bottom, 24)
+                        .frame(maxWidth: 640, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                    }
+                } else if inSheet {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("What should Piopio keep doing?")
+                                .font(.system(size: 22, weight: .semibold)).tracking(-0.5)
+                                .foregroundStyle(Color.dsFg)
+                                .padding(.bottom, 16)
+                            initialComposerAndStarters
+                        }
+                        .padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 24)
+                    }
+                } else {
+                    AskPage {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            PageHeading("Turn issues into pull requests")
+                            TitleTag("Experimental")
+                        }
+                        .padding(.bottom, 20)
+                        initialComposerAndStarters
                     }
                 }
-                .padding(.horizontal, inSheet ? 28 : 40)
-                .padding(.top, draft == nil ? (inSheet ? 26 : 56) : 22)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 640, alignment: .leading)
-                .frame(maxWidth: .infinity)
             }
             if draft != nil {
                 VStack(spacing: 0) {
@@ -290,16 +504,7 @@ struct NewFactoryView: View {
                         TextField("", text: $tweakText, prompt: Text("Change the draft: \"only bugs\", \"label autopilot\", \"ask me before it starts\"…").foregroundStyle(Color.dsFg3))
                             .textFieldStyle(.plain).font(.system(size: 13))
                             .onSubmit(applyTweak)
-                        Button(action: applyTweak) {
-                            let canSend = !tweakText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !busy
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(canSend ? Color.dsInvFg : Color.dsFg3)
-                                .frame(width: 26, height: 26)
-                                .background(canSend ? Color.dsInv : Color.dsTrack, in: Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(tweakText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy)
+                        SendButton(enabled: !tweakText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !busy, size: 28, action: applyTweak)
                     }
                     .padding(.leading, 14).padding(.trailing, 7).frame(height: 40)
                     .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -333,84 +538,101 @@ struct NewFactoryView: View {
         }
     }
 
-    private var header: some View {
+    private var sheetHeader: some View {
         HStack(spacing: 10) {
-            if inSheet {
-                Text("New factory").font(.system(size: 14, weight: .semibold))
-            } else {
-                Text("Factories").font(.system(size: 14, weight: .semibold))
-                TitleTag("Experimental")
+            Text("New factory").font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.dsFg)
+            if draft != nil, let name = selectedProject?.name {
+                Text("· \(name)").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             }
             Spacer()
-            if !projects.isEmpty, draft == nil {
-                HStack(spacing: 6) {
-                    Text("Project").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                    Picker("Project", selection: $project) {
-                        ForEach(projects) { p in Text(p.name).tag(p.id) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-            } else if let name = selectedProject?.name {
-                Text(name).font(.system(size: 12.5)).foregroundStyle(Color.dsFg3)
-            }
             if let onCancel {
                 Button("Cancel") { discardAndCancel(onCancel) }.buttonStyle(PillStyle(compact: true)).keyboardShortcut(.cancelAction)
             }
         }
-        .padding(.horizontal, inSheet ? 20 : 28)
-        .frame(height: 48)
+        .padding(.horizontal, 20)
+        .frame(height: 46)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
     }
 
-    private var initialStage: some View {
-        VStack(alignment: .center, spacing: 20) {
-            VStack(spacing: 6) {
-                Text("Turn issues into pull requests")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(Color.dsFg)
-                Text("Describe what you want Piopio to keep doing in \(selectedProject?.name ?? "your project"). It takes issues, writes the code and tests, and brings you pull requests ready to merge.")
-                    .font(.system(size: 13.5)).foregroundStyle(Color.dsFg2)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 500)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                TextField("", text: $promptText, prompt: Text("Take GitHub issues labeled autopilot, implement them, run the tests and open a pull request for each…").foregroundStyle(Color.dsFg3), axis: .vertical)
+    /// Composer box (with the project selector inside its bottom row, matching Home and Start) + 3 starter cards.
+    private var initialComposerAndStarters: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("", text: $promptText, prompt: Text("Take GitHub issues labeled autopilot, implement them, run the tests and open a pull request for each…").foregroundStyle(Color.dsFg2), axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 14))
-                    .lineLimit(2...4)
+                    .font(.system(size: 15))
+                    .lineLimit(2...5)
                     .onSubmit { submitSentence(promptText) }
-                HStack {
-                    Text(selectedProject.map { "In \($0.name)" } ?? "").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                    Spacer()
-                    Button(busy ? "Drafting…" : "Continue") { submitSentence(promptText) }
-                        .buttonStyle(PillStyle(kind: .primary))
-                        .disabled(busy || promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || project.isEmpty)
+                    .padding(.horizontal, 4)
+                HStack(spacing: 8) {
+                    projectChip
+                    Spacer(minLength: 8)
+                    if busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        SendButton(
+                            enabled: !promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !project.isEmpty,
+                            size: 30
+                        ) { submitSentence(promptText) }
+                        .accessibilityLabel("Continue")
+                    }
                 }
+                .font(.system(size: 13))
             }
-            .padding(14)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+            .padding(.top, 16)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            .askBoxCard()
 
-            VStack(spacing: 10) {
-                Text("Or start from one of these").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                HStack(alignment: .top, spacing: 10) {
+            if let error {
+                Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Or start from one of these").font(.system(size: 13)).foregroundStyle(Color.dsFg2).padding(.leading, 4)
+                HStack(alignment: .top, spacing: 12) {
                     ForEach(Self.starters) { s in
-                        Button { submitSentence(s.prompt) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(s.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
-                                Text(s.subtitle).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(12)
-                            .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
-                            .settingsRows()
+                        FactoryStarterCard(title: s.title, subtitle: s.subtitle) {
+                            submitSentence(s.prompt)
                         }
-                        .buttonStyle(.plain)
                         .disabled(busy || project.isEmpty)
                     }
                 }
             }
         }
+    }
+
+    /// Project picker pill inside the composer, matching Home's targetMenu pill.
+    private var projectChip: some View {
+        Menu {
+            ForEach(projects) { p in
+                Button {
+                    project = p.id
+                } label: {
+                    if p.id == project {
+                        Label(p.name, systemImage: "checkmark")
+                    } else {
+                        Text(p.name)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "folder").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                Text(selectedProject?.name ?? "Choose a project")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(Color.dsFg)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Color.dsFg3)
+            }
+            .padding(.horizontal, 11).frame(height: 28)
+            .background(Color.dsChip, in: Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Project this factory works in")
     }
 
     private func draftStage(_ f: Factory) -> some View {
@@ -687,6 +909,28 @@ struct NewFactoryView: View {
     }
 }
 
+private struct FactoryStarterCard: View {
+    let title: String
+    let subtitle: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                Text(subtitle).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+            .softCard(hovering: hovering)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
 /// Sheet wrapper for creating a new factory from anywhere (Factories header, project right-click, ⌘K).
 struct NewFactorySheet: View {
     let engine: EngineController
@@ -708,6 +952,6 @@ struct NewFactorySheet: View {
                 onOpenJob?(jobId)
             }
         )
-        .frame(width: 680, height: 540)
+        .frame(width: 680, height: 520)
     }
 }

@@ -85,7 +85,7 @@ struct FactoryLineView: View {
                     .frame(maxWidth: 740)
                     .frame(maxWidth: .infinity)
             }
-            .background(Color.dsWin)
+            .background(Color.dsCard)
         }
         .task(id: waiting.map { $0.id + ($0.gate?.id ?? "") }) { await loadBriefs() }
         .task(id: engine.factoriesGeneration) { await loadLeftOutCount() }

@@ -30,7 +30,7 @@ You can also ask in a project’s conversation:
 
 ## Set it up and turn it on
 
-A draft opens on its settings, with the essentials first and finer controls folded under **Advanced**. Once active, open the right-side inspector button in the toolbar to adjust settings at any time:
+A draft opens on its full **Setup** page, with the essentials first and finer controls folded under **Advanced**. Once active, open the right-hand **Details** panel (`⌘I`) to see its status, sources, preset, spending limits and **History**, or choose **Line, rules and limits** to open its full **Setup** page:
 
 - **Where work comes from:** turn on GitHub issues and give the label they carry, take [issues from Linear or Jira](#take-issues-from-linear-or-jira), or leave them off and add changes to the queue yourself.
 - **Asks you:** **Only before merging** (`Hands-off`) by default, **The brief, and before merging** (`Supervised`), or **Never: it merges by itself** (`Lights out`).
@@ -108,7 +108,7 @@ By default, a new factory starts in **Hands-off**: it writes its brief internall
 1. **The brief.** Shown before coding in **Supervised**, or in **Hands-off** when the factory can’t vouch for it. It summarizes what will change and lists **Done when** in plain words; open **Technical details** to see the exact verification commands, what’s out of scope and the expected files. Approve it, edit it or decline it. No code changes before that.
 2. **The pull request.** Shows what changed, the diff size, whether checks, CI and Review passed, and anything that needs attention (failed or unproved checks, Review remarks, what’s worth a closer look, existing tests changed, or whether the base moved). Open **Evidence and details** to inspect each requirement’s command, tests, output, Review notes and the full brief. Merge it, send it back with a note or close it.
 
-When any factory has something waiting for you, **Home** shows a single grouped row under **Waiting on you** that takes you straight to **Factories**, so pull requests never crowd your Home page. Open **Factories** in the sidebar to review and merge across all your factories in one place, with the diff inline and **Merge (`⌘↩`)** moving straight to the next item.
+When any factory has something waiting for you, **Home** shows a single grouped row under **Waiting on you** that opens **Factories** directly in **Review**, so pull requests never crowd your Home page. Opening **Factories** in the sidebar always shows all your factories first, with waiting items at the top and a **Review** button. Inside **Review**, each pull request starts with what changed and what was checked in plain words, with **Show code diff** and **Technical details, commands and full review** expandable right below, and **Merge (`⌘↩`)** moving straight to the next item.
 
 A new test counts as proof when it fails without the change and passes with it, each time in a clean copy of the project. If yours has to be built before its tests run, put that command in **Setup**, under **Code** in the project’s settings. Without it, those tests can’t run in a clean copy and the job says they prove nothing.
 
