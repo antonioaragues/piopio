@@ -49,7 +49,7 @@ struct InspectorPanel: View {
             }
             InspectorFooter(engine: engine, thread: session)
         }
-        .task(id: session.revision / 4) { files = await session.changes(since: .session) } // events arrive in quick batches
+        .task(id: session.filesRevision) { files = await session.changes(since: .session) }
         .onChange(of: session.state?.status) { _, _ in Task { files = await session.changes(since: .session) } }
         .onChange(of: changesOpen) { _, open in Self.remember(open, for: summary.ref.id) }
     }

@@ -226,10 +226,11 @@ final class ThreadModel {
             subscriptionId = sub.subscriptionId
             state = sub.snapshot.state
             // On a new engine (a restart, a reconnect) the sidebar's "running" follows what this one says.
-            if notifies { engine.liveStatus[ref.key] = sub.snapshot.state.status }
+            if notifies { setLiveStatus(sub.snapshot.state.status) }
             await document.load(sub.snapshot)
             loaded = true
             revision += 1 // the items are there: views that read them refresh
+            tickFiles()
             if let pendingReveal {
                 self.pendingReveal = nil
                 document.reveal(pendingReveal)
@@ -307,6 +308,7 @@ final class ThreadModel {
     private func apply(_ events: [SessionEvent]) {
         document.apply(events)
         revision += 1
+        tickFiles()
         let wasRunning = state?.status == .running
         for case .state(let s) in events { state = s }
         for case .resnapshot(let snap) in events { state = snap.state }
@@ -314,8 +316,15 @@ final class ThreadModel {
         if wasRunning, state?.status == .idle, notifies { engine?.answerFinished(in: self) }
         if notifies, let status = state?.status {
             let failed: Bool = if case .assistant(let a)? = document.lastItem { a.status == .error } else { false }
-            engine?.liveStatus[ref.key] = failed && status == .idle ? .error : status
+            setLiveStatus(failed && status == .idle ? .error : status)
         }
+    }
+
+    /// Written only when it changes: every view that reads `liveStatus` (the sidebar, Home, the lists) is drawn again
+    /// on each write, and event batches arrive up to 60 times a second while an answer streams.
+    private func setLiveStatus(_ status: SessionStatus) {
+        guard let engine, engine.liveStatus[ref.key] != status else { return }
+        engine.liveStatus[ref.key] = status
     }
 
     func reveal(_ itemId: String) {
@@ -650,6 +659,30 @@ final class ThreadModel {
 
     /// Bumped on every event batch, so views that read the document's items refresh.
     private(set) var revision = 0
+
+    /// Follows `revision` at most once a second, and once more after the last batch: for views that ask the engine
+    /// about the folder (changed files, commits), which reads the whole working tree with git each time.
+    private(set) var filesRevision = 0
+    @ObservationIgnored private var lastFilesTick: ContinuousClock.Instant?
+    @ObservationIgnored private var filesTickScheduled = false
+    private static let filesInterval: Duration = .seconds(1)
+
+    private func tickFiles() {
+        guard !filesTickScheduled else { return }
+        if let last = lastFilesTick, ContinuousClock.now - last < Self.filesInterval {
+            filesTickScheduled = true
+            Task { [weak self] in
+                try? await Task.sleep(until: last + Self.filesInterval, tolerance: .milliseconds(50), clock: .continuous)
+                guard let self else { return }
+                filesTickScheduled = false
+                lastFilesTick = .now
+                filesRevision += 1
+            }
+        } else {
+            lastFilesTick = .now
+            filesRevision += 1
+        }
+    }
 
     /// A tool in the latest turn that macOS refused (Reminders, Calendars, Contacts, controlling an app, Accessibility):
     /// the composer offers the way to allow it, instead of the agent only saying so (ux-ui audit 2026-12-12).

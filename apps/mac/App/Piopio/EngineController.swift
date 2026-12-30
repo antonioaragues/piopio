@@ -12,7 +12,7 @@ final class EngineController {
     enum Status: Equatable { case starting, ready, failed(String) }
 
     private(set) var status: Status = .starting
-    private(set) var threads: [SessionSummary] = []
+    private(set) var threads: [SessionSummary] = [] { didSet { indexSides() } }
     /// Agents (docs/spec/06-agents).
     private(set) var agents: [SessionSummary] = []
     /// Automations (docs/spec/27): what starts on its own, run as Piopio or one of your agents. Bumps
@@ -67,7 +67,7 @@ final class EngineController {
     private(set) var piopioBudget: PiopioBudget?
     /// Build: folders added as projects, and their sessions (newest first).
     private(set) var projects: [ProjectInfo] = []
-    private(set) var buildSessions: [SessionSummary] = []
+    private(set) var buildSessions: [SessionSummary] = [] { didSet { indexSides() } }
     private(set) var models: [ModelInfo] = []
     private(set) var defaultModel: ModelRef?
     private(set) var hasKey = ProcessInfo.processInfo.environment["PIOPIO_FAUX"] == "1" ? false : Keychain.exists(secretOpenRouter)
@@ -1388,8 +1388,14 @@ final class EngineController {
     }
 
     /// A conversation's side conversations, oldest first.
-    func sides(of id: String) -> [SessionSummary] {
-        (buildSessions + threads).filter { $0.side?.parent.id == id }.sorted { $0.createdAt < $1.createdAt }
+    func sides(of id: String) -> [SessionSummary] { sidesByParent[id] ?? [] }
+
+    /// `sides(of:)` for every parent, made again when the lists change: the sidebar asks for each of its rows, and
+    /// going through every session for each row cost the square of their number on every redraw.
+    private(set) var sidesByParent: [String: [SessionSummary]] = [:]
+    private func indexSides() {
+        sidesByParent = Dictionary(grouping: (buildSessions + threads).filter { $0.side != nil }) { $0.side!.parent.id }
+            .mapValues { $0.sorted { $0.createdAt < $1.createdAt } }
     }
 
     /// A model's display name from its "provider:id".
