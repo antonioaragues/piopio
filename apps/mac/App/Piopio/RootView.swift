@@ -93,7 +93,7 @@ struct RootView: View {
             if sidebarHidden { TopBarControls().frame(height: Shell.barHeight).padding(.leading, Shell.controlsLeading(fullScreen: fullScreen)) }
         }
         .background { TrafficLightsPosition() }
-        .modifier(ShellEvents(fullScreen: $fullScreen, toggleSidebar: toggleSidebar))
+        .modifier(ShellEvents(fullScreen: $fullScreen, sidebarHidden: sidebarHidden, toggleSidebar: toggleSidebar))
         .environment(\.sidebarControl, SidebarControl(collapsed: sidebarHidden, fullScreen: fullScreen, toggle: toggleSidebar))
         .onGeometryChange(for: Double.self) { $0.size.width } action: { width in
             // Crossing the line hides or brings back the sidebar; a toggle in between is yours and stays.
@@ -458,11 +458,19 @@ extension Notification.Name {
 /// View › Toggle Sidebar, Back and Forward, and whether the window is in full screen (no traffic lights to make room for).
 private struct ShellEvents: ViewModifier {
     @Binding var fullScreen: Bool
+    let sidebarHidden: Bool
     let toggleSidebar: () -> Void
 
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in toggleSidebar() }
+            // Filter Sidebar (⌥⌘F): a hidden sidebar shows first, then its filter opens.
+            .onReceive(NotificationCenter.default.publisher(for: .filterSidebar)) { _ in
+                if sidebarHidden { toggleSidebar() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (sidebarHidden ? 0.25 : 0)) {
+                    NotificationCenter.default.post(name: .focusSidebarFilter, object: nil)
+                }
+            }
             // Back and forward (docs/design/history-nav): View › Back/Forward, the mouse's side buttons and a swipe.
             .onReceive(NotificationCenter.default.publisher(for: .goBack)) { _ in PageNavigator.shared.goBack() }
             .onReceive(NotificationCenter.default.publisher(for: .goForward)) { _ in PageNavigator.shared.goForward() }

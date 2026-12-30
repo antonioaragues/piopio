@@ -705,3 +705,15 @@ turned it down, since a section stopped looking like itself and the Library has 
 | CF48 | **One frame.** With content, a section has its title, a line that says what's going on, one button, and its filters under them (`SectionPage`). With nothing yet, it's a page with a question (`AskPage`), whose title sits at the same height on every one of them, the New conversation page included. No icon in a circle and no second title. |
 | CF49 | **Each body is what the section is.** Automations is an agenda, Factories draws its lines, the Library shows what's kept, Agents are contacts, Projects are folders. The large box to write in is only on the New conversation page. |
 | CF50 | **With no project, Projects is the New project page** (CF45); with no conversation, Conversations is the New conversation page. |
+
+## 28. The filter on the line (2026-12-30)
+
+**Why:** the user asked for a Codex- or ChatGPT-like sidebar with sections apart, then chose to keep the one list and
+give it a filter like Orca's, as long as it took no room: neither a row of its own nor one per heading. Design:
+[docs/design/sidebar-filter](../design/sidebar-filter/README.md).
+
+| ID | Decision |
+|---|---|
+| CF51 | **The filter sits on the hairline under the pages,** at its right, and takes no height. With the usual sidebar it's an icon; once something differs it says what in a few words. Its menu: Filter by Name, Show (Agents, Projects, Conversations), Earlier Conversations, Every Row, Fold Side Conversations, Show Everything and Back to the Usual Sidebar. It's the sidebar's view only: the areas (Settings › General) still decide what exists. It is kept across launches. |
+| CF52 | **Filter by Name (⌥⌘F)** opens the line into a field in the same place. Every list shows what matches by name, folded, earlier and capped rows too; lists with no match leave until it closes (esc or ✕). ⌘F stays Find in text. |
+| CF53 | **Folded side conversations** show as "N side" on the conversation they came from; a click unfolds them. Off by default: they stay nested as in spec 24 §6. |

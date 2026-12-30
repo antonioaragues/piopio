@@ -104,6 +104,9 @@ struct PiopioApp: App {
                     .keyboardShortcut("k")
                 Button("Search Messages") { NotificationCenter.default.post(name: .showPalette, object: true) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
+                // The sidebar's filter, opened into a field (docs/design/sidebar-filter). ⌘F stays the text views' Find.
+                Button("Filter Sidebar") { NotificationCenter.default.post(name: .filterSidebar, object: nil) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
             }
         }
 

@@ -10,6 +10,7 @@ How to set Piopio up and work with it.
 
 ## Get things done
 
+- [Find your way in the sidebar](sidebar.md): what each list shows, and how to filter it or find something by name.
 - [Work on a project](projects.md): give Piopio a folder, review what it changes and publish it.
 - [Ask for everything in one place](coordinator.md): a project's coordinator starts a thread for each piece of work and tells you what needs you.
 - [Agents and automations](agents.md): hand over work that repeats, and let it run without you.
