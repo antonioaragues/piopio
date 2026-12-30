@@ -95,7 +95,7 @@ struct FactoryMatchesList: View {
                 if single {
                     let on = selected.wrappedValue.contains(m.ref)
                     Button { selected.wrappedValue = [m.ref] } label: {
-                        Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(on ? Color.accentColor : Color.dsFg3)
+                        Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(on ? Color.dsLink : Color.dsFg3)
                     }
                     .buttonStyle(.plain).disabled(m.status == .skipped).opacity(m.status == .skipped ? 0.4 : 1)
                     .accessibilityLabel("Try \(m.name) \(m.title)").accessibilityAddTraits(on ? .isSelected : [])

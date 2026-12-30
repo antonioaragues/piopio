@@ -653,7 +653,7 @@ struct MainSidebar: View {
                         Spacer(minLength: 0)
                         // A yolk dot when it waits for your answer (docs/design/waiting), a blue one when it only wrote.
                         if waits { WaitingDot().help("Waiting on you").accessibilityLabel("Waiting on you") }
-                        else if unread { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
+                        else if unread { Circle().fill(Color.dsLink).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
                     }
                 }
             }
@@ -1120,7 +1120,7 @@ private struct ProjectRow: View {
                     if project.missing == true {
                         Text("missing").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                     } else if let linked {
-                        Text(linked).font(.system(size: 11)).foregroundStyle(Color.accentColor).lineLimit(1).transition(.opacity)
+                        Text(linked).font(.system(size: 11)).foregroundStyle(Color.dsLink).lineLimit(1).transition(.opacity)
                     } else if let glance, !showsPlus || glance.waiting {
                         HStack(spacing: 6) {
                             if glance.waiting { SidebarDot(status: .waiting).help("A conversation here needs you") }
@@ -1178,8 +1178,8 @@ private struct ProjectRow: View {
         .onHover { hovering = $0 }
         .overlay {
             if dropping {
-                RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.5)
-                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+                RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).strokeBorder(Color.dsLink.opacity(0.7), lineWidth: 1.5)
+                    .background(Color.dsLink.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
                     .allowsHitTesting(false)
             }
         }

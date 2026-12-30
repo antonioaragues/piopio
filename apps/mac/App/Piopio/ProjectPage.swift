@@ -329,8 +329,8 @@ struct ProjectSettingsSheet: View {
                 .help("Or drop folders here")
             }
             .overlay {
-                RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).fill(dropping ? Color.accentColor.opacity(0.08) : .clear)
-                    .strokeBorder(dropping ? Color.accentColor.opacity(0.6) : .clear, lineWidth: 1)
+                RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).fill(dropping ? Color.dsLink.opacity(0.08) : .clear)
+                    .strokeBorder(dropping ? Color.dsLink.opacity(0.6) : .clear, lineWidth: 1)
                     .padding(.horizontal, -14).allowsHitTesting(false)
             }
         }
@@ -844,7 +844,7 @@ struct ProjectAutomationsLink: View {
                 .buttonStyle(.plain)
             }
             Button(mine.isEmpty ? "Open Automations ›" : "\(mine.count) automation\(mine.count == 1 ? "" : "s") work here ›") { select(.automations(project.id)) }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12))
+                .buttonStyle(.plain).foregroundStyle(Color.dsLink).font(.system(size: 12))
         }
     }
 

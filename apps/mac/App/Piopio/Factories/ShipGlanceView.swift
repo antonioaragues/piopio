@@ -207,7 +207,7 @@ struct ShipGlanceView<Plain: View>: View {
     }
 
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).fixedSize()
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink).fixedSize()
     }
 
     private func chevron(_ open: Bool) -> some View {

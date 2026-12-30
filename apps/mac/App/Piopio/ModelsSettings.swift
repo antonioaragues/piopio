@@ -296,7 +296,7 @@ struct ModelsPane: View {
             HStack(spacing: 4) {
                 FinePrint("Running your own server?")
                 Button("Add a custom endpoint…") { adding = .custom(nil) }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             }
             .padding(.top, 12)
             if !agents.isEmpty {
@@ -469,7 +469,7 @@ private struct ConnectedProviderRow: View {
                     HStack(spacing: 6) {
                         Text(provider.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
                         // Only what needs you gets a dot; a working provider has none.
-                        if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
+                        if provider.status == .needsAttention { Circle().fill(Color.dsLink).frame(width: 6, height: 6) }
                         if provider.endpoint != nil {
                             Text("Custom").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg2)
                                 .padding(.horizontal, 6).frame(height: 18).background(Color.dsChip, in: Capsule())
@@ -541,7 +541,7 @@ private struct CodingAgentRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(provider.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsFg)
-                    if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
+                    if provider.status == .needsAttention { Circle().fill(Color.dsLink).frame(width: 6, height: 6) }
                 }
                 Text(line).font(.system(size: 12)).foregroundStyle(provider.status == .needsAttention ? Color.dsAmber : Color.dsFg2).lineLimit(1)
             }
@@ -653,7 +653,7 @@ struct ProviderDetailView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { back() } label: { Label("Models", systemImage: "chevron.left").font(.system(size: 12)) }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 14)
+                .buttonStyle(.plain).foregroundStyle(Color.dsLink).padding(.bottom, 14)
             HStack(spacing: 14) {
                 ProviderGlyph(provider: provider, size: 48)
                 VStack(alignment: .leading, spacing: 3) {
@@ -685,7 +685,7 @@ struct ProviderDetailView: View {
                 Text("\(shownCount) shown in the picker").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 Spacer()
                 if isCustom || provider.id == "openrouter" {
-                    Button(refreshing ? "Refreshing…" : "Refresh list") { refresh() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).disabled(refreshing)
+                    Button(refreshing ? "Refreshing…" : "Refresh list") { refresh() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink).disabled(refreshing)
                 }
             }
             .padding(.top, 20).padding(.bottom, 7)
@@ -714,7 +714,7 @@ struct ProviderDetailView: View {
                     HStack(spacing: 10) {
                         Text(isCustom ? m.id : m.name).font(.system(size: 12.5, design: isCustom ? .monospaced : .default)).foregroundStyle(m.hidden ? Color.dsFg3 : Color.dsFg).lineLimit(1)
                         Spacer(minLength: 8)
-                        if let use = usage(m.id) { Text(use).font(.system(size: 12)).foregroundStyle(Color.accentColor) }
+                        if let use = usage(m.id) { Text(use).font(.system(size: 12)).foregroundStyle(Color.dsLink) }
                         Text(m.embedding == true ? "Embeddings" : m.contextWindow > 0 ? ModelPicker.tokens(m.contextWindow) : "").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3).frame(width: 72, alignment: .trailing)
                         Toggle("", isOn: Binding(get: { !m.hidden }, set: { on in toggle(m.id, visible: on) })).toggleStyle(.switch).controlSize(.mini).labelsHidden()
                             .disabled(m.embedding == true)
@@ -757,7 +757,7 @@ struct ProviderDetailView: View {
         default: "Not connected"
         }
         HStack(spacing: 5) {
-            if provider.status == .needsAttention { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
+            if provider.status == .needsAttention { Circle().fill(Color.dsLink).frame(width: 6, height: 6) }
             Text([state, checked.map { "checked \(MainSidebar.when($0.ISO8601Format()))" }, checkMessage, kindDetail].compactMap { $0 }.joined(separator: " · "))
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
         }
@@ -804,7 +804,7 @@ struct ProviderDetailView: View {
                 Text(value).font(.system(size: 12.5, design: mono ? .monospaced : .default)).lineLimit(1).truncationMode(.middle)
                 if let note { Text("· \(note)").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                 Spacer()
-                if let action { Button(action, action: perform).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor) }
+                if let action { Button(action, action: perform).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink) }
             }
             .padding(.horizontal, 14).frame(minHeight: 40)
             if !last { RowDivider(inset: 14) }
@@ -974,7 +974,7 @@ struct HeadersEditor: View {
                 }
             }
             Button { rows.append(HeaderRow(name: "", value: "")) } label: { Label("Add header", systemImage: "plus") }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             Text("Sent with every request. Put secrets in the API key field: it goes to the Keychain.").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
         }
     }
@@ -1068,7 +1068,7 @@ struct AddProviderSheet: View {
                     Spacer()
                     Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.vertical, 6)
                     Button { fromCatalog = true; page = .custom(nil) } label: {
-                        Label("Custom endpoint", systemImage: "plus").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.accentColor).padding(.horizontal, 10).frame(height: 28)
+                        Label("Custom endpoint", systemImage: "plus").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsLink).padding(.horizontal, 10).frame(height: 28)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1211,7 +1211,7 @@ struct AddProviderSheet: View {
 
     private var dontSeeYours: some View {
         HStack(spacing: 12) {
-            Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.accentColor)
+            Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dsLink)
                 .frame(width: 30, height: 30).background(Color.dsAccentSoft, in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 2) {
                 Text("Don't see yours?").font(.system(size: 13, weight: .semibold))
@@ -1250,7 +1250,7 @@ private struct ConnectProviderPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12)) }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12)) }.buttonStyle(.plain).foregroundStyle(Color.dsLink) }
             HStack(spacing: 12) {
                 ProviderTile(provider: provider, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1374,7 +1374,7 @@ private struct CustomEndpointPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12)) }.buttonStyle(.plain).foregroundStyle(Color.accentColor) }
+            if let back { Button(action: back) { Label("All providers", systemImage: "chevron.left").font(.system(size: 12)) }.buttonStyle(.plain).foregroundStyle(Color.dsLink) }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Custom endpoint").font(.system(size: 20, weight: .bold))
                 Text("Any server that speaks the OpenAI or Anthropic API").font(.system(size: 12)).foregroundStyle(Color.dsFg2)

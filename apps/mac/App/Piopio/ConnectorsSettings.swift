@@ -214,7 +214,7 @@ struct ConnectorsPane: View {
                 HStack(spacing: 4) {
                     Text("An app that isn't here?").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     Button("Add an MCP server…") { openSettings(.tools, .addMcpServer) }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
                 .padding(.top, 4)
             }
@@ -231,7 +231,7 @@ struct ConnectorsPane: View {
                 Text("Connected. \(connector.chats ? "Conversations and agents" : "Agents") can use it: it \(ConnectorCatalog.summary(connector)).")
                     .foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Button("Customize", action: customize).buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                Button("Customize", action: customize).buttonStyle(.plain).foregroundStyle(Color.dsLink)
                 Button("Done") { withAnimation(.easeOut(duration: 0.2)) { justConnected = nil } }.buttonStyle(.plain).foregroundStyle(Color.dsFg2)
             }
             if let next {
@@ -269,7 +269,7 @@ struct ConnectorsPane: View {
             if waiting {
                 ProgressView().controlSize(.small)
                 if let url = login?.url {
-                    Button("Open again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    Button("Open again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
                 Button("Cancel") { cancel() }.buttonStyle(PillStyle(compact: true))
             } else if !c.ready {
@@ -354,7 +354,7 @@ private struct ConnectorAccountRow: View {
             if account.problem != nil {
                 HStack(spacing: 0) {
                     Text("Sign-in expired · ").foregroundStyle(Color.dsAmber)
-                    Button("Sign in again") { Task { await engine.connect(connector) } }.buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                    Button("Sign in again") { Task { await engine.connect(connector) } }.buttonStyle(.plain).foregroundStyle(Color.dsLink)
                 }
             } else {
                 Text("\(account.label) · \(ConnectorCatalog.summary(connector))")
@@ -425,7 +425,7 @@ struct ConnectorDetailView: View {
                         }
                         ForEach(Array(calendars.enumerated()), id: \.element.id) { i, cal in
                             HStack(spacing: 10) {
-                                RoundedRectangle(cornerRadius: 3).fill(Color(hex: cal.color) ?? Color.accentColor).frame(width: 10, height: 10)
+                                RoundedRectangle(cornerRadius: 3).fill(Color(hex: cal.color) ?? Color.dsLink).frame(width: 10, height: 10)
                                 Text(cal.name).font(.system(size: 13)).lineLimit(1)
                                 if cal.primary { Text("Primary").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
                                 Spacer()
@@ -570,7 +570,7 @@ struct ConnectStep: View {
         VStack(alignment: .leading, spacing: 0) {
             if let back {
                 Button(action: back) { Label("All connectors", systemImage: "chevron.left").font(.system(size: 12)) }
-                    .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 12)
+                    .buttonStyle(.plain).foregroundStyle(Color.dsLink).padding(.bottom, 12)
             }
             HStack(spacing: 12) {
                 ConnectorTile(id: connector.id, size: 40)
@@ -626,7 +626,7 @@ struct ConnectStep: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(login.progress ?? "Finish signing in in your browser. This updates when you're done.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    if let url = login.url { Button("Open again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor) }
+                    if let url = login.url { Button("Open again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink) }
                 }
             }
         }
@@ -742,7 +742,7 @@ private struct ConnectorSignInSheet: View {
                     Text(login.progress ?? "Finish signing in in your browser. This updates when you're done.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 if let url = login.url {
-                    Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
             }
             HStack {

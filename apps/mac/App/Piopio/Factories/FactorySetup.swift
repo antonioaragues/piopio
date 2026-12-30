@@ -194,7 +194,7 @@ struct FactorySetupView: View {
                             Button(factory.state == .stopped ? "Resume" : "Stop the Line", action: onToggleStop)
                                 .buttonStyle(.plain)
                                 .font(.system(size: 12.5))
-                                .foregroundStyle(factory.state == .stopped ? Color.accentColor : Color.dsRed)
+                                .foregroundStyle(factory.state == .stopped ? Color.dsLink : Color.dsRed)
                         }
                     }
                     .padding(.top, 2)
@@ -416,7 +416,7 @@ struct FactorySetupView: View {
                 }
             }
             .settingsRows()
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "line" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "line" ? Color.dsLink : .clear, lineWidth: 1.5))
             .id("line")
             Text("The chips are what each station's kind allows: only Implement edits\(stations.contains { $0.reproduces == true } ? " (Reproduce and Fix are Implement)" : ""), only Ship pushes. Check, Review and CI share \(factory.limits.returns) automatic sends back to \(FactoryWords.fixer(stations)).")
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
@@ -605,7 +605,7 @@ struct FactorySetupView: View {
                 automationsRow
             }
             .settingsRows()
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "sources" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "sources" ? Color.dsLink : .clear, lineWidth: 1.5))
             .id("sources")
             if (issuesOn && factory.sources?.github == nil || FactoryIssues.trackers.contains { wanted($0) != nil && factory.source($0) == nil }) && factory.state != .draft {
                 Text("Issues that match now are only listed: each starts when you pick it. Only new ones start by themselves.")
@@ -700,7 +700,7 @@ struct FactorySetupView: View {
                 limitRow("Budget per day", note: "resets at midnight · counts toward Piopio's monthly budget") { field($limits.perDayUsd, prefix: "$") }
             }
             .settingsRows()
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "limits" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "limits" ? Color.dsLink : .clear, lineWidth: 1.5))
             .id("limits")
         }
     }
@@ -772,7 +772,7 @@ struct FactorySetupView: View {
                 }
             }
             .settingsRows()
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "place" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "place" ? Color.dsLink : .clear, lineWidth: 1.5))
             .id("place")
         }
     }
@@ -818,7 +818,7 @@ struct FactorySetupView: View {
             }
             .settingsRows()
             .accessibilityElement(children: .contain)
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "asks" ? Color.accentColor : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(lit == "asks" ? Color.dsLink : .clear, lineWidth: 1.5))
             .id("asks")
             Text(asksNote).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
         }
@@ -880,7 +880,7 @@ struct FactorySetupView: View {
     private func asksRow(_ name: String, _ note: String, on: Bool, pick: @escaping () -> Void) -> some View {
         Button(action: pick) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(on ? Color.accentColor : Color.dsFg3).frame(width: 14)
+                Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(on ? Color.dsLink : Color.dsFg3).frame(width: 14)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
                     Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)

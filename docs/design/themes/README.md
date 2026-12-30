@@ -1,0 +1,40 @@
+# Themes: Settings › Appearance
+
+Designed and built 2026-12-30. The user asked how themes and UI customisation could work, then compared mockups
+([canvas](https://claude.ai/artifact/JCeiDwSK9QpnPTXw72jKTJ): A is the page, interactive; B the themes on the main
+window).
+
+## What the user chose
+
+- **A page of its own**, Settings › Appearance, under General. It was a "Look" card at the top of General first; with
+  seven themes and a preview it outgrew it. General lost its Appearance row.
+- **Themes change colours, never layout.** Seven: Grey (as it was), Paper, Slate, Ember, Nocturne (dark and purple,
+  after the editor themes people like at night, but not any of them), Midnight (pure black, for OLED) and High contrast.
+- **No accent picker.** Each theme brings its link and caret colour; Grey's is still the system accent.
+- **What waits for you can change colour**: the theme's own (yolk in Grey), or yolk, sky, rose, mint, tangerine. Yolk
+  stays the only status colour in chrome, whatever it's painted.
+- **Text size** (Small, Default, Large, Larger) scales the conversation's answers, your messages and their code, in
+  conversations and Quick Chat. The rest of the app keeps its sizes until it has a type scale.
+- **The iPhone doesn't follow the theme.**
+- Drawn but not built: a "Your own" tile for themes from a file. It waits for that to exist.
+
+## How it works
+
+`PiopioTranscript/Theme.swift`.
+
+- A `Palette` is one theme in one mode: surfaces (`win`, `side`, `card`, `bubble`, `seg`, `field`, `cardField`), text
+  (`fg`, `fg2`, `fg3`, `inv`, `invfg`), an `ink` that hairlines, hover fills and tracks are made of at Grey's alphas
+  (times `edge` and `fill`: High contrast's lines are three times as strong), `link` (nil: system accent) and `waiting`.
+- A theme has a light and a dark palette; Nocturne and Midnight only dark, and `AppAppearance.apply()` makes the app
+  dark while one is chosen.
+- What waits for you comes from one colour (`WaitingTones.derived`): the tray's tint is the colour washed into the
+  window, its edge a dark shade of it (light) or the colour, faint (dark), its text leans to ink. Grey's yolk keeps the
+  tones [waiting](../waiting/README.md) tuned by hand.
+- `Look.shared` holds the choice (UserDefaults `theme`, `waitingColor`, `textSize`; light or dark is still
+  `appearance`). Every `DS` colour is a dynamic colour that resolves against the current look when it draws, so a
+  colour cached before the change draws in the new theme. They're new objects for each choice, and reading one in a
+  SwiftUI body is observed (Observation), so views draw again. AppKit views are told to draw again; transcripts render
+  their items again (`Look.didChange`).
+- Status colours (green, amber, red, diff backgrounds) and the terminal's palette are the same in every theme.
+- `ThemeTests` checks Grey's values didn't move and that every theme reads: fg ≥ 7:1 and fg2 ≥ 4.5:1 on the window,
+  links ≥ 4.5:1, High contrast's fg3 ≥ 4.5:1, and the tray's text on its tint in every theme and colour.

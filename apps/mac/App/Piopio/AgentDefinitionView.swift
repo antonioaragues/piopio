@@ -225,7 +225,7 @@ struct AgentDefinitionView: View {
                 Button(mine.isEmpty ? "Ask \(name) for one" : "Ask for another") { askInChat("Every morning at 8, ") }
                     .accessibilityLabel(mine.isEmpty ? "Ask \(name) for an automation" : "Ask \(name) for another automation")
             }
-            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.accentColor)
+            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsLink)
         }
         .padding(.horizontal, 18).padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -476,7 +476,7 @@ struct AgentDefinitionView: View {
                 let n = (def?.contacts.count ?? 0) + 1
                 def?.contacts.append(.init(id: "contact\(n)", name: "", role: "contact"))
             }
-            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.accentColor)
+            .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsLink)
             .padding(.horizontal, 14).frame(height: 40, alignment: .leading)
             ForEach(engine.agents.filter { $0.ref.id != summary.ref.id }, id: \.ref.id) { other in
                 SetupRow(other.title, subtitle: "Another agent") {

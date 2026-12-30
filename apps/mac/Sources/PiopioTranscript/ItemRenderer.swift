@@ -71,10 +71,11 @@ nonisolated struct ItemRenderer: Sendable {
     /// The turns whose "files changed" the reader opened, by head.
     var receiptsOpen: Set<String> = []
 
-    /// Answers 14 (docs/design/card-layout); Quick Chat keeps the compact 13.5.
-    private var bodySize: CGFloat { compact ? DS.transcriptSize : 14 }
+    /// Answers 14 (docs/design/card-layout); Quick Chat keeps the compact 13.5. Both, and code, follow Settings ›
+    /// Appearance › Text size (`DS.textScale`).
+    private var bodySize: CGFloat { compact ? DS.transcriptSize : 14 * DS.textScale }
     private var body: NSFont { .systemFont(ofSize: bodySize) }
-    private var mono: NSFont { .monospacedSystemFont(ofSize: 12, weight: .regular) }
+    private var mono: NSFont { .monospacedSystemFont(ofSize: (12 * DS.textScale).rounded(), weight: .regular) }
     var small: NSFont { .systemFont(ofSize: 12) }
     /// SF line height is ~1.2× its size; this gives the design's 1.6.
     private static let lineHeight: CGFloat = DS.transcriptLineHeight / 1.2
@@ -437,10 +438,11 @@ nonisolated struct ItemRenderer: Sendable {
             case .cancelled: "Cancelled · \(title)"
             }
         }
-        let m = NSMutableAttributedString(attributedString: ApprovalWords.sentence(text, size: 13, base: DS.fg2, strong: DS.fg))
+        let strong = DS.fg
+        let m = NSMutableAttributedString(attributedString: ApprovalWords.sentence(text, size: 13, base: DS.fg2, strong: strong))
         m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13), range: NSRange(location: 0, length: m.length))
         m.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: m.length)) { value, range, _ in
-            if (value as? NSColor) == DS.fg { m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: .semibold), range: range) }
+            if (value as? NSColor) == strong { m.addAttribute(.font, value: NSFont.systemFont(ofSize: 13, weight: .semibold), range: range) }
         }
         return m
     }

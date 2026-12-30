@@ -124,8 +124,8 @@ private enum StartStyle {
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.white.withAlphaComponent(0.22) : NSColor(srgbRed: 0.81, green: 0.80, blue: 0.77, alpha: 1)
     })
     /// The kind tile and selected things: a soft wash of the accent.
-    static let accentWash = Color.accentColor.opacity(0.12)
-    static let accentFaint = Color.accentColor.opacity(0.06)
+    static var accentWash: Color { Color.dsLink.opacity(0.12) }
+    static var accentFaint: Color { Color.dsLink.opacity(0.06) }
 }
 
 // MARK: Motion: the start page's composer becomes the conversation's
@@ -476,7 +476,7 @@ private struct KindLabel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsLink)
                 .frame(width: 24, height: 24)
                 .background(StartStyle.accentWash, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg2)
@@ -914,7 +914,7 @@ private struct ContextChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(on ? Color.accentColor : Color.dsFg2)
+                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(on ? Color.dsLink : Color.dsFg2)
                 Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
             }
             .padding(.horizontal, 14)
@@ -922,7 +922,7 @@ private struct ContextChip: View {
             .background(on ? StartStyle.accentFaint : (hovering ? Color.dsChip : Color.dsCard), in: Capsule())
             .overlay {
                 if dashed { Capsule().strokeBorder(StartStyle.dash, style: StrokeStyle(lineWidth: 1, dash: [4, 3])) }
-                else { Capsule().strokeBorder(on ? Color.accentColor : Color.dsLine, lineWidth: on ? 1.5 : 1) }
+                else { Capsule().strokeBorder(on ? Color.dsLink : Color.dsLine, lineWidth: on ? 1.5 : 1) }
             }
             .contentShape(Capsule())
         }
@@ -1155,7 +1155,7 @@ private struct TemplateGrid: View {
         let on = t?.id == selected
         return Button { pick(t) } label: {
             HStack(alignment: .top, spacing: 10) {
-                AvatarGlyph(avatar: t?.avatar ?? "symbol:square.and.pencil", size: 15, color: on ? .accentColor : .dsFg2)
+                AvatarGlyph(avatar: t?.avatar ?? "symbol:square.and.pencil", size: 15, color: on ? .dsLink : .dsFg2)
                     .frame(width: 28, height: 28)
                     .background(on ? StartStyle.accentWash : Color.dsTrack, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
@@ -1170,7 +1170,7 @@ private struct TemplateGrid: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
             .background(on ? StartStyle.accentFaint : Color.dsCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Color.accentColor : Color.dsLine, lineWidth: on ? 1.5 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? Color.dsLink : Color.dsLine, lineWidth: on ? 1.5 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

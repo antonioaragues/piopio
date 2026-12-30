@@ -5,42 +5,45 @@ import SwiftUI
 // SwiftUI side of the design system (docs/design/grey: grey ink, one black action per view, hairlines, no decoration).
 
 extension Color {
-    static let dsWin = Color(nsColor: DS.win)
-    static let dsSide = Color(nsColor: DS.side)
-    static let dsTrack = Color(nsColor: DS.track)
-    static let dsSeg = Color(nsColor: DS.seg)
-    static let dsCard = Color(nsColor: DS.card)
-    static let dsChip = Color(nsColor: DS.chip)
+    static var dsWin: Color { Color(nsColor: DS.win) }
+    static var dsSide: Color { Color(nsColor: DS.side) }
+    static var dsTrack: Color { Color(nsColor: DS.track) }
+    static var dsSeg: Color { Color(nsColor: DS.seg) }
+    static var dsCard: Color { Color(nsColor: DS.card) }
+    static var dsChip: Color { Color(nsColor: DS.chip) }
+    static var dsBubble: Color { Color(nsColor: DS.bubble) }
     /// Fields on the window (outside the content card).
-    static let dsField = Color(nsColor: DS.field)
-    static let dsCardField = Color(nsColor: DS.cardField)
-    static let dsPill = Color(nsColor: DS.pill)
-    static let dsFg = Color(nsColor: DS.fg)
-    static let dsFg2 = Color(nsColor: DS.fg2)
-    static let dsFg3 = Color(nsColor: DS.fg3)
-    static let dsLine = Color(nsColor: DS.line)
-    static let dsInv = Color(nsColor: DS.inv)
-    static let dsInvFg = Color(nsColor: DS.invfg)
-    static let dsGreen = Color(nsColor: DS.green)
+    static var dsField: Color { Color(nsColor: DS.field) }
+    static var dsCardField: Color { Color(nsColor: DS.cardField) }
+    static var dsPill: Color { Color(nsColor: DS.pill) }
+    static var dsFg: Color { Color(nsColor: DS.fg) }
+    static var dsFg2: Color { Color(nsColor: DS.fg2) }
+    static var dsFg3: Color { Color(nsColor: DS.fg3) }
+    static var dsLine: Color { Color(nsColor: DS.line) }
+    static var dsInv: Color { Color(nsColor: DS.inv) }
+    static var dsInvFg: Color { Color(nsColor: DS.invfg) }
+    static var dsGreen: Color { Color(nsColor: DS.green) }
     /// Warnings read in ink, not amber (docs/design/grey principle 3).
-    static let dsAmber = Color(nsColor: DS.fg2)
-    static let dsRed = Color(nsColor: DS.red)
+    static var dsAmber: Color { Color(nsColor: DS.fg2) }
+    static var dsRed: Color { Color(nsColor: DS.red) }
     /// What waits for your answer (docs/design/waiting).
-    static let dsWaiting = Color(nsColor: DS.waiting)
-    static let dsWaitingInk = Color(nsColor: DS.waitingInk)
-    static let dsWaitingTint = Color(nsColor: DS.waitingTint)
-    static let dsWaitingLine = Color(nsColor: DS.waitingLine)
-    static let dsWaitingText = Color(nsColor: DS.waitingText)
-    static let dsWaitingWell = Color(nsColor: DS.waitingWell)
+    static var dsWaiting: Color { Color(nsColor: DS.waiting) }
+    static var dsWaitingInk: Color { Color(nsColor: DS.waitingInk) }
+    static var dsWaitingTint: Color { Color(nsColor: DS.waitingTint) }
+    static var dsWaitingLine: Color { Color(nsColor: DS.waitingLine) }
+    static var dsWaitingText: Color { Color(nsColor: DS.waitingText) }
+    static var dsWaitingWell: Color { Color(nsColor: DS.waitingWell) }
     /// Changed or uncommitted (the Inspector's timeline and Files' "M").
-    static let dsWarn = Color(nsColor: DS.amber)
+    static var dsWarn: Color { Color(nsColor: DS.amber) }
     /// Read by the agent (Files' "R").
     static let dsRead = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.48, green: 0.65, blue: 0.90, alpha: 1) : NSColor(srgbRed: 0.25, green: 0.44, blue: 0.72, alpha: 1)
     })
-    static let dsAccentSoft = Color(nsColor: DS.accentSoft)
-    static let dsAccentLine = Color(nsColor: DS.accentLine)
-    static let dsYolkSoft = Color(nsColor: DS.yolkSoft)
+    /// Links and the caret: the theme's colour (Grey follows the system accent). Use it, not `Color.accentColor`.
+    static var dsLink: Color { Color(nsColor: DS.accent) }
+    static var dsAccentSoft: Color { Color(nsColor: DS.accentSoft) }
+    static var dsAccentLine: Color { Color(nsColor: DS.accentLine) }
+    static var dsYolkSoft: Color { Color(nsColor: DS.yolkSoft) }
     /// Temporary chats (docs/spec/14 M4): a muted ochre for its dashed bubble, the corner button and the strip, never for anything else.
     static let dsTemporary = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.85, green: 0.77, blue: 0.54, alpha: 1) : NSColor(srgbRed: 0.48, green: 0.42, blue: 0.23, alpha: 1)
@@ -585,7 +588,7 @@ enum DataColor {
     static func series(_ i: Int) -> Color { series[i % series.count] }
     static func tint(_ i: Int) -> Color { tints[i % tints.count] }
     /// Amounts, light to dark: 0 is the track (nothing), then four steps.
-    static let seq: [Color] = [Color.dsTrack, dynamic(0xB7D3F6, 0x1C3F6B), dynamic(0x6DA7EC, 0x256ABF), dynamic(0x2A78D6, 0x3987E5), dynamic(0x184F95, 0x86B6EF)]
+    static var seq: [Color] { [Color.dsTrack, dynamic(0xB7D3F6, 0x1C3F6B), dynamic(0x6DA7EC, 0x256ABF), dynamic(0x2A78D6, 0x3987E5), dynamic(0x184F95, 0x86B6EF)] }
     /// Piopio's own: its budget, its one remark per page.
     static let yolk = dynamic(0xF5C542, 0xF5C542)
     static let yolkSoft = dynamic(0xFFF4CF, 0xF5C542, darkAlpha: 0.16)

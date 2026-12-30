@@ -262,7 +262,7 @@ struct HomeView: View {
                     }
                 }
                 Spacer(minLength: 10)
-                Text("Review ›").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accentColor)
+                Text("Review ›").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsLink)
             }
             .padding(.horizontal, 12).padding(.vertical, 11)
             .contentShape(Rectangle())
@@ -326,7 +326,7 @@ struct HomeView: View {
             HStack(spacing: 12) {
                 Text(now ? "now" : row.at.map(Self.clock) ?? "any")
                     .font(.system(size: 12, weight: now ? .semibold : .regular).monospacedDigit())
-                    .foregroundStyle(now ? Color.accentColor : past ? Color.dsFg3.opacity(0.8) : Color.dsFg2)
+                    .foregroundStyle(now ? Color.dsLink : past ? Color.dsFg3.opacity(0.8) : Color.dsFg2)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(width: 48, alignment: .leading)
                 (Text(label).foregroundStyle(past ? Color.dsFg3 : Color.dsFg).fontWeight(now ? .semibold : .regular) + Text(mark).foregroundStyle(Color.dsFg3))
@@ -335,7 +335,7 @@ struct HomeView: View {
                 Text(origin).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(now ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(now ? Color.dsLink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(HomeRowStyle())
@@ -843,7 +843,7 @@ struct AskBox: View {
                     Task { await engine.setApprovalMode(effectiveMode, for: project); mode = nil }
                 }
             }
-        } label: { Text(plan ? "Plan" : effectiveMode.title).foregroundStyle(!plan && effectiveMode == .fullAuto ? Color.accentColor : Color.dsFg2) }
+        } label: { Text(plan ? "Plan" : effectiveMode.title).foregroundStyle(!plan && effectiveMode == .fullAuto ? Color.dsLink : Color.dsFg2) }
             .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
             .help(whereLine ?? effectiveMode.summary)
             .accessibilityLabel("Permissions: \(effectiveMode.title)")

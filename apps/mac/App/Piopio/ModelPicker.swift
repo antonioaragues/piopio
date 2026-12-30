@@ -55,7 +55,7 @@ struct ModelPicker: View {
                 Button(hasAgents ? "Manage providers and agents" : "Manage providers") {
                     openSettings(.models)
                 }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 Spacer()
                 Text("⌘↩ sets as default").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
             }

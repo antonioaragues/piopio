@@ -1,5 +1,6 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 
 /// Development hooks for scripted smoke tests and design captures. Inactive unless the env vars are set.
 ///   PIOPIO_DEMO_PROMPT  create a thread and send this message once the engine is ready (PIOPIO_DEMO_PROMPT_MODEL: on this model)
@@ -108,6 +109,21 @@ enum DebugAutomation {
         // PIOPIO_DEMO_APPEARANCE=dark|light: force the appearance (captures). PIOPIO_DEMO_MODE=build|chat|agents.
         if let appearance = env["PIOPIO_DEMO_APPEARANCE"] {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
+        }
+        // PIOPIO_DEMO_THEME=<theme>[:<waiting colour>[:<text size>]] (Theme.swift ids: midnight:rose:large): switches
+        // to that look after PIOPIO_DEMO_THEME_DELAY seconds (default 8), without saving it, to see the app change in place.
+        // To start in a theme instead, pass it as a default: Piopio -theme paper -textSize larger.
+        if let raw = env["PIOPIO_DEMO_THEME"] {
+            let parts = raw.split(separator: ":").map(String.init)
+            Task {
+                try? await Task.sleep(for: .seconds(Double(env["PIOPIO_DEMO_THEME_DELAY"] ?? "") ?? 8))
+                var choice = Look.shared.choice
+                choice.theme = Themes.named(parts.first)
+                if parts.count > 1, let w = WaitingColor(rawValue: parts[1]) { choice.waiting = w }
+                if parts.count > 2, let s = TextSize(rawValue: parts[2]) { choice.textSize = s }
+                Look.shared.set(choice, save: false)
+                if choice.theme.darkOnly { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            }
         }
         // PIOPIO_DEMO_HOVER_PROBE="x,y;c:x,y;…" (main-window points from the top left, "c:" clicks there first): after
         // PIOPIO_DEMO_HOVER_DELAY seconds (default 8), moves the mouse through the points as events, leaves the I-beam set

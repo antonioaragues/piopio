@@ -372,7 +372,7 @@ struct FactoryLineSheet: View {
 struct FactoryAsksChip: View {
     var words = "Asks you"
     var body: some View {
-        Text(words).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+        Text(words).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             .padding(.horizontal, 7).frame(height: 20)
             .background(Color.dsAccentSoft, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .fixedSize()

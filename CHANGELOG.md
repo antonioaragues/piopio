@@ -61,6 +61,8 @@ menus, then checks the result before it answers. It asks before using each app, 
 - **Continue in Your Cloud:** move a project conversation to your cloud after reviewing what goes, and bring it back.
 - **Clone from GitHub** when you add a project, and scripts that prepare each worktree.
 - **A new start:** Piopio says what it is, asks what you’d like a hand with, and brings in the plans, folders and tools already on your Mac, your T3 Code and Orca projects, and what Claude and ChatGPT know about you.
+- **Themes:** Settings › Appearance has seven, among them Midnight, pure black for OLED screens, and High contrast.
+  Pick the colour of what waits for you, and make the conversation's text bigger.
 
 ### Improvements
 

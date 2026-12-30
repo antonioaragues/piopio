@@ -247,7 +247,7 @@ struct SectionIndex: View {
                 }
                 Group {
                     if waits(s) { WaitingDot().help("Waiting on you").accessibilityLabel("Waiting on you") }
-                    else if wrote { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
+                    else if wrote { Circle().fill(Color.dsLink).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
                     else { Color.clear }
                 }
                 .frame(width: 8, height: 8)

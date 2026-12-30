@@ -188,7 +188,7 @@ private struct BackgroundRowView: View {
                                 Text(line)
                                 Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold))
                             }
-                            .font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                            .font(.system(size: 12)).foregroundStyle(Color.dsLink)
                         }
                         .buttonStyle(.plain)
                         .help("Open \(url) in the preview")

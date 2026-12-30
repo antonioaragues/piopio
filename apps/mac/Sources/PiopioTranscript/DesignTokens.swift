@@ -1,6 +1,7 @@
 import AppKit
 
-/// Piopio design tokens (docs/design/README.md · "Design tokens"), light and dark.
+/// Piopio design tokens (docs/design/README.md · "Design tokens"), light and dark. Surfaces, text, lines, what waits
+/// for you and links come from the chosen theme (`Look`, docs/design/themes); status colours are the same in every theme.
 /// AppKit colors so both the TextKit transcript and SwiftUI (`Color(nsColor:)`) share them.
 public enum DS {
     /// The reading column's widest (docs/design/card-layout): answers, the composer and the trays above it.
@@ -9,51 +10,51 @@ public enum DS {
     // MARK: Surfaces and text (docs/design/grey: grey ink, hairlines, no decoration; docs/design/card-layout: the
     // content floats in a card over the window)
     /// The content card's fill (chat, browser, every page), and the content of windows without cards.
-    public static let win = dynamic(rgb(0xFCFCFB), rgb(0x1E1E1D))
+    public static var win: NSColor { Look.shared.colors.win }
     /// The window under the cards: the sidebar and the flat side panels (Summary, Files, Inspector) sit on it.
-    public static let side = dynamic(rgb(0xF4F4F2), rgb(0x191918))
+    public static var side: NSColor { Look.shared.colors.side }
     /// A content card's edge: a 1pt ring (the window and the card are close, so the ring carries the separation).
-    public static let cardEdge = dynamic(NSColor.black.withAlphaComponent(0.06), NSColor.white.withAlphaComponent(0.07))
+    public static var cardEdge: NSColor { Look.shared.colors.cardEdge }
     /// The composer's edge: a little stronger, since it floats over the card.
-    public static let composerEdge = dynamic(NSColor.black.withAlphaComponent(0.09), NSColor.white.withAlphaComponent(0.10))
+    public static var composerEdge: NSColor { Look.shared.colors.composerEdge }
     /// Fields on the window (the Files filter): a step darker than the window, so they read without a line.
-    public static let field = dynamic(rgb(0xE9E9E6), rgb(0x252524))
+    public static var field: NSColor { Look.shared.colors.field }
     /// Fields inside a card (the Browser's address).
-    public static let cardField = dynamic(rgb(0xF1F1EF), rgb(0x2A2A28))
+    public static var cardField: NSColor { Look.shared.colors.cardField }
     /// Fields and the cards that need you (approvals, questions), and the composer.
-    public static let card = dynamic(.white, rgb(0x252524))
+    public static var card: NSColor { Look.shared.colors.card }
     /// Hover and selected rows, hover selectors, quiet fills.
-    public static let chip = dynamic(NSColor.black.withAlphaComponent(0.06), NSColor.white.withAlphaComponent(0.07))
-    public static let bubble = dynamic(rgb(0xEDEDEC), rgb(0x2B2B29))
+    public static var chip: NSColor { Look.shared.colors.chip }
+    public static var bubble: NSColor { Look.shared.colors.bubble }
     /// Inline code in an answer (docs/design/code-blocks, A): a step lighter than `chip`, so a paragraph full of
     /// commands and paths doesn't look spotted.
-    public static let codeChip = dynamic(NSColor.black.withAlphaComponent(0.045), NSColor.white.withAlphaComponent(0.055))
+    public static var codeChip: NSColor { Look.shared.colors.codeChip }
     /// A segmented control's track and its selected segment.
-    public static let track = dynamic(NSColor.black.withAlphaComponent(0.05), NSColor.white.withAlphaComponent(0.06))
-    public static let seg = dynamic(.white, rgb(0x3A3A38))
-    public static let pill = dynamic(.white, rgb(0x3A3A38))
-    public static let glassEdge = dynamic(NSColor.black.withAlphaComponent(0.08), NSColor.white.withAlphaComponent(0.09))
-    public static let fg = dynamic(rgb(0x1F1F1E), rgb(0xECECEA))
-    public static let fg2 = dynamic(rgb(0x6B6B67), rgb(0xA6A6A1))
-    public static let fg3 = dynamic(rgb(0x9B9B96), rgb(0x77776F))
-    public static let line = dynamic(NSColor.black.withAlphaComponent(0.08), NSColor.white.withAlphaComponent(0.09))
-    public static let inv = dynamic(rgb(0x1F1F1E), rgb(0xECECEA))
-    public static let invfg = dynamic(.white, rgb(0x1E1E1D))
+    public static var track: NSColor { Look.shared.colors.track }
+    public static var seg: NSColor { Look.shared.colors.seg }
+    public static var pill: NSColor { Look.shared.colors.seg }
+    public static var glassEdge: NSColor { Look.shared.colors.glassEdge }
+    public static var fg: NSColor { Look.shared.colors.fg }
+    public static var fg2: NSColor { Look.shared.colors.fg2 }
+    public static var fg3: NSColor { Look.shared.colors.fg3 }
+    public static var line: NSColor { Look.shared.colors.line }
+    public static var inv: NSColor { Look.shared.colors.inv }
+    public static var invfg: NSColor { Look.shared.colors.invfg }
 
     // MARK: Waiting on you (docs/design/waiting): the one status with a colour of its own, yolk.
     /// The dot and the counts.
-    public static let waiting = dynamic(rgb(0xFFD75E), rgb(0xFFD75E))
+    public static var waiting: NSColor { Look.shared.colors.waiting }
     /// The dot's edge: ink in light mode, where yolk alone is too pale on white; the dot's own colour in dark.
-    public static let waitingEdge = dynamic(rgb(0x1F1F1E), rgb(0xFFD75E))
+    public static var waitingEdge: NSColor { Look.shared.colors.waitingEdge }
     /// Text on `waiting`, in both modes.
     public static let waitingInk = rgb(0x1F1F1E)
     /// Behind what asks: the composer's tray, a chat's card, Home's open row.
-    public static let waitingTint = dynamic(rgb(0xFFF4CF), rgb(0x3D3621))
-    public static let waitingLine = dynamic(rgb(0x785800).withAlphaComponent(0.16), rgb(0xFFD75E).withAlphaComponent(0.20))
+    public static var waitingTint: NSColor { Look.shared.colors.waitingTint }
+    public static var waitingLine: NSColor { Look.shared.colors.waitingLine }
     /// Secondary text on `waitingTint`.
-    public static let waitingText = dynamic(rgb(0x6A5C30), rgb(0xCDBF93))
+    public static var waitingText: NSColor { Look.shared.colors.waitingText }
     /// What it would do or send, inset on `waitingTint`.
-    public static let waitingWell = dynamic(NSColor.white.withAlphaComponent(0.75), NSColor.black.withAlphaComponent(0.22))
+    public static var waitingWell: NSColor { Look.shared.colors.waitingWell }
 
     // MARK: Status. Chrome uses none of these: `waiting` is the only status color. Green and red are for code (diff +/−)
     // and the few places that must say "failed".
@@ -65,19 +66,20 @@ public enum DS {
 
 
     // MARK: Brand: the grey design has no brand color; kept neutral for old call sites
-    public static let yolk = fg3
-    public static let yolkSoft = chip
+    public static var yolk: NSColor { fg3 }
+    public static var yolkSoft: NSColor { chip }
 
-    // MARK: Accent (follows the system accent)
-    public static let accent = NSColor.controlAccentColor
+    // MARK: Links and the caret: the theme's colour (Grey follows the system accent)
+    public static var accent: NSColor { Look.shared.colors.accent }
     /// Selected rows: grey, not tinted (blue is only for links and the caret).
-    public static let accentSoft = chip
-    public static let accentLine = NSColor(name: "piopio.accentLine") { a in
-        NSColor.controlAccentColor.withAlphaComponent(isDark(a) ? 0.60 : 0.45)
-    }
+    public static var accentSoft: NSColor { chip }
+    public static var accentLine: NSColor { Look.shared.colors.accentLine }
 
     // MARK: Type (SF Pro / SF Mono)
-    public static let transcriptSize: CGFloat = 13.5
+    /// Settings › Appearance › Text size: answers and your messages (`TextSize`).
+    public static var textScale: CGFloat { Look.shared.colors.textScale }
+    /// Quick Chat's answers and tables; a conversation's answers are 14 (`ItemRenderer`). Both follow `textScale`.
+    public static var transcriptSize: CGFloat { 13.5 * textScale }
     public static let transcriptLineHeight: CGFloat = 1.45
 
     // MARK: Radii

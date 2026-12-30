@@ -1366,7 +1366,7 @@ struct PlanEditorSheet: View {
             List {
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
                     HStack(alignment: .top, spacing: 8) {
-                        Text("\(i + 1)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(Color.accentColor)
+                        Text("\(i + 1)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(Color.dsLink)
                             .frame(width: 20, height: 20).background(Circle().fill(Color.dsAccentSoft))
                         TextField("Step", text: binding(step.id), axis: .vertical).textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...4)
                         Button { steps.removeAll { $0.id == step.id } } label: { Image(systemName: "minus.circle").foregroundStyle(Color.dsFg3) }
@@ -1379,7 +1379,7 @@ struct PlanEditorSheet: View {
             .listStyle(.bordered(alternatesRowBackgrounds: false))
             .frame(minHeight: 180, maxHeight: 320)
             Button { steps.append(Step(text: "")) } label: { Label("Add a step", systemImage: "plus") }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             HStack {
                 Button("Revert") { load() }.buttonStyle(PillStyle()).help("Back to the agent's plan")
                 Spacer()

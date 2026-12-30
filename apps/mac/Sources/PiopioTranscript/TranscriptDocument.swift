@@ -173,6 +173,9 @@ public final class TranscriptDocument {
         observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scrollView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.layoutColumn(); self?.keepPlaceAfterResize() }
         })
+        observers.append(NotificationCenter.default.addObserver(forName: Look.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.restyle() }
+        })
         textView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: hover, userInfo: nil))
         hover.document = self
         observers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
@@ -187,6 +190,17 @@ public final class TranscriptDocument {
     }
 
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    /// Another theme or text size (Settings › Appearance): every item shown is rendered again with it. One still
+    /// streaming in keeps going and takes it at its next line.
+    private func restyle() {
+        guard !loading else { return }
+        for id in documentIDs where streams[id] == nil {
+            if let item = latest(id) { replace(item) }
+        }
+        refreshFooters()
+        layoutColumn(force: true)
+    }
 
     private var storage: NSTextStorage { textView.textStorage! }
     private var layoutManager: NSTextLayoutManager { textView.textLayoutManager! }

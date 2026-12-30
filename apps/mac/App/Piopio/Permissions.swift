@@ -38,7 +38,7 @@ extension ApprovalMode {
         switch self {
         case .readOnly, .autoEdit: .dsFg3
         case .ask: .dsAmber
-        case .fullAuto: .accentColor
+        case .fullAuto: .dsLink
         }
     }
 }

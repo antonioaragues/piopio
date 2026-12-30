@@ -390,7 +390,7 @@ private struct FactoryDetailsPanel: View {
                     Button("Move…", action: onMove)
                         .buttonStyle(.plain)
                         .font(.system(size: 12))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Color.dsLink)
                 }
             }
         }

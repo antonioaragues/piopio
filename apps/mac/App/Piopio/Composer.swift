@@ -266,7 +266,7 @@ struct Composer: View {
 
     private var viewContextButton: some View {
         Button("View context") { thread.showContext.toggle() }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+            .buttonStyle(.plain).foregroundStyle(Color.dsLink)
             .fixedSize()
             .popover(isPresented: Binding(get: { thread.showContext }, set: { thread.showContext = $0 }), arrowEdge: .bottom) {
                 ContextPopover(thread: thread)

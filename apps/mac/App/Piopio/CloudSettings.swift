@@ -194,7 +194,7 @@ struct CloudPane: View {
     }
 
     private func link(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
     }
 
     // MARK: Connected
@@ -326,7 +326,7 @@ struct CloudPane: View {
                 Menu("Add an Agent…") {
                     ForEach(here, id: \.ref.id) { agent in Button(agent.title) { engine.continueAlwaysOn(agent.ref.id) } }
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.system(size: 12)).tint(.accentColor)
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.system(size: 12)).tint(.dsLink)
                 .help("Keep one of your agents always on: its page asks first, and says what would change")
             }
         }
@@ -544,7 +544,7 @@ private struct CloudAppsRow: View {
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
                     Text(login.progress ?? "Sign in to \(login.connector.name) in your browser…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    Button("Cancel") { Task { await engine.cancelCloudAppLogin() } }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    Button("Cancel") { Task { await engine.cancelCloudAppLogin() } }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
                 .padding(.leading, 26)
             }

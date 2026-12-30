@@ -9,6 +9,7 @@ import SwiftUI
 /// (docs/spec/41 §7) a page pushed from Permissions, since 2026-12-13 (SR3: thin pages fold into a neighbour).
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general = "General"
+    case appearance = "Appearance"
     case conversations = "Conversations"
     case models = "Models"
     case memory = "Memory"
@@ -22,7 +23,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let groups: [(title: String?, pages: [SettingsPage])] = [
-        (nil, [.general, .conversations]),
+        (nil, [.general, .appearance, .conversations]),
         ("Thinking", [.models, .memory]),
         ("Abilities", [.connectors, .tools, .skills, .permissions]),
         ("System", [.mac, .cloud]),
@@ -32,6 +33,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: "gearshape"
+        case .appearance: "paintpalette"
         case .conversations: "bubble.left.and.bubble.right"
         case .models: "sparkles"
         case .memory: "brain.head.profile"
@@ -144,6 +146,6 @@ struct SettingsBackLink: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) { Label(title, systemImage: "chevron.left").font(.system(size: 12)) }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 14)
+            .buttonStyle(.plain).foregroundStyle(Color.dsLink).padding(.bottom, 14)
     }
 }

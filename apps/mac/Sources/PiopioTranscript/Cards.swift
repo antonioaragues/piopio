@@ -873,7 +873,7 @@ struct DisclosureCardView: View {
                         Button(action.title) { card.onAction?(action.action) }
                             .buttonStyle(.plain)
                             .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Color(nsColor: DS.accent))
                     }
                     if !card.isEmpty {
                         Image(systemName: card.expanded ? "chevron.down" : "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg3))
