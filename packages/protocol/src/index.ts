@@ -181,7 +181,17 @@ export type Todo = Static<typeof Todo>;
 export const ToolDetails = named("ToolDetails", Type.Union([
 	Type.Object({ type: Type.Literal("diff"), path: Type.String(), diff: Type.String() }),
 	Type.Object({ type: Type.Literal("file"), path: Type.String(), language: Type.Optional(Type.String()) }),
-	Type.Object({ type: Type.Literal("terminal"), command: Type.String(), exitCode: Type.Optional(Type.Integer()) }),
+	Type.Object({
+		type: Type.Literal("terminal"),
+		command: Type.String(),
+		exitCode: Type.Optional(Type.Integer()),
+		/** A command left running in the background: Piopio's process for it (its row in Background, its terminal tab). */
+		process: Type.Optional(Type.String()),
+		/** How that background command ended, once it did: its exit code, or that it was stopped. */
+		ended: Type.Optional(Type.Object({ exitCode: Type.Optional(Type.Integer()), stopped: Type.Optional(Type.Boolean()) })),
+		/** An agent's command (Codex, Antigravity) still running when its turn ended: how it went isn't known. */
+		leftRunning: Type.Optional(Type.Boolean()),
+	}),
 	Type.Object({ type: Type.Literal("json"), value: Type.Unknown() }),
 	/** The agent's checklist (piopio-todos). */
 	Type.Object({ type: Type.Literal("todos"), items: Type.Array(Todo) }),
@@ -337,6 +347,8 @@ export const SystemItem = named("SystemItem", Type.Object({
 	at: Type.String(),
 	level: literals("info", "warn", "error"),
 	text: Type.String(),
+	/** The conversation moved to another runner here (docs/spec/62): "Now running in Claude Code · …". */
+	runnerSwitch: Type.Optional(Type.Boolean()),
 	/** A run of the agent, shown in its owner's conversation as a divider (docs/spec/21 D3); opens as `run:<id>`. */
 	run: Type.Optional(Type.Object({ id: Type.String(), status: literals("running", "done", "failed", "skipped"), sent: Type.Integer(), summary: Type.Optional(Type.String()), costUsd: Type.Optional(Type.Number()), automation: Type.Optional(Type.Object({ id: Type.String(), name: Type.String() }, { description: "The automation that started it (docs/spec/27 §4): “From <name>”" })) })),
 }));

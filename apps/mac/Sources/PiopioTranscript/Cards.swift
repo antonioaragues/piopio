@@ -429,22 +429,21 @@ public final class DisclosureCard: @unchecked Sendable {
         return (Array(lines.prefix(Self.previewLines)), lines.count - Self.previewLines)
     }
 
-    /// Height of the inline checklist card when `stepsExpanded` is true.
+    /// Height of the inline checklist card when `stepsExpanded` is true, from the same metrics it's drawn with.
     func checklistHeight(width: CGFloat) -> CGFloat {
         guard !todos.isEmpty else { return 0 }
-        let inner = max(120, width - 28 - 26) // card horizontal padding (28) + icon & gap (26)
-        let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let detailFont = NSFont.systemFont(ofSize: 12)
-        var total: CGFloat = 16 // vertical padding (8 top + 8 bottom)
+        let m = StepsChecklistMetrics.self
+        let inner = max(120, width - 2 * m.cardPaddingH - m.marker - m.markerGap)
+        var total: CGFloat = 2 * m.cardPaddingV
         for (i, todo) in todos.enumerated() {
-            if i > 0 { total += 2 }
-            let titleH = ceil(NSAttributedString(string: todo.text, attributes: [.font: titleFont])
+            if i > 0 { total += m.rowSpacing }
+            let titleH = ceil(NSAttributedString(string: todo.text, attributes: [.font: m.titleFont])
                 .boundingRect(with: NSSize(width: inner, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
-            var rowH = max(20, titleH) + 10
+            var rowH = max(m.marker + m.markerTop, titleH) + 2 * m.rowPaddingV
             if openStepDetails.contains(todo.text), let detail = todo.detail, !detail.isEmpty {
-                let detailH = ceil(NSAttributedString(string: detail, attributes: [.font: detailFont])
+                let detailH = ceil(NSAttributedString(string: detail, attributes: [.font: m.detailFont])
                     .boundingRect(with: NSSize(width: inner, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
-                rowH += detailH + 5
+                rowH += m.detailSpacing + detailH
             }
             total += rowH
         }
@@ -1099,6 +1098,21 @@ struct LogStepView: View {
     }
 }
 
+/// The checklist card's sizes: drawn by `StepsChecklistCard` and measured by `DisclosureCard.checklistHeight`, so the
+/// line's height matches what's drawn.
+enum StepsChecklistMetrics {
+    static let cardPaddingH: CGFloat = 14
+    static let cardPaddingV: CGFloat = 8
+    static let rowSpacing: CGFloat = 2
+    static let rowPaddingV: CGFloat = 5
+    static let marker: CGFloat = 16
+    static let markerTop: CGFloat = 2
+    static let markerGap: CGFloat = 10
+    static let detailSpacing: CGFloat = 3
+    static var titleFont: NSFont { .systemFont(ofSize: 13, weight: .medium) }
+    static var detailFont: NSFont { .systemFont(ofSize: 12) }
+}
+
 /// What the reader opened of a plan's checklist: the card, and which steps show their sentence.
 public struct StepsOpen: Sendable, Equatable {
     public var expanded: Bool
@@ -1195,7 +1209,7 @@ private struct StepsChecklistCard: View {
     let onToggleDetail: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: StepsChecklistMetrics.rowSpacing) {
             ForEach(Array(todos.enumerated()), id: \.offset) { _, todo in
                 StepChecklistRow(
                     todo: todo,
@@ -1209,8 +1223,8 @@ private struct StepsChecklistCard: View {
                 )
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, StepsChecklistMetrics.cardPaddingH)
+        .padding(.vertical, StepsChecklistMetrics.cardPaddingV)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: DS.card), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Color(nsColor: DS.line), lineWidth: 0.5))
@@ -1230,9 +1244,9 @@ private struct StepChecklistRow: View {
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(alignment: .top, spacing: 10) {
-                marker.padding(.top, 2)
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .top, spacing: StepsChecklistMetrics.markerGap) {
+                marker.padding(.top, StepsChecklistMetrics.markerTop)
+                VStack(alignment: .leading, spacing: StepsChecklistMetrics.detailSpacing) {
                     Text(todo.text)
                         .font(.system(size: 13, weight: isActive ? .medium : .regular))
                         .foregroundStyle(Color(nsColor: todo.status == .done ? DS.fg3 : isActive ? DS.fg : DS.fg2))
@@ -1258,7 +1272,7 @@ private struct StepChecklistRow: View {
                 }
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 5)
+            .padding(.vertical, StepsChecklistMetrics.rowPaddingV)
             .background(RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).fill(Color(nsColor: (hovering && hasDetail) ? DS.chip : .clear)))
             .padding(.horizontal, -6)
             .contentShape(Rectangle())
@@ -1300,7 +1314,7 @@ private struct StepChecklistRow: View {
                 }
             }
         }
-        .frame(width: 16, height: 16)
+        .frame(width: StepsChecklistMetrics.marker, height: StepsChecklistMetrics.marker)
     }
 }
 

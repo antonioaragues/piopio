@@ -104,13 +104,31 @@ export function endDetails(tool: string, args: unknown, result: PiToolResult | u
 		return typeof patch === "string" ? { ...start, diff: patch } : isError ? undefined : start;
 	}
 	if (tool === "bash" && start.type === "terminal") {
+		const own = background(result?.details);
 		const exitCode = (result?.structuredContent as { exit_code?: unknown } | undefined)?.exit_code;
-		if (typeof exitCode === "number") return { ...start, exitCode };
+		if (typeof exitCode === "number") return { ...start, ...own, exitCode };
 		const reported = /Command exited with code (\d+)\s*$/.exec(output ?? "")?.[1];
-		if (reported) return { ...start, exitCode: Number(reported) };
-		return isError ? start : { ...start, exitCode: 0 };
+		if (reported) return { ...start, ...own, exitCode: Number(reported) };
+		return isError ? { ...start, ...own } : { ...start, ...own, exitCode: 0 };
 	}
 	return start;
+}
+
+/**
+ * What a background command's result says of it, for its terminal card: Piopio's own (`details.background`, the
+ * process), or what a runtime noted (`details.ended`, `details.leftRunning`).
+ */
+function background(details: unknown): Partial<Extract<ToolDetails, { type: "terminal" }>> {
+	const d = (details ?? {}) as { background?: { id?: unknown; status?: unknown; exitCode?: unknown }; ended?: { exitCode?: unknown; stopped?: unknown }; leftRunning?: unknown };
+	const out: Partial<Extract<ToolDetails, { type: "terminal" }>> = {};
+	if (typeof d.background?.id === "string") {
+		out.process = d.background.id;
+		if (d.background.status === "stopped") out.ended = { stopped: true };
+		else if (d.background.status !== undefined && d.background.status !== "running") out.ended = typeof d.background.exitCode === "number" ? { exitCode: d.background.exitCode } : {};
+	}
+	if (d.ended) out.ended = { ...(typeof d.ended.exitCode === "number" ? { exitCode: d.ended.exitCode } : {}), ...(d.ended.stopped === true ? { stopped: true } : {}) };
+	if (d.leftRunning === true) out.leftRunning = true;
+	return out;
 }
 
 /** A whole new file as a unified patch of added lines (capped). */

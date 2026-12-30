@@ -9239,16 +9239,19 @@ public struct SystemItem: Codable, Sendable, Hashable, Identifiable {
     public var at: String
     public var level: Level
     public var text: String
+    /// The conversation moved to another runner here (docs/spec/62): "Now running in Claude Code · …".
+    public var runnerSwitch: Bool?
     /// A run of the agent, shown in its owner's conversation as a divider (docs/spec/21 D3); opens as `run:<id>`.
     public var run: Run?
-    public init(id: String, at: String, level: Level, text: String, run: Run? = nil) { self.id = id; self.at = at; self.level = level; self.text = text; self.run = run }
-    private enum CodingKeys: String, CodingKey { case id, at, level, text, run, kind }
+    public init(id: String, at: String, level: Level, text: String, runnerSwitch: Bool? = nil, run: Run? = nil) { self.id = id; self.at = at; self.level = level; self.text = text; self.runnerSwitch = runnerSwitch; self.run = run }
+    private enum CodingKeys: String, CodingKey { case id, at, level, text, runnerSwitch, run, kind }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
         self.at = try c.decode(String.self, forKey: .at)
         self.level = try c.decode(Level.self, forKey: .level)
         self.text = try c.decode(String.self, forKey: .text)
+        self.runnerSwitch = try c.decodeIfPresent(Bool.self, forKey: .runnerSwitch)
         self.run = try c.decodeIfPresent(Run.self, forKey: .run)
     }
     public func encode(to encoder: Encoder) throws {
@@ -9258,6 +9261,7 @@ public struct SystemItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(self.at, forKey: .at)
         try c.encode(self.level, forKey: .level)
         try c.encode(self.text, forKey: .text)
+        try c.encodeIfPresent(self.runnerSwitch, forKey: .runnerSwitch)
         try c.encodeIfPresent(self.run, forKey: .run)
     }
 }
@@ -9326,6 +9330,11 @@ public struct Todo: Codable, Sendable, Hashable {
 }
 
 public enum ToolDetails: Codable, Sendable, Hashable {
+    public struct Ended: Codable, Sendable, Hashable {
+        public var exitCode: Int?
+        public var stopped: Bool?
+        public init(exitCode: Int? = nil, stopped: Bool? = nil) { self.exitCode = exitCode; self.stopped = stopped }
+    }
     public enum TaskStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case started, queued, done, error, stopped
         public var description: String { rawValue }
@@ -9351,7 +9360,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     }
     case diff(path: String, diff: String)
     case file(path: String, language: String? = nil)
-    case terminal(command: String, exitCode: Int? = nil)
+    case terminal(command: String, exitCode: Int? = nil, process: String? = nil, ended: Ended? = nil, leftRunning: Bool? = nil)
     case json(JSONValue)
     /// The agent's checklist (piopio-todos).
     case todos([Todo])
@@ -9374,14 +9383,14 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     case automation(automation: AutomationSummary, changed: Bool? = nil)
     /// Piopio made a factory's draft (docs/spec/56 §5.4): its card, with Review Draft and Undo.
     case factory(FactoryDraft)
-    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed, factory }
+    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, process, ended, leftRunning, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed, factory }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let tag = try c.decode(String.self, forKey: .type)
         switch tag {
         case "diff": self = .diff(path: try c.decode(String.self, forKey: .path), diff: try c.decode(String.self, forKey: .diff))
         case "file": self = .file(path: try c.decode(String.self, forKey: .path), language: try c.decodeIfPresent(String.self, forKey: .language))
-        case "terminal": self = .terminal(command: try c.decode(String.self, forKey: .command), exitCode: try c.decodeIfPresent(Int.self, forKey: .exitCode))
+        case "terminal": self = .terminal(command: try c.decode(String.self, forKey: .command), exitCode: try c.decodeIfPresent(Int.self, forKey: .exitCode), process: try c.decodeIfPresent(String.self, forKey: .process), ended: try c.decodeIfPresent(Ended.self, forKey: .ended), leftRunning: try c.decodeIfPresent(Bool.self, forKey: .leftRunning))
         case "json": self = .json(try c.decode(JSONValue.self, forKey: .value))
         case "todos": self = .todos(try c.decode([Todo].self, forKey: .items))
         case "task": self = .task(sessionId: try c.decodeIfPresent(String.self, forKey: .sessionId), status: try c.decodeIfPresent(TaskStatus.self, forKey: .status), costUsd: try c.decodeIfPresent(Double.self, forKey: .costUsd))
@@ -9399,7 +9408,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         switch self {
         case .diff(let path, let diff): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("diff", forKey: .type); try c.encode(path, forKey: .path); try c.encode(diff, forKey: .diff)
         case .file(let path, let language): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("file", forKey: .type); try c.encode(path, forKey: .path); try c.encodeIfPresent(language, forKey: .language)
-        case .terminal(let command, let exitCode): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("terminal", forKey: .type); try c.encode(command, forKey: .command); try c.encodeIfPresent(exitCode, forKey: .exitCode)
+        case .terminal(let command, let exitCode, let process, let ended, let leftRunning): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("terminal", forKey: .type); try c.encode(command, forKey: .command); try c.encodeIfPresent(exitCode, forKey: .exitCode); try c.encodeIfPresent(process, forKey: .process); try c.encodeIfPresent(ended, forKey: .ended); try c.encodeIfPresent(leftRunning, forKey: .leftRunning)
         case .json(let value): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("json", forKey: .type); try c.encode(value, forKey: .value)
         case .todos(let items): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("todos", forKey: .type); try c.encode(items, forKey: .items)
         case .task(let sessionId, let status, let costUsd): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("task", forKey: .type); try c.encodeIfPresent(sessionId, forKey: .sessionId); try c.encodeIfPresent(status, forKey: .status); try c.encodeIfPresent(costUsd, forKey: .costUsd)

@@ -192,6 +192,28 @@ public struct TurnFold: Sendable, Equatable {
         return output.contains("Still running in ") && output.contains(" when its turn ended.")
     }
 
+    /// A background command's process: its card's details say, or (a session from before they did) its result's words.
+    public static func processId(_ t: ToolItem) -> String? {
+        if case .terminal(_, _, let process, _, _)? = t.details, let process { return process }
+        return processId(from: t.output)
+    }
+
+    /// How a background command ended: its card's details, or its result's words; nil while nothing says it ended.
+    public static func ended(_ t: ToolItem) -> (failed: Bool, words: String)? {
+        if case .terminal(_, _, _, let ended, _)? = t.details, let ended {
+            if ended.stopped == true { return (false, "stopped") }
+            guard let code = ended.exitCode else { return (true, "failed") }
+            return code == 0 ? (false, "finished") : (true, "failed · exit \(code)")
+        }
+        return ended(t.output)
+    }
+
+    /// An agent's command still running when its turn ended: its card's details, or its result's words.
+    public static func leftRunning(_ t: ToolItem) -> Bool {
+        if case .terminal(_, _, _, _, let left)? = t.details, left == true { return true }
+        return leftRunning(t.output)
+    }
+
     /// The commands a turn started in the background.
     public static func backgroundCommands(_ parts: [Part]) -> [ToolItem] {
         parts.compactMap { if case .tool(let t) = $0 { t } else { nil } }
@@ -294,7 +316,7 @@ extension ToolWords {
         var failure: (words: String, background: Bool)?
         if !working, focus == nil {
             let commands = TurnFold.backgroundCommands(parts) + all.tools.filter { TurnFold.isBackgroundCommand($0) }
-            if let t = commands.first(where: { TurnFold.ended($0.output)?.failed == true }), let ended = TurnFold.ended(t.output) {
+            if let t = commands.first(where: { TurnFold.ended($0)?.failed == true }), let ended = TurnFold.ended(t) {
                 let desc = t.args["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let command = t.args["command"]?.stringValue ?? "A command"
                 let name = desc.isEmpty ? (command.count > 40 ? String(command.prefix(39)) + "…" : command) : desc

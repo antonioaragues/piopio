@@ -15,6 +15,15 @@ public final class TranscriptDocument {
     let textView: NSTextView
     private let layoutDelegate = CardLayoutDelegate()
     private var renderer: ItemRenderer
+    /// Where each item is in `items`, by id (the newest with that id), built when first needed after `items` changes.
+    private var itemIndex: [String: Int]?
+
+    /// An item by id, without walking `items` each time (the refreshes below look up many).
+    private func latest(_ id: String) -> TimelineItem? {
+        if itemIndex == nil { itemIndex = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { _, newer in newer }) }
+        return itemIndex?[id].map { items[$0] }
+    }
+
     /// The session's live checklist (its state's `todos`).
     private var activeTodos: [Todo] = []
     /// Whether the session is working: its last turn isn't over.
@@ -25,6 +34,7 @@ public final class TranscriptDocument {
     /// Every item of the session, oldest first; `items[windowStart...]` are in the document.
     public private(set) var items: [TimelineItem] = [] {
         didSet {
+            itemIndex = nil
             // A subagent's transcript: its first message is Piopio's brief (docs/spec/37).
             if renderer.briefFrom != nil { renderer.briefId = items.first { if case .user = $0 { true } else { false } }?.id }
             let waiting: [ApprovalItem] = items.compactMap { if case .approval(let a) = $0, a.status == .pending { a } else { nil } }
@@ -464,7 +474,9 @@ public final class TranscriptDocument {
                 return
             }
         }
-        if !events.isEmpty {
+        // Text streaming in (deltas) changes no turn, plan, note or footer: those are worked out again only when items
+        // come, change or go. A line's live thought is fed in place (`feedLine`).
+        if events.contains(where: { if case .itemDelta = $0 { false } else { true } }) {
             refreshTurns()
             refreshStepsLayout()
             refreshFallbacks()
@@ -489,7 +501,7 @@ public final class TranscriptDocument {
         renderer.opensProcesses = opens
         guard !loading else { return }
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             if case .tool(let t) = item, ItemRenderer.isBackgroundCommand(t) { replace(item) }
         }
     }
@@ -506,7 +518,7 @@ public final class TranscriptDocument {
         renderer.stepsLayout = next
         let shown = Set(documentIDs)
         for id in changed where shown.contains(id) {
-            if let item = items.last(where: { $0.id == id }) { replace(item) }
+            if let item = latest(id) { replace(item) }
         }
     }
 
@@ -560,7 +572,7 @@ public final class TranscriptDocument {
         renderer.openProposals = openProposals
         guard !loading else { return }
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             switch item {
             case .tool(let t) where t.tool == "side_start" || t.tool == "side_handoff" || t.tool == "side_offer" || t.tool == "side_propose": replace(item)
             case .user(let u) where u.text.hasPrefix("[Side] "): replace(item)
@@ -580,7 +592,7 @@ public final class TranscriptDocument {
         let heads = Set(fold.parts.filter { !TurnFold.backgroundCommands($0.value).isEmpty }.keys)
         let answers = Set(fold.answers.filter { heads.contains($0.value) }.keys)
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             if heads.contains(id) || answers.contains(id) { replace(item); continue }
             if case .tool(let t) = item, fold.headOf[id] == nil, ItemRenderer.isBackgroundCommand(t) { replace(item) }
         }
@@ -592,7 +604,7 @@ public final class TranscriptDocument {
         renderer.reviewsChanges = reviews
         guard !loading else { return }
         for id in renderer.turnFold.map({ Array($0.answers.keys) }) ?? [] {
-            if let item = items.last(where: { $0.id == id }) { replace(item) }
+            if let item = latest(id) { replace(item) }
         }
     }
 
@@ -618,7 +630,7 @@ public final class TranscriptDocument {
         renderer.turnFold = next
         let shown = Set(documentIDs)
         for id in changed where shown.contains(id) {
-            if let item = items.last(where: { $0.id == id }) { replace(item) }
+            if let item = latest(id) { replace(item) }
         }
     }
 
@@ -641,7 +653,7 @@ public final class TranscriptDocument {
             case .assistant(let a) where a.status == .error && a.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
                 pendingErrorId = a.id
                 pendingSystem = nil
-            case .system(let s) where pendingErrorId != nil && s.text.hasPrefix("Now running in "):
+            case .system(let s) where pendingErrorId != nil && s.runnerSwitch == true:
                 let suffix = s.text.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
                     .replacingOccurrences(of: "it starts ", with: "starts ")
                 pendingSystem = (s.id, suffix)
@@ -678,7 +690,7 @@ public final class TranscriptDocument {
         renderer.suppressedFallbackSystems = next.systems
         renderer.fallbackSuffix = next.suffixes
         for id in toRedraw {
-            if let item = items.last(where: { $0.id == id }) { replace(item) }
+            if let item = latest(id) { replace(item) }
         }
     }
 
@@ -690,7 +702,7 @@ public final class TranscriptDocument {
         renderer.openSubagent = open
         guard !loading else { return }
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             if case .tool(let t) = item, t.tool == "task" { replace(item) }
         }
     }
@@ -701,7 +713,7 @@ public final class TranscriptDocument {
         renderer.automations = ids
         guard !loading else { return }
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             switch item {
             case .tool(let t) where t.tool == "automate" || t.tool == "change_automation": replace(item)
             case .result(let r) where r.card.kind == .automation: replace(item)
@@ -717,7 +729,7 @@ public final class TranscriptDocument {
         renderer.factories = drafts
         guard !loading else { return }
         for id in documentIDs {
-            if let item = items.last(where: { $0.id == id }), case .tool(let t) = item, t.tool == "make_factory" { replace(item) }
+            if let item = latest(id), case .tool(let t) = item, t.tool == "make_factory" { replace(item) }
         }
     }
 
@@ -727,7 +739,7 @@ public final class TranscriptDocument {
         let changed = next.symmetricDifference(renderer.midTurn)
         renderer.midTurn = next
         for id in changed {
-            if let item = items.last(where: { $0.id == id }) { replace(item) }
+            if let item = latest(id) { replace(item) }
         }
     }
 
@@ -1129,7 +1141,7 @@ public final class TranscriptDocument {
         guard let i = liveLine(of: answerId), case .steps(let s) = items[i] else { return }
         // A later line of a turn draws inside the turn's first one.
         let head = renderer.turnFold?.headOf[s.id] ?? s.id
-        guard let d = documentIDs.firstIndex(of: head), let headItem = items.last(where: { $0.id == head }) else { return }
+        guard let d = documentIDs.firstIndex(of: head), let headItem = latest(head) else { return }
         let range = NSRange(location: offset(ofIndex: d), length: lengths[head] ?? 0)
         guard let line = cards(in: range).first(where: { $0.kind == .activity }), case .cards(let steps) = line.content,
               let thought = steps.first(where: { $0.kind == .thinking && !$0.narration && ($0.sourceId == nil || $0.sourceId == s.id) }) else {

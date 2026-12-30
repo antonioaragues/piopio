@@ -501,6 +501,23 @@
 										},
 										"exitCode": {
 											"type": "integer"
+										},
+										"process": {
+											"type": "string"
+										},
+										"ended": {
+											"type": "object",
+											"properties": {
+												"exitCode": {
+													"type": "integer"
+												},
+												"stopped": {
+													"type": "boolean"
+												}
+											}
+										},
+										"leftRunning": {
+											"type": "boolean"
 										}
 									}
 								},
@@ -1111,6 +1128,9 @@
 						"text": {
 							"type": "string"
 						},
+						"runnerSwitch": {
+							"type": "boolean"
+						},
 						"run": {
 							"type": "object",
 							"required": [
@@ -1396,6 +1416,23 @@
 													},
 													"exitCode": {
 														"type": "integer"
+													},
+													"process": {
+														"type": "string"
+													},
+													"ended": {
+														"type": "object",
+														"properties": {
+															"exitCode": {
+																"type": "integer"
+															},
+															"stopped": {
+																"type": "boolean"
+															}
+														}
+													},
+													"leftRunning": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -3503,6 +3540,23 @@
 														},
 														"exitCode": {
 															"type": "integer"
+														},
+														"process": {
+															"type": "string"
+														},
+														"ended": {
+															"type": "object",
+															"properties": {
+																"exitCode": {
+																	"type": "integer"
+																},
+																"stopped": {
+																	"type": "boolean"
+																}
+															}
+														},
+														"leftRunning": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -4113,6 +4167,9 @@
 										"text": {
 											"type": "string"
 										},
+										"runnerSwitch": {
+											"type": "boolean"
+										},
 										"run": {
 											"type": "object",
 											"required": [
@@ -4398,6 +4455,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -6013,6 +6087,23 @@
 														},
 														"exitCode": {
 															"type": "integer"
+														},
+														"process": {
+															"type": "string"
+														},
+														"ended": {
+															"type": "object",
+															"properties": {
+																"exitCode": {
+																	"type": "integer"
+																},
+																"stopped": {
+																	"type": "boolean"
+																}
+															}
+														},
+														"leftRunning": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -6623,6 +6714,9 @@
 										"text": {
 											"type": "string"
 										},
+										"runnerSwitch": {
+											"type": "boolean"
+										},
 										"run": {
 											"type": "object",
 											"required": [
@@ -6908,6 +7002,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -8503,6 +8614,23 @@
 														},
 														"exitCode": {
 															"type": "integer"
+														},
+														"process": {
+															"type": "string"
+														},
+														"ended": {
+															"type": "object",
+															"properties": {
+																"exitCode": {
+																	"type": "integer"
+																},
+																"stopped": {
+																	"type": "boolean"
+																}
+															}
+														},
+														"leftRunning": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -9113,6 +9241,9 @@
 										"text": {
 											"type": "string"
 										},
+										"runnerSwitch": {
+											"type": "boolean"
+										},
 										"run": {
 											"type": "object",
 											"required": [
@@ -9398,6 +9529,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -11561,6 +11709,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -12171,6 +12336,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -12456,6 +12624,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -14602,6 +14787,23 @@
 													},
 													"exitCode": {
 														"type": "integer"
+													},
+													"process": {
+														"type": "string"
+													},
+													"ended": {
+														"type": "object",
+														"properties": {
+															"exitCode": {
+																"type": "integer"
+															},
+															"stopped": {
+																"type": "boolean"
+															}
+														}
+													},
+													"leftRunning": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -15212,6 +15414,9 @@
 									"text": {
 										"type": "string"
 									},
+									"runnerSwitch": {
+										"type": "boolean"
+									},
 									"run": {
 										"type": "object",
 										"required": [
@@ -15497,6 +15702,23 @@
 																},
 																"exitCode": {
 																	"type": "integer"
+																},
+																"process": {
+																	"type": "string"
+																},
+																"ended": {
+																	"type": "object",
+																	"properties": {
+																		"exitCode": {
+																			"type": "integer"
+																		},
+																		"stopped": {
+																			"type": "boolean"
+																		}
+																	}
+																},
+																"leftRunning": {
+																	"type": "boolean"
 																}
 															}
 														},
@@ -18546,6 +18768,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -19156,6 +19395,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -19441,6 +19683,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -21056,6 +21315,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -21666,6 +21942,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -21951,6 +22230,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -23546,6 +23842,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -24156,6 +24469,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -24441,6 +24757,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -26604,6 +26937,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -27214,6 +27564,9 @@
 																"text": {
 																	"type": "string"
 																},
+																"runnerSwitch": {
+																	"type": "boolean"
+																},
 																"run": {
 																	"type": "object",
 																	"required": [
@@ -27499,6 +27852,23 @@
 																							},
 																							"exitCode": {
 																								"type": "integer"
+																							},
+																							"process": {
+																								"type": "string"
+																							},
+																							"ended": {
+																								"type": "object",
+																								"properties": {
+																									"exitCode": {
+																										"type": "integer"
+																									},
+																									"stopped": {
+																										"type": "boolean"
+																									}
+																								}
+																							},
+																							"leftRunning": {
+																								"type": "boolean"
 																							}
 																						}
 																					},
@@ -71555,6 +71925,23 @@
 													},
 													"exitCode": {
 														"type": "integer"
+													},
+													"process": {
+														"type": "string"
+													},
+													"ended": {
+														"type": "object",
+														"properties": {
+															"exitCode": {
+																"type": "integer"
+															},
+															"stopped": {
+																"type": "boolean"
+															}
+														}
+													},
+													"leftRunning": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -72165,6 +72552,9 @@
 									"text": {
 										"type": "string"
 									},
+									"runnerSwitch": {
+										"type": "boolean"
+									},
 									"run": {
 										"type": "object",
 										"required": [
@@ -72450,6 +72840,23 @@
 																},
 																"exitCode": {
 																	"type": "integer"
+																},
+																"process": {
+																	"type": "string"
+																},
+																"ended": {
+																	"type": "object",
+																	"properties": {
+																		"exitCode": {
+																			"type": "integer"
+																		},
+																		"stopped": {
+																			"type": "boolean"
+																		}
+																	}
+																},
+																"leftRunning": {
+																	"type": "boolean"
 																}
 															}
 														},
@@ -74645,6 +75052,23 @@
 															},
 															"exitCode": {
 																"type": "integer"
+															},
+															"process": {
+																"type": "string"
+															},
+															"ended": {
+																"type": "object",
+																"properties": {
+																	"exitCode": {
+																		"type": "integer"
+																	},
+																	"stopped": {
+																		"type": "boolean"
+																	}
+																}
+															},
+															"leftRunning": {
+																"type": "boolean"
 															}
 														}
 													},
@@ -75255,6 +75679,9 @@
 											"text": {
 												"type": "string"
 											},
+											"runnerSwitch": {
+												"type": "boolean"
+											},
 											"run": {
 												"type": "object",
 												"required": [
@@ -75540,6 +75967,23 @@
 																		},
 																		"exitCode": {
 																			"type": "integer"
+																		},
+																		"process": {
+																			"type": "string"
+																		},
+																		"ended": {
+																			"type": "object",
+																			"properties": {
+																				"exitCode": {
+																					"type": "integer"
+																				},
+																				"stopped": {
+																					"type": "boolean"
+																				}
+																			}
+																		},
+																		"leftRunning": {
+																			"type": "boolean"
 																		}
 																	}
 																},
@@ -106261,6 +106705,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -106871,6 +107332,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -107156,6 +107620,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -108771,6 +109252,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -109381,6 +109879,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -109666,6 +110167,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -111261,6 +111779,23 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -111871,6 +112406,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -112156,6 +112694,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -114319,6 +114874,23 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -114929,6 +115501,9 @@
 																"text": {
 																	"type": "string"
 																},
+																"runnerSwitch": {
+																	"type": "boolean"
+																},
 																"run": {
 																	"type": "object",
 																	"required": [
@@ -115214,6 +115789,23 @@
 																							},
 																							"exitCode": {
 																								"type": "integer"
+																							},
+																							"process": {
+																								"type": "string"
+																							},
+																							"ended": {
+																								"type": "object",
+																								"properties": {
+																									"exitCode": {
+																										"type": "integer"
+																									},
+																									"stopped": {
+																										"type": "boolean"
+																									}
+																								}
+																							},
+																							"leftRunning": {
+																								"type": "boolean"
 																							}
 																						}
 																					},

@@ -330,7 +330,7 @@ struct TurnReceiptView: View {
     var body: some View {
         let changes = TurnFold.changes(parts, root: root)
         let running = TurnFold.backgroundCommands(parts).compactMap { t -> (String, Date?)? in
-            guard let id = TurnFold.processId(from: t.output), let p = processes.first(where: { $0.id == id }), p.status == .running else { return nil }
+            guard let id = TurnFold.processId(t), let p = processes.first(where: { $0.id == id }), p.status == .running else { return nil }
             let desc = t.args["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return (desc.isEmpty ? p.command : desc, ISODate.parse(p.startedAt))
         }

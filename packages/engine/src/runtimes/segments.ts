@@ -85,7 +85,7 @@ export function pastItems(ref: ContainerRef, segments: readonly Segment[], curre
 		const next = segments[i + 1]?.model ?? current;
 		const count = said(out);
 		const into = isCodingAgent(next.provider) ? `Now running in ${runnerName(next)}` : "Now running on Piopio's agent";
-		out.push({ kind: "system", id: `switch:${i}`, at: segments[i + 1]?.at ?? segment.at, level: "info", text: `${into} · it starts from a summary of the ${count} message${count === 1 ? "" : "s"} above` });
+		out.push({ kind: "system", id: `switch:${i}`, at: segments[i + 1]?.at ?? segment.at, level: "info", text: `${into} · it starts from a summary of the ${count} message${count === 1 ? "" : "s"} above`, runnerSwitch: true });
 	});
 	return out;
 }

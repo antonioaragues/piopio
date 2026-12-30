@@ -484,7 +484,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	 * says so as Piopio's own do, "It already ended (exit 3).", so its line and the turn's answer show how it went.
 	 */
 	private backgroundEnded(callId: string, status: string, summary: string): void {
-		const result = this.stored.messages.find((m) => (m as { role?: string; toolCallId?: string }).role === "toolResult" && (m as { toolCallId?: string }).toolCallId === callId) as { content?: PiContentBlock[] } | undefined;
+		const result = this.stored.messages.find((m) => (m as { role?: string; toolCallId?: string }).role === "toolResult" && (m as { toolCallId?: string }).toolCallId === callId) as { content?: PiContentBlock[]; details?: Record<string, unknown> } | undefined;
 		if (!result) return;
 		const code = /exit code (-?\d+)/i.exec(summary)?.[1] ?? (status === "completed" ? "0" : undefined);
 		const note = status === "stopped" ? "It was stopped." : code !== undefined ? `It already ended (exit ${code}).` : "It already ended (failed).";
@@ -492,7 +492,9 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		if (text.includes(note)) return;
 		const output = `${text}\n${note}`;
 		result.content = [{ type: "text", text: output }, ...(result.content ?? []).filter((b) => b.type !== "text")];
-		this.builder.toolEnd(callId, output, false);
+		const ended = status === "stopped" ? { stopped: true } : code !== undefined ? { exitCode: Number(code) } : {};
+		result.details = { ...(result.details ?? {}), ended };
+		this.builder.toolEnd(callId, output, false, undefined, { details: result.details, content: result.content });
 		this.save();
 		this.emit();
 	}

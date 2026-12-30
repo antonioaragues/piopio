@@ -579,7 +579,7 @@ private func pngFile(width: Int, height: Int) -> String {
 
     // Automatic out-of-credits fallback collapses the error card + runner switch + continue into one quiet line.
     let err = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [], status: .error, error: "Your OpenRouter account is out of credits.", errorKind: .credits))
-    let sys = TimelineItem.system(SystemItem(id: "sys1", at: "", level: .info, text: "Now running in Claude Code · it starts from a summary of the 7 messages above"))
+    let sys = TimelineItem.system(SystemItem(id: "sys1", at: "", level: .info, text: "Now running in Claude Code · it starts from a summary of the 7 messages above", runnerSwitch: true))
     let cont = TimelineItem.user(UserItem(id: "u2", at: "", text: "[Continue] OpenRouter ran out. Opus 5.6 goes on in Claude Code.\nGo on."))
     let folded = TranscriptDocument.handledFallbacks([err, sys, cont])
     #expect(folded.errors == ["a1"])
@@ -738,5 +738,16 @@ private func pngFile(width: Int, height: Int) -> String {
     // A command Codex's turn ended on says it was left running.
     let left = ToolItem(id: "b", at: "", callId: "b", tool: "bash", args: .object(["command": .string("sleep 5 && exit 3")]), status: .done,
                         output: "Still running in Codex when its turn ended.", details: .terminal(command: "sleep 5 && exit 3", exitCode: nil))
+    #expect(ItemRenderer.toolCard(left).trailing.contains("left running"))
+}
+
+@MainActor @Test func backgroundCommandsReadFromTheirDetails() {
+    // Its card's details say how it went; the result's words are only for sessions from before.
+    let ended = ToolItem(id: "b", at: "", callId: "b", tool: "bash", args: .object(["command": .string("npm test"), "background": .bool(true)]), status: .done,
+                         output: "Command running in background with ID: x1.", details: .terminal(command: "npm test", exitCode: 0, process: "p9", ended: .init(exitCode: 3)))
+    #expect(TurnFold.processId(ended) == "p9")
+    #expect(TurnFold.ended(ended)?.words == "failed · exit 3")
+    let left = ToolItem(id: "c", at: "", callId: "c", tool: "bash", args: .object(["command": .string("serve")]), status: .done, output: "", details: .terminal(command: "serve", leftRunning: true))
+    #expect(TurnFold.leftRunning(left))
     #expect(ItemRenderer.toolCard(left).trailing.contains("left running"))
 }

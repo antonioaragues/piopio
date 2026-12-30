@@ -322,7 +322,7 @@ nonisolated struct ItemRenderer: Sendable {
 
     /// One live row in the chat for a background command: running with a ticking timer, or how it ended.
     private func backgroundProcessRow(_ t: ToolItem) -> NSAttributedString {
-        let id = BackgroundWork.processId(from: t.output)
+        let id = TurnFold.processId(t)
         let live = id.flatMap { pid in processes.first { $0.id == pid } }
         let rawCommand = t.args["command"]?.stringValue ?? ""
         let desc = t.args["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -354,7 +354,7 @@ nonisolated struct ItemRenderer: Sendable {
             state = "working"
             startedAt = Self.date(t.at)
             statusLine = "starting in background"
-        } else if let ended = TurnFold.ended(t.output) {
+        } else if let ended = TurnFold.ended(t) {
             state = ended.failed ? "failed" : "done"
             statusLine = ended.words
             startedAt = Self.date(t.at)
@@ -671,7 +671,7 @@ nonisolated struct ItemRenderer: Sendable {
 
     /// Where a background command stands: "running · localhost:3000", "finished · 15s", "failed · exit 1".
     static func backgroundStatus(_ t: ToolItem, processes: [BackgroundProcess]) -> (live: BackgroundProcess?, running: Bool, line: String) {
-        let id = BackgroundWork.processId(from: t.output)
+        let id = TurnFold.processId(t)
         let live = id.flatMap { pid in processes.first { $0.id == pid } }
         if let live {
             let row = BackgroundWork.row(live)
@@ -679,7 +679,7 @@ nonisolated struct ItemRenderer: Sendable {
             return (live, false, row.line ?? "finished")
         }
         if t.status == .running { return (nil, true, "starting") }
-        if let ended = TurnFold.ended(t.output) { return (nil, false, ended.words) }
+        if let ended = TurnFold.ended(t) { return (nil, false, ended.words) }
         return (nil, false, "ran in the background")
     }
 
@@ -946,14 +946,14 @@ nonisolated struct ItemRenderer: Sendable {
             let note = withheld > 0 ? "\(withheld == 1 ? "One more ran" : "\(withheld) more ran") only on models on this Mac, so this model doesn't see \(withheld == 1 ? "it" : "them"). Bring one in with @, or switch to a local model." : ""
             card = DisclosureCard(tool: title, detail: t.tool == "read_conversation" ? (found.first?.title ?? detail) : detail, trailing: trailing.joined(separator: " · "), content: .text((lines + (note.isEmpty ? [] : ["", note])).joined(separator: "\n")))
             if found.count == 1, let only = found.first { card.action = ("Open", .openConversation(only.id)) }
-        case .terminal(_, let exitCode):
+        case .terminal(_, let exitCode, _, _, _):
             let full = t.args["command"]?.stringValue ?? raw
             let shown = displayCommand(full, root: root)
             var trailing = [String]()
             if let folder = shown.folder { trailing.append("in \(folder)") }
             if let exitCode, exitCode != 0 { trailing.append("exit \(exitCode)") }
             // An agent's command its turn ended on: left running, how it went unknown (not "done").
-            if TurnFold.leftRunning(t.output) { trailing.append("left running") }
+            if TurnFold.leftRunning(t) { trailing.append("left running") }
             // Ran without asking you because auto review judged it safe: said on the row, and why when opened.
             if t.review != nil { trailing.append("auto-reviewed") }
             if !duration.isEmpty { trailing.append(duration) }
