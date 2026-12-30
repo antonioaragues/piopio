@@ -26,6 +26,8 @@ struct FactoryJobPage: View {
     @State private var error: String?
     @State private var confirmClose = false
     @State private var confirmMerge = false
+    /// Decline waits for your OK.
+    @State private var declining: FactoryJob?
     @State private var confirmCancel = false
     @State private var requeuing: FactoryJob?
     /// Activate, from a trial's end: with what it made to ship.
@@ -169,6 +171,7 @@ struct FactoryJobPage: View {
         } message: {
             Text("It's closed on GitHub without merging, and the job ends. Its brief, evidence and changes stay in the job.")
         }
+        .confirmsDecline($declining) { _ in answer("decline") }
         .confirmationDialog(mergeQuestion(job), isPresented: $confirmMerge) {
             if job?.gate?.answers.contains("update_merge") == true {
                 Button("Update and Merge…") { answer("update_merge") }
@@ -342,7 +345,7 @@ struct FactoryJobPage: View {
                 .frame(width: 24, height: 24).background(Color.dsChip, in: Circle())
         case .current:
             Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 24, height: 24).background(job.status == .failed ? Color.dsRed : (finished(job) ? Color.dsFg3 : Color.accentColor), in: Circle())
+                .frame(width: 24, height: 24).background(job.status == .failed ? Color.dsRed : (finished(job) ? Color.dsFg3 : Color.dsLink), in: Circle())
         case .ahead:
             Text("\(n)").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
                 .frame(width: 24, height: 24).overlay(Circle().strokeBorder(Color.dsLine, lineWidth: 1))
@@ -488,7 +491,7 @@ struct FactoryJobPage: View {
                 becauseBox("Why it paused to ask you", gate)
                 if let brief { FactoryBriefBody(brief: brief) } else { ProgressView().controlSize(.small) }
                 answers {
-                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     Button("Edit") { writing = .editBrief }.buttonStyle(PillStyle(kind: .toolbar))
                     Button("Approve") { answer("approve") }.buttonStyle(PillStyle(kind: .primary))
                 }
@@ -515,7 +518,7 @@ struct FactoryJobPage: View {
                     Text(FactoryInitiatives.most(i.parts.count, job: job.limits.perJobUsd, day: job.limits.perDayUsd)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                 }
                 answers {
-                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     Button("Make It One Job") { answer("one_job") }.buttonStyle(PillStyle()).help("Specify writes one brief for all of it")
                     if gate.answers.contains("approve") {
                         Button("Edit…") { writing = .editPlan }.buttonStyle(PillStyle(kind: .toolbar)).disabled(brief == nil)
@@ -607,7 +610,7 @@ struct FactoryJobPage: View {
                 answers {
                     if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button(FactoryIssues.open(job.item.issue?.tracker)) { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
                     if let run = job.item.automation { Button("Open the Run") { item = engine.runPage(run) }.buttonStyle(PillStyle(kind: .toolbar)) }
-                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     Button("Accept") { answer("accept") }.buttonStyle(PillStyle(kind: .primary))
                 }
             }
@@ -637,7 +640,7 @@ struct FactoryJobPage: View {
                 }
                 answers {
                     if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Button(FactoryIssues.open(job.item.issue?.tracker)) { NSWorkspace.shared.open(url) }.buttonStyle(PillStyle(kind: .toolbar)) }
-                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     if gate.answers.contains("post") { Button("Post on the Issue…") { writing = .post }.buttonStyle(PillStyle(kind: .toolbar)) }
                     Button("Answer…") { writing = .answer }.buttonStyle(PillStyle(kind: .primary))
                 }
@@ -659,7 +662,7 @@ struct FactoryJobPage: View {
                     }
                 }
                 answers {
-                    Button("Decline") { answer("decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     Button("Keep as One Job") { answer("keep") }.buttonStyle(PillStyle())
                     if gate.answers.contains("split") {
                         Button("Edit…") { writing = .split }.buttonStyle(PillStyle(kind: .toolbar))
@@ -896,7 +899,8 @@ struct FactoryJobPage: View {
                 } else if job.gate?.answers.contains("update_merge") == true {
                     Button("Update and Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
                 } else if job.gate?.answers.contains("merge") == true {
-                    Button("Merge…") { confirmMerge = true }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
+                    // Merges what you reviewed straight away; Update and Merge asks, as it changes the branch first.
+                    Button("Merge") { answer("merge") }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
                 }
             }
         }

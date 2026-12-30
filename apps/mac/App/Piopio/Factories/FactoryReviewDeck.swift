@@ -18,6 +18,7 @@ extension FactoriesPage {
             PageHeader {
                 HStack(spacing: 8) {
                     Button {
+                        seenWaiting.formUnion(waitingJobs.map(\.id))
                         withAnimation(.easeOut(duration: 0.15)) { mode = .overview }
                     } label: {
                         Label("Factories", systemImage: "chevron.left").font(.system(size: 13))
@@ -448,7 +449,7 @@ extension FactoriesPage {
                         Button("Close") { closingJob = job }.buttonStyle(PillStyle())
                     }
                     if job.gate?.answers.contains("update_merge") == true {
-                        Button("Update and Merge") { answer(job, "update_merge") }
+                        Button("Update and Merge…") { updatingMerge = job }
                             .buttonStyle(PillStyle(kind: .primary))
                             .disabled(busy.contains(job.id) || job.mainFailing != nil)
                             .keyboardShortcut(writing ? nil : KeyboardShortcut(.return, modifiers: .command))
@@ -557,7 +558,7 @@ extension FactoriesPage {
                     if job.gate?.answers.contains("post") == true {
                         Button("Ask on GitHub") { postingQuestion = job }.buttonStyle(PillStyle())
                     }
-                    Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     Button("Send") { sendClarifyAnswer(job) }
                         .buttonStyle(PillStyle(kind: .primary))
                         .disabled((answerNotes[job.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -609,7 +610,7 @@ extension FactoriesPage {
                 Rectangle().fill(Color.dsLine).frame(height: 0.5)
                 HStack(spacing: 8) {
                     Spacer()
-                    Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     Button("Edit") { editingBrief = job }.buttonStyle(PillStyle(kind: .toolbar)).disabled(brief == nil)
                     Button("Approve ⌘↩") { answer(job, "approve") }
                         .buttonStyle(PillStyle(kind: .primary))
@@ -641,7 +642,7 @@ extension FactoriesPage {
                 Rectangle().fill(Color.dsLine).frame(height: 0.5)
                 HStack(spacing: 8) {
                     Spacer()
-                    Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle())
+                    Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                     Button("Accept ⌘↩") { answer(job, "accept") }
                         .buttonStyle(PillStyle(kind: .primary))
                         .keyboardShortcut(.return, modifiers: .command)

@@ -16,6 +16,8 @@ struct FactoryLineView: View {
     @State private var editing: FactoryJob?
     @State private var posting: FactoryJob?
     @State private var merging: FactoryJob?
+    /// The job whose Decline waits for your OK.
+    @State private var declining: FactoryJob?
     /// Inline "Ask for a Change" field open on a ship card, and its draft text.
     @State private var askChangeJob: String?
     @State private var askChangeText = ""
@@ -125,6 +127,7 @@ struct FactoryLineView: View {
         } message: { job in
             Text(mergeMessage(job))
         }
+        .confirmsDecline($declining) { answer($0, "decline") }
     }
 
     // MARK: Empty / Stopped
@@ -257,7 +260,8 @@ struct FactoryLineView: View {
                     if job.gate?.answers.contains("update_merge") == true {
                         Button("Update and Merge…") { merging = job }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
                     } else if job.gate?.answers.contains("merge") == true {
-                        Button("Merge") { merging = job }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
+                        // Merges what you reviewed straight away; Update and Merge asks, as it changes the branch first.
+                        Button("Merge") { answer(job, "merge") }.buttonStyle(PillStyle(kind: .primary)).disabled(job.mainFailing != nil)
                     }
                 }
                 .disabled(busy.contains(job.id))
@@ -318,7 +322,7 @@ struct FactoryLineView: View {
             }
             HStack(spacing: 8) {
                 Spacer()
-                Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle()).help("End the job: nothing changed")
+                Button("Decline…") { declining = job }.buttonStyle(PillStyle()).help("End the job: nothing changed")
                 Button("Edit") { editing = job }.buttonStyle(PillStyle(kind: .toolbar)).disabled(brief == nil)
                 Button("Approve") { answer(job, "approve") }.buttonStyle(PillStyle(kind: .primary)).help("The change starts from this brief, in a worktree of its own")
             }
@@ -377,7 +381,7 @@ struct FactoryLineView: View {
                 if job.gate?.answers.contains("post") == true {
                     Button("Ask on GitHub") { posting = job }.buttonStyle(PillStyle(compact: true))
                 }
-                Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle(compact: true))
+                Button("Decline…") { declining = job }.buttonStyle(PillStyle(compact: true))
                 Button("Send") {
                     let text = (clarifyText[job.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !text.isEmpty else { return }
@@ -414,7 +418,7 @@ struct FactoryLineView: View {
             }
             HStack(spacing: 8) {
                 Spacer()
-                Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle())
+                Button("Decline…") { declining = job }.buttonStyle(PillStyle())
                 Button("Accept") { answer(job, "accept") }.buttonStyle(PillStyle(kind: .primary))
             }
             .disabled(busy.contains(job.id))
@@ -462,7 +466,7 @@ struct FactoryLineView: View {
                     Text(gateLine(job)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2)
                 }
                 Spacer()
-                Text("Open").font(.system(size: 12.5)).foregroundStyle(Color.accentColor)
+                Text("Open").font(.system(size: 12.5)).foregroundStyle(Color.dsLink)
                 Image(systemName: "chevron.right").font(.system(size: 10)).foregroundStyle(Color.dsFg3)
             }
             .padding(.horizontal, 16).padding(.vertical, 13)

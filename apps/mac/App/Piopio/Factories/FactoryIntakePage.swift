@@ -12,6 +12,8 @@ struct FactoryIntakeView: View {
     var onOpenSettings: (() -> Void)? = nil
     /// What was seen in each place it reads: GitHub, then its trackers.
     @State private var intakes: [FactoryIntake] = []
+    /// The job whose Decline waits for your OK.
+    @State private var declining: FactoryJob?
     /// Why an issue in its tracker couldn't be changed (SF34).
     @State private var unwritten: String?
     @State private var loaded = false
@@ -59,6 +61,7 @@ struct FactoryIntakeView: View {
             }
         }
         .task(id: engine.factoriesGeneration) { await load() }
+        .confirmsDecline($declining) { j in act("job:\(j.id)") { try await engine.answerFactoryGate(job: j, answer: "decline") } }
         .task { if engine.automations.isEmpty { await engine.loadAutomations() } }
         .onChange(of: signingIn?.finished) { _, finished in
             guard finished == true, signingIn?.error == nil else { return }
@@ -204,7 +207,7 @@ struct FactoryIntakeView: View {
                         if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Link(FactoryIssues.open(job.item.issue?.tracker), destination: url).font(.system(size: 12)) }
                         if let run = job.item.automation { Button("Open the Run") { item = engine.runPage(run) }.buttonStyle(.link).font(.system(size: 12)) }
                         Spacer()
-                        Button("Decline") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "decline") } }.buttonStyle(PillStyle()).help(job.item.automation == nil ? "It isn't taken again; Undo is under Left out" : "It goes to History")
+                        Button("Decline…") { declining = job }.buttonStyle(PillStyle()).help(job.item.automation == nil ? "It isn't taken again; Undo is under Left out" : "It goes to History")
                         Button("Accept") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "accept") } }.buttonStyle(PillStyle(kind: .primary)).help("A model reads it now, as text from outside")
                     }
                     .disabled(busy.contains("job:\(job.id)"))

@@ -56,6 +56,15 @@ struct FactoriesPage: View {
     @State var closingJob: FactoryJob?
     @State var reading: FactoryReading?
     @State var busy: Set<String> = []
+    /// The job whose Decline waits for your OK.
+    @State var declining: FactoryJob?
+    /// Whether the page has chosen where it opens (Review when something waits), once its factories loaded.
+    @State var opened = false
+    /// What waited when you last looked at Review: anything newer shows as "1 new waiting" on All Factories, which
+    /// never jumps to Review by itself.
+    @State var seenWaiting: Set<String> = []
+    /// The pull request whose Update and Merge waits for your OK (it updates the branch before merging).
+    @State var updatingMerge: FactoryJob?
     @State var error: String?
 
     struct Making: Identifiable {
@@ -117,6 +126,13 @@ struct FactoriesPage: View {
             }
         }
         .background(Color.dsWin)
+        .confirmsDecline($declining) { answer($0, "decline") }
+        .confirmationDialog(updatingMerge.map { "Update \($0.pr.map { "PR #\($0.number)" } ?? "the pull request") with its base?" } ?? "", isPresented: Binding(get: { updatingMerge != nil }, set: { if !$0 { updatingMerge = nil } }), titleVisibility: .visible, presenting: updatingMerge) { job in
+            Button("Update and Merge") { answer(job, "update_merge") }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its base moved: Piopio merges it in, runs Check again, and merges only if it passes.")
+        }
         .task(id: "\(engine.factoriesGeneration) \(engine.factories.map(\.id).joined(separator: ","))") {
             await loadAllDetails()
         }
@@ -180,7 +196,17 @@ struct FactoriesPage: View {
             waits: !waitingJobs.isEmpty,
             tag: "Experimental"
         ) {
-            if !waitingJobs.isEmpty {
+            let fresh = waitingJobs.filter { !seenWaiting.contains($0.id) }
+            if let first = fresh.first {
+                Button { openDeck(on: first.id) } label: {
+                    HStack(spacing: 6) {
+                        WaitingDot(size: 7)
+                        Text("\(fresh.count) new waiting · Review")
+                    }
+                }
+                .buttonStyle(PillStyle(kind: .primary))
+                .help("Opens Review on what came in since you last looked")
+            } else if !waitingJobs.isEmpty {
                 Button("Review (\(waitingJobs.count))") {
                     openDeck(on: waitingJobs.first?.id)
                 }
@@ -213,7 +239,7 @@ struct FactoriesPage: View {
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 10)
-                                Text("Review").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.accentColor)
+                                Text("Review").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsLink)
                                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
                             }
                             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -357,6 +383,7 @@ struct FactoriesPage: View {
         selectedJobId = jobId ?? waitingJobs.first?.id
         showDiff = false
         showEvidence = false
+        seenWaiting.formUnion(waitingJobs.map(\.id))
         withAnimation(.easeOut(duration: 0.15)) { mode = .deck }
     }
 
@@ -372,7 +399,13 @@ struct FactoriesPage: View {
             for await (id, got) in group { if let got { updated[id] = got } }
             return updated
         }
-        // Always stay on All Factories by default; only leave Review Deck automatically when empty.
+        // Opening Factories with something waiting shows Review; once it's empty, All Factories. While you're on All
+        // Factories, new items don't move you: they show as "1 new waiting".
+        if !opened {
+            opened = true
+            if mode == .overview, !waitingJobs.isEmpty { mode = .deck }
+        }
+        if mode == .deck { seenWaiting.formUnion(waitingJobs.map(\.id)) }
         if mode == .deck && waitingJobs.isEmpty {
             mode = .overview
         }
@@ -436,6 +469,7 @@ struct FactoriesPage: View {
         if let jobId = req.jobId { selectedJobId = jobId }
         showDiff = false
         showEvidence = false
+        seenWaiting.formUnion(waitingJobs.map(\.id))
         mode = .deck
     }
 }
@@ -486,7 +520,7 @@ struct ProjectFactoriesLink: View {
                 if !mine.isEmpty { Button("\(mine.count) \(mine.count == 1 ? "factory works" : "factories work") here ›") { open(.factories) } }
                 Button("New Factory…", action: new)
             }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12))
+            .buttonStyle(.plain).foregroundStyle(Color.dsLink).font(.system(size: 12))
         }
         .onAppear { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "from-project" { new() } }
     }
