@@ -15,22 +15,21 @@ A side conversation sits under the conversation it came from. Click a list's hea
 
 ## Filter the sidebar
 
-On the line under the pages, at its right, is a small filter icon. Click it to choose what the lists show:
+In the middle of the line under the pages is a small filter icon. Click it to choose what the lists show:
 
 - **Show**: Agents, Projects and Conversations. Turn one off and its list leaves the sidebar. Nothing is deleted, and it still runs.
-- **Earlier Conversations**: a project's conversations quiet for 3 days show too, instead of folding into **N earlier conversations**.
-- **Every Row**: every agent, project and conversation, instead of a few of each.
-- **Fold Side Conversations**: side conversations fold into the one they came from, which shows how many it holds, such as **2 side**. Click that to unfold them, and again to fold them.
-- **Show Everything**: every list with all its rows.
-- **Back to the Usual Sidebar**: undoes all of it.
+- **Status**: **Everything**, **Needs You** (only what waits for your answer, with the yellow dot) or **Working Now** (only what runs, with the grey ring). With Needs You or Working Now, every list shows all its rows that match, also those past the first few or folded as earlier.
+- **Updated**: how recent a project's conversations must be to show under it. **In the Last 3 Days** is the usual; **In the Last Week** shows a week of them; **Any Time** shows every one, nothing folded into **N earlier conversations**, and every agent, project and conversation instead of a few of each.
 
-Once you change something, the icon says what in a few words, such as **No agents · Every row**, so a list you turned off doesn't look lost. Piopio remembers your filter.
+Once a filter is on, the icon turns dark and says how many are on, and at the end of the lists a line says how many rows the filters hide, with **Clear** to show them again. The menu then starts with **Clear Filters**, and what's on is what has a ✓. Piopio remembers your filters.
 
 This only changes the sidebar. To turn agents or projects off in the whole app, use **Settings › General › Areas**.
 
 ## Find something by name
 
 Press **⌥⌘F**, or choose **Filter by Name** from the filter icon, and the line opens into a field. As you type, every list shows only what matches, including what's folded, earlier or past the first few, and lists with nothing that matches leave for now. The field says how many it found. Press **Esc** or the **✕** to close it and get the usual lists back.
+
+Your other filters still apply while you type: the field keeps the filter mark at its start, dark with how many are on, and **⋯** opens their menu.
 
 Filter by Name looks at names: agents', projects' and conversations'. To look inside messages too, use **Search** (⌘K).
 

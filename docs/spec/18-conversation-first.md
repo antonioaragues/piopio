@@ -717,3 +717,15 @@ give it a filter like Orca's, as long as it took no room: neither a row of its o
 | CF51 | **The filter sits on the hairline under the pages,** at its right, and takes no height. With the usual sidebar it's an icon; once something differs it says what in a few words. Its menu: Filter by Name, Show (Agents, Projects, Conversations), Earlier Conversations, Every Row, Fold Side Conversations, Show Everything and Back to the Usual Sidebar. It's the sidebar's view only: the areas (Settings › General) still decide what exists. It is kept across launches. |
 | CF52 | **Filter by Name (⌥⌘F)** opens the line into a field in the same place. Every list shows what matches by name, folded, earlier and capped rows too; lists with no match leave until it closes (esc or ✕). ⌘F stays Find in text. |
 | CF53 | **Folded side conversations** show as "N side" on the conversation they came from; a click unfolds them. Off by default: they stay nested as in spec 24 §6. |
+
+## 29. The filter, round 2 (2026-12-30)
+
+**Why:** once built, the words on the line piled up as filters were added, the icon sat off to one side, and "Earlier
+Conversations", "Every Row" and "Fold Side Conversations" were hard to tell apart. Design:
+[docs/design/sidebar-filter](../design/sidebar-filter/README.md), round 2.
+
+| ID | Decision |
+|---|---|
+| CF54 | **The icon is centred on the line.** With filters on it turns dark (`inv`) and shows how many, never words; the list ends with "N hidden by filters · Clear". The menu starts with Clear Filters then; what's on is what has a ✓, with no summary. This changes CF51's words on the line. |
+| CF55 | **Status and Updated replace the three Lists toggles.** Status: Everything, Needs You (the yolk dot), Working Now (the ring); either of the last two shows every row that matches, uncapped and unfolded. Updated: In the Last 3 Days (as always), In the Last Week, Any Time (nothing folds, no list stops at a few). Fold Side Conversations goes, and with it CF53's "N side". |
+| CF56 | **Filter by Name keeps the filters:** the field starts with their mark, dark with the count when any is on, and searches within what they show. Its shortcut sits at the right of the menu item. |

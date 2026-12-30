@@ -1,10 +1,10 @@
 import PiopioKit
 import SwiftUI
 
-/// The filter on the hairline under the sidebar's pages (docs/design/sidebar-filter): it takes no height. A small icon
-/// at the right of the line opens what the lists show; once you change that, the icon says so in a few words, so a
-/// hidden section never looks lost. Filter by Name (⌥⌘F) opens the line into a field in the same space: nothing under
-/// it moves.
+/// The filter centred on the hairline under the sidebar's pages (docs/design/sidebar-filter): it takes no height. A small
+/// grey icon opens what the lists show; with filters on it turns dark and says how many, never in words, so nothing
+/// piles up on the line. The menu starts with Clear Filters then, and what's on is what has a ✓. Filter by Name (⌥⌘F)
+/// opens the line into a field in the same space, nothing under it moves, and the filters still apply.
 struct SidebarFilterLine: View {
     @Binding var filter: SidebarFilter
     @Binding var query: String
@@ -25,50 +25,71 @@ struct SidebarFilterLine: View {
     // MARK: The icon
 
     private var icon: some View {
-        Menu { menuItems } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "line.3.horizontal.decrease").font(.system(size: 10, weight: .semibold))
-                if !filter.isStandard { Text(filter.summary).font(.system(size: 11)).lineLimit(1) }
-            }
-            .foregroundStyle(Color.dsFg2)
-            .padding(.horizontal, 6)
-            .frame(height: Self.iconHeight)
-            // The sidebar's own grey cuts the line where it sits; a changed filter is a shade darker.
-            .background(filter.isStandard ? Color.dsSide : Color.dsChip, in: Capsule())
-            .contentShape(Capsule())
+        Menu { menuItems } label: { mark(size: 10, height: Self.iconHeight) }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(help)
+            .accessibilityLabel("Sidebar filters")
+            .accessibilityValue(filter.isStandard ? "None on" : filter.changes.joined(separator: ", "))
+    }
+
+    /// The filter glyph, and with filters on how many, on the ink colour: on the line and at the field's start.
+    private func mark(size: CGFloat, height: CGFloat) -> some View {
+        let on = filter.count > 0
+        return HStack(spacing: 3) {
+            Image(systemName: "line.3.horizontal.decrease").font(.system(size: size, weight: .semibold))
+            if on { Text("\(filter.count)").font(.system(size: 11, weight: .semibold)).monospacedDigit() }
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help(filter.isStandard ? "Filters (⌥⌘F filters by name)" : "Filters: \(filter.changes.joined(separator: ", "))")
-        .accessibilityLabel("Sidebar filters")
-        .accessibilityValue(filter.isStandard ? "As usual" : filter.changes.joined(separator: ", "))
+        .foregroundStyle(on ? Color.dsInvFg : Color.dsFg2)
+        .padding(.horizontal, on ? 7 : 6)
+        .frame(height: height)
+        // The sidebar's own grey cuts the line where it sits.
+        .background(on ? Color.dsInv : Color.dsSide, in: Capsule())
+        .contentShape(Capsule())
+    }
+
+    private var help: String {
+        filter.isStandard ? "Filters" : "Filters: \(filter.changes.joined(separator: ", "))"
     }
 
     @ViewBuilder private var menuItems: some View {
-        Button { start() } label: { Text("Filter by Name"); Text("⌥⌘F") }
+        if !filter.isStandard {
+            Button("Clear Filters") { filter = .standard }
+            Divider()
+        }
+        Button("Filter by Name") { start() }.keyboardShortcut("f", modifiers: [.command, .option])
         Divider()
         Section("Show") {
             if areas.showsAgents { Toggle("Agents", isOn: $filter.showsAgents) }
             if areas.showsProjects { Toggle("Projects", isOn: $filter.showsProjects) }
             if areas.showsChats { Toggle("Conversations", isOn: $filter.showsChats) }
         }
-        Section("Lists") {
-            Toggle(isOn: $filter.showsEarlier) { Text("Earlier Conversations"); Text("Those quiet for 3 days, in their project") }
-            Toggle(isOn: $filter.fullLists) { Text("Every Row"); Text("Not a few of each and “N more”") }
-            Toggle(isOn: $filter.foldsSides) { Text("Fold Side Conversations"); Text("Under the one they came from") }
+        Section("Status") {
+            Picker("Status", selection: $filter.status) {
+                Text("Everything").tag(SidebarFilter.Status.everything)
+                Text("Needs You").tag(SidebarFilter.Status.needsYou)
+                Text("Working Now").tag(SidebarFilter.Status.working)
+            }
+            .pickerStyle(.inline).labelsHidden()
         }
-        Divider()
-        Button("Show Everything") { filter = .everything }.disabled(filter == .everything)
-        if !filter.isStandard { Button("Back to the Usual Sidebar") { filter = .standard } }
+        Section("Updated") {
+            Picker("Updated", selection: $filter.updated) {
+                Text("In the Last 3 Days").tag(SidebarFilter.Updated.threeDays)
+                Text("In the Last Week").tag(SidebarFilter.Updated.week)
+                Text("Any Time").tag(SidebarFilter.Updated.anyTime)
+            }
+            .pickerStyle(.inline).labelsHidden()
+        }
     }
 
     // MARK: The field
 
     private var field: some View {
         HStack(spacing: 6) {
-            Image(systemName: "line.3.horizontal.decrease").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.dsFg2)
+            // While you type, the filters still apply: the field keeps their mark, dark with how many when any is on.
+            mark(size: 9.5, height: 16).help(help)
             TextField("Filter the sidebar", text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
@@ -92,7 +113,7 @@ struct SidebarFilterLine: View {
             .help("Stop filtering (esc)")
             .accessibilityLabel("Stop filtering")
         }
-        .padding(.leading, 9).padding(.trailing, 5)
+        .padding(.leading, 4).padding(.trailing, 5)
         .frame(height: Self.fieldHeight)
         .background(Color.dsCard, in: RoundedRectangle(cornerRadius: Self.fieldHeight / 2, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: Self.fieldHeight / 2, style: .continuous).strokeBorder(Color.dsFg3.opacity(0.6), lineWidth: 1) }

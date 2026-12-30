@@ -1,5 +1,11 @@
 # The filter on the line (2026-12-30)
 
+**Round 2, the same day** (the canvas's "Filter, round 2" page, spec 18 §29): the icon is centred on the line and, with
+filters on, turns dark with how many (no words); the list ends with "N hidden by filters · Clear"; the menu starts with
+Clear Filters and has no summary; Status (Everything, Needs You, Working Now) and Updated (3 days, a week, any time)
+replace Earlier Conversations, Every Row and Fold Side Conversations, so the "N side" chip is gone; Filter by Name keeps
+the filters, with their mark at the field's start. The first round, below, is kept for its reasons.
+
 The sidebar stays one list (docs/spec/18 §24). What it shows is chosen with a filter that sits on the hairline under the
 pages and takes no height. The canvas, with the directions not chosen (a section rail, pages and Recent, tabs, your own
 sections, Orca's filtered list, a filter row, a filter per header), is
@@ -22,4 +28,4 @@ list" page): the rows stay one line.
 
 - `apps/mac/Sources/PiopioKit/SidebarFilter.swift`: what the filter shows, its words and how it's kept (`SidebarFilterTests`).
 - `apps/mac/App/Piopio/SidebarFilterLine.swift`: the icon, its menu and the field.
-- `apps/mac/App/Piopio/MainSidebar.swift`: each list with the filter and the query applied, and `SideChip`.
+- `apps/mac/App/Piopio/MainSidebar.swift`: each list with the filters and the query applied, and "N hidden by filters".

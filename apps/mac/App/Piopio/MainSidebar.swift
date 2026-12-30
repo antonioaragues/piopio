@@ -32,8 +32,6 @@ struct MainSidebar: View {
     @State private var byName = false
     @State private var query = ""
     @FocusState private var queryFocused: Bool
-    /// Conversations whose side conversations you unfolded, while the filter folds them.
-    @State private var openSides: Set<String> = []
     private var areas: AreaSet { Areas.shared.set }
     @Environment(\.sidebarControl) private var control
 
@@ -45,7 +43,9 @@ struct MainSidebar: View {
         return byName && !t.isEmpty ? t : nil
     }
     private func hit(_ title: String) -> Bool { q.map { SidebarFilter.matches(title, query: $0) } ?? true }
-    private func cap(_ section: SidebarSection) -> Int { filter.fullLists ? .max : Self.caps[section]! }
+    /// Filtering by name or by status: every list shows only what matches, whatever folds or caps it.
+    private var narrowing: Bool { q != nil || filter.status != .everything }
+    private func cap(_ section: SidebarSection) -> Int { filter.updated == .anyTime ? .max : Self.caps[section]! }
 
     /// How many of each section show before "N more ›".
     private static let caps: [SidebarSection: Int] = [.agents: 3, .projects: 4, .chats: 6]
@@ -74,9 +74,9 @@ struct MainSidebar: View {
             .padding(.horizontal, 8).padding(.bottom, 8)
             .overlay(alignment: .bottom) { hairline }
             // The filter sits on the hairline, centred on it, and takes no height (docs/design/sidebar-filter).
-            .overlay(alignment: byName ? .bottom : .bottomTrailing) {
+            .overlay(alignment: .bottom) {
                 SidebarFilterLine(filter: filterBinding, query: $query, byName: $byName, focused: $queryFocused, found: found)
-                    .padding(.horizontal, byName ? 8 : 14)
+                    .padding(.horizontal, byName ? 8 : 0)
                     .offset(y: (byName ? SidebarFilterLine.fieldHeight : SidebarFilterLine.iconHeight) / 2)
             }
             .zIndex(1)
@@ -87,9 +87,20 @@ struct MainSidebar: View {
                     if areas.showsProjects && filter.showsProjects { projectsSection }
                     if areas.showsChats && filter.showsChats { chatsSection }
                     if q != nil && found == 0 {
-                        Text("Nothing in the sidebar matches. Search (⌘K) looks in messages too.")
+                        Text(filter.count > 0 ? "Nothing in the sidebar matches, with the filters on. Search (⌘K) looks in messages too."
+                                              : "Nothing in the sidebar matches. Search (⌘K) looks in messages too.")
                             .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                             .padding(.horizontal, 8).padding(.top, 20)
+                    } else if q == nil, filter.count > 0, case let n = hiddenByFilters, n > 0 {
+                        // So a filtered list never looks like a lost one (docs/design/sidebar-filter).
+                        Button { filterRaw = SidebarFilter.standard.raw } label: {
+                            Text("\(n) hidden by filters · Clear")
+                                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                                .padding(.leading, 8).frame(height: 28).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 8)
+                        .help("Clear the filters")
                     }
                 }
                 .padding(.horizontal, 8)
@@ -251,12 +262,13 @@ struct MainSidebar: View {
 
     @ViewBuilder private var pinnedSection: some View {
         // Pins from hidden areas are kept, and come back with their area.
-        let items = pinned.map(SidebarItem.init(raw:)).filter { exists($0) && areas.shows($0, engine: engine) && hit(title(of: $0)) }
-        // The Library's pins (docs/spec/35 §4.4) are here too, since the Library is an icon.
-        let library = Array(engine.pinnedLibrary.prefix(5)).filter { hit($0.name) }
+        let items = pinned.map(SidebarItem.init(raw:)).filter { exists($0) && areas.shows($0, engine: engine) && keeps($0) }
+        // The Library's pins (docs/spec/35 §4.4) are here too, since the Library is an icon. They do nothing, so a
+        // status filter leaves them out.
+        let library = filter.status == .everything ? Array(engine.pinnedLibrary.prefix(5)).filter { hit($0.name) } : []
         if !items.isEmpty || !library.isEmpty {
             Section {
-                if !collapsed.contains(SidebarSection.pinned.rawValue) || q != nil {
+                if !collapsed.contains(SidebarSection.pinned.rawValue) || narrowing {
                     ForEach(items, id: \.raw) { pinnedRow($0) }
                     ForEach(library) { libraryPinRow($0) }
                         .animation(.easeOut(duration: 0.22), value: engine.libraryPins)
@@ -275,51 +287,90 @@ struct MainSidebar: View {
         }
     }
 
-    /// A pin's name, for Filter by Name.
-    private func title(of i: SidebarItem) -> String {
+    // MARK: Filters
+
+    /// What a row is doing, as the Status filter reads it: a conversation by its dot.
+    private func doing(_ s: SessionSummary) -> Bool {
+        if s.ref.id == engine.project(of: s)?.coordinator?.ref.id { return coordinatorDoing(s) }
+        let st = dotStatus(s)
+        return filter.shows(waiting: st == .waiting, working: st == .running)
+    }
+
+    /// An agent: waiting when its inbox has something for you, working while it runs.
+    private func agentDoing(_ a: SessionSummary) -> Bool {
+        filter.shows(waiting: engine.inbox.contains { $0.agent.id == a.ref.id && $0.needsYou }, working: engine.liveStatus[a.ref.key] == .running)
+    }
+
+    /// A coordinator, with its threads (docs/spec/61 §4.1).
+    private func coordinatorDoing(_ s: SessionSummary) -> Bool {
+        let threads = engine.threads(of: s)
+        return filter.shows(waiting: threads.waiting > 0 || engine.liveStatus[s.ref.id] == .waitingApproval || s.interrupted != nil,
+                            working: threads.isWorking || engine.liveStatus[s.ref.id] == .running)
+    }
+
+    private func factoryDoing(_ f: Factory) -> Bool {
+        filter.shows(waiting: f.waiting > 0, working: f.working > 0 && f.state != .stopped)
+    }
+
+    /// Whether a row shows while filtering by name or status.
+    private func keeps(_ s: SessionSummary) -> Bool { hit(s.title) && doing(s) }
+    private func keepsAgent(_ a: SessionSummary) -> Bool { hit(a.title) && agentDoing(a) }
+    private func keepsFactory(_ f: Factory) -> Bool { hit(FactoryWords.short(f)) && factoryDoing(f) }
+
+    /// A pin: by its row, or a project by what it holds.
+    private func keeps(_ i: SidebarItem) -> Bool {
+        guard narrowing else { return true }
         switch i {
-        case .project(let id): engine.projects.first { $0.id == id }?.name ?? ""
-        case .session(let id): engine.buildSessions.first { $0.ref.id == id }?.title ?? ""
-        case .agent(let id): engine.agents.first { $0.ref.id == id }?.title ?? ""
-        case .chat(let id): engine.threads.first { $0.ref.id == id }?.title ?? ""
-        default: ""
+        case .project(let id): return engine.projects.first { $0.id == id }.map(matches) ?? false
+        case .session(let id): return engine.buildSessions.first { $0.ref.id == id }.map(keeps) ?? false
+        case .agent(let id): return engine.agents.first { $0.ref.id == id }.map(keepsAgent) ?? false
+        case .chat(let id): return engine.threads.first { $0.ref.id == id }.map(keeps) ?? false
+        default: return true
         }
     }
 
-    /// While filtering by name: how many rows match, across the lists the filter shows.
+    /// A project's conversations as the areas let them show, its coordinator included.
+    private func conversations(in p: ProjectInfo) -> [SessionSummary] {
+        listed(in: p).filter { areas.showsSession(chatProfile: $0.profile == .chat) }
+    }
+
+    /// While narrowing, a project shows when one of its conversations or factories does, or, filtering by name alone,
+    /// its own name matches.
+    private func matches(_ p: ProjectInfo) -> Bool {
+        (q != nil && filter.status == .everything && hit(p.name))
+            || conversations(in: p).contains(where: keeps)
+            || FactoryRow.shown(engine.factories, project: p.id).contains(where: keepsFactory)
+    }
+
+    /// While filtering by name: how many rows match, across the lists the filters show.
     private var found: Int {
         guard q != nil else { return 0 }
-        var n = engine.pinnedLibrary.prefix(5).filter { hit($0.name) }.count
-        if areas.showsAgents && filter.showsAgents { n += engine.agents.filter { hit($0.title) }.count }
+        var n = filter.status == .everything ? engine.pinnedLibrary.prefix(5).filter { hit($0.name) }.count : 0
+        if areas.showsAgents && filter.showsAgents { n += engine.agents.filter(keepsAgent).count }
         if areas.showsProjects && filter.showsProjects {
             for p in engine.projects {
-                if hit(p.name) { n += 1 }
-                n += listed(in: p).filter { areas.showsSession(chatProfile: $0.profile == .chat) && hit($0.title) }.count
-                n += FactoryRow.shown(engine.factories, project: p.id).filter { hit(FactoryWords.short($0)) }.count
+                if filter.status == .everything && hit(p.name) { n += 1 }
+                n += conversations(in: p).filter(keeps).count
+                n += FactoryRow.shown(engine.factories, project: p.id).filter(keepsFactory).count
             }
         }
-        if areas.showsChats && filter.showsChats { n += engine.threads.filter { hit($0.title) }.count }
+        if areas.showsChats && filter.showsChats { n += engine.threads.filter(keeps).count }
         return n
     }
 
-    /// While filtering by name, a project shows when its name or one of its conversations or factories matches.
-    private func matches(_ p: ProjectInfo) -> Bool {
-        hit(p.name)
-            || listed(in: p).contains { areas.showsSession(chatProfile: $0.profile == .chat) && hit($0.title) }
-            || FactoryRow.shown(engine.factories, project: p.id).contains { hit(FactoryWords.short($0)) }
-    }
-
-    /// A list as the sidebar nests it, with side conversations folded while the filter folds them (not while filtering
-    /// by name): the rows that show, and how many sides each conversation holds.
-    private func withSides(_ list: [SessionSummary]) -> (rows: [(SessionSummary, Int)], sides: [String: Int]) {
-        let rows = Self.nested(list)
-        guard filter.foldsSides, q == nil else { return (rows, [:]) }
-        let parent: (SessionSummary) -> String? = { $0.side?.parent.id }
-        return (SideFolds.visible(rows, id: { $0.ref.id }, parent: parent, open: openSides), SideFolds.counts(rows, parent: parent))
-    }
-
-    private func toggleSides(_ id: String) {
-        if openSides.contains(id) { openSides.remove(id) } else { openSides.insert(id) }
+    /// What the filters hide: lists turned off, and rows the Status filter leaves out. Not what folds by age: that has
+    /// its own "N earlier".
+    private var hiddenByFilters: Int {
+        var n = 0
+        if areas.showsAgents { n += filter.showsAgents ? engine.agents.filter { !agentDoing($0) }.count : engine.agents.count }
+        if areas.showsProjects {
+            for p in engine.projects {
+                let all = conversations(in: p)
+                n += filter.showsProjects ? all.filter { !doing($0) }.count : all.count
+            }
+        }
+        if areas.showsChats { n += filter.showsChats ? engine.threads.filter { !doing($0) }.count : engine.threads.count }
+        return n
     }
 
     @ViewBuilder private func pinnedRow(_ i: SidebarItem) -> some View {
@@ -344,14 +395,14 @@ struct MainSidebar: View {
     }
 
     @ViewBuilder private var projectsSection: some View {
-        let projects = q == nil ? sortedProjects : sortedProjects.filter(matches)
+        let projects = narrowing ? sortedProjects.filter(matches) : sortedProjects
         let pinnedHere = Set(pinned)
         // The project you're in shows even when four others are more recent.
-        let (shown, hidden) = Shortlist.pick(projects, limit: q == nil ? cap(.projects) : .max) { $0.id == openProjectId }
-        if q == nil || !projects.isEmpty {
+        let (shown, hidden) = Shortlist.pick(projects, limit: narrowing ? .max : cap(.projects)) { $0.id == openProjectId }
+        if !narrowing || !projects.isEmpty {
         Section {
-            if !collapsed.contains(SidebarSection.projects.rawValue) || q != nil {
-                if q == nil { draftRow(.project) }
+            if !collapsed.contains(SidebarSection.projects.rawValue) || narrowing {
+                if !narrowing { draftRow(.project) }
                 ForEach(shown) { project in
                     if !pinnedHere.contains(SidebarItem.project(project.id).raw) { projectRow(project) }
                     projectSessions(project)
@@ -399,26 +450,24 @@ struct MainSidebar: View {
     @ViewBuilder private func projectSessions(_ project: ProjectInfo) -> some View {
         // The coordinator has the first row, and its threads are reached from it (docs/spec/61 §4.1).
         let coordinator = engine.sessions(in: project).first { $0.ref.id == project.coordinator?.ref.id }
-        // Filtering by name: only what matches, the earlier ones too, whatever folds them.
-        let coordinatorShown = coordinator.flatMap { hit($0.title) ? $0 : nil }
-        let all = listed(in: project).filter { $0.ref.id != coordinator?.ref.id && areas.showsSession(chatProfile: $0.profile == .chat) && hit($0.title) }
-        let (live, earlier) = q == nil ? split(all) : (all, [])
-        let showAll = filter.showsEarlier || showingEarlier.contains(project.id)
+        // Narrowing (by name or status): only what matches, the earlier ones too, whatever folds them.
+        let coordinatorShown = coordinator.flatMap { !narrowing || keeps($0) ? $0 : nil }
+        let all = listed(in: project).filter { $0.ref.id != coordinator?.ref.id && areas.showsSession(chatProfile: $0.profile == .chat) && (!narrowing || keeps($0)) }
+        let (live, earlier) = narrowing ? (all, []) : split(all)
+        let showAll = filter.updated == .anyTime || showingEarlier.contains(project.id)
         // A row per factory, whatever its jobs: their conversations are reached from it (docs/spec/56 §5.1).
-        let factories = FactoryRow.shown(engine.factories, project: project.id).filter { hit(FactoryWords.short($0)) }
-        // Side conversations sit one level under the conversation they came from (docs/spec/24 §6), or fold into it.
-        let list = withSides(showAll ? live + earlier : live)
+        let factories = FactoryRow.shown(engine.factories, project: project.id).filter { !narrowing || keepsFactory($0) }
         // No draft row: the project's row is marked while its new conversation page is open.
-        if folds.isOpen(project.id) || q != nil, !all.isEmpty || coordinatorShown != nil || !factories.isEmpty {
+        if folds.isOpen(project.id) || narrowing, !all.isEmpty || coordinatorShown != nil || !factories.isEmpty {
             VStack(alignment: .leading, spacing: 1) {
                 if let coordinatorShown { coordinatorRow(coordinatorShown) }
                 ForEach(factories) { factoryRow($0) }
-                ForEach(list.rows, id: \.0.ref.id) { s, depth in
-                    let sides = list.sides[s.ref.id] ?? 0
-                    Group { if s.ref.kind == .thread { chatRow(s, sides: sides) } else { sessionRow(s, indent: true, sides: sides) } }
+                // Side conversations sit one level under the conversation they came from (docs/spec/24 §6).
+                ForEach(Self.nested(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth in
+                    Group { if s.ref.kind == .thread { chatRow(s) } else { sessionRow(s, indent: true) } }
                         .padding(.leading, CGFloat(depth) * 14)
                 }
-                if !earlier.isEmpty && !filter.showsEarlier {
+                if !earlier.isEmpty && filter.updated != .anyTime {
                     Button {
                         if showAll { showingEarlier.remove(project.id) } else { showingEarlier.insert(project.id) }
                     } label: {
@@ -440,7 +489,9 @@ struct MainSidebar: View {
     private func split(_ sessions: [SessionSummary]) -> ([SessionSummary], [SessionSummary]) {
         let now = Date()
         let urgent = { (s: SessionSummary) in [.waiting, .running].contains(self.dotStatus(s)) }
-        let recent = { (s: SessionSummary) in now.timeIntervalSince(Self.date(s.updatedAt)) < Self.liveWindow }
+        // How long counts as recent is the Updated filter's (3 days, as always, unless you chose otherwise).
+        let window = filter.window ?? .infinity
+        let recent = { (s: SessionSummary) in now.timeIntervalSince(Self.date(s.updatedAt)) < window }
         let live = sessions.filter { urgent($0) || recent($0) || item == .session($0.ref.id) || item == .chat($0.ref.id) }
             .sorted { (urgent($0) ? 0 : 1, $1.updatedAt) < (urgent($1) ? 0 : 1, $0.updatedAt) }
         let ids = Set(live.map(\.ref.id))
@@ -585,12 +636,11 @@ struct MainSidebar: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// `sides`: how many side conversations fold into it, while the filter folds them.
-    private func sessionRow(_ s: SessionSummary, indent: Bool, sides: Int = 0) -> some View {
-        sessionRowBody(s, indent: indent, sides: sides)
+    private func sessionRow(_ s: SessionSummary, indent: Bool) -> some View {
+        sessionRowBody(s, indent: indent)
     }
 
-    private func sessionRowBody(_ s: SessionSummary, indent: Bool, sides: Int = 0) -> some View {
+    private func sessionRowBody(_ s: SessionSummary, indent: Bool) -> some View {
         let selected = item == .session(s.ref.id)
         return Button { item = .session(s.ref.id) } label: {
             HStack(spacing: 8) {
@@ -604,13 +654,11 @@ struct MainSidebar: View {
                 if let worktree = s.worktree, worktree.finished == nil {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).help("Worktree on \(worktree.branch)")
                 }
-                if sides > 0 { SideChip(count: sides, open: openSides.contains(s.ref.id)) { toggleSides(s.ref.id) } }
                 SidebarDot(status: dotStatus(s))
             }
             .rowChrome(selected: selected, height: s.startedBy != nil ? 40 : indent ? 30 : 29)
         }
         .buttonStyle(.plain)
-        .sideChipAction(sides, open: openSides.contains(s.ref.id)) { toggleSides(s.ref.id) }
         .contextMenu {
             Button("Rename…") { newTitle = s.title; renaming = s }
             pinButton(.session(s.ref.id))
@@ -703,14 +751,14 @@ struct MainSidebar: View {
     /// the one you're in, those working and those that wrote to you; "N more ›" opens the Agents page with all of them.
     @ViewBuilder private var agentsSection: some View {
         let pinnedHere = Set(pinned)
-        let agents = engine.agents.filter { !pinnedHere.contains(SidebarItem.agent($0.ref.id).raw) && hit($0.title) }.sorted { lastTalk($0) > lastTalk($1) }
-        let (shown, hidden) = Shortlist.pick(agents, limit: q == nil ? cap(.agents) : .max) { a in
+        let agents = engine.agents.filter { !pinnedHere.contains(SidebarItem.agent($0.ref.id).raw) && (!narrowing || keepsAgent($0)) }.sorted { lastTalk($0) > lastTalk($1) }
+        let (shown, hidden) = Shortlist.pick(agents, limit: narrowing ? .max : cap(.agents)) { a in
             item == .agent(a.ref.id) || engine.liveStatus[a.ref.key] == .running || (a.agent?.status?.inbox ?? 0) > 0
         }
-        if q == nil || !agents.isEmpty {
+        if !narrowing || !agents.isEmpty {
             Section {
-                if !collapsed.contains(SidebarSection.agents.rawValue) || q != nil {
-                    if q == nil { draftRow(.agent) }
+                if !collapsed.contains(SidebarSection.agents.rawValue) || narrowing {
+                    if !narrowing { draftRow(.agent) }
                     ForEach(shown, id: \.ref.id) { agentRow($0) }
                     if !hidden.isEmpty { more("\(hidden.count) more", .index(.agents)) }
                 }
@@ -805,14 +853,13 @@ struct MainSidebar: View {
 
     /// Conversations with no project (those in a project are listed under it).
     @ViewBuilder private var chatsSection: some View {
-        let threads = engine.threads.filter { hit($0.title) }
-        let limit = q == nil ? cap(.chats) : .max
-        let list = withSides(Array(threads.prefix(limit)))
-        if q == nil || !threads.isEmpty {
+        let threads = narrowing ? engine.threads.filter(keeps) : engine.threads
+        let limit = narrowing ? .max : cap(.chats)
+        if !narrowing || !threads.isEmpty {
             Section {
-                if !collapsed.contains(SidebarSection.chats.rawValue) || q != nil {
-                    if q == nil { draftRow(.chat) }
-                    ForEach(list.rows, id: \.0.ref.id) { t, depth in chatRow(t, sides: list.sides[t.ref.id] ?? 0).padding(.leading, CGFloat(depth) * 14) }
+                if !collapsed.contains(SidebarSection.chats.rawValue) || narrowing {
+                    if !narrowing { draftRow(.chat) }
+                    ForEach(Self.nested(Array(threads.prefix(limit))), id: \.0.ref.id) { t, depth in chatRow(t).padding(.leading, CGFloat(depth) * 14) }
                     if threads.count > limit { more("\(threads.count - limit) earlier", .index(.chats), waiting: threads.dropFirst(limit).contains { dotStatus($0) == .waiting }) }
                 }
             } header: {
@@ -823,12 +870,7 @@ struct MainSidebar: View {
         }
     }
 
-    /// `sides`: how many side conversations fold into it, while the filter folds them.
-    private func chatRow(_ thread: SessionSummary, sides: Int = 0) -> some View {
-        chatRowBody(thread, sides: sides)
-    }
-
-    private func chatRowBody(_ thread: SessionSummary, sides: Int) -> some View {
+    private func chatRow(_ thread: SessionSummary) -> some View {
         let selected = item == .chat(thread.ref.id)
         return Button { item = .chat(thread.ref.id) } label: {
             HStack(spacing: 10) {
@@ -840,7 +882,6 @@ struct MainSidebar: View {
                 Text(thread.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).help(thread.title)
                 if thread.location == .cloud { Image(systemName: "cloud").font(.system(size: 10)).foregroundStyle(Color.dsFg2).help("In your cloud") }
                 Spacer(minLength: 4)
-                if sides > 0 { SideChip(count: sides, open: openSides.contains(thread.ref.id)) { toggleSides(thread.ref.id) } }
                 let status = dotStatus(thread)
                 if status == .waiting || status == .running { SidebarDot(status: status) }
                 else if let hours = thread.hoursLeft() {
@@ -851,7 +892,6 @@ struct MainSidebar: View {
             .rowChrome(selected: selected)
         }
         .buttonStyle(.plain)
-        .sideChipAction(sides, open: openSides.contains(thread.ref.id)) { toggleSides(thread.ref.id) }
         .contextMenu {
             Button("Rename…") { newTitle = thread.title; renaming = thread }
             if thread.temporary != nil { Button("Keep Chat") { Task { try? await engine.keep(thread.ref) } } }
@@ -1141,35 +1181,7 @@ struct SidebarDot: View {
     }
 }
 
-/// Side conversations folded into the conversation they came from (docs/design/sidebar-filter): "2 side" before the
-/// row's dot. A click unfolds them under it, and folds them again; the row itself still opens the conversation.
-struct SideChip: View {
-    let count: Int
-    let open: Bool
-    let toggle: () -> Void
-
-    var body: some View {
-        Text("\(count) side")
-            .font(.system(size: 11)).foregroundStyle(Color.dsFg2).monospacedDigit()
-            .padding(.horizontal, 6).frame(height: 17)
-            .background(open ? Color.dsChip : .clear, in: Capsule())
-            .overlay { Capsule().strokeBorder(Color.dsLine, lineWidth: 1) }
-            .contentShape(Capsule())
-            // Over the row's own click: the chip folds, the rest of the row opens.
-            .highPriorityGesture(TapGesture().onEnded { toggle() })
-            .help(open ? "Fold its side conversations" : "Show its side conversations")
-            .accessibilityHidden(true)
-    }
-}
-
 extension View {
-    /// The side chip's click, for VoiceOver: an action on the row.
-    @ViewBuilder func sideChipAction(_ count: Int, open: Bool, toggle: @escaping () -> Void) -> some View {
-        if count > 0 {
-            self.accessibilityAction(named: open ? "Fold side conversations" : "Show \(count) side conversation\(count == 1 ? "" : "s")", toggle)
-        } else { self }
-    }
-
     /// A sidebar row: radius 7, 6×8 padding, a grey fill when selected or under the pointer.
     func rowChrome(selected: Bool, leading: CGFloat = 8, height: CGFloat = 29) -> some View {
         modifier(RowChrome(selected: selected, leading: leading, height: height))

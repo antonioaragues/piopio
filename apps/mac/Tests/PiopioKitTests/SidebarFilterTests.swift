@@ -1,37 +1,47 @@
+import Foundation
 import PiopioKit
 import Testing
 
 struct SidebarFilterTests {
-    @Test func theUsualSidebarSaysNothing() {
+    @Test func theUsualSidebarHasNoFilterOn() {
         let f = SidebarFilter()
         #expect(f.isStandard)
-        #expect(f.summary.isEmpty)
+        #expect(f.count == 0)
         #expect(f.raw.isEmpty)
+        #expect(f.window == TimeInterval(3 * 86_400))
     }
 
-    @Test func itSaysWhatChangedInAFewWords() {
+    @Test func itCountsWhatsOn() {
         var f = SidebarFilter()
         f.showsAgents = false
-        #expect(f.summary == "No agents")
-        f.showsEarlier = true
-        #expect(f.summary == "No agents · Earlier shown")
-        f.foldsSides = true
-        #expect(f.summary == "No agents +2")
+        f.status = .needsYou
+        #expect(f.count == 2)
+        #expect(f.changes == ["Agents hidden", "Only what needs you"])
+        f.updated = .anyTime
+        #expect(f.count == 3)
+        #expect(f.window == nil)
+    }
+
+    @Test func statusPicksTheRows() {
+        var f = SidebarFilter()
+        #expect(f.shows(waiting: false, working: false))
+        f.status = .needsYou
+        #expect(f.shows(waiting: true, working: false))
+        #expect(!f.shows(waiting: false, working: true))
+        f.status = .working
+        #expect(f.shows(waiting: false, working: true))
+        #expect(!f.shows(waiting: true, working: false))
     }
 
     @Test func itSurvivesARelaunch() {
         var f = SidebarFilter()
         f.showsChats = false
-        f.fullLists = true
-        f.foldsSides = true
+        f.status = .working
+        f.updated = .week
         #expect(SidebarFilter(raw: f.raw) == f)
         #expect(SidebarFilter(raw: "") == SidebarFilter())
-        #expect(SidebarFilter(raw: "earlier, someday") == { var e = SidebarFilter(); e.showsEarlier = true; return e }())
-    }
-
-    @Test func everythingShowsEveryRow() {
-        let f = SidebarFilter.everything
-        #expect(f.showsAgents && f.showsProjects && f.showsChats && f.showsEarlier && f.fullLists && !f.foldsSides)
+        // Names from the first filter, or anything else unknown, are ignored.
+        #expect(SidebarFilter(raw: "earlier,full,foldSides") == SidebarFilter())
     }
 
     @Test func filteringByNameIgnoresCaseAccentsAndWordOrder() {
@@ -39,17 +49,5 @@ struct SidebarFilterTests {
         #expect(SidebarFilter.matches("Diseño del menú", query: "menu diseno"))
         #expect(!SidebarFilter.matches("Review spec 65", query: "spec 64"))
         #expect(SidebarFilter.matches("Anything", query: "  "))
-    }
-
-    @Test func sidesShowOnlyUnderAnUnfoldedParent() {
-        // a, with sides b (and b's side c), then d.
-        let rows: [(String, Int)] = [("a", 0), ("b", 1), ("c", 2), ("d", 0)]
-        let parent: (String) -> String? = { ["b": "a", "c": "b"][$0] }
-        #expect(SideFolds.visible(rows, id: { $0 }, parent: parent, open: []).map(\.0) == ["a", "d"])
-        #expect(SideFolds.visible(rows, id: { $0 }, parent: parent, open: ["a"]).map(\.0) == ["a", "b", "d"])
-        #expect(SideFolds.visible(rows, id: { $0 }, parent: parent, open: ["a", "b"]).map(\.0) == ["a", "b", "c", "d"])
-        // b's own side stays folded while a is.
-        #expect(SideFolds.visible(rows, id: { $0 }, parent: parent, open: ["b"]).map(\.0) == ["a", "d"])
-        #expect(SideFolds.counts(rows, parent: parent) == ["a": 1, "b": 1])
     }
 }

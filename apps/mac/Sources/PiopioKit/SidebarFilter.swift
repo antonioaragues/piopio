@@ -1,18 +1,30 @@
 import Foundation
 
-/// What the sidebar's lists show (docs/design/sidebar-filter): the filter on the hairline under the pages. Its defaults are
-/// the sidebar as it always was, so the filter only says something once you change one. It is the sidebar's view
+/// What the sidebar's lists show (docs/design/sidebar-filter): the filter centred on the hairline under the pages. Its
+/// defaults are the sidebar as it always was, so it only says something once you change one. It is the sidebar's view
 /// alone: nothing is hidden anywhere else, and the areas (Settings › General) still decide what exists at all.
 public struct SidebarFilter: Equatable, Sendable {
+    /// Which rows show by what they're doing.
+    public enum Status: String, CaseIterable, Sendable {
+        case everything
+        /// Waiting for your answer: the yolk dot.
+        case needsYou
+        /// Running now: the grey ring.
+        case working
+    }
+
+    /// How recent a project's conversations must be to show; older ones fold into "N earlier conversations".
+    public enum Updated: String, CaseIterable, Sendable {
+        case threeDays, week
+        /// Every row: nothing folds, and no list stops at a few.
+        case anyTime
+    }
+
     public var showsAgents = true
     public var showsProjects = true
     public var showsChats = true
-    /// A project's conversations quiet for 3 days show too, instead of folding into "N earlier".
-    public var showsEarlier = false
-    /// Every agent, project and conversation, instead of a few of each and "N more ›".
-    public var fullLists = false
-    /// Side conversations fold into a "2 side" chip on the conversation they came from.
-    public var foldsSides = false
+    public var status = Status.everything
+    public var updated = Updated.threeDays
 
     public init() {}
 
@@ -20,31 +32,45 @@ public struct SidebarFilter: Equatable, Sendable {
 
     public var isStandard: Bool { self == .standard }
 
-    /// What differs from the usual sidebar, in its order, as a few words each.
+    /// What differs from the usual sidebar, in its order, as a few words each: for VoiceOver and the icon's help.
     public var changes: [String] {
         var out: [String] = []
-        if !showsAgents { out.append("No agents") }
-        if !showsProjects { out.append("No projects") }
-        if !showsChats { out.append("No conversations") }
-        if showsEarlier { out.append("Earlier shown") }
-        if fullLists { out.append("Every row") }
-        if foldsSides { out.append("Sides folded") }
+        if !showsAgents { out.append("Agents hidden") }
+        if !showsProjects { out.append("Projects hidden") }
+        if !showsChats { out.append("Conversations hidden") }
+        switch status {
+        case .everything: break
+        case .needsYou: out.append("Only what needs you")
+        case .working: out.append("Only what's working")
+        }
+        switch updated {
+        case .threeDays: break
+        case .week: out.append("From the last week")
+        case .anyTime: out.append("From any time")
+        }
         return out
     }
 
-    /// The filter's own words, on the hairline: empty when nothing changed, two changes at most, then how many more.
-    public var summary: String {
-        let c = changes
-        return c.count > 2 ? "\(c[0]) +\(c.count - 1)" : c.joined(separator: " · ")
+    /// How many filters are on: the number on the icon.
+    public var count: Int { changes.count }
+
+    /// How long a conversation stays live in its project's list, or nil for always.
+    public var window: TimeInterval? {
+        switch updated {
+        case .threeDays: 3 * 86_400
+        case .week: 7 * 86_400
+        case .anyTime: nil
+        }
     }
 
-    /// Every section, every conversation, nothing folded.
-    public static let everything: SidebarFilter = {
-        var f = SidebarFilter()
-        f.showsEarlier = true
-        f.fullLists = true
-        return f
-    }()
+    /// Whether a row doing this shows.
+    public func shows(waiting: Bool, working: Bool) -> Bool {
+        switch status {
+        case .everything: true
+        case .needsYou: waiting
+        case .working: working
+        }
+    }
 
     /// As stored: the names of what differs from the usual, comma separated. Unknown names are ignored.
     public init(raw: String) {
@@ -52,14 +78,14 @@ public struct SidebarFilter: Equatable, Sendable {
         showsAgents = !names.contains("noAgents")
         showsProjects = !names.contains("noProjects")
         showsChats = !names.contains("noChats")
-        showsEarlier = names.contains("earlier")
-        fullLists = names.contains("full")
-        foldsSides = names.contains("foldSides")
+        status = names.contains("needs") ? .needsYou : names.contains("working") ? .working : .everything
+        updated = names.contains("any") ? .anyTime : names.contains("week") ? .week : .threeDays
     }
 
     public var raw: String {
         [!showsAgents ? "noAgents" : nil, !showsProjects ? "noProjects" : nil, !showsChats ? "noChats" : nil,
-         showsEarlier ? "earlier" : nil, fullLists ? "full" : nil, foldsSides ? "foldSides" : nil]
+         status == .needsYou ? "needs" : status == .working ? "working" : nil,
+         updated == .week ? "week" : updated == .anyTime ? "any" : nil]
             .compactMap { $0 }.joined(separator: ",")
     }
 
@@ -73,28 +99,5 @@ public struct SidebarFilter: Equatable, Sendable {
 
     private static func fold(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-    }
-}
-
-/// Side conversations folded under the conversation they came from: which rows of a nested list stay, and how many
-/// sides each parent holds (docs/spec/24 §6 nests them; the filter can fold them).
-public enum SideFolds {
-    /// `rows` as `MainSidebar.nested` gives them: each with its depth and the id of the conversation it came from. A
-    /// side shows only while its parent shows and was unfolded.
-    public static func visible<T>(_ rows: [(T, Int)], id: (T) -> String, parent: (T) -> String?, open: Set<String>) -> [(T, Int)] {
-        var shown = Set<String>()
-        var out: [(T, Int)] = []
-        for (row, depth) in rows {
-            let keep = depth == 0 || parent(row).map { shown.contains($0) && open.contains($0) } ?? true
-            if keep { out.append((row, depth)); shown.insert(id(row)) }
-        }
-        return out
-    }
-
-    /// How many sides came from each conversation in `rows`, directly.
-    public static func counts<T>(_ rows: [(T, Int)], parent: (T) -> String?) -> [String: Int] {
-        var out: [String: Int] = [:]
-        for (row, depth) in rows where depth > 0 { if let p = parent(row) { out[p, default: 0] += 1 } }
-        return out
     }
 }
