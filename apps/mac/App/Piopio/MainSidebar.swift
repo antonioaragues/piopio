@@ -236,8 +236,9 @@ struct MainSidebar: View {
         .padding(.trailing, 4)
         .padding(.top, 12)
         .padding(.bottom, 4)
-        // It stays under the fixed top while its section scrolls: opaque, so the rows pass behind it.
-        .background(Color.dsSide)
+        // It stays under the fixed top while its section scrolls: opaque, so the rows pass behind it. Translucent, it
+        // shows the desktop, not the rows.
+        .background { SideBackground() }
     }
 
     /// "··· 3 more projects ›": a row of its own, its glyph in the icons' column, so it reads as one more of the section
@@ -463,9 +464,10 @@ struct MainSidebar: View {
                 if let coordinatorShown { coordinatorRow(coordinatorShown) }
                 ForEach(factories) { factoryRow($0) }
                 // Side conversations sit one level under the conversation they came from (docs/spec/24 §6).
-                ForEach(Self.nested(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth in
+                ForEach(Self.tree(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth, shape in
                     Group { if s.ref.kind == .thread { chatRow(s) } else { sessionRow(s, indent: true) } }
                         .padding(.leading, CGFloat(depth) * 14)
+                        .overlay(alignment: .leading) { if depth > 0 { TreeLines(depth: depth, shape: shape) } }
                 }
                 if !earlier.isEmpty && filter.updated != .anyTime {
                     Button {
@@ -654,7 +656,8 @@ struct MainSidebar: View {
                 if let worktree = s.worktree, worktree.finished == nil {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).help("Worktree on \(worktree.branch)")
                 }
-                SidebarDot(status: dotStatus(s))
+                let status = dotStatus(s)
+                if status == .done || status == .idle { RowAgoText(date: Self.date(s.updatedAt)) } else { SidebarDot(status: status) }
             }
             .rowChrome(selected: selected, height: s.startedBy != nil ? 40 : indent ? 30 : 29)
         }
@@ -685,6 +688,12 @@ struct MainSidebar: View {
         }
         for s in list where !(s.side.map { ids.contains($0.parent.id) } ?? false) { add(s, 0) }
         return out
+    }
+
+    /// `nested`, with the lines that hang each side conversation from its parent.
+    static func tree(_ list: [SessionSummary]) -> [(SessionSummary, Int, SidebarTree.Shape)] {
+        let rows = nested(list)
+        return Array(zip(rows, SidebarTree.shapes(rows.map(\.1))).map { ($0.0.0, $0.0.1, $0.1) })
     }
 
     private func dotStatus(_ s: SessionSummary) -> SidebarDot.Status {
@@ -859,7 +868,10 @@ struct MainSidebar: View {
             Section {
                 if !collapsed.contains(SidebarSection.chats.rawValue) || narrowing {
                     if !narrowing { draftRow(.chat) }
-                    ForEach(Self.nested(Array(threads.prefix(limit))), id: \.0.ref.id) { t, depth in chatRow(t).padding(.leading, CGFloat(depth) * 14) }
+                    ForEach(Self.tree(Array(threads.prefix(limit))), id: \.0.ref.id) { t, depth, shape in
+                        chatRow(t).padding(.leading, CGFloat(depth) * 14)
+                            .overlay(alignment: .leading) { if depth > 0 { TreeLines(depth: depth, shape: shape) } }
+                    }
                     if threads.count > limit { more("\(threads.count - limit) earlier", .index(.chats), waiting: threads.dropFirst(limit).contains { dotStatus($0) == .waiting }) }
                 }
             } header: {
@@ -887,7 +899,8 @@ struct MainSidebar: View {
                 else if let hours = thread.hoursLeft() {
                     Text("\(hours)h").font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg2)
                         .help("Temporary: deleted in \(hours) hour\(hours == 1 ? "" : "s") unless you keep it")
-                }
+                } else if status != .failed { RowAgoText(date: Self.date(thread.updatedAt)) }
+                else { SidebarDot(status: status) }
             }
             .rowChrome(selected: selected)
         }
@@ -1178,6 +1191,52 @@ struct SidebarDot: View {
         case .failed: Circle().strokeBorder(Color.dsFg3, lineWidth: 1).frame(width: 7, height: 7).accessibilityLabel("Failed")
         case .done, .idle: EmptyView()
         }
+    }
+}
+
+/// How long ago a row last changed, at its right where the ring or the dot would be (docs/design/j3-ideas). It
+/// counts on by itself every minute.
+struct RowAgoText: View {
+    let date: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { timeline in
+            Text(RowAgo.short(since: date, now: timeline.date))
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.dsFg3).lineLimit(1).fixedSize()
+                .help("Updated \(date.formatted(.relative(presentation: .named)))")
+                .accessibilityLabel("Updated \(date.formatted(.relative(presentation: .named)))")
+        }
+    }
+}
+
+/// The 1pt lines that hang a side conversation from the one it came from: its own elbow, and the lines of the levels
+/// above it that go on past it. Each level's line runs under the start of its parent's title.
+struct TreeLines: View {
+    let depth: Int
+    let shape: SidebarTree.Shape
+
+    var body: some View {
+        Canvas { context, size in
+            let mid = size.height / 2
+            func x(_ level: Int) -> CGFloat { CGFloat(level - 1) * 14 + 13 }
+            var path = Path()
+            for level in 1 ..< depth where shape.through[level - 1] {
+                path.move(to: CGPoint(x: x(level), y: 0))
+                path.addLine(to: CGPoint(x: x(level), y: size.height))
+            }
+            let own = x(depth)
+            path.move(to: CGPoint(x: own, y: 0))
+            path.addLine(to: CGPoint(x: own, y: shape.last ? mid - 4 : size.height))
+            path.move(to: CGPoint(x: own, y: mid - 4))
+            path.addQuadCurve(to: CGPoint(x: own + 4, y: mid), control: CGPoint(x: own, y: mid))
+            path.addLine(to: CGPoint(x: CGFloat(depth) * 14 + 5, y: mid))
+            context.stroke(path, with: .color(Color.dsFg3.opacity(0.45)), lineWidth: 1)
+        }
+        // A point over and under the row, across the 1pt between rows, so a line is unbroken.
+        .padding(.vertical, -1)
+        .frame(width: CGFloat(depth) * 14 + 6)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

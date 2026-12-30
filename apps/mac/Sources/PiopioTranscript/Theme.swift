@@ -237,18 +237,22 @@ public struct LookChoice: Sendable, Equatable {
     public var theme: Theme
     public var waiting: WaitingColor
     public var textSize: TextSize
+    /// The window around the content card, where the sidebar is, shows the desktop through, blurred, as Finder's
+    /// sidebar does (docs/design/j3-ideas, glass "A"). Off by default.
+    public var translucentSidebar: Bool
 
-    public init(theme: Theme = Themes.grey, waiting: WaitingColor = .theme, textSize: TextSize = .standard) {
-        (self.theme, self.waiting, self.textSize) = (theme, waiting, textSize)
+    public init(theme: Theme = Themes.grey, waiting: WaitingColor = .theme, textSize: TextSize = .standard, translucentSidebar: Bool = false) {
+        (self.theme, self.waiting, self.textSize, self.translucentSidebar) = (theme, waiting, textSize, translucentSidebar)
     }
 
-    static let themeKey = "theme", waitingKey = "waitingColor", textSizeKey = "textSize"
+    static let themeKey = "theme", waitingKey = "waitingColor", textSizeKey = "textSize", translucentKey = "translucentSidebar"
 
     public static var saved: LookChoice {
         let d = UserDefaults.standard
         return LookChoice(theme: Themes.named(d.string(forKey: themeKey)),
                           waiting: d.string(forKey: waitingKey).flatMap(WaitingColor.init(rawValue:)) ?? .theme,
-                          textSize: d.string(forKey: textSizeKey).flatMap(TextSize.init(rawValue:)) ?? .standard)
+                          textSize: d.string(forKey: textSizeKey).flatMap(TextSize.init(rawValue:)) ?? .standard,
+                          translucentSidebar: d.bool(forKey: translucentKey))
     }
 
     func save() {
@@ -256,6 +260,7 @@ public struct LookChoice: Sendable, Equatable {
         d.set(theme.id, forKey: Self.themeKey)
         d.set(waiting.rawValue, forKey: Self.waitingKey)
         d.set(textSize.rawValue, forKey: Self.textSizeKey)
+        d.set(translucentSidebar, forKey: Self.translucentKey)
     }
 
     /// The colour of what waits for you, and its tones, in one mode.

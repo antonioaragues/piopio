@@ -87,7 +87,7 @@ struct RootView: View {
             .padding(.leading, sidebarHidden ? CardLayout.margin : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color.dsSide)
+        .background { SideBackground() }
         .overlay(alignment: .topLeading) {
             // Where the sidebar has them (docs/design/history-nav A); in full screen there are no traffic lights to make room for.
             if sidebarHidden { TopBarControls().frame(height: Shell.barHeight).padding(.leading, Shell.controlsLeading(fullScreen: fullScreen)) }

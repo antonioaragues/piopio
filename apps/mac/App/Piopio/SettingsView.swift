@@ -82,7 +82,7 @@ struct SettingsView: View {
         // Taller than it was (560), and resizable: most pages scrolled, General's updates sat below the fold
         // (settings review 2026-12-13 §5). 820×560 stays the least.
         .frame(minWidth: 820, idealWidth: 860, maxWidth: 1200, minHeight: 560, idealHeight: 720, maxHeight: 1600)
-        .background(Color.dsSide)
+        .background { SideBackground() }
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         // A link from elsewhere (SettingsLink): its page; the page itself takes the target.

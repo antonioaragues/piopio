@@ -11,7 +11,9 @@ Under Search and the pages (Home, Automations, Library) come the lists:
 - **Projects**: four, by their latest activity, and always the one you're in. Under an open project are its conversations that are running, waiting on you or used in the last 3 days. The others fold into **N earlier conversations**: click it to see them.
 - **Conversations**: those with no project, the six newest. **N earlier** opens all of them.
 
-A side conversation sits under the conversation it came from. Click a list's heading to fold the whole list, and click it again to bring it back.
+A side conversation sits under the conversation it came from, hung from it by a thin line. Click a list's heading to fold the whole list, and click it again to bring it back.
+
+At the right of a conversation's row is one mark: a grey ring while it works, a yellow dot when it waits on you, and otherwise how long ago it last changed, such as **12m**, **3h** or **2d**. Hold the pointer over it for the exact words. A temporary chat shows instead the hours it has left.
 
 ## Filter the sidebar
 

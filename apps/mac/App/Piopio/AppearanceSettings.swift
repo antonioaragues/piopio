@@ -73,6 +73,8 @@ struct AppearancePane: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Waiting on you colour")
                 }
+                ToggleRow(title: "Translucent sidebar", subtitle: "Your desktop shows through it, blurred, as in Finder",
+                          isOn: Binding(get: { look.translucentSidebar }, set: { on in var next = look; next.translucentSidebar = on; Look.shared.set(next) }))
                 SettingRow(title: "Text size", subtitle: "Answers and your messages", last: true) {
                     NeutralSegmented(selection: Binding(get: { look.textSize }, set: { size in var next = look; next.textSize = size; Look.shared.set(next) }),
                                      options: TextSize.allCases.map { (value: $0, title: $0.title) })

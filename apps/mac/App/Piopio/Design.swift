@@ -4,6 +4,38 @@ import SwiftUI
 
 // SwiftUI side of the design system (docs/design/grey: grey ink, one black action per view, hairlines, no decoration).
 
+/// The window around the content card, where the sidebar is (docs/design/card-layout): the theme's side colour, or,
+/// with Translucent Sidebar on (docs/design/j3-ideas, glass "A"), the Mac's sidebar material with that colour over it,
+/// as in Finder. Reduce Transparency in System Settings brings back the plain colour. The content card stays solid.
+struct SideBackground: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        if Look.shared.choice.translucentSidebar && !reduceTransparency {
+            ZStack {
+                BehindWindowMaterial()
+                Color.dsSide.opacity(0.55)
+            }
+        } else {
+            Color.dsSide
+        }
+    }
+}
+
+/// What's behind the window, blurred (`NSVisualEffectView`, `.behindWindow`): SwiftUI's materials only blur what's in
+/// the window.
+private struct BehindWindowMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 extension Color {
     static var dsWin: Color { Color(nsColor: DS.win) }
     static var dsSide: Color { Color(nsColor: DS.side) }
