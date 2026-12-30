@@ -57,7 +57,7 @@ A model on your Mac never runs out, so it never moves to another one. With the l
 
 What runs on a plan shows its use, not a price, because your plan already covers it.
 
-**How much of Claude Code’s plan is left** is what Claude Code itself says: its 5-hour session, its week, and the week of a model that has its own. You see it under Claude Code in **Settings** › **Models**, in the model picker once a window is half used, and in Overview when you group by provider. When one passes 90%, a notice above the message box says when it resets and who goes on after it. Close it with ✕ and it stays closed until the next window. Codex and Antigravity don’t say this yet.
+How much of Claude Code’s plan is left shows in Settings, the model picker and Overview: see [Work with Claude Code, Codex or Antigravity](coding-agents.md#how-much-of-claude-codes-plan-is-left).
 
 Piopio also makes small requests of its own, for titles, summaries and suggestions. They use a cheaper model from the same provider. You can choose another one, or turn them off, under **Background work**.
 

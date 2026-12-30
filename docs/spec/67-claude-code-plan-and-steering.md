@@ -1,6 +1,6 @@
 # 67 · Claude Code: cuánto queda del plan, y escribirle mientras trabaja
 
-**Propuesta, pendiente de decisión. De la P0 a la P4 se hicieron el 2026-12-30 (§6); queda la P5. La P0 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
+**Construida el 2026-12-30, de la P0 a la P5 (§6). La prueba de la P0 está en una [nota](../research/claude-code-p0-2026-12-30.md).** Escrita el 2026-12-30 a partir del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer), un fork de T3 Code con licencia MIT. Upcomputer resolvió estos dos
 problemas con el mismo SDK que usa Piopio (`@anthropic-ai/claude-agent-sdk` 0.3.319). Esta spec toma sus ideas, no su
 código.
@@ -111,7 +111,7 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
 | **P2** ✓ | Bocetos de QP5 y de las líneas de la cola de MT2, MT6 y MT8 | El usuario los aprueba |
 | **P3** ✓ | QP5 en la app | Settings › Models y el selector muestran las ventanas del Claude Code real |
 | **P4** ✓ | MT1–MT7 en el motor y la app | Con Claude Code en un `npm test` largo, ⌥Intro "para" llega en segundos, el test sigue en segundo plano y el transcript muestra el mensaje donde se leyó |
-| **P5** | Artículo de la guía (`docs/guide/`) sobre usar Claude Code en Piopio: las ventanas y ⌥Intro | `corepack pnpm web` pasa |
+| **P5** ✓ | Artículo de la guía (`docs/guide/`) sobre usar Claude Code en Piopio: las ventanas y ⌥Intro | `corepack pnpm web` pasa |
 
 ## 5. Preguntas abiertas
 
@@ -189,4 +189,10 @@ de las que cuentan para el modelo, y nada por debajo del 50 %; el selector y el 
 - Probado con el CLI real 2.1.358 y Haiku: con un `sleep 40` en primer plano, el mensaje salió como "Steering", el
   comando pasó a segundo plano con `movedForMessage`, el mensaje quedó en el transcript tras el comando, y Claude
   contestó a los 9 s en vez de a los 40.
+
+**P5 (2026-12-30):** [Work with Claude Code, Codex or Antigravity](../guide/coding-agents.md) explica ↩ y ⌥↩ mientras
+el agente trabaja (lo que lee cada agente, el comando que pasa a segundo plano, Edit, Remove y Stop) y cuánto queda del
+plan de Claude Code. Antes no había ningún artículo sobre ⌥↩. El párrafo del plan que estaba en
+[Connect a model](../guide/connect-a-model.md) pasa a ser un enlace al artículo nuevo, que está listado en el índice de
+la guía.
 
