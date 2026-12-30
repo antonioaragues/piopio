@@ -9,7 +9,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { readsOnly } from "@piopio/pi-extensions";
-import { AcpConnection, CLIENT_CAPABILITIES, type AcpAgent, type ConfigOption } from "../acp.js";
+import { AcpConnection, acpEnv, CLIENT_CAPABILITIES, type AcpAgent, type ConfigOption } from "../acp.js";
 import { EngineError } from "../models.js";
 import type { ApprovalMode } from "@piopio/protocol";
 import { emptyUsage, type PiContentBlock } from "@piopio/runtime";
@@ -176,7 +176,7 @@ export class AcpRuntime extends CodingAgentRuntime {
 		if (network) throw new EngineError("INVALID", network);
 		const blocking = this.options.setupBlocking?.() ?? [];
 		if (blocking.length) throw new EngineError("INVALID", `${this.agentName} would run this project's own setup (${blocking.join(", ")}) as it starts, and you haven't trusted the project. Trust it (the project's settings › Permissions, or the banner above the conversation), or pick another model.`);
-		const conn = new AcpConnection(cmd.command, cmd.args, this.options.cwd);
+		const conn = new AcpConnection(cmd.command, cmd.args, this.options.cwd, acpEnv(this.options.agent.spec));
 		this.conn = conn;
 		conn.onNotification = (method, params) => {
 			if (method === "session/update" && params.sessionId === this.sessionId) this.update(params.update as Record<string, unknown> & { sessionUpdate: string });

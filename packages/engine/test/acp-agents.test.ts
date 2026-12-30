@@ -6,6 +6,7 @@ import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/pr
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { acpTool, antigravityPlan, checklist } from "../src/runtimes/acp.js";
+import { ACP_AGENTS, acpEnv } from "../src/acp.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
@@ -310,4 +311,16 @@ test("Antigravity's task.md reads as its checklist, and its daemon as a backgrou
 	expect(antigravityPlan({ Path: path, Content: "- [ ] x" }, () => "")).toBeUndefined();
 	expect(antigravityPlan({ ArtifactMetadata: {}, Path: "/p/task.md", Content: "- [ ] x" }, () => "")).toBeUndefined();
 	expect(acpTool({ kind: "execute", rawInput: { CommandLine: "npm run dev", IsDaemon: true } }).args).toMatchObject({ command: "npm run dev", background: true });
+});
+
+test("Codex runs with its plan tool on, under the user's own CODEX_CONFIG", () => {
+	const codex = ACP_AGENTS.find((a) => a.id === "codex-cli")!;
+	expect(JSON.parse(acpEnv(codex, {}).CODEX_CONFIG!)).toEqual({ tools: { update_plan: { enabled: true } } });
+	// What the user set stays, and wins.
+	expect(JSON.parse(acpEnv(codex, { CODEX_CONFIG: JSON.stringify({ model: "x", tools: { web_search: true } }) }).CODEX_CONFIG!)).toEqual({ model: "x", tools: { web_search: true, update_plan: { enabled: true } } });
+	expect(JSON.parse(acpEnv(codex, { CODEX_CONFIG: JSON.stringify({ tools: { update_plan: { enabled: false } } }) }).CODEX_CONFIG!)).toEqual({ tools: { update_plan: { enabled: false } } });
+	expect(acpEnv(codex, { CODEX_CONFIG: "not json" }).CODEX_CONFIG).toBe("not json");
+	// Antigravity has none of it.
+	const agy = ACP_AGENTS.find((a) => a.id === "antigravity-cli")!;
+	expect(acpEnv(agy, { PATH: "/bin" })).toEqual({ PATH: "/bin" });
 });
