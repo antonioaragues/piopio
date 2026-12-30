@@ -543,12 +543,24 @@ struct ViewedFile: Identifiable {
 }
 
 /// Shows files posted with `.viewFile` in the viewer sheet (the main window has one). An app opens as an app.
+/// Images open over the window instead (`ImageViewer`), with what's behind blurred.
 struct FileViewerSheet: ViewModifier {
     @State private var viewed: ViewedFile?
+    @State private var images: ViewedFile?
 
     func body(content: Content) -> some View {
         content
+            .blur(radius: images == nil ? 0 : 8)
+            .overlay {
+                if let images {
+                    ImageViewer(urls: images.urls, start: images.index) { self.images = nil }
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: images?.id)
             .onReceive(NotificationCenter.default.publisher(for: .viewFile)) { note in
+                let opened: ViewedFile? = (note.object as? FileGroup).flatMap { $0.urls.isEmpty ? nil : ViewedFile($0) } ?? (note.object as? URL).map { ViewedFile(url: $0) }
+                if let opened, opened.urls.allSatisfy({ FileKind.of($0) == .image }) { images = opened; return }
                 if let group = note.object as? FileGroup, !group.urls.isEmpty { viewed = ViewedFile(group); return }
                 guard let url = note.object as? URL else { return }
                 // An app opens as its page, with its conversation beside it (docs/spec/35 §15).
