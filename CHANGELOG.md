@@ -123,6 +123,9 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Switching between Cloudflare and your own server asks before it disconnects the one you have.
 - Agents made from a template, like Daily briefing, run at the hour they say in your time zone. They ran in Madrid's. If you made one outside Spain, set its time again in Automations.
 - An agent that moves to your cloud keeps your Mac's time zone for its quiet hours and reminders. It used UTC there.
+- iPhone apps build in the simulator from a project conversation: packages and macros like `@Observable` used to fail
+  inside the sandbox, for the agent's own `xcodebuild` and `swift` too. The picture after a launch waits until the app
+  has drawn, and the app's log shows what it printed.
 
 ## 0.1.1 · 2026-12-12
 

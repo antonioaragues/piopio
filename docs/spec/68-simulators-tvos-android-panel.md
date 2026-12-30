@@ -1,6 +1,6 @@
 # 68 · Simuladores: tvOS, Android y el panel del simulador
 
-**Propuesta, pendiente de decisión. Nada construido.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+**Propuesta, pendiente de decisión. Hecha la fase S0 (2026-12-31, §4.1); el resto, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
 `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
@@ -26,8 +26,8 @@ del Navegador.
   (`SessionPanel` en `BuildViews.swift`) tiene Summary, Files y Browser, pero no simulador.
 - **No toca la pantalla.** `simctl` no puede tocar. El agente toca con el uso del ordenador (23) sobre la app
   Simulator, si está activado. Si no, te dice qué tocar.
-- **Nunca se ha probado en real.** PAR9 se construyó con un `xcrun` falso. Este Mac ya tiene el runtime de iOS 27.3,
-  pero no el de tvOS ni el SDK de Android.
+- **Nunca se había probado en real** hasta S0 (§4.1). PAR9 se construyó con un `xcrun` falso. Este Mac tiene el runtime
+  de iOS 27.3, pero no el de tvOS ni el SDK de Android.
 
 ## 2. La referencia: el panel de simulador de Claude
 
@@ -164,6 +164,24 @@ rectángulo redondeado propio.
 | S7 | Artículo de la guía (`docs/guide/`) sobre probar apps en simuladores | Listado en `docs/guide/README.md` y `corepack pnpm web` pasa |
 
 Cada fase actualiza 05 §4 y la fila PAR9 de 09.
+
+### 4.1 S0, hecha el 2026-12-31
+
+`packages/engine/test/simulator-real.test.ts` llama a las siete herramientas contra un simulador real, con
+`xcodebuild` confinado como en una sesión de Build. Solo se ejecuta con `PIOPIO_REAL_SIMULATOR=<dispositivo>` y va por el
+cerrojo compartido. Pasó en un iPhone 18 Pro con iOS 27.3 y una app SwiftUI con `@Observable`. Lo que falló y se arregló:
+
+| Qué fallaba | Por qué | Arreglo |
+|---|---|---|
+| `xcodebuild` no resolvía paquetes ("sandbox_apply: Operation not permitted") | Los comandos que lanza el propio motor (`projectCommandLine`: la compilación del simulador, la comprobación tras editar, las pruebas de una fábrica) se confinaban sin los envoltorios de `swift` y `xcodebuild` que apagan su propio sandbox | `projectCommandLine` usa `sandboxShims()`, como los comandos de la sesión |
+| No se leían los esquemas | Xcode imprime avisos antes del JSON de `-list -json`, y uno trae llaves (`{number = 1, name = main}`) | `listedSchemes` lee el bloque JSON por sus líneas |
+| Las macros (`@Observable`) no compilaban ("swift-plugin-server produced malformed response") | El compilador abre un sandbox para el servidor de macros | El envoltorio de `xcodebuild` añade `OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox`, antes de tus argumentos. Vale también para el `xcodebuild` del propio agente |
+| La foto tras lanzar salía en blanco, y en negro tras abrir un enlace | La pausa fija de 1,5 s era corta en el primer arranque | Fotos cada 500 ms hasta tres iguales, 10 s como mucho, sin contar la barra de estado (sus puntos de señal se mueven). Si no se para, el resultado lo dice |
+| Los `print` de la app no salían en `simulator_logs`, y salían cientos de líneas del sistema | `print` no va al log unificado | `simulator_run` lanza con `--stdout` y `--stderr` a archivos en `~/Library/Caches/Piopio/simulator-output` (el simulador no crea archivos en `/tmp` ni en `/var/folders`) y `NSUnbufferedIO=YES`. El log se filtra a lo que escribe el código de la app y a los fallos |
+
+**Sin resolver:** la app de iPhone del propio repo (`apps/ios`) no compila en este Mac porque Xcode 27.3 no exporta su
+icono de Icon Composer (`AppIcon.icon`: "Icon export exited with status 255"). Pasa también fuera del sandbox y desde tu
+terminal, así que no es de Piopio.
 
 ## 5. Preguntas abiertas
 

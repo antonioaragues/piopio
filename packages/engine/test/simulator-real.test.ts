@@ -2,7 +2,9 @@
  * Not run by default: the simulator tools against a real iOS Simulator (docs/spec/68 S0). It builds apps/ios inside
  * Piopio's sandbox, boots a simulator, runs the app, opens a link, takes a picture and reads the log, as a Build
  * session would. Runs only with PIOPIO_REAL_SIMULATOR=<a simulator's name or UDID>; pictures go to
- * PIOPIO_REAL_SIMULATOR_OUT when set. It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md).
+ * PIOPIO_REAL_SIMULATOR_OUT when set, and PIOPIO_REAL_SIMULATOR_PROJECT builds another iOS project instead of apps/ios.
+ * PIOPIO_REAL_SIMULATOR_PRINTS is a line the app prints when it starts, to check that simulator_logs shows it.
+ * It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md).
  * The simulator is shut down at the end if it wasn't running before.
  */
 import { execFileSync } from "node:child_process";
@@ -14,7 +16,7 @@ import { isIosProject, simulatorTools } from "../src/tools/simulator-tools.js";
 
 const wanted = process.env.PIOPIO_REAL_SIMULATOR;
 const out = process.env.PIOPIO_REAL_SIMULATOR_OUT;
-const cwd = resolve(import.meta.dirname, "../../../apps/ios");
+const cwd = resolve(process.env.PIOPIO_REAL_SIMULATOR_PROJECT ?? resolve(import.meta.dirname, "../../../apps/ios"));
 
 type Result = Awaited<ReturnType<ReturnType<typeof simulatorTools>["simulator_devices"]>>;
 
@@ -49,7 +51,10 @@ test.skipIf(!wanted)("the simulator tools on a real simulator", { timeout: 30 * 
 		expect(keep("run", await tools.simulator_run({ app, device: wanted })).isError).toBeFalsy();
 		expect(keep("screenshot", await tools.simulator_screenshot({ device: wanted })).isError).toBeFalsy();
 		expect(keep("open_url", await tools.simulator_open_url({ url: "https://example.com", device: wanted })).isError).toBeFalsy();
-		expect(keep("logs", await tools.simulator_logs({ bundle_id: bundle, minutes: 5, device: wanted })).isError).toBeFalsy();
+		const logs = keep("logs", await tools.simulator_logs({ bundle_id: bundle, minutes: 5, device: wanted }));
+		expect(logs.isError).toBeFalsy();
+		// The sample app (PIOPIO_REAL_SIMULATOR_PRINTS) prints a line when it starts: it must reach simulator_logs.
+		if (process.env.PIOPIO_REAL_SIMULATOR_PRINTS) expect(said(logs)).toContain(process.env.PIOPIO_REAL_SIMULATOR_PRINTS);
 		expect(shots).toBeGreaterThanOrEqual(4);
 	} finally {
 		if (!wasRunning) execFileSync("xcrun", ["simctl", "shutdown", wanted!], { stdio: "ignore" });
