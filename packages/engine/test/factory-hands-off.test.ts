@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseBrief } from "../src/factories/brief.js";
+import { parseBrief, parseClarify } from "../src/factories/brief.js";
 import { edited } from "../src/factories/corrections.js";
 import { decisionOf } from "../src/factories/decisions.js";
 import { asksAnyway, touchesOf } from "../src/factories/hands-off.js";
@@ -116,4 +116,11 @@ test("Needs clarifying extracts proposed options onto the clarify gate and answe
 	const after = await s.answer(job, "answer", { text: job.gate!.options![0]! });
 	expect(after.gate?.kind).toBe("ship");
 	expect(after.answers).toEqual([{ question: "After how many days should logs be archived?", answer: "Compress after 30 days, delete after 90" }]);
+});
+
+test("prose after the proposed answers stays part of the question", () => {
+	expect(parseClarify("How long should logs be kept?\n- 30 days\n- 90 days\nIf neither, say how long.")).toEqual({
+		question: "How long should logs be kept?\nIf neither, say how long.",
+		options: ["30 days", "90 days"],
+	});
 });

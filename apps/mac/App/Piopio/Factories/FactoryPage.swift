@@ -657,6 +657,8 @@ struct NewFactoryView: View {
     @State private var draft: Factory?
     @State private var missing: [FactoryMissing] = []
     @State private var openCount: Int?
+    /// The open issues the card counted: Turn On starts these, not whatever matches by the time you press it.
+    @State private var openRefs: Set<String> = []
     @State private var loadingPreview = false
     @State private var startWithOpen = true
     @State private var busy = false
@@ -1100,7 +1102,8 @@ struct NewFactoryView: View {
             loadingPreview = true
             defer { loadingPreview = false }
             if let res = try? await engine.previewFactory(f.id), res.error == nil {
-                openCount = res.matches.count { $0.status != .skipped }
+                openRefs = Set(res.matches.filter { $0.status != .skipped }.map(\.ref))
+                openCount = openRefs.count
             } else {
                 openCount = nil
             }
@@ -1115,7 +1118,7 @@ struct NewFactoryView: View {
         Task {
             defer { busy = false }
             do {
-                _ = try await engine.activateFactory(f.id, allOpen: startWithOpen && (openCount ?? 0) > 0)
+                _ = try await engine.activateFactory(f.id, issues: startWithOpen ? openRefs : [])
                 if let live = engine.factories.first(where: { $0.id == f.id }) { onActivated(live) } else { onActivated(f) }
             } catch {
                 self.error = error.localizedDescription

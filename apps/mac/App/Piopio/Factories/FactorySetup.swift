@@ -718,7 +718,7 @@ struct FactorySetupView: View {
                     }
                 }
                 Divider()
-                limitRow("Decisions waiting before the line pauses") { field($limits.waitingForYou, width: 36) }
+                limitRow("Decisions waiting before it starts nothing new") { field($limits.waitingForYou, width: 36) }
                 Divider()
                 limitRow("Output per model request", note: "capped, and reserved at the model's price before it's sent") {
                     HStack(spacing: 4) {

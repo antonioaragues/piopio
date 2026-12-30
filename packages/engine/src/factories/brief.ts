@@ -49,6 +49,7 @@ export function parseClarify(raw: string): { question: string; options?: string[
 	const lines = raw.trim().split(/\r?\n/);
 	const question: string[] = [];
 	const options: string[] = [];
+	const after: string[] = [];
 	const bullet = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/;
 	let inOptions = false;
 	for (const line of lines) {
@@ -65,9 +66,11 @@ export function parseClarify(raw: string): { question: string; options?: string[
 			if (opt) options.push(opt);
 			continue;
 		}
+		// Prose after the options ("If neither, say how long") still belongs to the question.
 		if (!inOptions) question.push(trimmed);
+		else after.push(trimmed);
 	}
-	const q = question.join("\n").trim() || raw.trim();
+	const q = [...question, ...after].join("\n").trim() || raw.trim();
 	return { question: q, ...(options.length ? { options } : {}) };
 }
 

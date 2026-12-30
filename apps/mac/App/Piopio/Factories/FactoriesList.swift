@@ -43,10 +43,14 @@ struct FactoriesPage: View {
     @State private var briefs: [String: FactoryBrief] = [:]
     @State private var diffs: [String: [DiffFile]] = [:]
     @State private var loadingDiff: Set<String> = []
+    /// Which version of each job (`updatedAt`) its brief and diff were loaded for.
+    @State private var loadedVersion: [String: String] = [:]
     @State private var showDiff = false
     @State private var showEvidence = false
-    @State private var changeNote = ""
-    @State private var answerNote = ""
+    /// What you're writing to each job ("Ask for a change…", an answer in your words), by job: a note never goes to
+    /// another job when the one you were on leaves the deck.
+    @State private var changeNotes: [String: String] = [:]
+    @State private var answerNotes: [String: String] = [:]
     @State private var editingBrief: FactoryJob?
     @State private var postingQuestion: FactoryJob?
     @State private var closingJob: FactoryJob?
@@ -130,7 +134,7 @@ struct FactoriesPage: View {
         .task(id: "\(engine.factoriesGeneration) \(engine.factories.map(\.id).joined(separator: ","))") {
             await loadAllDetails()
         }
-        .task(id: selectedJob?.id ?? "") {
+        .task(id: "\(selectedJob?.id ?? "") \(selectedJob?.updatedAt ?? "")") {
             if let job = selectedJob { await loadSelectedAssets(job) }
         }
         .onAppear {
@@ -367,8 +371,6 @@ struct FactoriesPage: View {
         selectedJobId = jobId ?? waitingJobs.first?.id
         showDiff = false
         showEvidence = false
-        changeNote = ""
-        answerNote = ""
         withAnimation(.easeOut(duration: 0.15)) { mode = .deck }
     }
 
@@ -458,8 +460,6 @@ struct FactoriesPage: View {
                     selectedJobId = job.id
                     showDiff = false
                     showEvidence = false
-                    changeNote = ""
-                    answerNote = ""
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 7) {
@@ -796,19 +796,20 @@ struct FactoriesPage: View {
                 .frame(maxWidth: .infinity)
             }
 
-            // Sticky bottom decision bar with Merge ⌘↩
+            // Sticky bottom decision bar with Merge ⌘↩. While you write a note, ⌘↩ doesn't merge: Return sends the note.
+            let writing = !(changeNotes[job.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             VStack(spacing: 0) {
                 Rectangle().fill(Color.dsLine).frame(height: 0.5)
                 HStack(spacing: 8) {
-                    TextField("", text: $changeNote, prompt: Text("Ask for a change…").foregroundStyle(Color.dsFg3))
+                    TextField("", text: note(job, in: $changeNotes), prompt: Text("Ask for a change…").foregroundStyle(Color.dsFg3))
                         .textFieldStyle(.plain).font(.system(size: 13))
                         .padding(.horizontal, 10).frame(height: 32)
                         .background(Color.dsWin, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
                         .onSubmit {
-                            let note = changeNote.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let note = (changeNotes[job.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !note.isEmpty else { return }
-                            changeNote = ""
+                            changeNotes[job.id] = nil
                             answer(job, "send_back", text: note)
                         }
                     if job.trial != true {
@@ -818,12 +819,12 @@ struct FactoriesPage: View {
                         Button("Update and Merge") { answer(job, "update_merge") }
                             .buttonStyle(PillStyle(kind: .primary))
                             .disabled(busy.contains(job.id) || job.mainFailing != nil)
-                            .keyboardShortcut(.return, modifiers: .command)
+                            .keyboardShortcut(writing ? nil : KeyboardShortcut(.return, modifiers: .command))
                     } else if job.gate?.answers.contains("merge") == true {
                         Button("Merge ⌘↩") { answer(job, "merge") }
                             .buttonStyle(PillStyle(kind: .primary))
                             .disabled(busy.contains(job.id) || job.mainFailing != nil)
-                            .keyboardShortcut(.return, modifiers: .command)
+                            .keyboardShortcut(writing ? nil : KeyboardShortcut(.return, modifiers: .command))
                     } else {
                         Button("Open Job") { item = .factoryJob(job.id) }.buttonStyle(PillStyle(kind: .primary))
                     }
@@ -915,7 +916,7 @@ struct FactoriesPage: View {
             VStack(spacing: 0) {
                 Rectangle().fill(Color.dsLine).frame(height: 0.5)
                 HStack(spacing: 8) {
-                    TextField("", text: $answerNote, prompt: Text("Or answer in your words…").foregroundStyle(Color.dsFg3))
+                    TextField("", text: note(job, in: $answerNotes), prompt: Text("Or answer in your words…").foregroundStyle(Color.dsFg3))
                         .textFieldStyle(.plain).font(.system(size: 13))
                         .padding(.horizontal, 10).frame(height: 32)
                         .background(Color.dsWin, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -927,7 +928,7 @@ struct FactoriesPage: View {
                     Button("Decline") { answer(job, "decline") }.buttonStyle(PillStyle())
                     Button("Send") { sendClarifyAnswer(job) }
                         .buttonStyle(PillStyle(kind: .primary))
-                        .disabled(answerNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled((answerNotes[job.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 11)
                 .background(Color.dsCard)
@@ -936,10 +937,15 @@ struct FactoriesPage: View {
         }
     }
 
+    /// A note field's text for this job alone.
+    private func note(_ job: FactoryJob, in notes: Binding<[String: String]>) -> Binding<String> {
+        Binding(get: { notes.wrappedValue[job.id] ?? "" }, set: { notes.wrappedValue[job.id] = $0.isEmpty ? nil : $0 })
+    }
+
     private func sendClarifyAnswer(_ job: FactoryJob) {
-        let text = answerNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = (answerNotes[job.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        answerNote = ""
+        answerNotes[job.id] = nil
         answer(job, "answer", text: text)
     }
 
@@ -1091,11 +1097,15 @@ struct FactoriesPage: View {
     // MARK: Data loading and actions
 
     private func loadAllDetails() async {
-        var updated: [String: FactoriesGetResult] = [:]
-        for f in engine.factories {
-            if let got = await engine.factory(f.id) { updated[f.id] = got }
+        // All at once: one factory's answer doesn't wait for the others'.
+        let ids = engine.factories.map(\.id)
+        let engine = self.engine
+        details = await withTaskGroup(of: (String, FactoriesGetResult?).self) { group in
+            for id in ids { group.addTask { (id, await engine.factory(id)) } }
+            var updated: [String: FactoriesGetResult] = [:]
+            for await (id, got) in group { if let got { updated[id] = got } }
+            return updated
         }
-        details = updated
         // Always stay on All Factories by default; only leave Review Deck automatically when empty.
         if mode == .deck && waitingJobs.isEmpty {
             mode = .overview
@@ -1103,11 +1113,16 @@ struct FactoriesPage: View {
         if mode == .deck, let job = selectedJob { await loadSelectedAssets(job) }
     }
 
+    /// Loads the selected job's brief and diff once per version of the job: one sent back comes again with the same id
+    /// and a new brief or diff, which must not show the old one.
     private func loadSelectedAssets(_ job: FactoryJob) async {
-        if briefs[job.id] == nil, [.brief, .ship, .trial, .plan].contains(job.gate?.kind) {
+        // What's shown stays until the new one comes, so nothing blinks.
+        let stale = loadedVersion[job.id] != job.updatedAt
+        loadedVersion[job.id] = job.updatedAt
+        if briefs[job.id] == nil || stale, [.brief, .ship, .trial, .plan].contains(job.gate?.kind) {
             if let text = await engine.factoryFile(job: job.id, name: "job.md") { briefs[job.id] = FactoryBrief(text) }
         }
-        if diffs[job.id] == nil, [.ship, .trial].contains(job.gate?.kind), !loadingDiff.contains(job.id) {
+        if diffs[job.id] == nil || stale, [.ship, .trial].contains(job.gate?.kind), !loadingDiff.contains(job.id) {
             loadingDiff.insert(job.id)
             defer { loadingDiff.remove(job.id) }
             if let raw = try? await engine.factoryDiff(job: job.id) {
@@ -1125,8 +1140,9 @@ struct FactoriesPage: View {
 
     private func answer(_ job: FactoryJob, _ ans: String, text: String? = nil) {
         busy.insert(job.id)
-        let currentOrder = waitingJobs.map(\.id)
-        let nextId = currentOrder.first { $0 != job.id }
+        // Then the one after it in the list (or before it, when it was the last), not back to the top.
+        let order = waitingJobs.map(\.id)
+        let nextId = order.firstIndex(of: job.id).flatMap { i in i + 1 < order.count ? order[i + 1] : i > 0 ? order[i - 1] : nil } ?? order.first { $0 != job.id }
         Task {
             defer { busy.remove(job.id) }
             do {
