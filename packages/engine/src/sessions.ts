@@ -846,7 +846,7 @@ export class Sessions {
 	}
 
 	async configure(ref: ContainerRef, change: SessionChange): Promise<void> {
-		if (change.model) this.whenOut.picked(this.entry(ref));
+		if (change.model) await this.whenOut.picked(this.entry(ref), change.model);
 		await this.applyChange(ref, change);
 	}
 

@@ -32,6 +32,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 		},
 		"sessions.create": async (params, _call) => {
 			const p = params as Params<"sessions.create">;
+			if (p.model) await engine.sessions.whenOut.created(p.model);
 			return { ref: await engine.sessions.create(p) } satisfies Result<"sessions.create">;
 		},
 		"sessions.keep": async (params, _call) => {

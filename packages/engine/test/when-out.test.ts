@@ -64,7 +64,48 @@ describe("what the providers say", () => {
 		// Nobody said when: it rests, but no time is shown.
 		again.mark(api);
 		expect([again.is(api), again.until(api)]).toEqual([true, undefined]);
+		// clearGuess lifts a guessed credit rest (e.g. after topping up) while keeping known plan reset times.
+		again.mark(codex, clock + 3_600_000);
+		again.clearGuess(api);
+		again.clearGuess(codex);
+		expect([again.is(api), again.is(codex)]).toEqual([false, true]);
 	});
+});
+
+test("starting a new conversation or picking a credit model clears its guessed rest so topped-up credits are tried", async () => {
+	const ref = { kind: "build" as const, id: "b1" };
+	const openrouter = { provider: "openrouter", id: "sonnet", name: "Sonnet", providerName: "OpenRouter", billing: "OpenRouter credits", pricing: { input: 3, output: 15, cacheRead: 0, cacheWrite: 0 } } as ModelInfo;
+	const claude = { provider: "claude-code", id: "opus", name: "Opus", providerName: "Claude Code", billing: "Claude Max plan", pricing: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } as ModelInfo;
+	const runtime = { ref, snapshot: () => ({ ref, items: [], state: { status: "idle" } }) } as unknown as Runtime;
+	const entry = { ref, title: "Test", model: { provider: "openrouter", id: "sonnet" } } as CatalogEntry;
+	const usedUp = new UsedUp(mkdtempSync(join(tmpdir(), "piopio-topup-")));
+	const out = new WhenOut(
+		{
+			list: () => ({ next: [{ provider: "claude-code", id: "opus" }], ask: true }),
+			models: async () => [openrouter, claude],
+			defaultModel: () => ({ provider: "openrouter", id: "sonnet" }),
+			entries: () => [entry],
+			runtime: async () => runtime,
+			apply: async (e, m) => void (e.model = m),
+			automation: () => false,
+			resumeQueued: async () => {},
+			changed: () => {},
+			ask: () => {},
+			log: () => {},
+		},
+		usedUp,
+	);
+	usedUp.mark(openrouter);
+	expect(usedUp.is(openrouter)).toBe(true);
+	await out.created({ provider: "openrouter", id: "sonnet" });
+	await out.beforeSending(entry);
+	expect(entry.model).toEqual({ provider: "openrouter", id: "sonnet" });
+	// Picking in the picker also clears even a timed rest so the explicit choice is tried.
+	usedUp.mark(openrouter, Date.now() + 3_600_000);
+	await out.picked(entry, { provider: "openrouter", id: "sonnet" });
+	await out.beforeSending(entry);
+	expect(entry.model).toEqual({ provider: "openrouter", id: "sonnet" });
+	out.stop();
 });
 
 test("a command that acts outside and was cut asks before going on, and says so to the next one", async () => {

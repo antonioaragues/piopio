@@ -219,10 +219,19 @@ export class WhenOut {
 		await this.change(entry, current, target);
 	}
 
-	/** You picked a model: that's the one it goes back to from now on. */
-	picked(entry: CatalogEntry): void {
+	/** You picked a model in the picker: that's the one it goes back to, and try it even if it was marked used up. */
+	async picked(entry: CatalogEntry, model?: ModelRef): Promise<void> {
 		delete entry.picked;
 		delete entry.creditsOk;
+		if (!model) return;
+		const m = find(await this.host.models().catch(() => []), model);
+		if (m) this.usedUp.works(m);
+	}
+
+	/** You started a new conversation on this model: clear a guessed credit rest (e.g. OpenRouter after topping up), keeping known plan reset times. */
+	async created(model: ModelRef): Promise<void> {
+		const m = find(await this.host.models().catch(() => []), model);
+		if (m) this.usedUp.clearGuess(m);
 	}
 
 	/** What waits and whose time came goes on. */
