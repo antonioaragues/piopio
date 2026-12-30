@@ -25,19 +25,28 @@ struct ImageViewer: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.38).contentShape(Rectangle()).onTapGesture(perform: close)
+            // A material blurs what's behind, the transcript's text view too (SwiftUI's blur doesn't reach AppKit views).
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color.black.opacity(0.32)
+            }
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture(perform: close)
             VStack(spacing: 14) {
                 header
                 GeometryReader { geometry in
                     if loaded?.url != url {
                         Color.clear
                     } else if let image = loaded?.image {
+                        // Never larger than the image itself.
                         Image(nsImage: image)
                             .resizable()
                             .interpolation(.high)
                             .scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                             .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+                            .frame(maxWidth: min(geometry.size.width, image.size.width), maxHeight: min(geometry.size.height, image.size.height))
                             .frame(width: geometry.size.width, height: geometry.size.height)
                             .accessibilityLabel(url.lastPathComponent)
                     } else {

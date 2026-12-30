@@ -550,7 +550,6 @@ struct FileViewerSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .blur(radius: images == nil ? 0 : 8)
             .overlay {
                 if let images {
                     ImageViewer(urls: images.urls, start: images.index) { self.images = nil }
