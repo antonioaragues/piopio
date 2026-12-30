@@ -5,6 +5,7 @@
  * and keeps Piopio's copy of the transcript (pi-shaped messages, as `TimelineBuilder` reads them) with Claude Code's
  * session id, so a reopened conversation shows its history and continues the same Claude Code session.
  */
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, resolve, sep } from "node:path";
 import { readsOnly } from "@piopio/pi-extensions";
@@ -365,6 +366,13 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	private restart = false;
 	/** Whether the running session started in Claude Code's sandbox: set when it starts, so a change restarts it. */
 	private querySandboxed = false;
+	/** Bash commands and subagents running in the foreground, by tool call: they keep Claude from reading a message (MT2). */
+	private readonly foreground = new Set<string>();
+	/** Those moved to the background so Claude could read your message: their cards say so. */
+	private readonly moved = new Set<string>();
+	private moving = false;
+	/** Messages taken back before Claude Code had them queued: taken back as soon as it does. */
+	private readonly takeBack = new Set<string>();
 
 	protected readonly agentName = CLAUDE_CODE_NAME;
 	protected readonly provider = CLAUDE_CODE;
@@ -387,6 +395,78 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	protected async send(input: Input): Promise<void> {
 		await this.ensureQuery();
 		this.inbox!.push({ type: "user", message: { role: "user", content: this.content(input) }, parent_tool_use_id: null });
+	}
+
+	/** A message sent to go now: Claude Code reads it within the turn, except a slash command, which it holds for after (MT6). */
+	protected steerable(input: Input): true | string {
+		if (/^\s*\//.test(input.text)) return "commands go after the turn";
+		return this.query && this.inbox ? true : super.steerable(input);
+	}
+
+	/** At priority "next", with an id of its own: Claude reads it at its next step (MT1), never cutting an answer (MT3). */
+	protected async steer(input: Input): Promise<void> {
+		const id = randomUUID();
+		this.steering.push({ id, input, queued: false });
+		const text = [input.text, ...(input.note ? [input.note] : [])].join("\n\n");
+		this.inbox!.push({ type: "user", message: { role: "user", content: this.content({ ...input, text }) }, parent_tool_use_id: null, priority: "next", uuid: id });
+		void this.moveForSteer();
+	}
+
+	/** Only once Claude Code has it queued; before that, as soon as it does (MT5). Once it read it, it stays. */
+	protected async withdrawSteer(id: string): Promise<void> {
+		const steer = this.steering.find((x) => x.id === id);
+		if (!steer?.queued) {
+			this.takeBack.add(id);
+			return;
+		}
+		const taken = await this.query?.cancelAsyncMessage?.(id).catch(() => false);
+		if (taken) this.steerGone(id);
+	}
+
+	/** Where a message sent to go now is in Claude Code's queue (checked on the real CLI 2.1.358, P0 §4). */
+	private lifecycle(id: string, state: string): void {
+		const steer = this.steering.find((x) => x.id === id);
+		if (state === "queued") {
+			if (steer) steer.queued = true;
+			if (this.takeBack.delete(id) || steer?.withdraw) void this.query?.cancelAsyncMessage?.(id).catch(() => false);
+		} else if (state === "started") {
+			this.takeBack.delete(id);
+			this.steerRead(id);
+		} else if (state === "cancelled") {
+			this.takeBack.delete(id);
+			this.steerGone(id);
+		}
+	}
+
+	/**
+	 * A message waits while a Bash command or a subagent runs in the foreground: it moves to the background, so Claude reads
+	 * the message at once and the command goes on (MT2). Claude Code takes about three seconds to make one a task it can
+	 * move, so this runs again when one is (`task_started`), and once a second while it says not yet.
+	 */
+	private async moveForSteer(): Promise<void> {
+		if (this.moving) return;
+		this.moving = true;
+		try {
+			for (let tries = 0; tries < 15; tries++) {
+				const q = this.query;
+				const ids = [...this.foreground].filter((id) => !this.moved.has(id));
+				if (!q?.backgroundTasks || !ids.length || !this.steering.some((x) => !x.withdraw)) return;
+				let notYet = false;
+				for (const id of ids) {
+					// It throws when background tasks are off: the message waits for the step to end.
+					const moved = await q.backgroundTasks(id).catch(() => undefined);
+					if (moved === undefined) return;
+					if (moved) {
+						this.moved.add(id);
+						this.foreground.delete(id);
+					} else notYet = true;
+				}
+				if (!notYet) return;
+				await new Promise((r) => setTimeout(r, 1000));
+			}
+		} finally {
+			this.moving = false;
+		}
 	}
 
 	/** The message as Claude Code reads it: words, text files inline, images as image blocks. */
@@ -511,7 +591,18 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			}
 			return;
 		}
-		if (m.type === "system" && m.subtype === "task_notification" && typeof m.tool_use_id === "string") return this.backgroundEnded(m.tool_use_id, String(m.status ?? ""), String(m.summary ?? ""));
+		if (m.type === "command_lifecycle" && typeof m.command_uuid === "string") return this.lifecycle(m.command_uuid, String(m.state ?? ""));
+		if (m.type === "system" && m.subtype === "task_started" && typeof m.tool_use_id === "string") {
+			if (m.is_backgrounded === false) {
+				this.foreground.add(m.tool_use_id);
+				void this.moveForSteer();
+			}
+			return;
+		}
+		if (m.type === "system" && m.subtype === "task_notification" && typeof m.tool_use_id === "string") {
+			this.foreground.delete(m.tool_use_id);
+			return this.backgroundEnded(m.tool_use_id, String(m.status ?? ""), String(m.summary ?? ""));
+		}
 		if (m.type === "rate_limit_event") return this.rateLimit(m.rate_limit_info as RateLimitInfo | undefined);
 		if (m.type === "stream_event") return this.streamEvent(m.event as { type: string; index?: number; delta?: { type: string; text?: string; thinking?: string }; message?: { id?: string } });
 		if (m.type === "assistant") return this.assistant(m);
@@ -613,7 +704,10 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			if (started?.createdTask) this.tasks.onCreateResult(started.createdTask, output, Boolean(r.is_error));
 			const images = imagesOf(r.content);
 			const patch = toolName === "edit" && !r.is_error ? editPatch(started?.input ?? {}) : undefined;
-			const details = patch ? { details: { patch } } : this.takeDetails(callId);
+			const taken = patch ? { details: { patch } } : this.takeDetails(callId);
+			this.foreground.delete(callId);
+			// Moved so Claude could read your message: its card says so (MT2), and its end comes as a task notification.
+			const details = this.moved.has(callId) ? { details: { ...((taken.details as Record<string, unknown> | undefined) ?? {}), movedForMessage: true } } : taken;
 			const piContent: PiContentBlock[] = [{ type: "text", text: output }, ...images];
 			this.stored.messages.push({ role: "toolResult", toolCallId: callId, toolName, content: piContent, ...details, isError: Boolean(r.is_error), timestamp: Date.now() });
 			this.builder.toolEnd(callId, output, Boolean(r.is_error), started ? Date.now() - started.at : undefined, { ...details, content: piContent });

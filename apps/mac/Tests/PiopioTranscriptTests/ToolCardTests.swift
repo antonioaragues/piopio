@@ -758,6 +758,20 @@ private func pngFile(width: Int, height: Int) -> String {
     #expect(ItemRenderer.toolCard(left).trailing.contains("left running"))
 }
 
+@MainActor @Test func aCommandMovedSoClaudeCouldReadYourMessageIsABackgroundOne() {
+    // docs/spec/67 MT2: running until its task says it ended, then how it went.
+    let moved = ToolItem(id: "m", at: "", callId: "m", tool: "bash", args: .object(["command": .string("npm test")]), status: .done,
+                         output: "Command was manually backgrounded by user with ID: b1.", details: .terminal(command: "npm test", exitCode: 0, movedForMessage: true))
+    #expect(TurnFold.isBackgroundCommand(moved))
+    let status = ItemRenderer.backgroundStatus(moved, processes: [])
+    #expect(status.running && status.line == "in the background, so it could read your message")
+    let done = ToolItem(id: "m", at: "", callId: "m", tool: "bash", args: .object(["command": .string("npm test")]), status: .done,
+                        output: "", details: .terminal(command: "npm test", exitCode: 0, ended: .init(exitCode: 0), movedForMessage: true))
+    #expect(ItemRenderer.backgroundStatus(done, processes: []).line == "finished")
+    // An ordinary command isn't one.
+    #expect(!TurnFold.isBackgroundCommand(ToolItem(id: "o", at: "", callId: "o", tool: "bash", args: .object(["command": .string("ls")]), status: .done, details: .terminal(command: "ls", exitCode: 0))))
+}
+
 @MainActor @Test func aTurnIsTimedFromItsFirstLineToItsLastEvenWhenToolsHaveNoTime() {
     let todo = ToolItem(id: "t", at: "", callId: "t", tool: "todo", args: .object(["items": .array([.object(["text": .string("Do"), "status": .string("done")])])]), status: .done)
     let first = StepsItem(id: "s1", at: "2026-12-30T10:00:00Z", tools: [todo], thinkingMs: 4000)

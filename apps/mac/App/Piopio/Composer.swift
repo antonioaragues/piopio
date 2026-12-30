@@ -47,7 +47,9 @@ struct Composer: View {
                             .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2).fixedSize(horizontal: false, vertical: true).help(note)
                     } else {
                         Text(item.mode == .steer ? "Steering" : "Queued").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                        Text(item.text ?? "Queued message").font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                        // Sent to go now, but it waits for the turn after all, and why (docs/spec/67 MT6, MT8).
+                        (Text(item.text ?? "Queued message").foregroundStyle(Color.dsFg2) + Text(item.waits.map { " · \($0)" } ?? "").foregroundStyle(Color.dsFg3))
+                            .font(.system(size: 12)).lineLimit(1)
                     }
                     Spacer()
                     if item.note == nil, let queued = item.text {
@@ -787,8 +789,9 @@ private struct ChipBody: View {
     }
 }
 
-/// "Sonnet 4.5 medium" (docs/design/grey 11f): the model, with its thinking level in fg3, as plain text. The popover holds the model
-/// picker and, for models that reason, Thinking: Off / Low / Medium / High.
+/// "Sonnet 4.5 medium" (docs/design/grey 11f): the model, with its thinking level in fg3, as plain text. The popover holds the
+/// model picker (docs/design/model-picker A) and, for a model with thinking levels, the Thinking row whose side menu lists
+/// that model's own levels (A2). ⌘T moves to the next one.
 struct ModelChip: View {
     let engine: EngineController
     let thread: ThreadModel
@@ -800,14 +803,16 @@ struct ModelChip: View {
                 if thread.state == nil, thread.errorIsAuth { Text("Model needed").foregroundStyle(Color.dsWarn) } else {
                     if let m = engine.model(thread.state?.model) { ModelLabel(model: m, engine: engine) } else { Text(thread.state?.model?.id ?? "Model") }
                 }
-                if thread.supportsThinking, let level = ThinkingLevel.title(thread.state?.thinking) { Text(level.lowercased()).foregroundStyle(Color.dsFg3).fixedSize() }
+                if let level = ThinkingWords.title(ThinkingWords.clamp(thread.state?.thinking, to: thread.thinkingLevels)) {
+                    Text(level.lowercased()).foregroundStyle(Color.dsFg3).fixedSize()
+                }
             }
         }
         // In a narrow composer (a subagent beside its conversation, docs/spec/37) the name gives way, not the box.
         .buttonStyle(ComposerChipStyle(truncates: true))
         .help("Model and thinking")
         .popover(isPresented: Binding(get: { thread.showModelPicker }, set: { thread.showModelPicker = $0 }), arrowEdge: .top) {
-            ModelPicker(engine: engine, selected: thread.state?.model, accessory: thread.supportsThinking ? AnyView(thinking) : nil, agents: thread.ref.kind == .thread || thread.ref.kind == .build) { model in
+            ModelPicker(engine: engine, selected: thread.state?.model, thinking: thinking, agents: thread.ref.kind == .thread || thread.ref.kind == .build) { model in
                 thread.showModelPicker = false
                 Task { await thread.setModel(model) }
             }
@@ -817,26 +822,18 @@ struct ModelChip: View {
         }
     }
 
-    /// Thinking sits in the same menu, because the two choices go together.
-    private var thinking: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Thinking").font(.system(size: 13)).foregroundStyle(Color.dsFg)
-                Spacer()
-                Text("⌘T to cycle").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
-            }
-            NeutralSegmented(
-                selection: Binding(get: { ThinkingLevel.value(thread.state?.thinking) }, set: { v in Task { await thread.setThinking(v) } }),
-                options: ThinkingLevel.levels.map { (value: $0.value, title: $0.title) }
-            )
+    /// The levels of the model in use, for the picker's Thinking row; nil when it has none.
+    private var thinking: ThinkingChoice? {
+        guard let m = engine.model(thread.state?.model), !thread.thinkingLevels.isEmpty else { return nil }
+        let caption = m.isAgent ? "\(ModelPicker.shortName(m)) in \(ModelPicker.providerTag(m))" : "\(ModelPicker.shortName(m)) · \(ModelPicker.providerTag(m))"
+        return ThinkingChoice(levels: thread.thinkingLevels, current: thread.state?.thinking, caption: caption, allowsDefault: m.isAgent) { level in
+            Task { await thread.setThinking(level) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
     }
 
     private func cycleThinking() {
-        let levels = ThinkingLevel.levels.map(\.value)
-        let i = levels.firstIndex(of: ThinkingLevel.value(thread.state?.thinking)) ?? 0
-        Task { await thread.setThinking(levels[(i + 1) % levels.count]) }
+        guard let next = ThinkingWords.next(after: thread.state?.thinking, in: thread.thinkingLevels) else { return }
+        Task { await thread.setThinking(next) }
     }
 
     /// "Anthropic: Claude Haiku 5.5" → "Claude Haiku 5.5".
@@ -872,25 +869,6 @@ struct AgentGlyph: View {
     var size: CGFloat = 12
     var body: some View {
         Image(systemName: "apple.terminal").font(.system(size: size, weight: .regular)).foregroundStyle(Color.dsFg2)
-    }
-}
-
-enum ThinkingLevel {
-    static let levels: [(value: String, title: String)] = [("off", "Off"), ("low", "Low"), ("medium", "Medium"), ("high", "High")]
-
-    /// The level to show on the chip; nil for the model's default.
-    static func title(_ level: String?) -> String? {
-        guard let level, level != "default" else { return nil }
-        return level == "xhigh" ? "Maximum" : levels.first { $0.value == level }?.title
-    }
-
-    /// The segment to select ("xhigh" shows as High; the default as Medium).
-    static func value(_ level: String?) -> String {
-        switch level {
-        case "off", "low", "medium", "high": level!
-        case "xhigh": "high"
-        default: "medium"
-        }
     }
 }
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/protocol";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { claudeBilling, ClaudeCodeAgent, taskModel } from "../src/coding-agents.js";
+import { claudeBilling, ClaudeCodeAgent, effortLevels, taskModel } from "../src/coding-agents.js";
 import { enginePaths } from "../src/paths.js";
 import { ClaudeTaskTracker, editPatch, permissionMode, piopioTool } from "../src/runtimes/claude-code.js";
 import { fakeClaudeQuery, fakeQueryOptions, fakeUsageReads } from "../src/runtimes/claude-code-fake.js";
@@ -68,6 +68,21 @@ test("Claude Code is listed with its plan and models, as an agent", async () => 
 		["sonnet", "Sonnet 5.5", true, "Claude Pro plan"],
 		["haiku", "Haiku 5.5", true, "Claude Pro plan"],
 	]);
+	// Each with its own effort levels, as the Thinking submenu lists them (docs/design/model-picker A2); Haiku has none.
+	expect(models.filter((m) => m.provider === "claude-code").map((m) => [m.id, m.thinking])).toEqual([
+		["opus", ["low", "medium", "high", "xhigh", "max"]],
+		["sonnet", ["low", "medium", "high", "max"]],
+		["haiku", undefined],
+	]);
+	// A model that doesn't reason has nothing to set.
+	expect(models.find((m) => m.provider === "faux")).toMatchObject({ supports: { reasoning: false } });
+	expect(models.find((m) => m.provider === "faux")?.thinking).toBeUndefined();
+});
+
+test("a Claude Code model's effort levels: its own, else Low / Medium / High, none without effort", () => {
+	expect(effortLevels({ value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "max"] })).toEqual(["low", "max"]);
+	expect(effortLevels({ value: "opus", displayName: "Opus" })).toEqual(["low", "medium", "high"]);
+	expect(effortLevels({ value: "haiku", displayName: "Haiku", supportsEffort: false })).toEqual([]);
 });
 
 describe.each(["thread", "build"] as const)("a %s on Claude Code", (kind) => {
@@ -480,6 +495,76 @@ describe("how much of the plan is left (docs/spec/67 QP1–QP4)", () => {
 		expect(await older.planWindows()).toBeUndefined();
 		expect((await older.providerInfo()).agent).not.toHaveProperty("plan");
 		expect(await new ClaudeCodeAgent({ find: () => undefined }).planWindows()).toBeUndefined();
+	});
+});
+
+describe("writing to Claude Code while it works (docs/spec/67 MT1–MT7)", () => {
+	type Q = { id: string; mode: string; text?: string; waits?: string };
+	async function working(text: string) {
+		const a = await start();
+		const cwd = await project(a);
+		const { ref } = await a.client.call("sessions.create", { kind: "build", model: CLAUDE, cwd });
+		await a.client.call("sessions.configure", { ref, approvalMode: "full_auto" });
+		const sub = await a.client.call("sessions.subscribe", { ref });
+		await a.client.call("sessions.submit", { ref, input: { text } });
+		await stateWhere(a, sub.subscriptionId, (s) => s.status === "running");
+		// The command is running, and Claude Code made it a task.
+		await until(async () => ((await a.client.call("sessions.open", { ref })) as Snapshot).items.some((i) => i.kind === "tool" && i.status === "running"));
+		await new Promise((r) => setTimeout(r, 80));
+		return { a, ref, sub: sub.subscriptionId };
+	}
+	async function until(read: () => Promise<boolean>, ms = 8000): Promise<void> {
+		for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 40))) if (await read()) return;
+		throw new Error("It didn't happen.");
+	}
+	const queue = async (a: Ctx, ref: unknown) => (((await a.client.call("sessions.open", { ref })) as Snapshot).state.queue ?? []) as Q[];
+
+	test("⌥↩ reaches it within the turn: the long command moves to the background, and the message shows where it was read", async () => {
+		const { a, ref, sub } = await working("wait: 4000");
+		const sent = Date.now();
+		expect(await a.client.call("sessions.submit", { ref, input: { text: "stop, the API stays" }, whenBusy: "steer" })).toMatchObject({ disposition: "queued" });
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		// It waited as "Steering" until Claude read it.
+		expect(states(a, sub).some((s) => ((s.state.queue ?? []) as Q[]).some((q) => q.mode === "steer" && q.text === "stop, the API stays"))).toBe(true);
+		expect(Date.now() - sent).toBeLessThan(3000);
+		const after: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(texts(after).map((t) => t.slice(0, 2))).toEqual([
+			["user", "wait: 4000"],
+			["assistant", ""],
+			["tool", "bash"],
+			["user", "stop, the API stays"],
+			["assistant", "Echo: wait: 4000\nRead: stop, the API stays"],
+		]);
+		const bash = after.items.find((i) => i.kind === "tool" && i.tool === "bash") as { details?: { movedForMessage?: boolean } };
+		expect(bash.details?.movedForMessage).toBe(true);
+		expect(after.state.queue ?? []).toEqual([]);
+	});
+
+	test("Remove takes it back before Claude reads it, and nothing of it is left", async () => {
+		const { a, ref, sub } = await working("hold: 1500\n$ echo after");
+		await a.client.call("sessions.submit", { ref, input: { text: "never mind" }, whenBusy: "steer" });
+		const [q] = await queue(a, ref);
+		expect(q).toMatchObject({ mode: "steer", text: "never mind" });
+		await a.client.call("sessions.queue.remove", { ref, queueId: q!.id });
+		expect(await queue(a, ref)).toEqual([]);
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		const after: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(texts(after).some((t) => t[1] === "never mind")).toBe(false);
+		expect(texts(after).at(-1)?.[1]).not.toContain("Read:");
+	});
+
+	test("a slash command waits for the turn and says why; Enter still waits as before", async () => {
+		const { a, ref, sub } = await working("wait: 600");
+		await a.client.call("sessions.submit", { ref, input: { text: "/compact" }, whenBusy: "steer" });
+		await a.client.call("sessions.submit", { ref, input: { text: "and then this" } });
+		expect((await queue(a, ref)).map((q) => [q.mode, q.text, q.waits])).toEqual([
+			["followUp", "/compact", "commands go after the turn"],
+			["followUp", "and then this", undefined],
+		]);
+		// After the turn, each goes in its own turn, in order.
+		await until(async () => texts((await a.client.call("sessions.open", { ref })) as Snapshot).filter((t) => t[0] === "user").length === 3);
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		expect(texts((await a.client.call("sessions.open", { ref })) as Snapshot).filter((t) => t[0] === "user").map((t) => t[1])).toEqual(["wait: 600", "/compact", "and then this"]);
 	});
 });
 

@@ -6536,13 +6536,16 @@ public struct ModelInfo: Codable, Sendable, Hashable, Identifiable {
     /// USD per million tokens.
     public var pricing: Pricing
     public var supports: Supports
+    /// The thinking levels it offers, lowest first ("off", "minimal", "low", "medium", "high", "xhigh", "max"), as the
+    /// composer's Thinking submenu lists them (docs/design/model-picker A2). Absent or empty: nothing to set.
+    public var thinking: [String]?
     /// The provider's display name ("OpenAI", "OpenAI API", "OpenRouter").
     public var providerName: String?
     /// Who bills for it: "ChatGPT subscription", "OpenRouter credits", "OpenAI API billing" (docs/spec/10 FR2).
     public var billing: String?
     /// A model inside a coding agent (Claude Code), which runs the whole conversation (docs/spec/31).
     public var agent: Bool?
-    public init(provider: String, id: String, name: String, contextWindow: Double, maxOutputTokens: Double, pricing: Pricing, supports: Supports, providerName: String? = nil, billing: String? = nil, agent: Bool? = nil) { self.provider = provider; self.id = id; self.name = name; self.contextWindow = contextWindow; self.maxOutputTokens = maxOutputTokens; self.pricing = pricing; self.supports = supports; self.providerName = providerName; self.billing = billing; self.agent = agent }
+    public init(provider: String, id: String, name: String, contextWindow: Double, maxOutputTokens: Double, pricing: Pricing, supports: Supports, thinking: [String]? = nil, providerName: String? = nil, billing: String? = nil, agent: Bool? = nil) { self.provider = provider; self.id = id; self.name = name; self.contextWindow = contextWindow; self.maxOutputTokens = maxOutputTokens; self.pricing = pricing; self.supports = supports; self.thinking = thinking; self.providerName = providerName; self.billing = billing; self.agent = agent }
 }
 
 public struct ModelRef: Codable, Sendable, Hashable, Identifiable {
@@ -7708,7 +7711,9 @@ public struct QueuedInput: Codable, Sendable, Hashable, Identifiable {
     public var text: String?
     /// A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed
     public var note: String?
-    public init(id: String, mode: Mode, text: String? = nil, note: String? = nil) { self.id = id; self.mode = mode; self.text = text; self.note = note }
+    /// Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): "commands go after the turn", "Codex reads it when its turn ends"
+    public var waits: String?
+    public init(id: String, mode: Mode, text: String? = nil, note: String? = nil, waits: String? = nil) { self.id = id; self.mode = mode; self.text = text; self.note = note; self.waits = waits }
 }
 
 /// The params of `projects.readFile`.
@@ -9395,7 +9400,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     }
     case diff(path: String, diff: String)
     case file(path: String, language: String? = nil)
-    case terminal(command: String, exitCode: Int? = nil, process: String? = nil, ended: Ended? = nil, leftRunning: Bool? = nil)
+    case terminal(command: String, exitCode: Int? = nil, process: String? = nil, ended: Ended? = nil, leftRunning: Bool? = nil, movedForMessage: Bool? = nil)
     case json(JSONValue)
     /// The agent's checklist (piopio-todos).
     case todos([Todo])
@@ -9418,14 +9423,14 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     case automation(automation: AutomationSummary, changed: Bool? = nil)
     /// Piopio made a factory's draft (docs/spec/56 §5.4): its card, with Review Draft and Undo.
     case factory(FactoryDraft)
-    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, process, ended, leftRunning, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed, factory }
+    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, process, ended, leftRunning, movedForMessage, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed, factory }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let tag = try c.decode(String.self, forKey: .type)
         switch tag {
         case "diff": self = .diff(path: try c.decode(String.self, forKey: .path), diff: try c.decode(String.self, forKey: .diff))
         case "file": self = .file(path: try c.decode(String.self, forKey: .path), language: try c.decodeIfPresent(String.self, forKey: .language))
-        case "terminal": self = .terminal(command: try c.decode(String.self, forKey: .command), exitCode: try c.decodeIfPresent(Int.self, forKey: .exitCode), process: try c.decodeIfPresent(String.self, forKey: .process), ended: try c.decodeIfPresent(Ended.self, forKey: .ended), leftRunning: try c.decodeIfPresent(Bool.self, forKey: .leftRunning))
+        case "terminal": self = .terminal(command: try c.decode(String.self, forKey: .command), exitCode: try c.decodeIfPresent(Int.self, forKey: .exitCode), process: try c.decodeIfPresent(String.self, forKey: .process), ended: try c.decodeIfPresent(Ended.self, forKey: .ended), leftRunning: try c.decodeIfPresent(Bool.self, forKey: .leftRunning), movedForMessage: try c.decodeIfPresent(Bool.self, forKey: .movedForMessage))
         case "json": self = .json(try c.decode(JSONValue.self, forKey: .value))
         case "todos": self = .todos(try c.decode([Todo].self, forKey: .items))
         case "task": self = .task(sessionId: try c.decodeIfPresent(String.self, forKey: .sessionId), status: try c.decodeIfPresent(TaskStatus.self, forKey: .status), costUsd: try c.decodeIfPresent(Double.self, forKey: .costUsd))
@@ -9443,7 +9448,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         switch self {
         case .diff(let path, let diff): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("diff", forKey: .type); try c.encode(path, forKey: .path); try c.encode(diff, forKey: .diff)
         case .file(let path, let language): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("file", forKey: .type); try c.encode(path, forKey: .path); try c.encodeIfPresent(language, forKey: .language)
-        case .terminal(let command, let exitCode, let process, let ended, let leftRunning): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("terminal", forKey: .type); try c.encode(command, forKey: .command); try c.encodeIfPresent(exitCode, forKey: .exitCode); try c.encodeIfPresent(process, forKey: .process); try c.encodeIfPresent(ended, forKey: .ended); try c.encodeIfPresent(leftRunning, forKey: .leftRunning)
+        case .terminal(let command, let exitCode, let process, let ended, let leftRunning, let movedForMessage): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("terminal", forKey: .type); try c.encode(command, forKey: .command); try c.encodeIfPresent(exitCode, forKey: .exitCode); try c.encodeIfPresent(process, forKey: .process); try c.encodeIfPresent(ended, forKey: .ended); try c.encodeIfPresent(leftRunning, forKey: .leftRunning); try c.encodeIfPresent(movedForMessage, forKey: .movedForMessage)
         case .json(let value): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("json", forKey: .type); try c.encode(value, forKey: .value)
         case .todos(let items): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("todos", forKey: .type); try c.encode(items, forKey: .items)
         case .task(let sessionId, let status, let costUsd): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("task", forKey: .type); try c.encodeIfPresent(sessionId, forKey: .sessionId); try c.encodeIfPresent(status, forKey: .status); try c.encodeIfPresent(costUsd, forKey: .costUsd)

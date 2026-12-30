@@ -383,6 +383,7 @@ export class AcpAgent {
 			maxOutputTokens: 0,
 			pricing: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 			supports: { vision: true, reasoning: s.levels.length > 0 },
+			...(s.levels.length ? { thinking: s.levels } : {}),
 			providerName: this.spec.name,
 			...(s.plan ? { billing: s.plan } : {}),
 			agent: true,

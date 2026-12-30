@@ -26,13 +26,13 @@ Open **Settings** and choose **Models**.
 
 ## Choose the model for a conversation
 
-Press the model’s name in the message box. You can change it halfway through a conversation, for example to start with a fast one and finish with a stronger one.
+Press the model’s name in the message box. The menu starts with the last three models you used. Below them, each provider and coding agent has a row, and its models open at its side when you point at it. To find one directly, type its name, or words like “free” or “vision”. You can change the model halfway through a conversation, for example to start with a fast one and finish with a stronger one.
 
 You can also change who does the work, for example from Codex to Claude Code when your plan runs out. The new one gets what you asked for, the to-do list, the files that changed and the latest messages, and it can look up the rest of the conversation. Until you send the next message, **Undo** takes you back.
 
 To have that happen by itself, see [When one runs out](#when-one-runs-out).
 
-The same menu sets how long it thinks. More thinking helps with hard problems, and it takes longer and costs more.
+**Thinking**, in the same menu, sets how long it thinks. Its levels are the ones that model offers: Claude Code’s go from Low to Max, most other models start at Off, and a model that doesn’t reason has no Thinking row. With a coding agent, **Default** leaves the choice to it. **⌘T** moves to the next level. More thinking helps with hard problems, and it takes longer and costs more.
 
 To choose what new conversations start with, use **Which model does what** in **Settings** › **Models**. Projects, conversations, Quick Chat, agents and automations can each have their own.
 

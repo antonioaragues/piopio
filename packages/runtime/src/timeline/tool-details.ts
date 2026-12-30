@@ -119,7 +119,7 @@ export function endDetails(tool: string, args: unknown, result: PiToolResult | u
  * process), or what a runtime noted (`details.ended`, `details.leftRunning`).
  */
 function background(details: unknown): Partial<Extract<ToolDetails, { type: "terminal" }>> {
-	const d = (details ?? {}) as { background?: { id?: unknown; status?: unknown; exitCode?: unknown }; ended?: { exitCode?: unknown; stopped?: unknown }; leftRunning?: unknown };
+	const d = (details ?? {}) as { background?: { id?: unknown; status?: unknown; exitCode?: unknown }; ended?: { exitCode?: unknown; stopped?: unknown }; leftRunning?: unknown; movedForMessage?: unknown };
 	const out: Partial<Extract<ToolDetails, { type: "terminal" }>> = {};
 	if (typeof d.background?.id === "string") {
 		out.process = d.background.id;
@@ -128,6 +128,7 @@ function background(details: unknown): Partial<Extract<ToolDetails, { type: "ter
 	}
 	if (d.ended) out.ended = { ...(typeof d.ended.exitCode === "number" ? { exitCode: d.ended.exitCode } : {}), ...(d.ended.stopped === true ? { stopped: true } : {}) };
 	if (d.leftRunning === true) out.leftRunning = true;
+	if (d.movedForMessage === true) out.movedForMessage = true;
 	return out;
 }
 

@@ -107,19 +107,40 @@ export interface AgentQuery extends AsyncIterable<AgentMessage> {
 	supportedModels(): Promise<AgentModel[]>;
 	/** How much of the plan is used (docs/spec/67). Experimental in the SDK: absent or failing means it can't say. */
 	usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(options?: { skipBehaviors?: boolean }): Promise<unknown>;
+	/** Moves a Bash command or subagent running in the foreground to the background; false while it isn't a task yet. */
+	backgroundTasks?(toolUseId?: string): Promise<boolean>;
+	/** Takes a queued message back (not in the SDK's types; checked on the real CLI, docs/research/claude-code-p0). */
+	cancelAsyncMessage?(uuid: string): Promise<boolean>;
 	close(): void;
 }
 export type AgentPermissionMode = "default" | "acceptEdits" | "bypassPermissions" | "plan";
 /** SDK messages, loosely: the runtime reads the fields it needs and ignores the rest. */
 export type AgentMessage = { type: string; subtype?: string; [key: string]: unknown };
-export type AgentModel = { value: string; displayName: string; description?: string; resolvedModel?: string };
+export type AgentModel = {
+	value: string;
+	displayName: string;
+	description?: string;
+	resolvedModel?: string;
+	/** Its effort levels, as the SDK says them: the composer's Thinking submenu (docs/design/model-picker A2). */
+	supportsEffort?: boolean;
+	supportedEffortLevels?: string[];
+};
 /** What `canUseTool` gets and returns (the SDK's `CanUseTool`, narrowed). */
 export type CanUseTool = (
 	tool: string,
 	input: Record<string, unknown>,
 	options: { signal: AbortSignal; suggestions?: unknown[]; decisionReason?: string; blockedPath?: string; toolUseID?: string },
 ) => Promise<{ behavior: "allow"; updatedInput?: Record<string, unknown>; updatedPermissions?: unknown[] } | { behavior: "deny"; message: string; interrupt?: boolean }>;
-export type AgentUserMessage = { type: "user"; message: { role: "user"; content: unknown }; parent_tool_use_id: null; session_id?: string };
+export type AgentUserMessage = {
+	type: "user";
+	message: { role: "user"; content: unknown };
+	parent_tool_use_id: null;
+	session_id?: string;
+	/** "next": read within the running turn, at its next step (docs/spec/67 MT1). Never "now", which can cut an answer (MT3). */
+	priority?: "next" | "later";
+	/** Its id in Claude Code's queue: `command_lifecycle` names it, and `cancelAsyncMessage` takes it back. */
+	uuid?: string;
+};
 export type QueryFn = (params: { prompt: string | AsyncIterable<AgentUserMessage>; options: Record<string, unknown> }) => AgentQuery;
 
 /** The SDK's `query`, loaded on first use (it's only needed once someone uses Claude Code). */
@@ -191,6 +212,12 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
 
 /** What Claude Code last said of its plan, and when. */
 export type PlanReading = { windows: PlanWindow[]; at: number };
+
+/** A Claude Code model's effort levels: its own list, else Low / Medium / High, none when it has no effort. */
+export function effortLevels(m: AgentModel): string[] {
+	if (m.supportsEffort === false) return [];
+	return m.supportedEffortLevels?.length ? m.supportedEffortLevels : ["low", "medium", "high"];
+}
 
 const FALLBACK_MODELS: AgentModel[] = [
 	{ value: "opus", displayName: "Opus" },
@@ -309,6 +336,7 @@ export class ClaudeCodeAgent {
 			maxOutputTokens: 0,
 			pricing: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 			supports: { vision: true, reasoning: true },
+			...(effortLevels(m).length ? { thinking: effortLevels(m) } : {}),
 			providerName: CLAUDE_CODE_NAME,
 			billing,
 			agent: true,

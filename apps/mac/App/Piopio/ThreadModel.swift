@@ -186,7 +186,9 @@ final class ThreadModel {
         return document.attachmentCount - handoffs
     }
     var queue: [QueuedInput] { state?.queue ?? [] }
-    var supportsThinking: Bool { engine?.model(state?.model)?.supports.reasoning ?? false }
+    /// The thinking levels the model in use offers, lowest first (docs/design/model-picker A2).
+    var thinkingLevels: [String] { engine?.model(state?.model)?.thinking ?? [] }
+    var supportsThinking: Bool { !thinkingLevels.isEmpty }
 
     @ObservationIgnored private var opening: Task<Void, Never>?
 

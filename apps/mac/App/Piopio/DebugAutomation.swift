@@ -720,6 +720,8 @@ enum DebugAutomation {
         case "popover": NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
         // A popover opened from another (an agent's models at the side of the picker).
         case "popover-last": NSApp.windows.last { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+        // The model picker's side menu (a row's models, or Thinking's levels): a panel on the popover.
+        case "submenu": NSApp.windows.first { $0.isVisible && $0 is NSPanel && String(describing: type(of: $0.parent ?? $0)).contains("Popover") }
         case "settings": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") ?? false) }
         // About Piopio (open it with PIOPIO_DEMO_ABOUT=1).
         case "about": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.contains(AboutView.windowID) ?? false) }

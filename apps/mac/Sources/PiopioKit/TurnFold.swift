@@ -117,10 +117,16 @@ public struct TurnFold: Sendable, Equatable {
         return a.status != .error && !a.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// A `bash` command started with `background: true` that ran.
+    /// A `bash` command started with `background: true` that ran, or one moved there so the agent could read your message.
     public static func isBackgroundCommand(_ t: ToolItem) -> Bool {
-        guard t.tool == "bash", case .bool(true)? = t.args["background"] else { return false }
+        guard t.tool == "bash", t.args["background"] == .bool(true) || movedForMessage(t) else { return false }
         return t.status != .pendingApproval && t.status != .denied && t.status != .error
+    }
+
+    /// Moved to the background so the agent could read a message you sent while it ran (docs/spec/67 MT2).
+    public static func movedForMessage(_ t: ToolItem) -> Bool {
+        if case .terminal(_, _, _, _, _, let moved)? = t.details { return moved == true }
+        return false
     }
 
     /// The head's activity lines merged into one, for its summary and time: every tool in order, from the first line.
@@ -201,13 +207,13 @@ public struct TurnFold: Sendable, Equatable {
 
     /// A background command's process: its card's details say, or (a session from before they did) its result's words.
     public static func processId(_ t: ToolItem) -> String? {
-        if case .terminal(_, _, let process, _, _)? = t.details, let process { return process }
+        if case .terminal(_, _, let process, _, _, _)? = t.details, let process { return process }
         return processId(from: t.output)
     }
 
     /// How a background command ended: its card's details, or its result's words; nil while nothing says it ended.
     public static func ended(_ t: ToolItem) -> (failed: Bool, words: String)? {
-        if case .terminal(_, _, _, let ended, _)? = t.details, let ended {
+        if case .terminal(_, _, _, let ended, _, _)? = t.details, let ended {
             if ended.stopped == true { return (false, "stopped") }
             guard let code = ended.exitCode else { return (true, "failed") }
             return code == 0 ? (false, "finished") : (true, "failed · exit \(code)")
@@ -217,7 +223,7 @@ public struct TurnFold: Sendable, Equatable {
 
     /// An agent's command still running when its turn ended: its card's details, or its result's words.
     public static func leftRunning(_ t: ToolItem) -> Bool {
-        if case .terminal(_, _, _, _, let left)? = t.details, left == true { return true }
+        if case .terminal(_, _, _, _, let left, _)? = t.details, left == true { return true }
         return leftRunning(t.output)
     }
 

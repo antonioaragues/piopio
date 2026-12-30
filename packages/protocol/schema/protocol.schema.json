@@ -518,6 +518,9 @@
 										},
 										"leftRunning": {
 											"type": "boolean"
+										},
+										"movedForMessage": {
+											"type": "boolean"
 										}
 									}
 								},
@@ -1432,6 +1435,9 @@
 														}
 													},
 													"leftRunning": {
+														"type": "boolean"
+													},
+													"movedForMessage": {
 														"type": "boolean"
 													}
 												}
@@ -2663,6 +2669,10 @@
 							"note": {
 								"type": "string",
 								"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+							},
+							"waits": {
+								"type": "string",
+								"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 							}
 						},
 						"title": "QueuedInput"
@@ -3556,6 +3566,9 @@
 															}
 														},
 														"leftRunning": {
+															"type": "boolean"
+														},
+														"movedForMessage": {
 															"type": "boolean"
 														}
 													}
@@ -4471,6 +4484,9 @@
 																		}
 																	},
 																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
 																		"type": "boolean"
 																	}
 																}
@@ -6104,6 +6120,9 @@
 														},
 														"leftRunning": {
 															"type": "boolean"
+														},
+														"movedForMessage": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -7018,6 +7037,9 @@
 																		}
 																	},
 																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
 																		"type": "boolean"
 																	}
 																}
@@ -8631,6 +8653,9 @@
 														},
 														"leftRunning": {
 															"type": "boolean"
+														},
+														"movedForMessage": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -9545,6 +9570,9 @@
 																		}
 																	},
 																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
 																		"type": "boolean"
 																	}
 																}
@@ -10789,6 +10817,10 @@
 											"note": {
 												"type": "string",
 												"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+											},
+											"waits": {
+												"type": "string",
+												"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 											}
 										},
 										"title": "QueuedInput"
@@ -11726,6 +11758,9 @@
 																	},
 																	"leftRunning": {
 																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -12640,6 +12675,9 @@
 																					}
 																				},
 																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
 																					"type": "boolean"
 																				}
 																			}
@@ -13872,6 +13910,10 @@
 													"note": {
 														"type": "string",
 														"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+													},
+													"waits": {
+														"type": "string",
+														"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 													}
 												},
 												"title": "QueuedInput"
@@ -14804,6 +14846,9 @@
 													},
 													"leftRunning": {
 														"type": "boolean"
+													},
+													"movedForMessage": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -15718,6 +15763,9 @@
 																	}
 																},
 																"leftRunning": {
+																	"type": "boolean"
+																},
+																"movedForMessage": {
 																	"type": "boolean"
 																}
 															}
@@ -16950,6 +16998,10 @@
 									"note": {
 										"type": "string",
 										"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+									},
+									"waits": {
+										"type": "string",
+										"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 									}
 								},
 								"title": "QueuedInput"
@@ -18785,6 +18837,9 @@
 																	},
 																	"leftRunning": {
 																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -19699,6 +19754,9 @@
 																					}
 																				},
 																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
 																					"type": "boolean"
 																				}
 																			}
@@ -21332,6 +21390,9 @@
 																	},
 																	"leftRunning": {
 																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -22246,6 +22307,9 @@
 																					}
 																				},
 																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
 																					"type": "boolean"
 																				}
 																			}
@@ -23859,6 +23923,9 @@
 																	},
 																	"leftRunning": {
 																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -24773,6 +24840,9 @@
 																					}
 																				},
 																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
 																					"type": "boolean"
 																				}
 																			}
@@ -26017,6 +26087,10 @@
 														"note": {
 															"type": "string",
 															"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+														},
+														"waits": {
+															"type": "string",
+															"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 														}
 													},
 													"title": "QueuedInput"
@@ -26954,6 +27028,9 @@
 																				},
 																				"leftRunning": {
 																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -27868,6 +27945,9 @@
 																								}
 																							},
 																							"leftRunning": {
+																								"type": "boolean"
+																							},
+																							"movedForMessage": {
 																								"type": "boolean"
 																							}
 																						}
@@ -29100,6 +29180,10 @@
 																"note": {
 																	"type": "string",
 																	"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+																},
+																"waits": {
+																	"type": "string",
+																	"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 																}
 															},
 															"title": "QueuedInput"
@@ -29648,6 +29732,12 @@
 						"reasoning": {
 							"type": "boolean"
 						}
+					}
+				},
+				"thinking": {
+					"type": "array",
+					"items": {
+						"type": "string"
 					}
 				},
 				"providerName": {
@@ -71942,6 +72032,9 @@
 													},
 													"leftRunning": {
 														"type": "boolean"
+													},
+													"movedForMessage": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -72856,6 +72949,9 @@
 																	}
 																},
 																"leftRunning": {
+																	"type": "boolean"
+																},
+																"movedForMessage": {
 																	"type": "boolean"
 																}
 															}
@@ -74088,6 +74184,10 @@
 									"note": {
 										"type": "string",
 										"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+									},
+									"waits": {
+										"type": "string",
+										"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 									}
 								},
 								"title": "QueuedInput"
@@ -75069,6 +75169,9 @@
 															},
 															"leftRunning": {
 																"type": "boolean"
+															},
+															"movedForMessage": {
+																"type": "boolean"
 															}
 														}
 													},
@@ -75983,6 +76086,9 @@
 																			}
 																		},
 																		"leftRunning": {
+																			"type": "boolean"
+																		},
+																		"movedForMessage": {
 																			"type": "boolean"
 																		}
 																	}
@@ -77215,6 +77321,10 @@
 											"note": {
 												"type": "string",
 												"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+											},
+											"waits": {
+												"type": "string",
+												"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 											}
 										},
 										"title": "QueuedInput"
@@ -84172,6 +84282,12 @@
 									"reasoning": {
 										"type": "boolean"
 									}
+								}
+							},
+							"thinking": {
+								"type": "array",
+								"items": {
+									"type": "string"
 								}
 							},
 							"providerName": {
@@ -106875,6 +106991,9 @@
 																	},
 																	"leftRunning": {
 																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -107789,6 +107908,9 @@
 																					}
 																				},
 																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
 																					"type": "boolean"
 																				}
 																			}
@@ -109422,6 +109544,9 @@
 																	},
 																	"leftRunning": {
 																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -110336,6 +110461,9 @@
 																					}
 																				},
 																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
 																					"type": "boolean"
 																				}
 																			}
@@ -111949,6 +112077,9 @@
 																	},
 																	"leftRunning": {
 																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -112863,6 +112994,9 @@
 																					}
 																				},
 																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
 																					"type": "boolean"
 																				}
 																			}
@@ -114107,6 +114241,10 @@
 														"note": {
 															"type": "string",
 															"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+														},
+														"waits": {
+															"type": "string",
+															"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 														}
 													},
 													"title": "QueuedInput"
@@ -115044,6 +115182,9 @@
 																				},
 																				"leftRunning": {
 																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -115958,6 +116099,9 @@
 																								}
 																							},
 																							"leftRunning": {
+																								"type": "boolean"
+																							},
+																							"movedForMessage": {
 																								"type": "boolean"
 																							}
 																						}
@@ -117190,6 +117334,10 @@
 																"note": {
 																	"type": "string",
 																	"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+																},
+																"waits": {
+																	"type": "string",
+																	"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
 																}
 															},
 															"title": "QueuedInput"

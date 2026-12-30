@@ -191,6 +191,8 @@ export const ToolDetails = named("ToolDetails", Type.Union([
 		ended: Type.Optional(Type.Object({ exitCode: Type.Optional(Type.Integer()), stopped: Type.Optional(Type.Boolean()) })),
 		/** An agent's command (Codex, Antigravity) still running when its turn ended: how it went isn't known. */
 		leftRunning: Type.Optional(Type.Boolean()),
+		/** Moved to the background so the agent could read a message you sent while it ran (docs/spec/67 MT2). */
+		movedForMessage: Type.Optional(Type.Boolean()),
 	}),
 	Type.Object({ type: Type.Literal("json"), value: Type.Unknown() }),
 	/** The agent's checklist (piopio-todos). */
@@ -582,7 +584,7 @@ export const PromptResponse = named("PromptResponse", Type.Object({
 export type PromptResponse = Static<typeof PromptResponse>;
 export type SessionStatus = Static<typeof SessionStatus>;
 
-export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()), note: Type.Optional(Type.String({ description: "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed" })) }));
+export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()), note: Type.Optional(Type.String({ description: "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed" })), waits: Type.Optional(Type.String({ description: "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\"" })) }));
 export type QueuedInput = Static<typeof QueuedInput>;
 
 /** What fills the context: pi's total spread over categories by their estimated shares, so they add up to `tokens`. */
@@ -1110,6 +1112,11 @@ export const ModelInfo = named("ModelInfo", Type.Object({
 	/** USD per million tokens. */
 	pricing: Type.Object({ input: Type.Number(), output: Type.Number(), cacheRead: Type.Number(), cacheWrite: Type.Number() }),
 	supports: Type.Object({ vision: Type.Boolean(), reasoning: Type.Boolean() }),
+	/**
+	 * The thinking levels it offers, lowest first ("off", "minimal", "low", "medium", "high", "xhigh", "max"), as the
+	 * composer's Thinking submenu lists them (docs/design/model-picker A2). Absent or empty: nothing to set.
+	 */
+	thinking: Type.Optional(Type.Array(Type.String())),
 	/** The provider's display name ("OpenAI", "OpenAI API", "OpenRouter"). */
 	providerName: Type.Optional(Type.String()),
 	/** Who bills for it: "ChatGPT subscription", "OpenRouter credits", "OpenAI API billing" (docs/spec/10 FR2). */

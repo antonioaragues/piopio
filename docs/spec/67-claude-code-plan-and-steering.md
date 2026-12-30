@@ -1,6 +1,6 @@
 # 67 · Claude Code: cuánto queda del plan, y escribirle mientras trabaja
 
-**Propuesta, pendiente de decisión. La P0, la P1, la P2 y la P3 se hicieron el 2026-12-30 (§6); la P4 y la P5 quedan. La P0 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
+**Propuesta, pendiente de decisión. De la P0 a la P4 se hicieron el 2026-12-30 (§6); queda la P5. La P0 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer), un fork de T3 Code con licencia MIT. Upcomputer resolvió estos dos
 problemas con el mismo SDK que usa Piopio (`@anthropic-ai/claude-agent-sdk` 0.3.319). Esta spec toma sus ideas, no su
 código.
@@ -110,7 +110,7 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
 | **P1** ✓ | QP1–QP4, QP6 y QP7 en el motor: las ventanas en el estado del agente en el protocolo, el agente falso y `when-out.ts` antes de enviar | Tests: con el falso al 100 %, una conversación nueva no envía nada a Claude Code y sigue con el siguiente modelo de la lista |
 | **P2** ✓ | Bocetos de QP5 y de las líneas de la cola de MT2, MT6 y MT8 | El usuario los aprueba |
 | **P3** ✓ | QP5 en la app | Settings › Models y el selector muestran las ventanas del Claude Code real |
-| **P4** | MT1–MT7 en el motor y la app | Con Claude Code en un `npm test` largo, ⌥Intro "para" llega en segundos, el test sigue en segundo plano y el transcript muestra el mensaje donde se leyó |
+| **P4** ✓ | MT1–MT7 en el motor y la app | Con Claude Code en un `npm test` largo, ⌥Intro "para" llega en segundos, el test sigue en segundo plano y el transcript muestra el mensaje donde se leyó |
 | **P5** | Artículo de la guía (`docs/guide/`) sobre usar Claude Code en Piopio: las ventanas y ⌥Intro | `corepack pnpm web` pasa |
 
 ## 5. Preguntas abiertas
@@ -167,4 +167,26 @@ de las que cuentan para el modelo, y nada por debajo del 50 %; el selector y el 
   agrupar por proveedor, porque Overview no tiene una vista "por quién paga".
 - Diferencia con los bocetos: el aviso sale al 90 % y no antes con el `allowed_warning` de Claude Code, que el motor aún
   no transmite. Los porcentajes se escriben "92%", como el aviso del contexto.
+
+**P4 (2026-12-30), en el motor y la app:**
+
+- `CodingAgentRuntime` guarda los mensajes enviados con ⌥↩ en `steering`, aparte de los que esperan al final del turno,
+  y la cola los enseña primero como "Steering". `steerable` dice si el agente puede leerlo ya o por qué espera (el
+  nuevo campo `waits` de `QueuedInput`). `steerRead` lo pone en el transcript cuando el agente lo lee, y si el turno ya
+  había acabado, adopta el turno que el agente abre para él. `steerGone` lo quita. Lo que espera al final del turno no
+  sale mientras quede uno enviado con ⌥↩. Quitar (`sessions.queue.remove`) funciona ahora en cualquier agente de código,
+  y Stop retira primero lo enviado con ⌥↩.
+- `ClaudeCodeRuntime` lo manda con `priority: "next"` y un `uuid`, y sigue su `command_lifecycle` (`queued`, `started`,
+  `cancelled`). Quitar usa `cancelAsyncMessage`: si se pulsa antes del `queued`, lo retira al llegar. El Bash o
+  subagente en primer plano (`task_started` con `is_backgrounded: false`) se pasa a segundo plano con `backgroundTasks`
+  en cuanto hay un mensaje esperando, reintentando cada segundo hasta 15. Su resultado lleva `movedForMessage`, que
+  llega a la tarjeta como `ToolDetails.terminal.movedForMessage`. Las órdenes con `/` esperan con "commands go after the
+  turn". Codex y Antigravity, con "<agente> reads it when its turn ends".
+- App: la línea de la cola añade el motivo en gris. Un comando movido cuenta como comando en segundo plano y dice
+  "in the background, so it could read your message" hasta que su tarea acaba.
+- El agente falso entiende los mensajes con `next`, `command_lifecycle`, `backgroundTasks` y `cancelAsyncMessage`, con
+  dos pasos nuevos: `wait: <ms>` (un Bash que se puede mover) y `hold: <ms>` (uno que no).
+- Probado con el CLI real 2.1.358 y Haiku: con un `sleep 40` en primer plano, el mensaje salió como "Steering", el
+  comando pasó a segundo plano con `movedForMessage`, el mensaje quedó en el transcript tras el comando, y Claude
+  contestó a los 9 s en vez de a los 40.
 

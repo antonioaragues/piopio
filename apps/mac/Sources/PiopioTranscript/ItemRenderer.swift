@@ -682,6 +682,8 @@ nonisolated struct ItemRenderer: Sendable {
         }
         if t.status == .running { return (nil, true, "starting") }
         if let ended = TurnFold.ended(t) { return (nil, false, ended.words) }
+        // Moved there so the agent could read your message (docs/spec/67 MT2): it goes on until its task says it ended.
+        if TurnFold.movedForMessage(t) { return (nil, true, "in the background, so it could read your message") }
         return (nil, false, "ran in the background")
     }
 
@@ -948,7 +950,7 @@ nonisolated struct ItemRenderer: Sendable {
             let note = withheld > 0 ? "\(withheld == 1 ? "One more ran" : "\(withheld) more ran") only on models on this Mac, so this model doesn't see \(withheld == 1 ? "it" : "them"). Bring one in with @, or switch to a local model." : ""
             card = DisclosureCard(tool: title, detail: t.tool == "read_conversation" ? (found.first?.title ?? detail) : detail, trailing: trailing.joined(separator: " · "), content: .text((lines + (note.isEmpty ? [] : ["", note])).joined(separator: "\n")))
             if found.count == 1, let only = found.first { card.action = ("Open", .openConversation(only.id)) }
-        case .terminal(_, let exitCode, _, _, _):
+        case .terminal(_, let exitCode, _, _, _, _):
             let full = t.args["command"]?.stringValue ?? raw
             let shown = displayCommand(full, root: root)
             var trailing = [String]()

@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall, type Model, type Api, type Provider } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxProvider, fauxText, fauxThinking, fauxToolCall, getSupportedThinkingLevels, type Model, type Api, type Provider } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { guardStreams } from "./stall.js";
 import type { ModelInfo, ModelRef, ProviderInfo } from "@piopio/protocol";
@@ -684,6 +684,7 @@ function toInfo(m: Model<Api>, providerName: string, billing: string | undefined
 		maxOutputTokens: m.maxTokens,
 		pricing: { input: m.cost.input, output: m.cost.output, cacheRead: m.cost.cacheRead, cacheWrite: m.cost.cacheWrite },
 		supports: { vision: m.input.includes("image"), reasoning: m.reasoning },
+		...(m.reasoning ? { thinking: getSupportedThinkingLevels(m) } : {}),
 		providerName,
 		...(billing ? { billing } : {}),
 	};
