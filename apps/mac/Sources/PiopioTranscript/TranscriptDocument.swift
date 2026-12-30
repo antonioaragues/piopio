@@ -125,6 +125,7 @@ public final class TranscriptDocument {
 
     public init(windowSize: Int = 300, pageSize: Int = 10, compact: Bool = false, versions: Bool = true, build: Bool = false, root: String? = nil, attachments: URL? = nil) {
         renderer = ItemRenderer(compact: compact, versions: versions, build: build, root: root, attachments: attachments)
+        renderer.labelHold = labelHold
         self.windowSize = windowSize
         self.pageSize = pageSize
         // Like NSTextView.scrollableTextView(), with the transcript's own text view (its cursor over cards).
@@ -476,6 +477,10 @@ public final class TranscriptDocument {
     // MARK: Events
 
     public func apply(_ events: [SessionEvent]) {
+        if labelHold.recheck == nil {
+            // A held label's second is up: its line is drawn again, and shows what the turn is on now.
+            labelHold.recheck = { [weak self] key in MainActor.assumeIsolated { self?.redrawLine(key) } }
+        }
         guard !loading else {
             pendingEvents += events
             return
@@ -880,7 +885,7 @@ public final class TranscriptDocument {
     private func replace(_ item: TimelineItem) {
         guard let d = documentIDs.firstIndex(of: item.id) else { return } // outside the window: data only
         // Deltas drive a streaming answer, unless its thought just moved into the line or text came without them.
-        if renderer.turnFold?.headOf[item.id] == nil, case .assistant(let a) = item, a.status == .streaming, let s = streams[item.id], s.inLine == (a.thoughtInLine == true), s.text == a.text { return }
+        if renderer.turnFold?.headOf[item.id] == nil, case .assistant(let a) = item, a.status == .streaming, let s = streams[item.id], s.inLine == (a.thoughtInLine == true), s.text + s.pending == a.text { return }
         streams[item.id] = nil
         let range = NSRange(location: offset(ofIndex: d), length: lengths[item.id] ?? 0)
         let text = renderer.render(Self.live(item, in: items))
@@ -1051,6 +1056,42 @@ public final class TranscriptDocument {
 
     // MARK: Streaming
 
+    /// Each live line's label, held a second (docs/design/j3-ideas).
+    private let labelHold = LiveLabelHold()
+    /// Writes answers' text out at a steady pace while any waits (`TextPace`); nil when nothing waits.
+    private var paceTimer: Timer?
+
+    private func redrawLine(_ id: String) {
+        guard !loading, documentIDs.contains(id), let item = latest(id) else { return }
+        replace(item)
+    }
+
+    /// With Reduce Motion, text shows as it comes (tests that follow each delta turn it off too).
+    var pacesText = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
+    private func startPacing() {
+        guard paceTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.paceTick() } }
+        RunLoop.main.add(timer, forMode: .common)
+        paceTimer = timer
+    }
+
+    func paceTick() {
+        guard !loading else { return }
+        var wrote = false
+        for (id, s) in streams where !s.pending.isEmpty {
+            let chunk = String(s.pending.prefix(TextPace.take(waiting: s.pending.count)))
+            s.pending.removeFirst(chunk.count)
+            writeText(chunk, of: id)
+            wrote = true
+        }
+        if wrote, isFollowing { textView.scrollToEndOfDocument(nil) }
+        if !streams.values.contains(where: { !$0.pending.isEmpty }) {
+            paceTimer?.invalidate()
+            paceTimer = nil
+        }
+    }
+
     /// Rendering state of an answer that is still streaming. Its segment is `[thinking card][closed blocks][open block]`.
     private final class StreamingItem {
         var markdown = MarkdownStream()
@@ -1062,6 +1103,8 @@ public final class TranscriptDocument {
         var inLine = false
         /// The text rendered so far, to tell an update that brings text the deltas didn't.
         var text = ""
+        /// Text that came and waits to be written out (`TextPace`).
+        var pending = ""
     }
 
     private func startStream(_ a: AssistantItem) {
@@ -1120,6 +1163,19 @@ public final class TranscriptDocument {
             card.working = false
             card.title = "Thought"
         }
+        if pacesText {
+            s.pending += delta
+            startPacing()
+        } else {
+            writeText(delta, of: id)
+        }
+    }
+
+    /// Adds text to a streaming answer's rendering: the blocks that closed, then the open one drawn again.
+    private func writeText(_ delta: String, of id: String) {
+        guard let s = streams[id], let d = documentIDs.firstIndex(of: id) else { return }
+        let start = offset(ofIndex: d)
+        let length = lengths[id] ?? 0
         s.markdown.append(delta)
         s.text += delta
         let tailStart = start + s.thinkingLength + s.closedLength

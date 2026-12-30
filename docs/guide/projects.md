@@ -24,7 +24,7 @@ Say what you want to end up with and how you’ll know it’s right:
 
 For something big, choose **Plan** first. You get a plan to correct or approve, and nothing changes until then.
 
-You don’t have to wait for it to finish. Write another message and it’s next in line, or stop it if it’s going the wrong way. While Piopio works, the whole turn stays on one line that says what it’s on now and for how long. Open it to read, in order, what it thought, what it told you along the way and each step it took. When it keeps a checklist, a step counter beside it (`2/5 steps`) opens the checklist in place. If something went wrong, such as a step that failed or a background command that ended with an error, the line says so in red once the turn is over.
+You don’t have to wait for it to finish. Write another message and it’s next in line, or stop it if it’s going the wrong way. While Piopio works, the whole turn stays on one line that says what it’s on now and for how long. What it says stays at least a second, so you can read it, and a short pause to think between two steps doesn’t show. The answer is written out at a steady pace rather than in bursts; with **Reduce motion** on in your Mac’s Accessibility settings, it shows as it comes. Open it to read, in order, what it thought, what it told you along the way and each step it took. When it keeps a checklist, a step counter beside it (`2/5 steps`) opens the checklist in place. If something went wrong, such as a step that failed or a background command that ended with an error, the line says so in red once the turn is over.
 
 ## Look at what changed
 

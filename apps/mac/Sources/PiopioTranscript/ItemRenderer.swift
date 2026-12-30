@@ -70,6 +70,8 @@ nonisolated struct ItemRenderer: Sendable {
     var reviewsChanges = false
     /// The turns whose "files changed" the reader opened, by head.
     var receiptsOpen: Set<String> = []
+    /// Holds each live line's label a second, so it can be read (docs/design/j3-ideas). Nil: drawn as it comes.
+    var labelHold: LiveLabelHold?
 
     /// Answers 15 (docs/design/reading-type); Quick Chat keeps the compact 13.5. Both, and code, follow Settings ›
     /// Appearance › Text size (`DS.textScale`).
@@ -199,7 +201,7 @@ nonisolated struct ItemRenderer: Sendable {
         case .tool(let t) where !compact && turnFold?.parts[t.id] != nil:
             // A turn whose only work is a command it left running: that command is its line.
             let head = StepsItem(id: t.id, at: t.at, tools: [])
-            return attachmentParagraph(DisclosureAttachment(card: Self.stepsCard(head, root: root, attachments: attachments, todos: [], turn: turnFold?.parts[t.id], live: turnFold?.live == t.id, processes: processes)))
+            return attachmentParagraph(DisclosureAttachment(card: Self.stepsCard(head, root: root, attachments: attachments, todos: [], turn: turnFold?.parts[t.id], live: turnFold?.live == t.id, processes: processes, hold: labelHold)))
         case .tool(let t) where Self.isBackgroundCommand(t) && !compact:
             return backgroundProcessRow(t)
         case .tool(let t) where t.tool == "side_start" && t.status != .error:
@@ -299,7 +301,7 @@ nonisolated struct ItemRenderer: Sendable {
             if turnFold?.headOf[s.id] != nil { return NSAttributedString() }
             guard let layout = stepsLayout else { return attachmentParagraph(DisclosureAttachment(card: Self.stepsCard(s, root: root, attachments: attachments))) }
             let plan = layout.plans[s.id]
-            let card = Self.stepsCard(s, root: root, attachments: attachments, todos: plan?.todos ?? [], turn: turnFold?.parts[s.id], live: turnFold?.live == s.id, processes: processes)
+            let card = Self.stepsCard(s, root: root, attachments: attachments, todos: plan?.todos ?? [], turn: turnFold?.parts[s.id], live: turnFold?.live == s.id, processes: processes, hold: labelHold)
             if let plan {
                 card.planKey = plan.key
                 if let open = stepsOpen[plan.key] {
@@ -616,7 +618,8 @@ nonisolated struct ItemRenderer: Sendable {
     /// what it wrote along the way, its tools, with a soft divider at each step.
     /// `todos`: the turn's plan (nil: the line's own list, as when drawn alone). `turn`: everything folded into this line
     /// (nil: the line alone). `live`: the turn isn't over, so the line works on between its steps.
-    static func stepsCard(_ s: StepsItem, root: String? = nil, attachments: URL? = nil, todos plan: [Todo]? = nil, turn: [TurnFold.Part]? = nil, live: Bool = false, processes: [BackgroundProcess] = []) -> DisclosureCard {
+    /// `hold`: the live label waits its second there (what waits for you shows at once).
+    static func stepsCard(_ s: StepsItem, root: String? = nil, attachments: URL? = nil, todos plan: [Todo]? = nil, turn: [TurnFold.Part]? = nil, live: Bool = false, processes: [BackgroundProcess] = [], hold: LiveLabelHold? = nil) -> DisclosureCard {
         let parts = turn ?? [.steps(s)]
         let line = ToolWords.turnLine(s, parts: parts, plan: plan, live: live, root: root)
         let all = line.all
@@ -656,8 +659,9 @@ nonisolated struct ItemRenderer: Sendable {
         card.waiting = line.waiting
         card.failed = all.tools.contains { $0.status == .error && !ComputerUseText.isFreshLook(tool: $0.tool, output: $0.output) }
         if let focus = line.focus {
-            card.title = focus
+            card.title = line.waiting ? focus : hold?.show(focus, for: s.id) ?? focus
         } else {
+            hold?.forget(s.id)
             card.parts = ToolWords.activityParts(all, root: root)
             if let worked = line.worked {
                 card.workedLabel = worked
