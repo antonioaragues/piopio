@@ -152,7 +152,7 @@ struct FactoryDraftCardView: View {
         }
         .background(color(DS.card), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.black.opacity(0.1), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color(DS.line), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
         .padding(.bottom, 1)
     }

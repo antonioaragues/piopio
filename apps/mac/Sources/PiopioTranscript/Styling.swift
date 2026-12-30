@@ -64,7 +64,7 @@ public nonisolated enum Highlighter {
         switch t {
         case .keyword: .systemPink
         case .string: .systemGreen
-        case .comment: .secondaryLabelColor
+        case .comment: DS.fg3
         case .number: .systemOrange
         }
     }

@@ -120,9 +120,7 @@ private enum StartStyle {
     static let column: CGFloat = 720
     static let gap: CGFloat = 28
     /// The dashed outline of the drop zone and of "Attach a file".
-    static let dash = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.white.withAlphaComponent(0.22) : NSColor(srgbRed: 0.81, green: 0.80, blue: 0.77, alpha: 1)
-    })
+    static var dash: Color { Color.dsFg3.opacity(0.5) }
     /// The kind tile and selected things: a soft wash of the accent.
     static var accentWash: Color { Color.dsLink.opacity(0.12) }
     static var accentFaint: Color { Color.dsLink.opacity(0.06) }
