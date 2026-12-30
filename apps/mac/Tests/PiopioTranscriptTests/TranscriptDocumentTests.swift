@@ -476,7 +476,7 @@ private func thinker(_ thought: String, text: String = "", status: AssistantItem
             return true
         }
         guard let bubble, let first = bubble.lines.first, let last = bubble.lines.last else { Issue.record("no bubble"); continue }
-        let font = NSFont.systemFont(ofSize: 14)
+        let font = NSFont.systemFont(ofSize: DS.answerSize)
         let top = first.typographicBounds.minY + first.glyphOrigin.y - font.ascender
         let bottom = last.typographicBounds.minY + last.glyphOrigin.y - font.descender
         let rect = bubble.cardRect

@@ -115,7 +115,7 @@ Light / Dark (dark = `body[data-theme="dark"]` in the HTML).
 
 Accent options shown in Tweaks: Blue #0a84ff, Purple #9b5de5, Orange #f2711c, Graphite #6e6e73. In the app, just follow the system accent.
 
-**Type (SF Pro / SF Mono):** 28 bold (onboarding title, −0.02em) · 20 bold (sheet title) · 18 bold (empty-state title) · 15 semibold (toolbar title) · 13.5 / 1.6 (transcript body) · 13 regular (UI body) · 12 (secondary UI, chips) · 11 semibold `fg3` (section labels, sentence case) · SF Mono 12 (code, paths, branches) / 11.5 (diff).
+**Type (SF Pro / SF Mono):** 28 bold (onboarding title, −0.02em) · 20 bold (sheet title) · 18 bold (empty-state title) · 15 semibold (toolbar title) · 15 / 1.4 (a conversation's answers and your messages; docs/design/reading-type) · 13.5 / 1.45 (Quick Chat) · 13 regular (UI body) · 12 (secondary UI, chips) · 11 semibold `fg3` (section labels, sentence case) · SF Mono 12 (code, paths, branches) / 11.5 (diff).
 
 **Radii:** window/sheet 18 · composer 20 · Quick Chat 22 · glass panel 14 · card/tool card 12 · rows 8 · chips/buttons capsule · small badges 5.
 

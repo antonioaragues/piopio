@@ -549,7 +549,7 @@ public struct AppCanvas: NSViewRepresentable {
 
     private(set) var heights: [String: CGFloat] = [:]
     /// The width cards were last laid out at: the check draws at it.
-    var columnWidth: CGFloat = 720
+    var columnWidth: CGFloat = DS.column
     /// What each visual last looked like, shown while its web view loads again: the newest `maxPictures` (each is a
     /// bitmap of a card, megabytes at 2x; kept for every visual ever shown, they only grew). One that's gone shows
     /// "Drawing…" until its page draws.

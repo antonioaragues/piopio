@@ -71,14 +71,14 @@ nonisolated struct ItemRenderer: Sendable {
     /// The turns whose "files changed" the reader opened, by head.
     var receiptsOpen: Set<String> = []
 
-    /// Answers 14 (docs/design/card-layout); Quick Chat keeps the compact 13.5. Both, and code, follow Settings ›
+    /// Answers 15 (docs/design/reading-type); Quick Chat keeps the compact 13.5. Both, and code, follow Settings ›
     /// Appearance › Text size (`DS.textScale`).
-    private var bodySize: CGFloat { compact ? DS.transcriptSize : 14 * DS.textScale }
+    private var bodySize: CGFloat { compact ? DS.transcriptSize : DS.answerSize }
     private var body: NSFont { .systemFont(ofSize: bodySize) }
     private var mono: NSFont { .monospacedSystemFont(ofSize: (12 * DS.textScale).rounded(), weight: .regular) }
     var small: NSFont { .systemFont(ofSize: 12) }
-    /// SF line height is ~1.2× its size; this gives the design's 1.6.
-    private static let lineHeight: CGFloat = DS.transcriptLineHeight / 1.2
+    /// SF line height is ~1.2× its size; this gives the design's 1.4 for answers, 1.45 in Quick Chat.
+    private var lineHeight: CGFloat { (compact ? DS.transcriptLineHeight : DS.answerLineHeight) / 1.2 }
 
     func render(_ items: some Sequence<TimelineItem>) -> NSAttributedString {
         let out = NSMutableAttributedString()
@@ -1362,7 +1362,7 @@ nonisolated struct ItemRenderer: Sendable {
         p.firstLineHeadIndent = indent
         p.headIndent = head ?? indent
         p.tailIndent = tail
-        p.lineHeightMultiple = Self.lineHeight
+        p.lineHeightMultiple = lineHeight
         return p
     }
 

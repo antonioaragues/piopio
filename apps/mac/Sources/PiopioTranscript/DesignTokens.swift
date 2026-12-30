@@ -78,9 +78,13 @@ public enum DS {
     // MARK: Type (SF Pro / SF Mono)
     /// Settings › Appearance › Text size: answers and your messages (`TextSize`).
     public static var textScale: CGFloat { Look.shared.colors.textScale }
-    /// Quick Chat's answers and tables; a conversation's answers are 14 (`ItemRenderer`). Both follow `textScale`.
+    /// Quick Chat's answers and tables; a conversation's answers are `answerSize`. Both follow `textScale`.
     public static var transcriptSize: CGFloat { 13.5 * textScale }
     public static let transcriptLineHeight: CGFloat = 1.45
+    /// A conversation's answers and your messages in it (docs/design/reading-type): bigger than Quick Chat's, with a
+    /// little less leading, so a paragraph reads as text rather than as interface.
+    public static var answerSize: CGFloat { 15 * textScale }
+    public static let answerLineHeight: CGFloat = 1.4
 
     // MARK: Radii
     public enum Radius {
