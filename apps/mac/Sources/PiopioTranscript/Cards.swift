@@ -124,8 +124,10 @@ final class CardLayoutFragment: NSTextLayoutFragment {
         case .table, .link:
             stroke(context, rect, DS.line, radius: DS.Radius.card)
         case .errorCard:
-            // docs/design/grey 11h: interruptions are grey lines in the transcript, not boxes.
-            break
+            // An interruption sits in a quiet grey box (option A, chosen 2026-12-31; it replaced grey 11h's bare
+            // lines): a field-grey fill and a hairline, its text and links unchanged.
+            fill(context, rect, DS.cardField, radius: DS.Radius.card)
+            stroke(context, rect, DS.line, radius: DS.Radius.card)
         case .approval:
             // docs/design/grey 11c: field fill and a hairline, nothing louder.
             fill(context, rect, DS.card, radius: DS.Radius.card)

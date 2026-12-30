@@ -795,7 +795,8 @@ nonisolated struct ItemRenderer: Sendable {
         }
     }
 
-    /// An interruption (docs/design/grey 11h): what happened, then what's safe and the next steps as links, in grey.
+    /// An interruption (docs/design/grey 11h, in a grey box since 2026-12-31): what happened, then what's safe and the
+    /// next steps as links, in grey.
     private func errorCard(title: String, safe: String, actions: [(String, TranscriptAction, PillStyle)]) -> NSAttributedString {
         let m = NSMutableAttributedString()
         m.append(NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: DS.fg]))
