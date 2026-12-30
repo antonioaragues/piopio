@@ -310,7 +310,22 @@ extension ToolWords {
         }
         var worked: String?
         if focus == nil {
-            let ms = workedDurationMs(all)
+            // From the turn's first line to the last thing it started (a later line, a tool), whichever is later than
+            // what its tools' own times say: a tool without a time doesn't shorten the turn.
+            var ms = workedDurationMs(all)
+            if let start = ISODate.parse(head.at) {
+                let starts = parts.compactMap { part -> Date? in
+                    switch part {
+                    case .steps(let x): ISODate.parse(x.at)
+                    case .tool(let t): ISODate.parse(t.at)
+                    case .text: nil
+                    }
+                }
+                if let latest = starts.max() {
+                    let span = latest.timeIntervalSince(start) * 1000
+                    if span > 0, span < 24 * 3600 * 1000, span > (ms ?? 0) { ms = span }
+                }
+            }
             if !todos.isEmpty || (ms ?? 0) >= 5000 { worked = workedLabel(ms) }
         }
         var failure: (words: String, background: Bool)?

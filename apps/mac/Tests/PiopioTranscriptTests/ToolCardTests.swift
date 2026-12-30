@@ -751,3 +751,11 @@ private func pngFile(width: Int, height: Int) -> String {
     #expect(TurnFold.leftRunning(left))
     #expect(ItemRenderer.toolCard(left).trailing.contains("left running"))
 }
+
+@MainActor @Test func aTurnIsTimedFromItsFirstLineToItsLastEvenWhenToolsHaveNoTime() {
+    let todo = ToolItem(id: "t", at: "", callId: "t", tool: "todo", args: .object(["items": .array([.object(["text": .string("Do"), "status": .string("done")])])]), status: .done)
+    let first = StepsItem(id: "s1", at: "2026-12-30T10:00:00Z", tools: [todo], thinkingMs: 4000)
+    let later = StepsItem(id: "s2", at: "2026-12-30T10:10:00Z", tools: [ToolItem(id: "r", at: "", callId: "r", tool: "read", args: .object(["path": .string("/p/a")]), status: .done)])
+    let line = ToolWords.turnLine(first, parts: [.steps(first), .steps(later)], plan: [Todo(text: "Do", status: .done)])
+    #expect(line.worked == "Worked for 10m")
+}

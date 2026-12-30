@@ -254,6 +254,14 @@ struct StepsSheet: View {
     /// What the turn folded into this line, read in order (nil: the line alone).
     var parts: [TurnFold.Part]?
     let root: String?
+
+    /// How a command left running in the background went, as the Mac says it: "finished · 15s", "failed · exit 3",
+    /// "left running" (an agent's turn ended with it going); nothing for an ordinary command.
+    static func commandState(_ t: ToolItem) -> String {
+        if let ended = TurnFold.ended(t) { return ended.words }
+        if TurnFold.leftRunning(t) { return "left running" }
+        return TurnFold.isBackgroundCommand(t) ? "in the background" : ""
+    }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -274,7 +282,7 @@ struct StepsSheet: View {
                             .padding(.top, 4)
                         case .tool(let t):
                             let (title, detail) = ToolWords.toolTitle(t)
-                            entry(title, t.tool == "bash" ? "" : ToolWords.relative(detail, root: root)) { StepDetail(tool: t) }
+                            entry(title, t.tool == "bash" ? Self.commandState(t) : ToolWords.relative(detail, root: root)) { StepDetail(tool: t) }
                         }
                     }
                 }
