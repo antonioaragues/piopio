@@ -217,6 +217,8 @@ export class ClaudeCodeAgent {
 	private readingPlan?: Promise<PlanReading | undefined>;
 	/** Open conversations' queries, asked first for the plan: no process of its own (QP2). */
 	private readonly live = new Set<AgentQuery>();
+	/** What it says of its plan changed: the app is told (`providers.plan`). */
+	onPlan?: (reading: PlanReading) => void;
 
 	constructor(private readonly options: ClaudeCodeOptions = {}) {}
 
@@ -325,7 +327,15 @@ export class ClaudeCodeAgent {
 	/** What a turn's `rate_limit_event` says of the session and the week: no call of its own (QP3). */
 	noteRateLimit(info: unknown): void {
 		const windows = windowsFromRateLimit(info, this.plan?.windows);
-		if (windows) this.plan = { windows, at: Date.now() };
+		if (windows) this.keep(windows);
+	}
+
+	/** A new reading; the app hears of it when the windows changed. */
+	private keep(windows: PlanWindow[]): PlanReading {
+		const changed = JSON.stringify(windows) !== JSON.stringify(this.plan?.windows);
+		this.plan = { windows, at: Date.now() };
+		if (changed) this.onPlan?.(this.plan);
+		return this.plan;
 	}
 
 	/**
@@ -350,12 +360,12 @@ export class ClaudeCodeAgent {
 		if (!status.path || !status.signedIn) return undefined;
 		for (const q of this.live) {
 			const windows = await this.usageOf(q);
-			if (windows) return (this.plan = { windows, at: Date.now() });
+			if (windows) return this.keep(windows);
 		}
 		const q = (await this.queryFn())({ prompt: idlePrompt(), options: passiveOptions(status.path) });
 		try {
 			const windows = await this.usageOf(q);
-			return windows ? (this.plan = { windows, at: Date.now() }) : undefined;
+			return windows ? this.keep(windows) : undefined;
 		} finally {
 			q.close();
 		}

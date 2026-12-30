@@ -229,6 +229,17 @@ struct Composer: View {
                 primary: thread.canCompact && !thread.isCompactingContext ? .init(title: "Compact now") { Task { await thread.compact() } } : nil,
                 dismiss: { contextNoticeDismissed = true })
         }
+        // A coding agent's plan almost used up (docs/spec/67 QP5): once per window, and who goes on when it runs out.
+        if let ref = thread.state?.model, let m = engine.model(ref), m.isAgent, let plan = engine.agentPlan(ref.provider),
+           let n = PlanWords.notice(plan, agent: ModelPicker.providerTag(m), model: ModelPicker.shortName(m)), !engine.closedPlanNotices.contains(n.key) {
+            let next = (engine.settings?.models?.next ?? []).first { $0.provider != ref.provider }.flatMap { engine.model($0) }
+            let then = next.map { "When it runs out, \($0.isAgent ? ModelPicker.providerTag($0) : ModelPicker.shortName($0)) goes on" }
+            let detail = [n.detail, then].compactMap { $0 }.joined(separator: ". ")
+            return ComposerNotice(
+                id: "plan:\(n.key)", symbol: "gauge.with.dots.needle.67percent", title: n.title, detail: detail.isEmpty ? nil : detail,
+                secondary: next == nil ? .init(title: "Choose a model…") { thread.showModelPicker = true } : nil,
+                dismiss: { engine.closedPlanNotices.insert(n.key) })
+        }
         // Piopio past its monthly budget (docs/spec/34 OV3): your conversations are never stopped, only told.
         if let budget = engine.piopioBudget, budget.state == .over, !budgetNoticeDismissed {
             return ComposerNotice(

@@ -512,6 +512,11 @@ final class EngineController {
                 case .changed:
                     await self.loadProviders()
                     try? await self.loadModels()
+                case .plan(let change):
+                    // What Claude Code says of its plan, as it changes during a conversation (docs/spec/67 QP3).
+                    if let i = self.providers.firstIndex(where: { $0.id == change.provider }), self.providers[i].agent != nil {
+                        self.providers[i].agent?.plan = change.plan
+                    }
                 case .auth(let auth):
                     if self.login?.loginId == auth.loginId { self.login?.apply(auth.event) }
                 case .connectorsChanged:
@@ -1935,6 +1940,14 @@ final class EngineController {
         ModelNames.set(models.map { ($0.provider, $0.id, ModelChip.short($0).replacingOccurrences(of: "Claude ", with: "")) })
         defaultModel = list.defaultModel
     }
+
+    /// What a coding agent last said of its plan (docs/spec/67), from its Settings row.
+    func agentPlan(_ provider: String) -> AgentPlan? {
+        providers.first { $0.id == provider }?.agent?.plan
+    }
+
+    /// The plan notices you closed, by window (`PlanWords.Notice.key`): each stays closed until the next window.
+    var closedPlanNotices: Set<String> = []
 
     func loadProviders() async {
         guard let client, let list = try? await client.call("providers.list", Empty(), as: ProvidersListResult.self) else { return }

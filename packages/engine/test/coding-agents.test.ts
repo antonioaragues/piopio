@@ -440,6 +440,8 @@ describe("how much of the plan is left (docs/spec/67 QP1–QP4)", () => {
 	test("read once in five minutes from a query that starts no MCP servers, hooks or claude.ai connectors", async () => {
 		process.env.PIOPIO_FAKE_CLAUDE_PLAN = "session=42,opus=100";
 		const agent = new ClaudeCodeAgent({ fake: true });
+		const told: number[] = [];
+		agent.onPlan = (reading) => void told.push(reading.windows[0]!.percent);
 		const reads = fakeUsageReads.count;
 		const queries = fakeQueryOptions.length;
 		const first = await agent.planWindows();
@@ -459,6 +461,9 @@ describe("how much of the plan is left (docs/spec/67 QP1–QP4)", () => {
 		agent.noteRateLimit({ status: "allowed", unifiedWindows: { five_hour: { utilization: 1, resetsAt: Math.round(Date.now() / 1000) + 600 } } });
 		expect(await agent.fullUntil({ id: "sonnet", name: "Sonnet 5.5" })).toEqual({ until: expect.any(Number) });
 		expect(fakeUsageReads.count - reads).toBe(1);
+		// The app hears of each change once: the first reading and the turn's event, not the same windows again.
+		agent.noteRateLimit({ status: "allowed", unifiedWindows: { five_hour: { utilization: 1, resetsAt: Math.round(Date.now() / 1000) + 600 } } });
+		expect(told).toEqual([42, 100]);
 	});
 
 	test("an open conversation's query is asked first, and one without the experimental call says nothing", async () => {

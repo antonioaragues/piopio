@@ -534,6 +534,16 @@ private struct CodingAgentRow: View {
     @State private var copied = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            // How much of its plan is used, as it last said (docs/spec/67 QP5): only while it's connected.
+            if provider.status == .connected, let plan = provider.agent?.plan, !plan.windows.isEmpty {
+                PlanWindowsView(plan: plan, agent: provider.name)
+            }
+        }
+    }
+
+    private var header: some View {
         HStack(spacing: 12) {
             // The agent glyph, as in the picker and the composer (docs/spec/31).
             RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(nsColor: DS.bubble)).frame(width: 34, height: 34)
@@ -581,6 +591,35 @@ private struct CodingAgentRow: View {
         guard let agent = provider.agent else { return nil }
         if provider.status == .notConnected { return ("install command", agent.install) }
         return ("sign-in command", agent.signIn)
+    }
+}
+
+/// A coding agent's plan windows under its row (docs/design/plan-and-steering, screen 1): each with a meter, its percent
+/// and when it resets, amber from 90%; then when the agent said so.
+private struct PlanWindowsView: View {
+    let plan: AgentPlan
+    let agent: String
+
+    var body: some View {
+        // The clock moves the "resets" words on: once a minute is enough.
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(Array(PlanWords.rows(plan, now: context.date).enumerated()), id: \.offset) { _, row in
+                    HStack(spacing: 10) {
+                        Text(row.label).foregroundStyle(row.level == .full ? Color.dsWarn : Color.dsFg).frame(width: 84, alignment: .leading)
+                        Meter(value: row.percent / 100, fill: row.level == .normal ? Color.dsFg3 : Color.dsWarn, height: 5)
+                        Text(PlanWords.percent(row.percent)).monospacedDigit().foregroundStyle(row.level == .full ? Color.dsWarn : Color.dsFg).frame(width: 40, alignment: .trailing)
+                        Text(row.reset ?? "").foregroundStyle(Color.dsFg2).frame(width: 128, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if let asOf = PlanWords.asOf(plan, agent: agent, now: context.date) {
+                    Text(asOf).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).padding(.top, 2)
+                }
+            }
+            .font(.system(size: 12))
+            .padding(.leading, 60).padding(.trailing, 14).padding(.bottom, 12)
+        }
     }
 }
 

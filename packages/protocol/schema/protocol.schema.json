@@ -84448,7 +84448,8 @@
 											"checkedAt": {
 												"type": "string"
 											}
-										}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -85001,7 +85002,8 @@
 											"checkedAt": {
 												"type": "string"
 											}
-										}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -85266,7 +85268,8 @@
 											"checkedAt": {
 												"type": "string"
 											}
-										}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -120139,6 +120142,69 @@
 			"type": "object",
 			"properties": {}
 		},
+		"providers.plan.notification": {
+			"type": "object",
+			"required": [
+				"provider",
+				"plan"
+			],
+			"properties": {
+				"provider": {
+					"type": "string"
+				},
+				"plan": {
+					"type": "object",
+					"required": [
+						"windows",
+						"checkedAt"
+					],
+					"properties": {
+						"windows": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"kind",
+									"percent"
+								],
+								"properties": {
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "session"
+											},
+											{
+												"type": "string",
+												"const": "weekly"
+											},
+											{
+												"type": "string",
+												"const": "weekly_model"
+											}
+										]
+									},
+									"model": {
+										"type": "string"
+									},
+									"percent": {
+										"type": "number"
+									},
+									"resetsAt": {
+										"type": "string"
+									}
+								},
+								"title": "PlanWindow"
+							}
+						},
+						"checkedAt": {
+							"type": "string"
+						}
+					},
+					"title": "AgentPlan"
+				}
+			}
+		},
 		"onboarding.found.notification": {
 			"type": "object",
 			"required": [
@@ -120403,7 +120469,8 @@
 											"checkedAt": {
 												"type": "string"
 											}
-										}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -120668,7 +120735,8 @@
 											"checkedAt": {
 												"type": "string"
 											}
-										}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},

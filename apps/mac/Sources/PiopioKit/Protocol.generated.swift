@@ -400,6 +400,13 @@ public struct AgentPerson: Codable, Sendable, Hashable {
     public init(contactId: String, name: String, role: Role, conversationId: String, started: Bool, lastAt: String? = nil, preview: String? = nil) { self.contactId = contactId; self.name = name; self.role = role; self.conversationId = conversationId; self.started = started; self.lastAt = lastAt; self.preview = preview }
 }
 
+/// What a coding agent last said of its plan (docs/spec/67), and when.
+public struct AgentPlan: Codable, Sendable, Hashable {
+    public var windows: [PlanWindow]
+    public var checkedAt: String
+    public init(windows: [PlanWindow], checkedAt: String) { self.windows = windows; self.checkedAt = checkedAt }
+}
+
 /// The params of `agents.runNow`.
 /// Run now: a schedule from the definition (its prompt), or any prompt.
 public struct AgentRunNowParams: Codable, Sendable, Hashable {
@@ -7567,11 +7574,6 @@ public struct ProviderInfo: Codable, Sendable, Hashable, Identifiable {
         public var description: String { rawValue }
     }
     public struct Agent: Codable, Sendable, Hashable {
-        public struct Plan: Codable, Sendable, Hashable {
-            public var windows: [PlanWindow]
-            public var checkedAt: String
-            public init(windows: [PlanWindow], checkedAt: String) { self.windows = windows; self.checkedAt = checkedAt }
-        }
         public var path: String?
         public var version: String?
         public var signedIn: Bool
@@ -7579,8 +7581,8 @@ public struct ProviderInfo: Codable, Sendable, Hashable, Identifiable {
         public var signIn: String
         /// How much of its plan is used, as the agent itself last said (docs/spec/67): Claude Code only. Absent when it
         /// couldn't say; empty windows on an API key, which has none.
-        public var plan: Plan?
-        public init(path: String? = nil, version: String? = nil, signedIn: Bool, install: String, signIn: String, plan: Plan? = nil) { self.path = path; self.version = version; self.signedIn = signedIn; self.install = install; self.signIn = signIn; self.plan = plan }
+        public var plan: AgentPlan?
+        public init(path: String? = nil, version: String? = nil, signedIn: Bool, install: String, signIn: String, plan: AgentPlan? = nil) { self.path = path; self.version = version; self.signedIn = signedIn; self.install = install; self.signIn = signIn; self.plan = plan }
     }
     public var id: String
     public var name: String
@@ -7678,6 +7680,14 @@ public struct ProviderVerifyResult: Codable, Sendable, Hashable {
 public struct ProvidersListResult: Codable, Sendable, Hashable {
     public var providers: [ProviderInfo]
     public init(providers: [ProviderInfo]) { self.providers = providers }
+}
+
+/// The notification of `providers.plan`.
+/// What a coding agent says of its plan changed (docs/spec/67): its `ProviderInfo.agent.plan` as it is now.
+public struct ProvidersPlanNotification: Codable, Sendable, Hashable {
+    public var provider: String
+    public var plan: AgentPlan
+    public init(provider: String, plan: AgentPlan) { self.provider = provider; self.plan = plan }
 }
 
 /// The params of `sessions.queue.remove`.
@@ -10459,6 +10469,7 @@ public enum ProtocolTypes {
         "projects.changed": ProjectsChanged.self,
         "providers.auth": ProviderAuthNotification.self,
         "providers.changed": Empty.self,
+        "providers.plan": ProvidersPlanNotification.self,
         "session.attention": SessionAttention.self,
         "session.events": SessionEventsNotification.self,
         "session.live": SessionLiveNotification.self,

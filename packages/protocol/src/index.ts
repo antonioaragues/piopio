@@ -1142,6 +1142,9 @@ export const PlanWindow = named(
 	}),
 );
 export type PlanWindow = Static<typeof PlanWindow>;
+/** What a coding agent last said of its plan (docs/spec/67), and when. */
+export const AgentPlan = named("AgentPlan", Type.Object({ windows: Type.Array(PlanWindow), checkedAt: Type.String() }));
+export type AgentPlan = Static<typeof AgentPlan>;
 /** A model provider and how it's connected (docs/spec/10-model-providers FR1). */
 export const ProviderInfo = named("ProviderInfo", Type.Object({
 	id: Type.String(),
@@ -1181,7 +1184,7 @@ export const ProviderInfo = named("ProviderInfo", Type.Object({
 			 * How much of its plan is used, as the agent itself last said (docs/spec/67): Claude Code only. Absent when it
 			 * couldn't say; empty windows on an API key, which has none.
 			 */
-			plan: Type.Optional(Type.Object({ windows: Type.Array(PlanWindow), checkedAt: Type.String() })),
+			plan: Type.Optional(AgentPlan),
 		}),
 	),
 	/** The "Popular" card's one line. */
@@ -3524,6 +3527,8 @@ export const notifications = {
 	"connectors.changed": Type.Object({}),
 	/** Providers or their models changed (connected, disconnected, needs attention): list them again. */
 	"providers.changed": Type.Object({}),
+	/** What a coding agent says of its plan changed (docs/spec/67): its `ProviderInfo.agent.plan` as it is now. */
+	"providers.plan": Type.Object({ provider: Type.String(), plan: AgentPlan }),
 	/** One source of an `onboarding.scan`, as soon as it answered (docs/spec/54 §4.1); `problem` when it didn't. */
 	"onboarding.found": Type.Object({
 		scanId: Type.String(),

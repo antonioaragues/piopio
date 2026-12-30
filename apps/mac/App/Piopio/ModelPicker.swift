@@ -213,8 +213,11 @@ struct ModelPicker: View {
                     .overlay(AgentGlyph(size: 12))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(Self.providerTag(chosen)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    Text(query.isEmpty ? [Self.shortName(chosen), Self.planLabel(chosen)].compactMap { $0 }.joined(separator: " · ") : (Self.planLabel(chosen) ?? ""))
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                    let base = query.isEmpty ? [Self.shortName(chosen), Self.planLabel(chosen)].compactMap { $0 }.joined(separator: " · ") : (Self.planLabel(chosen) ?? "")
+                    // How much of its plan is used, from half full (docs/spec/67 QP5); used up, the whole line in amber.
+                    let plan = engine.agentPlan(group.id).flatMap { PlanWords.picker($0, model: Self.shortName(chosen)) }
+                    Text(plan.map { $0.replaces ? $0.text : [base, $0.text].filter { !$0.isEmpty }.joined(separator: " · ") } ?? base)
+                        .font(.system(size: 12)).foregroundStyle(plan?.warn == true ? Color.dsWarn : Color.dsFg2).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 HStack(spacing: 8) {
@@ -286,7 +289,7 @@ struct ModelPicker: View {
         guard let id = agentMenu, query.isEmpty, let frame = rowFrames[id] else { submenu.close(); return }
         submenu.show(
             AnyView(AgentModelsMenu(
-                items: subItems, selected: selected, highlighted: subHighlight,
+                items: subItems, selected: selected, highlighted: subHighlight, plan: engine.agentPlan(id),
                 onHover: { subHighlight = $0; submenu.cancel() },
                 onPick: { model in
                     if NSEvent.modifierFlags.contains(.command) { engine.setModel(model.ref, for: role) }
@@ -524,6 +527,8 @@ private struct AgentModelsMenu: View {
     let items: [ModelPicker.SubItem]
     let selected: ModelRef?
     let highlighted: Int?
+    /// What the agent says of its plan: a model a full window holds says when it's back (docs/spec/67 QP5).
+    let plan: AgentPlan?
     let onHover: (Int) -> Void
     let onPick: (ModelInfo) -> Void
     let onOlder: () -> Void
@@ -539,7 +544,12 @@ private struct AgentModelsMenu: View {
                         }
                         .foregroundStyle(Color.dsFg2).frame(width: 12)
                         if let m = item.model {
-                            Text(ModelPicker.shortName(m)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                            let held = plan.flatMap { PlanWords.held($0, model: ModelPicker.shortName(m)) }
+                            Text(ModelPicker.shortName(m)).font(.system(size: 13)).foregroundStyle(held == nil ? Color.dsFg : Color.dsFg2).lineLimit(1)
+                            if let held {
+                                Spacer(minLength: 8)
+                                Text(held).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                            }
                         } else {
                             Text("Older models").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
                             Spacer(minLength: 8)

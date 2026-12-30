@@ -1,6 +1,6 @@
 # 67 · Claude Code: cuánto queda del plan, y escribirle mientras trabaja
 
-**Propuesta, pendiente de decisión. La P0 y la P1 se hicieron el 2026-12-30 (§6); la interfaz no está construida. La P0 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
+**Propuesta, pendiente de decisión. La P0, la P1, la P2 y la P3 se hicieron el 2026-12-30 (§6); la P4 y la P5 quedan. La P0 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer), un fork de T3 Code con licencia MIT. Upcomputer resolvió estos dos
 problemas con el mismo SDK que usa Piopio (`@anthropic-ai/claude-agent-sdk` 0.3.319). Esta spec toma sus ideas, no su
 código.
@@ -108,8 +108,8 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
 |---|---|---|
 | **P0** ✓ | Prueba con el Claude Code real del usuario: la respuesta de uso y lo que tarda; que la consulta inactiva no arranca hooks ni MCP; `"next"` durante un `sleep 60` en Bash con y sin `backgroundTasks`; cómo se confirma que lo leyó; `cancel_async_message` | Hecho el 2026-12-30: [nota](../research/claude-code-p0-2026-12-30.md) |
 | **P1** ✓ | QP1–QP4, QP6 y QP7 en el motor: las ventanas en el estado del agente en el protocolo, el agente falso y `when-out.ts` antes de enviar | Tests: con el falso al 100 %, una conversación nueva no envía nada a Claude Code y sigue con el siguiente modelo de la lista |
-| **P2** | Bocetos de QP5 y de las líneas de la cola de MT2, MT6 y MT8 | El usuario los aprueba |
-| **P3** | QP5 en la app | Settings › Models y el selector muestran las ventanas del Claude Code real |
+| **P2** ✓ | Bocetos de QP5 y de las líneas de la cola de MT2, MT6 y MT8 | El usuario los aprueba |
+| **P3** ✓ | QP5 en la app | Settings › Models y el selector muestran las ventanas del Claude Code real |
 | **P4** | MT1–MT7 en el motor y la app | Con Claude Code en un `npm test` largo, ⌥Intro "para" llega en segundos, el test sigue en segundo plano y el transcript muestra el mensaje donde se leyó |
 | **P5** | Artículo de la guía (`docs/guide/`) sobre usar Claude Code en Piopio: las ventanas y ⌥Intro | `corepack pnpm web` pasa |
 
@@ -147,3 +147,24 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
   consulta pasiva, la consulta abierta primero, y un SDK sin la llamada no dice nada) y `when-out.test.ts` (al 100 % el
   mensaje va a Codex sin turno para Claude Code, y con sitio vuelve).
 - Probado con el CLI real 2.1.358: la lectura tardó 406 ms y dio la sesión, la semana y la semana de un modelo.
+
+**P2 (2026-12-30):** los bocetos en [docs/design/plan-and-steering](../design/plan-and-steering/README.md), aprobados por
+el usuario el mismo día. Las preguntas que la spec dejaba abiertas se cerraron así: el selector enseña la ventana más llena
+de las que cuentan para el modelo, y nada por debajo del 50 %; el selector y el aviso ignoran lecturas de más de una hora;
+ámbar desde el 90 % y nunca rojo.
+
+**P3 (2026-12-30), en la app:**
+
+- Motor: `ClaudeCodeAgent.onPlan` avisa cuando cambian las ventanas, y el servidor lo manda a la app como la notificación
+  `providers.plan` (`AgentPlan`, el mismo tipo que `ProviderInfo.agent.plan`). La app lo guarda en su lista de
+  proveedores (`EngineController.agentPlan`), así que el selector y el aviso se mueven durante la conversación.
+- `PlanWords` (PiopioKit) decide qué se dice en cada sitio y tiene sus tests: las filas de Settings, la línea del selector
+  y la de su submenú (`held`), el aviso (con una clave por ventana) y la línea de Overview.
+- Settings › Models: las ventanas bajo la fila de Claude Code, con barra, porcentaje y reinicio, y "As Claude Code said
+  at…". Selector: la segunda línea de la fila del agente y, en su submenú, "back at…" en el modelo que una ventana
+  llena retiene. Composer: el aviso del 90 %, que con lista dice quién sigue y sin ella ofrece **Choose a model…**; ✕ lo
+  cierra hasta la siguiente ventana, en toda la app. Overview: la segunda línea en la fila del proveedor, solo al
+  agrupar por proveedor, porque Overview no tiene una vista "por quién paga".
+- Diferencia con los bocetos: el aviso sale al 90 % y no antes con el `allowed_warning` de Claude Code, que el motor aún
+  no transmite. Los porcentajes se escriben "92%", como el aviso del contexto.
+

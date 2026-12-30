@@ -39,7 +39,7 @@ import { MemoryProviders } from "./memory.js";
 import { AgentFiles } from "./agent-files.js";
 import { DEFAULT_HOOKS_PORT, Hooks } from "./hooks.js";
 import { Outside } from "./outside/index.js";
-import { isCodingAgent } from "./coding-agents.js";
+import { CLAUDE_CODE, isCodingAgent } from "./coding-agents.js";
 import type { ContainerRef, SpendRange } from "@piopio/protocol";
 
 import { AppServices } from "./app-services.js";
@@ -271,6 +271,10 @@ export class Engine {
 		};
 		this.hub.onProvidersChanged = () => {
 			for (const conn of this.authed) conn.notify("providers.changed", {});
+		};
+		this.hub.claudeCode.onPlan = (reading) => {
+			const plan = { windows: reading.windows, checkedAt: new Date(reading.at).toISOString() };
+			for (const conn of this.authed) conn.notify("providers.plan", { provider: CLAUDE_CODE, plan });
 		};
 		this.logins = new LoginFlows(() => this.hub.models, (loginId, provider, event) => {
 			for (const conn of this.authed) conn.notify("providers.auth", { loginId, provider, event });
