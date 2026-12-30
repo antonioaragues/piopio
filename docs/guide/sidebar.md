@@ -1,6 +1,6 @@
 # Find your way in the sidebar
 
-The sidebar lists your agents, your projects and your conversations, and keeps each list short so what's happening now stays in view. This article says what each list shows, and how to filter the sidebar to show more, show less or find something by name.
+The sidebar lists your agents, your projects and your conversations, and keeps each list short so what's happening now stays in view. This article says what each list shows, how to filter the sidebar to show more, show less or find something by name, and how to make it wider, narrower or hide it.
 
 ## What the lists show
 
@@ -33,3 +33,9 @@ This only changes the sidebar. To turn agents or projects off in the whole app, 
 Press **⌥⌘F**, or choose **Filter by Name** from the filter icon, and the line opens into a field. As you type, every list shows only what matches, including what's folded, earlier or past the first few, and lists with nothing that matches leave for now. The field says how many it found. Press **Esc** or the **✕** to close it and get the usual lists back.
 
 Filter by Name looks at names: agents', projects' and conversations'. To look inside messages too, use **Search** (⌘K).
+
+## Make it wider or narrower
+
+Drag the sidebar's right edge: the pointer turns into the resize arrows there. It goes from 220 to 400 points wide, and in a smaller window it stops sooner, so the conversation keeps its room. Piopio remembers the width you chose, also after you quit it. Until you drag it, the sidebar widens a little on its own in a wide window, so long titles fit.
+
+To hide the sidebar, choose **View › Toggle Sidebar** (⌃⌘S), and again to bring it back. When the window gets narrower than 860 points the sidebar steps aside by itself, and it comes back when you widen the window.

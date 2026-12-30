@@ -12,8 +12,12 @@ sidebar and the content with a **card** that floats over the window. Built on 20
 - **`.contentCard()`** (`Design.swift`): fill, radius 10, the ring and a hairline shadow. Pages that lay out their
   own cards say so with `.ownsContentCard()`; the root view wraps every other page in one.
 - **Window** (`RootView`): the sidebar sits on the window with no line (and no line above its footer); the content
-  card is 8pt from the top, right and bottom (and left when the sidebar is collapsed). Default sidebar width 236
-  (a width you dragged is kept). Banners sit on the window above the card.
+  card is 8pt from the top, right and bottom (and left when the sidebar is collapsed). Default sidebar width 236,
+  following the window up to 300 until you drag it. Banners sit on the window above the card.
+- **Sidebar width** (2026-12-30): drag its right edge (the shared `ColumnResizeHandle`, trailing edge, with the
+  column-resize pointer) between 220 and 400pt, and never past 28% of the window; the drag stops where the sidebar
+  does, so the edge stays under the pointer. The width is saved (`sidebarWidth`, `sidebarWidthSet`) and kept across
+  launches; a width saved outside the range shows clamped. VoiceOver adjusts it in 40pt steps.
 - **Toolbar**: page toolbars are in the card, 44pt tall, so their middle lines up with the traffic lights (the
   sidebar's top row is 60). Title 13 semibold, subtitle 13 in fg3.
 - **Chat** (F1, F2, F4): the chat in a card; the Summary flat on the window (252, with a "Summary" title); the Browser

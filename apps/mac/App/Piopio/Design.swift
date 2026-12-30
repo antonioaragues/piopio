@@ -216,15 +216,17 @@ enum CardLayout {
     static let margin: CGFloat = 8
 }
 
-/// A right column's leading edge (docs/design/card-layout): drag it, or adjust it with VoiceOver, to resize the column
-/// between `range`. Every resizable column uses this one; each keeps its own width in `preferred`.
+/// A column's free edge (docs/design/card-layout): drag it, or adjust it with VoiceOver, to resize the column between
+/// `range`. Every resizable column uses this one (the sidebar too); each keeps its own width in `preferred`.
 struct ColumnResizeHandle: View {
-    /// What the column is, for VoiceOver and the tooltip: "Browser", "Files", "Subagent".
+    /// What the column is, for VoiceOver and the tooltip: "Browser", "Files", "Subagent", "Sidebar".
     let name: String
     /// The width the column has now.
     let width: Double
     let range: ClosedRange<Double>
     @Binding var preferred: Double
+    /// The column's edge the handle is on: leading for a column on the right, trailing for the sidebar.
+    var edge: HorizontalEdge = .leading
     @State private var dragStart: Double?
 
     var body: some View {
@@ -232,12 +234,13 @@ struct ColumnResizeHandle: View {
             .pointerStyle(.columnResize)
             .gesture(DragGesture(coordinateSpace: .global).onChanged { value in
                 if dragStart == nil { dragStart = width }
-                preferred = fit((dragStart ?? width) - value.translation.width)
+                let moved = edge == .leading ? -value.translation.width : value.translation.width
+                preferred = fit((dragStart ?? width) + moved)
             }.onEnded { _ in dragStart = nil })
             .accessibilityLabel("\(name) width").accessibilityValue("\(Int(width)) points")
             .accessibilityAdjustableAction { direction in preferred = fit(width + (direction == .increment ? 40 : -40)) }
             .help("Drag to resize the \(name.lowercased())")
-            .offset(x: -7)
+            .offset(x: edge == .leading ? -7 : 0)
     }
 
     private func fit(_ value: Double) -> Double { min(range.upperBound, max(range.lowerBound, value)) }
