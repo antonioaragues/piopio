@@ -1,6 +1,6 @@
 # 67 · Claude Code: cuánto queda del plan, y escribirle mientras trabaja
 
-**Propuesta, pendiente de decisión. Nada construido.** Escrita el 2026-12-30 a partir del análisis de
+**Propuesta, pendiente de decisión. Nada construido; la P0 se hizo el 2026-12-30 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer), un fork de T3 Code con licencia MIT. Upcomputer resolvió estos dos
 problemas con el mismo SDK que usa Piopio (`@anthropic-ai/claude-agent-sdk` 0.3.319). Esta spec toma sus ideas, no su
 código.
@@ -31,7 +31,8 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
 | Cuánto queda, durante el turno | `rate_limit_event` → `rate_limit_info` | Ya llega a Piopio. Trae `utilization`, `status: "allowed_warning"` y `surpassedThreshold`, que hoy se ignoran. |
 | Un mensaje dentro del turno | `SDKUserMessage.priority: "now" \| "next" \| "later"` | `"next"`: Claude lo lee en el siguiente paso del mismo turno. `"now"` puede cortar una respuesta a medias. Upcomputer usa `"next"`. |
 | Liberar a Claude de un comando largo | `query.backgroundTasks(toolUseId)` | Pasa a segundo plano un Bash o un subagente en primer plano, como Ctrl+B en la terminal. La tarea sigue y avisa con `task_notification` al acabar, que Piopio ya sabe leer (419d75fb). Lanza un error si `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` está puesto. |
-| Retirar un mensaje aún no leído | control request `cancel_async_message` (por `uuid`) | Existe en el protocolo. Falta comprobar si `Query` tiene un método para ella o hay que mandarla a mano (P0). |
+| Retirar un mensaje aún no leído | `query.cancelAsyncMessage(uuid)`, sin documentar en los tipos (control request `cancel_async_message`) | Devuelve `true` solo entre el `queued` y el `started` del mensaje (P0 §5). |
+| Saber que lo leyó | `command_lifecycle` con `command_uuid` = el `uuid` del mensaje | `queued`, `started` (lo recoge), `completed`, `cancelled` (P0 §4). |
 
 ## 3. Decisiones propuestas
 
@@ -43,14 +44,16 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
   varias máquinas. Eso no se copia.
 - **QP2 · Sin procesos de más.** Si hay una conversación abierta en Claude Code, se pregunta a su `query`. Si no, se usa
   la consulta inactiva que ya abre `readModels` (`coding-agents.ts`), con un prompt que nunca envía nada. Esa consulta
-  tiene que ser pasiva: sin hooks, sin servidores MCP del usuario ni de claude.ai y sin iniciar sesión. Hoy ya pasa
-  `settingSources: []`. Falta añadir `mcpServers: {}`, `strictMcpConfig` y `ENABLE_CLAUDEAI_MCP_SERVERS=false`, y
-  comprobarlo en P0.
+  tiene que ser pasiva: sin hooks, sin servidores MCP del usuario ni de claude.ai y sin iniciar sesión. Hoy pasa
+  `settingSources: []`, que deja fuera los hooks y los MCP del proyecto y del usuario, pero **conecta todos los conectores
+  de claude.ai** (P0 §2). Con `mcpServers: {}`, `strictMcpConfig` y `ENABLE_CLAUDEAI_MCP_SERVERS=false` no se conecta
+  ninguno. `readModels` usa las mismas opciones; ese arreglo vale por sí solo.
 - **QP3 · Cuándo se pregunta.** Durante un turno, gratis, con cada `rate_limit_event`. Fuera de un turno, al abrir el
   selector de modelos o Settings › Models, como mucho una vez cada 5 minutos. También justo antes de que una
   automatización use el plan (62 §6, cuando llegue UO-3). Nunca con un temporizador en segundo plano.
 - **QP4 · Qué se guarda.** Por agente, cada ventana con su porcentaje usado y la hora a la que se reinicia, además del
-  tipo de plan. `ClaudeCodeRuntime.planLimit` pasa a ser una foto de estas ventanas, y `when-out.ts` sigue leyendo
+  tipo de plan. Se lee la lista `rate_limits.limits` (sesión, semanal y semanal por modelo, ya con nombre), y si falta,
+  `five_hour` y `seven_day`; el resto de claves, muchas con nombres en clave, se ignora (P0 §1). `ClaudeCodeRuntime.planLimit` pasa a ser una foto de estas ventanas, y `when-out.ts` sigue leyendo
   `resetsAt` como hoy. Con una clave de API no hay ventanas, y el gasto se cuenta como dice CA6.
 - **QP5 · Dónde se ve (bocetos antes de construir).** Lo mínimo:
   - en la fila del agente en Settings › Models: "Sesión 42 % · se reinicia a las 18:30 · Semana 61 %";
@@ -76,19 +79,21 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
   ⌥Intro lo manda a Claude Code al momento con `priority: "next"` y un `uuid` propio. La línea de la cola dice
   "Steering", como ya hace.
 - **MT2 · Si un comando le tiene bloqueado, se pasa a segundo plano.** Se aplica cuando hay un mensaje "Steering"
-  esperando y Claude Code lleva 3 segundos o más en un Bash o un subagente en primer plano. Entonces Piopio llama a
-  `backgroundTasks(toolUseId)` para que Claude pueda leer el mensaje. Upcomputer da 3 segundos porque es lo que tarda
-  Claude Code en registrar un comando como movible, y reintenta durante 15 segundos. El comando sigue y su tarjeta dice
-  "Sigue en segundo plano para leer tu mensaje". Al acabar se cierra con el `task_notification` que ya se maneja. Otras
+  esperando y Claude Code tiene un Bash o un subagente en primer plano. Piopio llama a `backgroundTasks(toolUseId)` en
+  cuanto llega su `task_started` con `is_backgrounded: false`, que tarda unos 3 segundos; antes devuelve `false`
+  (P0 §3). En la prueba, Claude leyó el mensaje a los 6 s en vez de a los 42. El comando sigue y su tarjeta dice
+  "Sigue en segundo plano para leer tu mensaje". Claude puede volver a esperarlo por su cuenta si su tarea necesita la
+  salida, así que la tarjeta no promete más que eso. Al acabar se cierra con el `task_notification` que ya se maneja. Otras
   herramientas acaban primero (WebFetch y WebSearch ya se apartan solas: `detachedToolCall`). Si Claude Code no deja
   pasar comandos a segundo plano, el mensaje espera al siguiente paso.
 - **MT3 · Nunca `"now"`.** Piopio no corta una respuesta a medias para meter tu mensaje.
 - **MT4 · El mensaje aparece donde Claude lo leyó.** Mientras no lo lee, está en la cola del composer, con Editar y
-  Quitar. Cuando Claude Code lo recoge, pasa al transcript entre los dos pasos en que lo leyó, como hace el `steer` de
-  pi. Si el turno acaba sin leerlo, se convierte en el mensaje del siguiente turno, sin perderse. Cómo sabe Piopio que lo
-  leyó (el `uuid` devuelto, el adjunto `queued_command`…) se decide en P0.
-- **MT5 · Quitar es retirar de verdad.** Mientras no se ha leído, Quitar manda `cancel_async_message` con su `uuid`. Si
-  Claude Code ya lo había recogido, el mensaje se queda en el transcript y la cola lo dice.
+  Quitar. Cuando llega su `command_lifecycle` `started`, pasa al transcript detrás del último resultado de herramienta, que es
+  donde Claude lo leyó, como hace el `steer` de pi. Si el turno acaba sin leerlo, se convierte en
+  el mensaje del siguiente turno, sin perderse.
+- **MT5 · Quitar es retirar de verdad.** Mientras no se ha leído, Quitar llama a `cancelAsyncMessage` con su `uuid`. Solo
+  funciona después del `queued`: si se pulsa antes, Piopio espera a ese evento y lo retira entonces. Si Claude Code ya lo
+  había recogido (`started`), el mensaje se queda en el transcript y la cola lo dice.
 - **MT6 · Lo que empieza por `/` va después del turno.** Claude Code espera al final del turno para las órdenes con
   barra aunque lleven `"next"`. Piopio no lo intenta. La línea dice "Queued" y explica que las órdenes van al acabar el
   turno.
@@ -101,7 +106,7 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
 
 | Fase | Qué | Hecho cuando |
 |---|---|---|
-| **P0** | Prueba con el Claude Code real del usuario (plan Pro): la respuesta de uso y lo que tarda; que la consulta inactiva no arranca hooks ni MCP; `"next"` durante un `sleep 60` en Bash con y sin `backgroundTasks`; cómo se confirma que lo leyó; `cancel_async_message` | Una nota en `docs/research/` con lo que respondió cada llamada |
+| **P0** ✓ | Prueba con el Claude Code real del usuario: la respuesta de uso y lo que tarda; que la consulta inactiva no arranca hooks ni MCP; `"next"` durante un `sleep 60` en Bash con y sin `backgroundTasks`; cómo se confirma que lo leyó; `cancel_async_message` | Hecho el 2026-12-30: [nota](../research/claude-code-p0-2026-12-30.md) |
 | **P1** | QP1–QP4, QP6 y QP7 en el motor: las ventanas en el estado del agente en el protocolo, el agente falso y `when-out.ts` antes de enviar | Tests: con el falso al 100 %, una conversación nueva no envía nada a Claude Code y sigue con el siguiente modelo de la lista |
 | **P2** | Bocetos de QP5 y de las líneas de la cola de MT2, MT6 y MT8 | El usuario los aprueba |
 | **P3** | QP5 en la app | Settings › Models y el selector muestran las ventanas del Claude Code real |
