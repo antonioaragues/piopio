@@ -672,20 +672,26 @@ private func pngFile(width: Int, height: Int) -> String {
     let read = ToolItem(id: "r1", at: "", callId: "r1", tool: "read", args: .object(["path": .string("/p/a.md")]), status: .done)
     let u = TimelineItem.user(UserItem(id: "u", at: "", text: "Read three files"))
     let s1 = TimelineItem.steps(StepsItem(id: "s1", at: "", tools: [todo("t1"), read]))
-    let results = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [.text("A says x, B says y.")], status: .done))
+    let results = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [.text("A says x, B says y, and C says nothing about it.")], status: .done))
     let s2 = TimelineItem.steps(StepsItem(id: "s2", at: "", tools: [todo("t2")]))
     let confirm = TimelineItem.assistant(AssistantItem(id: "a2", at: "", parts: [.text("All three steps are done.")], status: .done))
-    let again = TimelineItem.assistant(AssistantItem(id: "a3", at: "", parts: [.text("A says x,  B says y.")], status: .done))
+    let again = TimelineItem.assistant(AssistantItem(id: "a3", at: "", parts: [.text("A says x,  B says y, and C says nothing about it.")], status: .done))
 
     // The results stay in sight when only a checklist update came before the closing words (Codex case 5).
     let fold = TurnFold.of([u, s1, results, s2, confirm], running: false)
     #expect(fold.headOf["a1"] == nil && fold.headOf["a2"] == nil)
     #expect(fold.headOf["s2"] == "s1")
     #expect(fold.answers == ["a2": "s1"])
-    // The same words said again read once.
+    // The same words said again read once: the earlier copy folds in, the answer stays.
     let twice = TurnFold.of([u, s1, results, s2, again], running: false)
-    #expect(twice.headOf["a3"] == "s1")
-    #expect(twice.answers == ["a1": "s1"])
+    #expect(twice.headOf["a1"] == "s1" && twice.headOf["a3"] == nil)
+    #expect(twice.answers == ["a3": "s1"])
+    // A shorter line just before the answer was progress ("waiting for it…"): it folds in.
+    let waiting = TimelineItem.assistant(AssistantItem(id: "a5", at: "", parts: [.text("Waiting for it to end.")], status: .done))
+    let long = TimelineItem.assistant(AssistantItem(id: "a6", at: "", parts: [.text("It ended with code 3, which is what the command asked for, so I didn't try again.")], status: .done))
+    let progressFirst = TurnFold.of([u, s1, waiting, s2, long], running: false)
+    #expect(progressFirst.headOf["a5"] == "s1")
+    #expect(progressFirst.answers == ["a6": "s1"])
     // A progress line before real work still folds (case 1).
     let progress = TurnFold.of([u, results, s1, confirm], running: false)
     #expect(progress.headOf["a1"] == "s1")

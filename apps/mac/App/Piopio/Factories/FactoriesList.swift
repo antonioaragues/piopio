@@ -114,7 +114,10 @@ struct FactoriesPage: View {
     var body: some View {
         Group {
             if !engine.factories.isEmpty {
-                if mode == .deck && !waitingJobs.isEmpty {
+                // Until what waits is known, nothing to say: "All quiet" first and Review a second later would jump.
+                if !opened {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if mode == .deck && !waitingJobs.isEmpty {
                     reviewDeck
                 } else {
                     overview

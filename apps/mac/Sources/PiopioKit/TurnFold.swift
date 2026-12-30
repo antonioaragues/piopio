@@ -79,7 +79,8 @@ public struct TurnFold: Sendable, Equatable {
     }
 
     /// A finished turn's answer: its last text, with the texts just before it that only a checklist update came between
-    /// (the results, then "all steps done"), so what it found isn't folded away behind a short confirmation.
+    /// and that say more than it (the results, then "all steps done"), so what it found isn't folded away behind a short
+    /// confirmation. A shorter one before it ("waiting for it to finish…") was progress: it folds in.
     static func answer(_ items: [TimelineItem], turn: [Int], texts: [Int]) -> [Int] {
         guard let last = texts.last else { return [] }
         var answer = [last]
@@ -87,7 +88,7 @@ public struct TurnFold: Sendable, Equatable {
         while k >= 0 {
             let earlier = texts[k]
             let between = turn.filter { $0 > earlier && $0 < answer[0] }
-            guard between.allSatisfy({ Self.onlyChecklist(items[$0]) }) else { break }
+            guard between.allSatisfy({ Self.onlyChecklist(items[$0]) }), Self.wordCount(items[earlier]) > Self.wordCount(items[last]) else { break }
             answer.insert(earlier, at: 0)
             k -= 1
         }
@@ -104,6 +105,8 @@ public struct TurnFold: Sendable, Equatable {
     }
 
     static func text(_ item: TimelineItem) -> String { if case .assistant(let a) = item { a.text } else { "" } }
+
+    static func wordCount(_ item: TimelineItem) -> Int { text(item).split(whereSeparator: \.isWhitespace).count }
 
     /// Words to compare, whatever the spacing.
     static func words(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
