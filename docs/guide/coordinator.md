@@ -4,7 +4,7 @@ A coordinator is one conversation where you ask for everything in a project. It 
 
 ## Add it
 
-Right-click the project in the sidebar and choose **Add Coordinator…**, then **Add Coordinator**. Its conversation opens, and **Coordinator** becomes the first row in the project.
+Right-click the project in the sidebar and choose **Add Coordinator…**, then **Add Coordinator**. Its conversation opens, and **Coordinator** becomes the first row in the project, marked with three connected dots.
 
 Each project can have one: once it does, **Add Coordinator…** is no longer in the menu. The conversations you already have stay as they are, and **+** still starts an ordinary one.
 

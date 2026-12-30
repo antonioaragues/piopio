@@ -594,6 +594,9 @@ struct MainSidebar: View {
         let selected = if case .session(let id) = item { id == s.ref.id || engine.sides(of: s.ref.id).contains { $0.ref.id == id } } else { false }
         return Button { item = .session(s.ref.id) } label: {
             HStack(spacing: 8) {
+                // Its mark, in the factory's place, so the two read as kin among the conversations.
+                Image(systemName: "point.3.connected.trianglepath.dotted").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 17)
+                    .accessibilityHidden(true)
                 Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Spacer(minLength: 4)
                 if waiting > 0 {
