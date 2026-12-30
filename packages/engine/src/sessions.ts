@@ -29,6 +29,8 @@ import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
 import { CodingAgentRuntime } from "./runtimes/coding-agent-runtime.js";
 import { agentSetupBlocking, claudeCodeProjectAllowed } from "./project-trust.js";
 import { AcpRuntime } from "./runtimes/acp.js";
+import { CodexRuntime } from "./runtimes/codex.js";
+import { CodexAgent } from "./codex.js";
 import { acpSpec } from "./acp.js";
 import { ToolServer } from "./tool-server.js";
 import { codeReviewExtension, MAX_DIFF, reviewPrompt as codeReviewPrompt, type ReviewBridge } from "./code-review.js";
@@ -1913,7 +1915,7 @@ export class Sessions {
 	 * yes; Claude Code only with an API key, not on a plan (31 CA6); other coding agents (ACP) report no cost.
 	 */
 	private async countsDollars(runtime: Runtime): Promise<boolean> {
-		if (runtime instanceof AcpRuntime) return false;
+		if (runtime instanceof AcpRuntime || runtime instanceof CodexRuntime) return false;
 		if (runtime instanceof ClaudeCodeRuntime) return !(await this.hub.claudeCode.status().catch(() => undefined))?.plan;
 		return true;
 	}
@@ -2247,7 +2249,7 @@ export class Sessions {
 
 	async respond(ref: ContainerRef, promptId: string, response: PromptResponse): Promise<void> {
 		const runtime = innerOf(await this.runtime(ref));
-		if (!(runtime instanceof BuildRuntime) && !(runtime instanceof ClaudeCodeRuntime) && !(runtime instanceof AcpRuntime)) throw new EngineError("INVALID", "Only Build sessions ask for approval.");
+		if (!(runtime instanceof BuildRuntime) && !(runtime instanceof ClaudeCodeRuntime) && !(runtime instanceof AcpRuntime) && !(runtime instanceof CodexRuntime)) throw new EngineError("INVALID", "Only Build sessions ask for approval.");
 		runtime.respond(promptId, response);
 	}
 
@@ -3455,8 +3457,27 @@ export class Sessions {
 		}
 		// The agent's own guards (CA13): its sandbox by Settings › Build, and checkpoints around each turn in a project.
 		const guards = { sandbox: () => this.chat?.settings.get().build?.sandbox !== false, ...(chat ? {} : { checkpoints: { store: this.checkpoints, cwd } }), networkBlocking: () => codingAgentNetworkBlocking(this.policy.networkFor?.(entry.projectPath ?? cwd) ?? "open", model.provider) };
-		// Antigravity CLI and Codex: over ACP (docs/spec/31 A3).
 		const acp = spec && this.hub.acpAgents.find((a) => a.spec.id === spec.id);
+		// Codex: through its own app-server (docs/spec/70).
+		if (acp instanceof CodexAgent) {
+			return CodexRuntime.open({
+				ref: entry.ref,
+				cwd,
+				model,
+				...(entry.thinking ? { thinking: entry.thinking } : {}),
+				file: entry.agentFile,
+				agent: acp,
+				approvalMode: () => this.modeAt(entry.projectPath ?? cwd, entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? cwd)),
+				...(chat ? { chat: true } : {}),
+				keepImages: toolImageKeeper(attachmentsDir(this.paths.home, entry.ref.id)),
+				onAttention: (message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "waiting", message }),
+				tools: (ask) => this.piopioTools(entry, ask),
+				toolServer: (this.toolServer ??= new ToolServer()),
+				setupBlocking: () => agentSetupBlocking(acp.spec.id as CodingAgentId, cwd, entry.projectPath ?? cwd, this.piOverrides.piAgentDir ?? getAgentDir()),
+				...guards,
+			});
+		}
+		// Antigravity CLI, and Codex with PIOPIO_CODEX=acp: over ACP (docs/spec/31 A3).
 		if (acp) {
 			return AcpRuntime.open({
 				ref: entry.ref,

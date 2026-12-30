@@ -1,6 +1,6 @@
 # 70 · Codex por `codex app-server`
 
-**Propuesta, pendiente de decisión. Nada construido; la P0 se hizo el 2026-12-31 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
+**En construcción: la P0 y la P1 se hicieron el 2026-12-31 (§6); quedan de la P2 a la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer) que dio lugar a la [spec 67](67-claude-code-plan-and-steering.md), y
 cierra lo que esta dejó fuera para Codex (QP8, MT8). T3 Code y upcomputer hablan con Codex así desde el principio.
 
@@ -123,7 +123,7 @@ antes de la P5.
 | Fase | Qué | Hecho cuando |
 |---|---|---|
 | **P0** ✓ | Prueba con el Codex real: un hilo con las herramientas de Piopio por `config`; los cuatro modos y si `untrusted` pide permiso antes de editar; `turn/steer` durante un comando largo y cómo vuelve el mensaje; `turn/plan/updated`; una pregunta que no bloquea; un título con un hilo `ephemeral` y lo que gasta; si `thread/resume` acepta un id de codex-acp; si `initialize` arranca servidores MCP. Se graban los mensajes para el falso | Hecho el 2026-12-31: [nota](../research/codex-app-server-p0-2026-12-31.md), con las grabaciones |
-| **P1** | `CodexRuntime` con lo de hoy: hilos, turnos, transcript, aprobaciones, modos, instrucciones, herramientas, reabrir y borrar (CX1–CX7, CX12, CX13), y el falso a partir de las grabaciones. Un interruptor oculto (`PIOPIO_CODEX=acp`) vuelve a codex-acp durante una versión | Los tests de Codex que hoy pasan por ACP pasan por app-server, y una conversación real escribe un fichero en Ask tras el permiso |
+| **P1** ✓ | `CodexRuntime` con lo de hoy: hilos, turnos, transcript, aprobaciones, modos, instrucciones, herramientas, reabrir y borrar (CX1–CX7, CX12, CX13), y el falso a partir de las grabaciones. Un interruptor oculto (`PIOPIO_CODEX=acp`) vuelve a codex-acp durante una versión | Los tests de Codex que hoy pasan por ACP pasan por app-server, y una conversación real escribe un fichero en Ask tras el permiso |
 | **P2** | El plan (CX8), sobre lo de la spec 67 | Settings › Models enseña las ventanas del Codex real, y con el falso al 100 % el mensaje salta al siguiente de la lista |
 | **P3** | ⌥↩ (CX9); las preguntas (CX10) esperan a que app-server pueda cambiar al modo "plan" | Con el Codex real, un mensaje enviado con ⌥↩ entra en el turno en marcha y Codex lo lee en su siguiente paso |
 | **P4** | Títulos y sugerencias de Codex en un Mac sin otro proveedor (CX11), con sus servidores MCP apagados, e instalar solo Codex (CX14). Las conversaciones de antes siguen sin hacer nada (CX15) | Un Mac con solo Codex pone títulos sin otro proveedor y sin arrancar servidores MCP |
@@ -141,3 +141,38 @@ antes de la P5.
   opción es dejarlo como "Steering" hasta el siguiente elemento del turno, aunque eso tampoco dice cuándo lo leyó.
 - **¿Codex en las automatizaciones?** Con el plan a la vista, la parte de UO-3 (62 §6) que dependía de saber cuánto queda
   deja de estar bloqueada para Codex, aunque sigue pendiente su propia decisión.
+
+## 6. Lo construido
+
+**P1 (2026-12-31), en el motor:**
+
+- `codex.ts`: `CodexServer`, un `codex app-server` para todas las conversaciones de Codex (CX2). Habla JSON-RPC por
+  stdio con la misma conexión que ACP (`AcpConnection`, también con `PIOPIO_ACP_LOG`), reparte notificaciones y
+  peticiones por `threadId` y se apaga cuando no queda ningún hilo abierto, tras el mismo tiempo de reposo que una
+  conversación (`PIOPIO_AGENT_IDLE_MS`). `CodexAgent` hace de agente en la lista del motor, como `AcpAgent`: detecta con
+  `codex --version`, `account/read` y `model/list` sin abrir hilos (CX13), da el plan de la cuenta y los niveles de
+  razonamiento de cada modelo, borra con `thread/delete` y responde preguntas sueltas (`models.ping`) con un hilo efímero,
+  de solo lectura y con los servidores MCP del usuario apagados por nombre (`config/read`, CX11).
+- `runtimes/codex.ts`: `CodexRuntime`, sobre `CodingAgentRuntime`. Abre o reanuda el hilo (CX12, CX15) con el sandbox y
+  la política de cada modo (CX4, `CODEX_MODES`), las herramientas de Piopio por `config.mcp_servers.piopio.url` (CX5),
+  las instrucciones en `developerInstructions` (CX6) y `update_plan` en el `config` (CX7). El modelo y el esfuerzo van
+  con cada `turn/start`; un cambio de modo reanuda el hilo antes del siguiente turno. Traduce los elementos del turno
+  (mensajes, razonamiento, comandos con su salida, cambios de fichero, llamadas MCP, búsquedas) al transcript de Piopio,
+  y las aprobaciones a la bandeja. Las herramientas de Piopio se aceptan sin preguntar; las de otros servidores MCP, se
+  preguntan. Read only rechaza escrituras y deja pasar los comandos que solo leen. `bareCommand` quita el envoltorio
+  `/bin/zsh -lc "…"` con el que Codex informa de sus comandos, para que la tarjeta y una regla de "Always" sean del
+  comando y no de la shell (visto con el CLI real).
+- `PIOPIO_CODEX=acp` vuelve a codex-acp. `sessions.ts` abre `CodexRuntime` para Codex, y las comprobaciones que miraban
+  `AcpRuntime` (las aprobaciones y si una conversación cuenta en dólares) lo incluyen.
+- `runtimes/codex-fake-server.ts`: el app-server falso, con las formas de las grabaciones de la P0 y los mismos pasos de
+  guion que el falso de ACP (`$`, `write:`, `plan:`, `call:`, `serve:`, `limit!`…). Los tests de Codex que pasaban por
+  ACP pasan por app-server. Dos se ajustaron: el modo se responde como sandbox y política, y la confusión de una
+  herramienta propia con una de Piopio se prueba contra codex-acp, porque app-server da el servidor de cada llamada
+  aparte. `codex-app-server.test.ts` añade los modos, Read only, un proceso para dos conversaciones, reanudar tras un
+  reinicio con otros ajustes, la lista de pasos y el límite del plan.
+- Probado con el Codex real 0.170 (`gpt-6-luna`, esfuerzo bajo): en Ask pidió permiso para el comando, escribió el
+  fichero al aceptarlo y, reanudado el hilo tras cerrarlo, recordó lo que había hecho.
+- **Diferencias con la propuesta:** los tipos de app-server se escribieron a mano, solo los campos que Piopio lee, en
+  vez de generarlos y guardarlos enteros (CX3). Y el comando de instalación ya es solo `npm install -g @openai/codex`
+  (CX14, que era de la P4).
+

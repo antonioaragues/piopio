@@ -170,7 +170,8 @@ test("Codex: Piopio's modes are Codex's own; a chat on Piopio's agent switches t
 	expect(answers(snap).at(-1)).toContain("> the export breaks on folders");
 	await turn(a, ref, sub, "mode?");
 	snap = await a.client.call("sessions.open", { ref });
-	expect(answers(snap).at(-1)).toBe("Mode: workspace-write");
+	// Auto-edit: Codex's workspace-write sandbox, and it asks when it needs to (docs/spec/70 CX4).
+	expect(answers(snap).at(-1)).toBe("Mode: workspace-write · on-request");
 });
 
 test.each([
@@ -191,7 +192,7 @@ test.each([
 });
 
 test.each([
-	["Codex, as ACP's systemPrompt", CODEX],
+	["Codex, as its developer instructions", CODEX],
 	["Antigravity CLI, in its _meta", AGY],
 ])("Piopio's instructions reach %s", { timeout: 20_000 }, async (_name, model) => {
 	const a = await start();
@@ -242,8 +243,10 @@ test("Codex doesn't start over an untrusted project's own setup; once the projec
 	expect(answers(await a.client.call("sessions.open", { ref })).at(-1)).toBe("Echo: hello again");
 });
 
+// Over codex-acp (PIOPIO_CODEX=acp): app-server names an MCP call's server, so the confusion can't happen there (70 CX5).
 test("an agent's own tool named like one of Piopio's still asks when the request names only the call", { timeout: 30_000 }, async () => {
-	const a = await start();
+	process.env.PIOPIO_CODEX = "acp";
+	const a = await start().finally(() => delete process.env.PIOPIO_CODEX);
 	const folder = await project(a);
 	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder, model: CODEX });
 	const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;

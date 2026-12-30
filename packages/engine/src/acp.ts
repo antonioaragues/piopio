@@ -73,6 +73,11 @@ export class AcpConnection {
 		return !this.closed;
 	}
 
+	/** The agent's process id. */
+	get pid(): number | undefined {
+		return this.child.pid;
+	}
+
 	private read(data: string): void {
 		this.buf += data;
 		let i: number;

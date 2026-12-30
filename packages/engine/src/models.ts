@@ -18,6 +18,7 @@ import type { SecretBroker } from "./secrets.js";
 import { withClaudeFlags } from "./openrouter-flags.js";
 import { CLAUDE_CODE, ClaudeCodeAgent } from "./coding-agents.js";
 import { ACP_AGENTS, AcpAgent } from "./acp.js";
+import { CodexAgent, CODEX_PROVIDER, codexOverAppServer } from "./codex.js";
 
 export const DEFAULT_MODEL: ModelRef = { provider: "openrouter", id: "anthropic/claude-haiku-5.5" };
 
@@ -51,8 +52,8 @@ export class ModelHub {
 	readonly onDevice: OnDeviceModel;
 	/** The user's Claude Code, which can run a whole conversation (docs/spec/31). Off in tests unless faked. */
 	readonly claudeCode: ClaudeCodeAgent;
-	/** Antigravity CLI and Codex, over ACP (docs/spec/31 A3). */
-	readonly acpAgents: AcpAgent[];
+	/** Antigravity CLI over ACP (docs/spec/31 A3), and Codex through app-server (docs/spec/70), or over ACP with PIOPIO_CODEX=acp. */
+	readonly acpAgents: (AcpAgent | CodexAgent)[];
 	private agentsOn: boolean;
 	/** The real Claude Code is looked for (not in faux runs unless faked). */
 	private readonly claudeOn: boolean;
@@ -83,7 +84,7 @@ export class ModelHub {
 		this.claudeOn = this.agentsOn;
 		this.claudeCode = options.claudeCode ?? new ClaudeCodeAgent({ fake });
 		const fakeAcp = process.env.PIOPIO_FAKE_ACP === "1";
-		this.acpAgents = fakeAcp || !options.faux ? ACP_AGENTS.map((spec) => new AcpAgent(spec, { fake: fakeAcp })) : [];
+		this.acpAgents = fakeAcp || !options.faux ? ACP_AGENTS.map((spec) => (spec.id === CODEX_PROVIDER && codexOverAppServer() ? new CodexAgent({ fake: fakeAcp }) : new AcpAgent(spec, { fake: fakeAcp }))) : [];
 		this.agentsOn ||= fakeAcp;
 		this.credentials = new KeychainCredentialStore(secrets, options.home ? join(options.home, "credentials.json") : undefined);
 		// Custom endpoints are providers in pi's own models.json (endpoints.ts).

@@ -1130,6 +1130,8 @@ export class Engine {
 		await this.hooks.close();
 		await this.outside.close();
 		await this.sessions.closeAll();
+		// Codex's one app-server (docs/spec/70 CX2) ends with the engine.
+		for (const agent of this.hub.acpAgents) if ("close" in agent) agent.close();
 		await this.connectors.close();
 		this.inputReceipts.close();
 		this.hub.budget.close();
