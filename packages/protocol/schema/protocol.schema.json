@@ -17949,6 +17949,21 @@
 					},
 					"title": "WorktreeInfo"
 				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
+				},
 				"profile": {
 					"anyOf": [
 						{
@@ -30239,6 +30254,21 @@
 									}
 								},
 								"title": "WorktreeInfo"
+							},
+							"adoptedWorktree": {
+								"type": "object",
+								"required": [
+									"from",
+									"at"
+								],
+								"properties": {
+									"from": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
 							},
 							"profile": {
 								"anyOf": [
@@ -69719,6 +69749,21 @@
 								},
 								"title": "WorktreeInfo"
 							},
+							"adoptedWorktree": {
+								"type": "object",
+								"required": [
+									"from",
+									"at"
+								],
+								"properties": {
+									"from": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
+							},
 							"profile": {
 								"anyOf": [
 									{
@@ -78463,6 +78508,64 @@
 			"type": "object",
 			"properties": {}
 		},
+		"sessions.worktree.adopted.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"action"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"action": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "keep"
+						},
+						{
+							"type": "string",
+							"const": "stay"
+						}
+					]
+				}
+			}
+		},
+		"sessions.worktree.adopted.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"sessions.queue.steer.params": {
 			"type": "object",
 			"required": [
@@ -79264,6 +79367,21 @@
 						}
 					},
 					"title": "WorktreeInfo"
+				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
 				},
 				"profile": {
 					"anyOf": [
@@ -80419,6 +80537,21 @@
 						}
 					},
 					"title": "WorktreeInfo"
+				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
 				},
 				"profile": {
 					"anyOf": [
@@ -81635,6 +81768,21 @@
 						}
 					},
 					"title": "WorktreeInfo"
+				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
 				},
 				"profile": {
 					"anyOf": [
@@ -118375,6 +118523,21 @@
 									}
 								},
 								"title": "WorktreeInfo"
+							},
+							"adoptedWorktree": {
+								"type": "object",
+								"required": [
+									"from",
+									"at"
+								],
+								"properties": {
+									"from": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
 							},
 							"profile": {
 								"anyOf": [

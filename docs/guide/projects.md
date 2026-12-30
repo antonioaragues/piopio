@@ -60,6 +60,8 @@ For the last two, Piopio names the branch from your message. You can change the 
 
 If two conversations will change the same project, choose **Worktree** for the second, and add its changes when they’re ready. The menu tells you when another conversation is already working in the folder.
 
+The agent can also make a worktree itself, from its terminal, as Claude Code and Codex sometimes do. If one new worktree appeared during a turn, once the turn ends the conversation follows it: its branch shows under the conversation's title and in the sidebar, and Changes and the terminal look there. A line at the top says so. **Stay on** the branch you were on takes the conversation back to your folder, and leaves the worktree as it is; **✕** keeps it.
+
 If you’d rather ask for everything in one conversation, [add a coordinator](coordinator.md) to the project.
 
 ## Ask another agent to help

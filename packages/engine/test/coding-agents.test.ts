@@ -1,8 +1,9 @@
 /** Claude Code runs a whole conversation (docs/spec/31, phase A1), against the pretend Claude Code (claude-code-fake.ts). */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/protocol";
+import type { ModelInfo, ProviderInfo, SessionEvent, SessionSummary, Snapshot } from "@piopio/protocol";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { claudeBilling, ClaudeCodeAgent, effortLevels, taskModel } from "../src/coding-agents.js";
 import { enginePaths } from "../src/paths.js";
@@ -581,6 +582,39 @@ describe("writing to Claude Code while it works (docs/spec/67 MT1–MT7)", () =>
 		expect(texts((await a.client.call("sessions.open", { ref })) as Snapshot).filter((t) => t[0] === "user").map((t) => t[1])).toEqual(["wait: 600", "/compact", "and then this"]);
 	});
 });
+
+test("a worktree Claude makes from its terminal is followed once its turn ends, and Stay goes back (docs/design/j3-ideas)", async () => {
+	const a = await start();
+	const folder = await project(a);
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=T", ...args], { cwd: folder });
+	git("init", "-q", "-b", "main");
+	git("commit", "-q", "--allow-empty", "-m", "first");
+	const { ref } = await a.client.call("sessions.create", { kind: "build", model: CLAUDE, cwd: folder });
+	await a.client.call("sessions.configure", { ref, approvalMode: "full_auto" });
+	const { subscriptionId: sub } = await a.client.call("sessions.subscribe", { ref });
+	const summary = async () => ((await a.client.call("sessions.list", {})) as { sessions: SessionSummary[] }).sessions.find((s) => s.ref.id === ref.id)!;
+	await a.client.call("sessions.submit", { ref, input: { text: "wait: 1500" } });
+	await stateWhere(a, sub, (s) => s.status === "running");
+	await new Promise((r) => setTimeout(r, 300));
+	// What the agent would do with its Bash.
+	const made = `${folder}-login`;
+	git("worktree", "add", "-q", "-b", "fix-login", made);
+	await stateWhere(a, sub, (s) => s.status === "idle");
+	for (const end = Date.now() + 5000; !(await summary()).adoptedWorktree && Date.now() < end; ) await new Promise((r) => setTimeout(r, 40));
+	const followed = await summary();
+	expect(followed).toMatchObject({ cwd: realpathSync(made), projectPath: folder, worktree: { branch: "fix-login", base: "main" }, adoptedWorktree: { from: folder } });
+	await a.client.call("sessions.worktree.adopted", { ref, action: "stay" });
+	const back = await summary();
+	expect(back.cwd).toBe(folder);
+	expect(back.worktree).toBeUndefined();
+	expect(back.adoptedWorktree).toBeUndefined();
+	// A turn with no new worktree leaves it where it is.
+	await a.client.call("sessions.submit", { ref, input: { text: "wait: 200" } });
+	await stateWhere(a, sub, (s) => s.status === "running");
+	await stateWhere(a, sub, (s) => s.status === "idle");
+	await new Promise((r) => setTimeout(r, 300));
+	expect((await summary()).cwd).toBe(folder);
+}, 20_000);
 
 // CA14 (docs/spec/31, 41 §14 step 4): one way to run a coding agent. A task to Claude Code is a task conversation on
 // its runtime, which you can open; the model that called `task` still gets one answer back.

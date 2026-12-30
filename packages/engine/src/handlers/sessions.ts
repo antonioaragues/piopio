@@ -281,6 +281,11 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			await engine.sessions.prs.address(p.ref, p.what);
 			return {} satisfies Result<"sessions.pr.address">;
 		},
+		"sessions.worktree.adopted": async (params, _call) => {
+			const p = params as Params<"sessions.worktree.adopted">;
+			await engine.sessions.worktreeAdopted(p.ref, p.action);
+			return {} satisfies Result<"sessions.worktree.adopted">;
+		},
 		"sessions.side.resolve": async (params, _call) => {
 			const p = params as Params<"sessions.side.resolve">;
 			await engine.sessions.children.resolveThread(p.ref, p.action);

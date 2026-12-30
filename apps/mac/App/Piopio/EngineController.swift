@@ -767,6 +767,13 @@ final class EngineController {
         CoordinatorThreads(threads: sides(of: coordinator.ref.id), proposals: coordinator.sideProposals ?? [])
     }
 
+    /// The worktree its agent made: kept, or left for where the conversation was (docs/design/j3-ideas).
+    func worktreeAdopted(_ ref: ContainerRef, _ action: WorktreeAdoptedParams.Action) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+        _ = try await client.call("sessions.worktree.adopted", WorktreeAdoptedParams(ref: ref, action: action), as: Empty.self)
+        try? await refreshCatalog()
+    }
+
     /// A thread that failed, stopped halfway or hasn't started: goes on, or is left as it is.
     func resolveThread(_ ref: ContainerRef, _ action: SessionsSideResolveParams.Action) async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }

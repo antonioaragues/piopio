@@ -1070,6 +1070,11 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	/** Build: the latest review by an agent of this session's changes (or, for a review of a pull request, its own). */
 	review: Type.Optional(ReviewInfo),
 	worktree: Type.Optional(WorktreeInfo),
+	/**
+	 * Its agent made the worktree it now follows, from its own terminal (docs/design/j3-ideas): where it was before,
+	 * until you keep it or go back there (`sessions.worktree.adopted`).
+	 */
+	adoptedWorktree: Type.Optional(Type.Object({ from: Type.String(), at: Type.String() })),
 	/** Project sessions: the profile they were created with (04-chat P2). */
 	profile: Type.Optional(SessionProfile),
 	/**
@@ -2094,6 +2099,14 @@ export const methods = {
 	/** Withdraws one queued input. */
 	"sessions.queue.remove": {
 		params: Type.Object({ ref: ContainerRef, queueId: Type.String() }),
+		result: Type.Object({}),
+	},
+	/**
+	 * A worktree the agent made that the conversation now follows (`SessionSummary.adoptedWorktree`): `keep` stays
+	 * there, `stay` goes back to the folder it was in. The worktree itself is left as it is.
+	 */
+	"sessions.worktree.adopted": {
+		params: Type.Object({ ref: ContainerRef, action: literals("keep", "stay") }),
 		result: Type.Object({}),
 	},
 	/** Send now: a message waiting for the turn to end goes within it, as ⌥↩ would have sent it. Only one marked `now`. */

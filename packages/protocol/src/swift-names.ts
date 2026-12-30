@@ -184,6 +184,7 @@ export const swiftNames: {
 		"sessions.processStop": { params: "ProcessStopParams" },
 		"sessions.queue.remove": { params: "QueueRemoveParams" },
 		"sessions.queue.steer": { params: "QueueRemoveParams" },
+		"sessions.worktree.adopted": { params: "WorktreeAdoptedParams" },
 		"sessions.regenerate": { params: "ItemParams" },
 		"sessions.rename": { params: "RenameParams" },
 		"sessions.respond": { params: "RespondParams" },

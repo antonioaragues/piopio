@@ -22,6 +22,7 @@ import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
 import { attachmentsDir, copyAttachments, deleteAttachments, toolImageKeeper, type KeptAttachment } from "./attachment-files.js";
 import { draftAgent, type AgentDraft } from "./agent-draft.js";
+import { AgentWorktrees, type Adopted } from "./sessions/agent-worktrees.js";
 import { inWorkshop, addWorktree, checkout, commitRest, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
 import { BuildRuntime, NOTES_FILE } from "./runtimes/build.js";
 import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
@@ -295,6 +296,12 @@ export class Sessions {
 		projectFor: (cwd) => this.policy.projectFor(cwd),
 	});
 	private open = new Map<string, Promise<Runtime>>();
+	/** Worktrees its agent makes from its terminal, which the conversation then follows (docs/design/j3-ideas). */
+	private agentWorktrees = new AgentWorktrees({
+		entries: () => this.entries.values(),
+		adopt: (entry, worktree) => this.adoptWorktree(entry, worktree),
+		log: (line) => this.log(line),
+	});
 	private listeners = new Set<CatalogListener>();
 	readonly search: SearchIndex;
 	private searchReady = new Set<string>();
@@ -1682,6 +1689,47 @@ export class Sessions {
 	 * The worktree is removed; the session goes on in the project folder. A task's changes go into the folder of the
 	 * conversation that asked, whatever branch it's on (docs/spec/60 HW7). Returns what happened, in words.
 	 */
+	/**
+	 * The conversation follows a worktree its agent made (`AgentWorktrees`): once its turn is over, its runtime closes
+	 * and opens again there, as after a worktree's Merge, and the app says so until you keep it or go back.
+	 */
+	private async adoptWorktree(entry: CatalogEntry, worktree: Adopted): Promise<void> {
+		const runtime = await this.open.get(entry.ref.id)?.catch(() => undefined);
+		if (runtime && runtime.snapshot().state.status !== "idle") return;
+		this.open.delete(entry.ref.id);
+		await runtime?.close();
+		const from = entry.cwd!;
+		entry.projectPath ??= from;
+		entry.cwd = worktree.path;
+		entry.worktree = { branch: worktree.branch, base: worktree.base };
+		entry.adoptedWorktree = { from, at: new Date().toISOString() };
+		entry.updatedAt = new Date().toISOString();
+		this.save();
+		this.changed(entry);
+		this.onRuntimeReplaced?.(entry.ref);
+		this.log(`${named(entry)} follows the worktree its agent made: ${worktree.path} on ${worktree.branch}.`);
+	}
+
+	/** You kept the worktree the agent made (`keep`), or went back to where the conversation was (`stay`). */
+	async worktreeAdopted(ref: ContainerRef, action: "keep" | "stay"): Promise<void> {
+		const entry = this.entry(ref);
+		const adopted = entry.adoptedWorktree;
+		if (!adopted) return;
+		if (action === "stay") {
+			const runtime = await this.open.get(ref.id)?.catch(() => undefined);
+			if (runtime && runtime.snapshot().state.status !== "idle") throw new EngineError("BUSY", "Stop the agent first.");
+			this.open.delete(ref.id);
+			await runtime?.close();
+			entry.cwd = adopted.from;
+			delete entry.worktree;
+		}
+		delete entry.adoptedWorktree;
+		entry.updatedAt = new Date().toISOString();
+		this.save();
+		this.changed(entry);
+		if (action === "stay") this.onRuntimeReplaced?.(ref);
+	}
+
 	async finish(ref: ContainerRef, action: "merge" | "discard", by: "you" | "lead" = "you"): Promise<string> {
 		const entry = this.entry(ref);
 		if (!entry.worktree || !entry.projectPath) throw new EngineError("INVALID", "This session doesn't have a worktree.");
@@ -2395,7 +2443,11 @@ export class Sessions {
 			// Its turn's mark (docs/spec/58 PU1); a turn that starts on an Interrupted one ends the interruption.
 			if (entry.ref.kind !== "agent" && !entry.remote) {
 				this.marks.observe(entry.ref.id, events);
-				if (events.some((e) => e.type === "state" && e.state.status === "running")) this.whenOut.started(entry.ref.id);
+				if (events.some((e) => e.type === "state" && e.state.status === "running")) {
+					this.whenOut.started(entry.ref.id);
+					this.agentWorktrees.started(entry);
+				}
+				if (events.some((e) => e.type === "state" && e.state.status === "idle")) void this.agentWorktrees.ended(entry).catch((error: unknown) => this.log(`Its agent's worktree: ${(error as Error).message}`));
 				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
 				if (events.some((e) => e.type === "state" && e.state.status === "idle") && !entry.interrupted) this.turnEnded(entry, runtime);
 				if (entry.move?.state === "waiting" && events.some((e) => e.type === "state" && e.state.status === "idle")) void this.moveWaiting(entry);
