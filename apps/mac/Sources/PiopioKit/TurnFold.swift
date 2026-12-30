@@ -124,18 +124,22 @@ public struct TurnFold: Sendable, Equatable {
     public static func merged(_ parts: [Part], head: StepsItem) -> StepsItem {
         var tools: [ToolItem] = []
         var thinkingMs: Double = 0
+        var thoughts: [String] = []
         var live: String?
         for part in parts {
             switch part {
             case .steps(let s):
                 tools += s.tools
                 thinkingMs += s.thinkingMs ?? 0
+                if let t = s.thinking, !t.isEmpty { thoughts.append(t) }
                 live = s.thinkingLive ?? live
             case .tool(let t): tools.append(t)
             case .text: break
             }
         }
-        return StepsItem(id: head.id, at: head.at, tools: tools, thinkingMs: thinkingMs > 0 ? thinkingMs : nil, thinkingLive: live)
+        // The turn's thoughts too, so its finished line starts "Thought for 4s, …" (docs/design/activity).
+        return StepsItem(id: head.id, at: head.at, tools: tools, thinking: thoughts.isEmpty ? nil : thoughts.joined(separator: "\n\n"),
+                         thinkingMs: thinkingMs > 0 ? thinkingMs : nil, thinkingLive: live)
     }
 
     /// What a turn changed, file by file, from its edits' patches: "+12 −3" for each.
