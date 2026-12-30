@@ -30,4 +30,12 @@ describe.skipIf(Boolean(sandboxUnavailable()))("in the sandbox", () => {
 		expect(existsSync(outside)).toBe(false);
 		expect(run("curl -s -m 5 -o /dev/null -w '%{http_code}' https://example.com", "filtered").stdout).not.toBe("200");
 	});
+
+	// 68 S0: xcodebuild resolving packages inside the sandbox failed with "sandbox_apply: Operation not permitted".
+	test("it finds swift and xcodebuild through the wrappers that turn their own sandbox off", () => {
+		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-projcmd-")));
+		const found = spawnSync("/bin/sh", ["-c", projectCommandLine("command -v xcodebuild; command -v swift", project, policy)], { cwd: project, encoding: "utf8" }).stdout.trim().split("\n");
+		expect(found).toHaveLength(2);
+		for (const path of found) expect(path).toMatch(/sandbox-bin\/(xcodebuild|swift)$/);
+	});
 });

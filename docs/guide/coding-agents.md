@@ -18,7 +18,9 @@ Some messages wait for the turn to end even with ⌥↩, and their line says why
 
 Piopio's own agent also reads a ⌥↩ message at its next step.
 
-Until a message is read, **Edit** puts it back in the box and **Remove** takes it back. A message the agent already read stays in the conversation. **Stop** (esc or ⌘.) stops the turn, empties the queue and takes back what you sent with ⌥↩.
+If you scroll up while it works, a round button over the box takes you back to the newest message. While an answer is still coming in, it shows three pulsing dots instead of the arrow, and the number on it is how many of your messages are queued.
+
+Changed your mind about one in the queue? **Send now** on its line sends it as ⌥↩ would have. It's there only when the agent can read it before its turn ends, so not for a command that starts with / or for Codex and Antigravity. Until a message is read, **Edit** puts it back in the box and **Remove** takes it back. A message the agent already read stays in the conversation. **Stop** (esc or ⌘.) stops the turn, empties the queue and takes back what you sent with ⌥↩.
 
 ## How much of Claude Code's plan is left
 

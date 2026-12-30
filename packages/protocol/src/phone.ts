@@ -58,6 +58,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"sessions.submit": "act",
 	"sessions.abort": "act",
 	"sessions.queue.remove": "act",
+	"sessions.queue.steer": "act",
 	"sessions.create": "act",
 	"decisions.answer": "act",
 	// Editing what waits is the Mac's (59 §5).

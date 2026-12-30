@@ -553,6 +553,20 @@ describe("writing to Claude Code while it works (docs/spec/67 MT1–MT7)", () =>
 		expect(texts(after).at(-1)?.[1]).not.toContain("Read:");
 	});
 
+	test("Send now hands a message that waited to Claude within the turn (docs/design/j3-ideas)", async () => {
+		const { a, ref, sub } = await working("wait: 4000");
+		await a.client.call("sessions.submit", { ref, input: { text: "/compact" } });
+		await a.client.call("sessions.submit", { ref, input: { text: "and also this" } });
+		const queued = await queue(a, ref);
+		expect(queued.map((q) => [q.text, q.now])).toEqual([["/compact", undefined], ["and also this", true]]);
+		const sent = Date.now();
+		await a.client.call("sessions.queue.steer", { ref, queueId: queued[1]!.id });
+		expect((await queue(a, ref)).some((q) => q.mode === "followUp" && q.text === "and also this")).toBe(false);
+		await until(async () => texts((await a.client.call("sessions.open", { ref })) as Snapshot).some((t) => t[1].includes("Read: and also this")));
+		expect(Date.now() - sent).toBeLessThan(3000);
+		await stateWhere(a, sub, (s) => s.status === "idle");
+	});
+
 	test("a slash command waits for the turn and says why; Enter still waits as before", async () => {
 		const { a, ref, sub } = await working("wait: 600");
 		await a.client.call("sessions.submit", { ref, input: { text: "/compact" }, whenBusy: "steer" });

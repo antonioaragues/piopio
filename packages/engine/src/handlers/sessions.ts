@@ -157,6 +157,11 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 			await capability(engine, p.ref, "removeQueued").then((r) => r.removeQueued!(p.queueId));
 			return {};
 		},
+		"sessions.queue.steer": async (params, _call) => {
+			const p = params as Params<"sessions.queue.steer">;
+			await capability(engine, p.ref, "steerQueued").then((r) => r.steerQueued!(p.queueId));
+			return {};
+		},
 		"sessions.configure": async (params, _call) => {
 			const p = params as Params<"sessions.configure">;
 			await engine.sessions.configure(p.ref, { ...(p.model ? { model: p.model } : {}), ...(p.thinking ? { thinking: p.thinking } : {}), ...(p.web !== undefined ? { web: p.web } : {}), ...(p.approvalMode ? { approvalMode: p.approvalMode } : {}), ...(p.planMode !== undefined ? { planMode: p.planMode } : {}), ...(p.toolsOff ? { toolsOff: p.toolsOff } : {}) });
@@ -320,7 +325,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 	};
 }
 
-async function capability(engine: Engine, ref: Params<"sessions.open">["ref"], name: "edit" | "regenerate" | "switchBranch" | "removeQueued"): Promise<Runtime> {
+async function capability(engine: Engine, ref: Params<"sessions.open">["ref"], name: "edit" | "regenerate" | "switchBranch" | "removeQueued" | "steerQueued"): Promise<Runtime> {
 	const runtime = await engine.sessions.runtime(ref);
 	if (!runtime[name]) throw new EngineError("INVALID", `${ref.kind} sessions don't support ${name} yet.`);
 	return runtime;

@@ -584,7 +584,7 @@ export const PromptResponse = named("PromptResponse", Type.Object({
 export type PromptResponse = Static<typeof PromptResponse>;
 export type SessionStatus = Static<typeof SessionStatus>;
 
-export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()), note: Type.Optional(Type.String({ description: "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed" })), waits: Type.Optional(Type.String({ description: "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\"" })) }));
+export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()), note: Type.Optional(Type.String({ description: "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed" })), waits: Type.Optional(Type.String({ description: "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\"" })), now: Type.Optional(Type.Boolean({ description: "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)" })) }));
 export type QueuedInput = Static<typeof QueuedInput>;
 
 /** What fills the context: pi's total spread over categories by their estimated shares, so they add up to `tokens`. */
@@ -2093,6 +2093,11 @@ export const methods = {
 	},
 	/** Withdraws one queued input. */
 	"sessions.queue.remove": {
+		params: Type.Object({ ref: ContainerRef, queueId: Type.String() }),
+		result: Type.Object({}),
+	},
+	/** Send now: a message waiting for the turn to end goes within it, as ⌥↩ would have sent it. Only one marked `now`. */
+	"sessions.queue.steer": {
 		params: Type.Object({ ref: ContainerRef, queueId: Type.String() }),
 		result: Type.Object({}),
 	},

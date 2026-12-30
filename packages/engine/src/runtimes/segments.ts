@@ -102,6 +102,7 @@ export class SegmentedRuntime implements Runtime {
 	regenerate?: Runtime["regenerate"];
 	switchBranch?: Runtime["switchBranch"];
 	removeQueued?: Runtime["removeQueued"];
+	steerQueued?: Runtime["steerQueued"];
 	queueAfter?: Runtime["queueAfter"];
 
 	constructor(
@@ -115,6 +116,7 @@ export class SegmentedRuntime implements Runtime {
 		if (inner.regenerate) this.regenerate = (id) => inner.regenerate!(id);
 		if (inner.switchBranch) this.switchBranch = (b) => inner.switchBranch!(b);
 		if (inner.removeQueued) this.removeQueued = (id) => inner.removeQueued!(id);
+		if (inner.steerQueued) this.steerQueued = (id) => inner.steerQueued!(id);
 		if (inner.queueAfter) this.queueAfter = (messages) => inner.queueAfter!(messages);
 	}
 

@@ -256,6 +256,21 @@ export abstract class CodingAgentRuntime implements Runtime {
 		if (!this.busy && !this.steering.length) this.next();
 	}
 
+	/** Send now: a follow-up that the agent can read within its turn goes to it, as ⌥↩ would have sent it (MT1). */
+	async steerQueued(queueId: string): Promise<void> {
+		const at = Number(queueId.slice(1));
+		const queued = queueId.startsWith("q") && Number.isInteger(at) ? this.followUps[at] : undefined;
+		if (!queued) throw new EngineError("NOT_FOUND", "That message is no longer queued.");
+		const { waits: _waits, ...input } = queued;
+		const now = this.steerable(input);
+		if (now !== true) throw new EngineError("INVALID", now);
+		this.followUps.splice(at, 1);
+		if (this.busy) await this.steer(input);
+		else await this.start(input);
+		this.showQueue();
+		this.emit();
+	}
+
 	/** Remove on a message that waits: a follow-up leaves the queue; one sent to go now is taken back from the agent. */
 	async removeQueued(queueId: string): Promise<void> {
 		if (queueId.startsWith("s:")) {
@@ -448,7 +463,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.builder.setState({
 			queue: [
 				...this.steering.filter((x) => !x.withdraw).map((x) => ({ id: `s:${x.id}`, mode: "steer" as const, text: x.input.text })),
-				...this.followUps.map((f, i) => ({ id: `q${i}`, mode: "followUp" as const, text: f.text, ...(f.waits ? { waits: f.waits } : {}) })),
+				...this.followUps.map((f, i) => ({ id: `q${i}`, mode: "followUp" as const, text: f.text, ...(f.waits ? { waits: f.waits } : this.steerable(f) === true ? { now: true } : {}) })),
 			],
 		});
 	}

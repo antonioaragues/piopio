@@ -7693,8 +7693,7 @@ public struct ProvidersPlanNotification: Codable, Sendable, Hashable {
     public init(provider: String, plan: AgentPlan) { self.provider = provider; self.plan = plan }
 }
 
-/// The params of `sessions.queue.remove`.
-/// Withdraws one queued input.
+/// The params of `sessions.queue.remove` and `sessions.queue.steer`.
 public struct QueueRemoveParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public var queueId: String
@@ -7713,7 +7712,9 @@ public struct QueuedInput: Codable, Sendable, Hashable, Identifiable {
     public var note: String?
     /// Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): "commands go after the turn", "Codex reads it when its turn ends"
     public var waits: String?
-    public init(id: String, mode: Mode, text: String? = nil, note: String? = nil, waits: String? = nil) { self.id = id; self.mode = mode; self.text = text; self.note = note; self.waits = waits }
+    /// A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)
+    public var now: Bool?
+    public init(id: String, mode: Mode, text: String? = nil, note: String? = nil, waits: String? = nil, now: Bool? = nil) { self.id = id; self.mode = mode; self.text = text; self.note = note; self.waits = waits; self.now = now }
 }
 
 /// The params of `projects.readFile`.
@@ -10048,6 +10049,7 @@ public enum ProtocolTypes {
         "sessions.processOutput": ProcessOutputParams.self,
         "sessions.processStop": ProcessStopParams.self,
         "sessions.queue.remove": QueueRemoveParams.self,
+        "sessions.queue.steer": QueueRemoveParams.self,
         "sessions.regenerate": ItemParams.self,
         "sessions.rename": RenameParams.self,
         "sessions.respond": RespondParams.self,
@@ -10407,6 +10409,7 @@ public enum ProtocolTypes {
         "sessions.processOutput": ProcessOutputResult.self,
         "sessions.processStop": SessionsProcessStopResult.self,
         "sessions.queue.remove": Empty.self,
+        "sessions.queue.steer": Empty.self,
         "sessions.regenerate": Empty.self,
         "sessions.rename": Empty.self,
         "sessions.respond": Empty.self,

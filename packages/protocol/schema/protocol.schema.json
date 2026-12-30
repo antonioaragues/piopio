@@ -2673,6 +2673,10 @@
 							"waits": {
 								"type": "string",
 								"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+							},
+							"now": {
+								"type": "boolean",
+								"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 							}
 						},
 						"title": "QueuedInput"
@@ -10821,6 +10825,10 @@
 											"waits": {
 												"type": "string",
 												"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+											},
+											"now": {
+												"type": "boolean",
+												"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 											}
 										},
 										"title": "QueuedInput"
@@ -13914,6 +13922,10 @@
 													"waits": {
 														"type": "string",
 														"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+													},
+													"now": {
+														"type": "boolean",
+														"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 													}
 												},
 												"title": "QueuedInput"
@@ -17002,6 +17014,10 @@
 									"waits": {
 										"type": "string",
 										"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+									},
+									"now": {
+										"type": "boolean",
+										"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 									}
 								},
 								"title": "QueuedInput"
@@ -26091,6 +26107,10 @@
 														"waits": {
 															"type": "string",
 															"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+														},
+														"now": {
+															"type": "boolean",
+															"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 														}
 													},
 													"title": "QueuedInput"
@@ -29184,6 +29204,10 @@
 																"waits": {
 																	"type": "string",
 																	"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+																},
+																"now": {
+																	"type": "boolean",
+																	"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 																}
 															},
 															"title": "QueuedInput"
@@ -74188,6 +74212,10 @@
 									"waits": {
 										"type": "string",
 										"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+									},
+									"now": {
+										"type": "boolean",
+										"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 									}
 								},
 								"title": "QueuedInput"
@@ -77325,6 +77353,10 @@
 											"waits": {
 												"type": "string",
 												"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+											},
+											"now": {
+												"type": "boolean",
+												"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 											}
 										},
 										"title": "QueuedInput"
@@ -78428,6 +78460,55 @@
 			}
 		},
 		"sessions.queue.remove.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"sessions.queue.steer.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"queueId"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"queueId": {
+					"type": "string"
+				}
+			}
+		},
+		"sessions.queue.steer.result": {
 			"type": "object",
 			"properties": {}
 		},
@@ -114245,6 +114326,10 @@
 														"waits": {
 															"type": "string",
 															"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+														},
+														"now": {
+															"type": "boolean",
+															"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 														}
 													},
 													"title": "QueuedInput"
@@ -117338,6 +117423,10 @@
 																"waits": {
 																	"type": "string",
 																	"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+																},
+																"now": {
+																	"type": "boolean",
+																	"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 																}
 															},
 															"title": "QueuedInput"

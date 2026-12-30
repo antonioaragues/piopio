@@ -91,7 +91,7 @@ export class SdkEventMapper {
 				b.setState({
 					queue: [
 						...steering.map((text, i) => queuedInput(`steer:${i}`, "steer", text)),
-						...followUp.map((text, i) => queuedInput(`follow:${i}`, "followUp", text)),
+						...followUp.map((text, i) => queuedInput(`follow:${i}`, "followUp", text, true)),
 					],
 				});
 				break;

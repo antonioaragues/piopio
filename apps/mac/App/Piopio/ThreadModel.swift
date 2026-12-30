@@ -557,6 +557,11 @@ final class ThreadModel {
         await call("sessions.queue.remove", QueueRemoveParams(ref: ref, queueId: id))
     }
 
+    /// Send now: a message waiting for the turn to end goes within it (`QueuedInput.now`, docs/design/j3-ideas).
+    func steerQueued(_ id: String) async {
+        await call("sessions.queue.steer", QueueRemoveParams(ref: ref, queueId: id))
+    }
+
     /// Calls the engine for this thread; failures show above the composer.
     private func call(_ method: String, _ params: some Encodable & Sendable) async {
         guard let client = engine?.client else { report(EngineError(code: "ENGINE_UNAVAILABLE", message: "Piopio is reconnecting. Try again when connected.")); return }

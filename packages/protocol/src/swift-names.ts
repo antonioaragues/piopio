@@ -183,6 +183,7 @@ export const swiftNames: {
 		"sessions.processOutput": { params: "ProcessOutputParams", result: "ProcessOutputResult" },
 		"sessions.processStop": { params: "ProcessStopParams" },
 		"sessions.queue.remove": { params: "QueueRemoveParams" },
+		"sessions.queue.steer": { params: "QueueRemoveParams" },
 		"sessions.regenerate": { params: "ItemParams" },
 		"sessions.rename": { params: "RenameParams" },
 		"sessions.respond": { params: "RespondParams" },

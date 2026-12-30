@@ -52,6 +52,13 @@ struct Composer: View {
                             .font(.system(size: 12)).lineLimit(1)
                     }
                     Spacer()
+                    // It waits for the turn to end, but the agent can read it now (docs/design/j3-ideas).
+                    if item.note == nil, item.now == true {
+                        Button("Send now") { Task { await thread.steerQueued(item.id) } }
+                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg)
+                            .help("The agent reads it at its next step, as with ⌥↩")
+                        Text("·").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    }
                     if item.note == nil, let queued = item.text {
                         Button("Edit") { text = queued; focused = true; Task { await thread.removeQueued(item.id) } }
                             .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)

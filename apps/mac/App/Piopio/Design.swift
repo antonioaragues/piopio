@@ -308,25 +308,61 @@ extension View {
 /// plain text in fg2 (`.secondary`) or a ghost button that gets a grey fill on hover (`.toolbar`, radius 6).
 /// "Jump to latest" over the thread: an opaque pill with a hairline and a soft shadow, so it reads over the text
 /// scrolling under it.
+/// A 30pt circle over the composer while you read further up (docs/design/j3-ideas): the arrow, or three pulsing dots
+/// while an answer is coming in below, and how many of your messages are queued.
 struct JumpToLatestButton: View {
+    var answering = false
+    var queued = 0
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Label("Jump to latest", systemImage: "arrow.down")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background(Color.dsPill, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color(nsColor: DS.glassEdge), lineWidth: 1))
-                .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
-                .contentShape(Capsule())
+            ZStack {
+                if answering { PulsingDots() } else {
+                    Image(systemName: "arrow.down").font(.system(size: 12, weight: .semibold))
+                }
+            }
+            .foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
+            .frame(width: 30, height: 30)
+            .background(Color.dsPill, in: Circle())
+            .overlay(Circle().strokeBorder(Color(nsColor: DS.glassEdge), lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+            .overlay(alignment: .topTrailing) {
+                if queued > 0 {
+                    Text("\(queued)").font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(Color.dsInvFg)
+                        .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                        .background(Color.dsInv, in: Capsule())
+                        .offset(x: 9, y: -5)
+                }
+            }
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Scroll to the newest message")
+        .help(answering ? "Jump to latest: it's still answering" : "Jump to latest")
+        .accessibilityLabel("Jump to latest")
+        .accessibilityValue([answering ? "Still answering" : nil, queued > 0 ? "\(queued) queued" : nil].compactMap(\.self).joined(separator: ", "))
+    }
+}
+
+/// Three grey dots that brighten in turn; still with Reduce Motion.
+private struct PulsingDots: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 3) {
+                ForEach(0 ..< 3, id: \.self) { i in
+                    let phase = (t / 1.2 - Double(i) * 0.17).truncatingRemainder(dividingBy: 1)
+                    Circle().frame(width: 4, height: 4)
+                        .opacity(reduceMotion ? 0.7 : 0.35 + 0.65 * (0.5 - 0.5 * cos(phase * 2 * .pi)))
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

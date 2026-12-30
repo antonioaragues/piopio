@@ -244,6 +244,28 @@ describe("thread branches", () => {
 		expect(s.items.some((i) => i.kind === "user" && i.text === "queued one")).toBe(false);
 	});
 
+	test("Send now moves a queued message into the turn that runs (docs/design/j3-ideas); a command never goes now", async () => {
+		const a = await start();
+		const { ref } = await a.client.call("sessions.create", { kind: "thread" });
+		const sub = await a.client.call("sessions.subscribe", { ref });
+		await a.client.call("sessions.submit", { ref, input: { text: "a long first message that keeps the model busy for a little while" } });
+		await a.client.waitFor((n) => n.subscriptionId === sub.subscriptionId && n.events.some((e) => e.type === "state" && e.state.status === "running"));
+		await a.client.call("sessions.submit", { ref, input: { text: "/compact" } });
+		await a.client.call("sessions.submit", { ref, input: { text: "go now" } });
+		await a.client.waitFor((n) => n.subscriptionId === sub.subscriptionId && n.events.some((e) => e.type === "state" && e.state.queue.some((q) => q.text === "go now")));
+		const queue = ((await a.client.call("sessions.open", { ref })) as Snapshot).state.queue;
+		expect(queue.map((q) => [q.mode, q.text, q.now])).toEqual([
+			["followUp", "/compact", undefined],
+			["followUp", "go now", true],
+		]);
+		await expect(a.client.call("sessions.queue.steer", { ref, queueId: queue[0]!.id })).rejects.toThrow(/after the turn/);
+		await a.client.call("sessions.queue.steer", { ref, queueId: queue[1]!.id });
+		const now = ((await a.client.call("sessions.open", { ref })) as Snapshot).state.queue;
+		expect(now.find((q) => q.text === "go now")?.mode ?? "read").not.toBe("followUp");
+		const s = await settle(a, ref);
+		expect(s.items.some((i) => i.kind === "user" && i.text === "go now")).toBe(true);
+	});
+
 	test("fork copies a thread up to a message into a new thread", async () => {
 		const a = await start();
 		const { ref } = await a.client.call("sessions.create", { kind: "thread" });

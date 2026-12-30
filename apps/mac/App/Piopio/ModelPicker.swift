@@ -167,30 +167,36 @@ struct ModelPicker: View {
         }
     }
 
-    /// While searching: every model that matches, one line each, with who runs it.
+    /// While searching: the models that match under who runs them (docs/design/model-picker N1), so a name has the
+    /// row's whole width; one still too long is cut in the middle, where these names differ, and whole in its tooltip.
     private var results: some View {
-        let hits = self.hits
+        let found = self.found
+        let count = found.reduce(0) { $0 + $1.models.count }
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(hits, id: \.ref) { m in modelRow(m, key: "hit|\(m.provider)/\(m.id)") }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(found) { g in
+                        Text(Self.providerTag(g.models[0])).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 2)
+                        ForEach(g.models, id: \.ref) { m in modelRow(m, key: "hit|\(m.provider)/\(m.id)", showsProvider: false) }
+                    }
                 }
                 .padding(.vertical, 5)
             }
-            .frame(height: hits.isEmpty ? 80 : min(CGFloat(hits.count) * 28 + 10, 364))
-            .overlay { if hits.isEmpty { Text("No models match.").font(.system(size: 13)).foregroundStyle(Color.dsFg3) } }
+            .frame(height: count == 0 ? 80 : min(CGFloat(count) * 28 + CGFloat(found.count) * 24 + 10, 364))
+            .overlay { if count == 0 { Text("No models match.").font(.system(size: 13)).foregroundStyle(Color.dsFg3) } }
             .onChange(of: highlighted) { _, key in if let key { proxy.scrollTo(key) } }
         }
     }
 
     /// One model: ✓ on the one in use, the agent glyph for a coding agent's, and who runs it (or, used up, when the
     /// agent's plan is back, docs/spec/67 QP5; how full it is stays on the agent's own row).
-    private func modelRow(_ m: ModelInfo, key: String) -> some View {
+    private func modelRow(_ m: ModelInfo, key: String, showsProvider: Bool = true) -> some View {
         let plan = m.isAgent ? planLine(m).flatMap { $0.warn ? $0 : nil } : nil
         return MenuRow(highlighted: highlighted == key, checked: m.ref == selected, glyph: m.isAgent, title: Self.shortName(m),
-                       detail: plan?.text ?? Self.providerTag(m), warn: plan?.warn ?? false) { pick(m) }
+                       detail: plan?.text ?? (showsProvider ? Self.providerTag(m) : nil), warn: plan?.warn ?? false) { pick(m) }
             .id(key)
-            .help("\(m.id)\n\(Self.price(m)) per million tokens, input / output · \(Self.context(m)) context")
+            .help(Self.tooltip(m))
             .onHover { inside in
                 if inside { hover(key) } else if submenu.hovered == key { submenu.hovered = nil }
             }
@@ -296,7 +302,7 @@ struct ModelPicker: View {
             return items + [SubmenuItem(kind: .divider), SubmenuItem(kind: .caption, title: "⌘T moves to the next level")]
         }
         guard let g = groups.first(where: { $0.key == key }) else { return [] }
-        let item = { (m: ModelInfo, detail: String?) in SubmenuItem(id: "model|\(m.provider)/\(m.id)", title: Self.shortName(m), detail: detail, checked: m.ref == selected, dim: detail != nil && m.isAgent) }
+        let item = { (m: ModelInfo, detail: String?) in SubmenuItem(id: "model|\(m.provider)/\(m.id)", title: Self.shortName(m), detail: detail, checked: m.ref == selected, dim: detail != nil && m.isAgent, help: Self.tooltip(m)) }
         if g.isAgent {
             let plan = engine.agentPlan(g.id)
             let held = { (m: ModelInfo) in plan.flatMap { PlanWords.held($0, model: Self.shortName(m)) } }
@@ -306,7 +312,7 @@ struct ModelPicker: View {
         }
         let listed = showVariants ? g.models : g.models.filter { !Self.isVariant($0) || $0.ref == selected }
         let hidden = g.models.count - listed.count
-        let items = listed.map { m in SubmenuItem(id: "model|\(m.provider)/\(m.id)", title: Self.shortName(m), detail: trait(m), checked: m.ref == selected) }
+        let items = listed.map { m in SubmenuItem(id: "model|\(m.provider)/\(m.id)", title: Self.shortName(m), detail: trait(m), checked: m.ref == selected, help: Self.tooltip(m)) }
         return hidden > 0 ? items + [SubmenuItem(kind: .divider), SubmenuItem(id: "variants", title: "Show \(hidden) more variant\(hidden == 1 ? "" : "s")", dim: true)] : items
     }
 
@@ -401,19 +407,29 @@ struct ModelPicker: View {
         }
     }
 
-    /// The models that match the search: what you used lately, then in the menu's order.
-    private var hits: [ModelInfo] {
+    /// The models that match the search, by provider in the menu's order: in each, what you used lately first. 200 at most.
+    private var found: [Group] {
         let terms = query.lowercased().split(separator: " ")
-        let matched = groups.flatMap(\.models).filter { m in
-            let traits = (Self.isFree(m) ? "free " : "") + (m.supports.vision ? "vision images " : "") + (m.supports.reasoning ? "reasoning thinking " : "")
-            let hay = "\(m.name) \(m.id) \(m.provider) \(m.providerName ?? "") \(m.billing ?? "") \(traits)".lowercased()
-            return terms.allSatisfy { hay.contains($0) }
-        }
         let recents = recent
-        return Array(matched.enumerated().sorted { a, b in
-            let ra = recents.firstIndex(of: "\(a.element.provider)/\(a.element.id)") ?? 99, rb = recents.firstIndex(of: "\(b.element.provider)/\(b.element.id)") ?? 99
-            return ra != rb ? ra < rb : a.offset < b.offset
-        }.map(\.element).prefix(200))
+        var left = 200
+        return groups.compactMap { g in
+            let matched = g.models.enumerated().filter { _, m in
+                let traits = (Self.isFree(m) ? "free " : "") + (m.supports.vision ? "vision images " : "") + (m.supports.reasoning ? "reasoning thinking " : "")
+                let hay = "\(m.name) \(m.id) \(m.provider) \(m.providerName ?? "") \(m.billing ?? "") \(traits)".lowercased()
+                return terms.allSatisfy { hay.contains($0) }
+            }
+            let sorted = matched.sorted { a, b in
+                let ra = recents.firstIndex(of: "\(a.element.provider)/\(a.element.id)") ?? 99, rb = recents.firstIndex(of: "\(b.element.provider)/\(b.element.id)") ?? 99
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }.map(\.element).prefix(left)
+            left -= sorted.count
+            return sorted.isEmpty ? nil : Group(id: g.id, models: Array(sorted))
+        }
+    }
+
+    /// A model's tooltip: its whole name and id, then its price and context.
+    static func tooltip(_ m: ModelInfo) -> String {
+        "\(shortName(m))\n\(m.id)\n\(price(m)) per million tokens, input / output · \(context(m)) context"
     }
 
     private static func makerRank(_ m: ModelInfo) -> Int {
@@ -422,7 +438,7 @@ struct ModelPicker: View {
 
     /// Row keys in display order (keyboard navigation).
     private var keys: [String] {
-        if !query.isEmpty { return hits.map { "hit|\($0.provider)/\($0.id)" } }
+        if !query.isEmpty { return found.flatMap(\.models).map { "hit|\($0.provider)/\($0.id)" } }
         return recents.map { "recent|\($0.provider)/\($0.id)" } + groups.map(\.key) + (thinking == nil ? [] : ["thinking"])
     }
 
@@ -554,7 +570,7 @@ private struct MenuRow: View {
                 Image(systemName: "checkmark").font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(Color.dsFg2).opacity(checked ? 1 : 0).frame(width: 12)
                 if glyph { AgentGlyph(size: 11) }
-                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 10)
                 if let detail, !detail.isEmpty {
                     Text(detail).font(.system(size: 12)).foregroundStyle(warn ? Color.dsWarn : Color.dsFg3).lineLimit(1)
@@ -580,6 +596,8 @@ struct SubmenuItem: Hashable {
     var detail: String?
     var checked = false
     var dim = false
+    /// A model's whole name and id, for when the line cuts it.
+    var help: String?
 }
 
 /// The rows' frames in the picker, where their side menus line up.
@@ -628,7 +646,7 @@ private struct SubmenuList: View {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark").font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(Color.dsFg2).opacity(item.checked ? 1 : 0).frame(width: 12)
-                            Text(item.title).font(.system(size: 13)).foregroundStyle(item.dim ? Color.dsFg2 : Color.dsFg).lineLimit(1)
+                            Text(item.title).font(.system(size: 13)).foregroundStyle(item.dim ? Color.dsFg2 : Color.dsFg).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
                             if let detail = item.detail { Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
                         }
@@ -637,6 +655,7 @@ private struct SubmenuList: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .help(item.help ?? "")
                     .onHover { if $0 { onHover(i) } }
                     .id(i)
                 }
