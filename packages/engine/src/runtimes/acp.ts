@@ -5,6 +5,7 @@
  * session settings. The transcript is kept as Piopio's own copy (pi-shaped messages, as for Claude Code) with the
  * agent's session id, which is loaded again when the conversation reopens.
  */
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { readsOnly } from "@piopio/pi-extensions";
@@ -18,7 +19,7 @@ import { collectTools, PIOPIO_MCP, type CapturedTool } from "./claude-code-tools
 import type { ToolAsk } from "./claude-code.js";
 import { CodingAgentRuntime, type CodingAgentOptions, type Input } from "./coding-agent-runtime.js";
 type Streaming = { id: string; index: number; blocks: PiContentBlock[]; lastKind?: "text" | "thinking"; part: number; messageId?: string };
-type ToolState = { name: string; args: Record<string, unknown>; at: number; terminal: string; exitCode?: number; done: boolean };
+type ToolState = { name: string; args: Record<string, unknown>; at: number; terminal: string; exitCode?: number; done: boolean; leftRunning?: boolean };
 /** A tool call as ACP describes it (`tool_call` and `tool_call_update`). */
 type AcpToolCall = {
 	toolCallId: string;
@@ -57,7 +58,8 @@ export function acpTool(call: Pick<AcpToolCall, "kind" | "title" | "rawInput" | 
 	switch (call.kind) {
 		case "execute": {
 			const command = typeof raw.command === "string" ? raw.command : Array.isArray(raw.command) ? raw.command.join(" ") : typeof raw.CommandLine === "string" ? raw.CommandLine : (call.title ?? "");
-			return { name: "bash", args: { ...raw, command } };
+			// Antigravity's daemon is a command left running in the background, as Piopio's own are.
+			return { name: "bash", args: { ...raw, command, ...(raw.IsDaemon === true ? { background: true } : {}) } };
 		}
 		case "edit":
 			if (diff && !diff.oldText) return { name: "write", args: { ...raw, path: diff.path ?? path, content: diff.newText } };
@@ -70,6 +72,41 @@ export function acpTool(call: Pick<AcpToolCall, "kind" | "title" | "rawInput" | 
 			return { name: "web_fetch", args: { ...raw, url: call.title ?? "" } };
 		default:
 			return { name: call.title?.split(/\s/)[0] || call.kind || "tool", args: raw };
+	}
+}
+
+/** A Markdown checklist's items: "- [ ] 1. Read a.md" pending, "- [x]" done, "- [/]" or "- [-]" in progress. */
+export function checklist(text: string): { text: string; status: "pending" | "in_progress" | "done" }[] {
+	return text.split(/\r?\n/).flatMap((line) => {
+		const m = /^\s*[-*]\s+\[([ xX/-])\]\s+(.+)$/.exec(line);
+		if (!m) return [];
+		const item = m[2]!.replace(/^\d+[.)]\s+/, "").replace(/`/g, "").trim();
+		return item ? [{ text: item, status: m[1] === " " ? ("pending" as const) : m[1] === "/" || m[1] === "-" ? ("in_progress" as const) : ("done" as const) }] : [];
+	});
+}
+
+/**
+ * Antigravity keeps its plan in a task.md of its own (in its brain folder, written as an "artifact"), not with a plan
+ * tool: the file as this call leaves it (`Content` whole, or `Target` replaced with `Replacement` in what it was), so the
+ * call reads as Piopio's checklist. Nil for any other call.
+ */
+export function antigravityPlan(raw: Record<string, unknown>, before: (path: string) => string): { path: string; text: string } | undefined {
+	const path = typeof raw.Path === "string" ? raw.Path : undefined;
+	if (!path || !raw.ArtifactMetadata || !/\/brain\/[^/]+\/task\.md$/.test(path)) return undefined;
+	if (typeof raw.Content === "string") return { path, text: raw.Content };
+	let text = before(path);
+	const chunks = Array.isArray(raw.ReplacementChunks) ? (raw.ReplacementChunks as { TargetContent?: unknown; ReplacementContent?: unknown }[]).map((c) => [c.TargetContent, c.ReplacementContent]) : [[raw.Target, raw.Replacement]];
+	for (const [target, replacement] of chunks) if (typeof target === "string" && typeof replacement === "string") text = text.replace(target, replacement);
+	return { path, text };
+}
+
+/** A file's start, for a read the agent didn't report (Antigravity sends none): what it read, as far as can be told. */
+function fileStart(path: string): string {
+	try {
+		if (statSync(path).size > 2_000_000) return "";
+		return readFileSync(path, "utf8").split("\n").slice(0, 400).join("\n");
+	} catch {
+		return "";
 	}
 }
 
@@ -99,6 +136,8 @@ export class AcpRuntime extends CodingAgentRuntime {
 	private readonly piopioIds = new Set<string>();
 	/** What Piopio's tools answered, by call: the card's output when the agent doesn't report it (Antigravity). */
 	private readonly piopioResults = new Map<string, string>();
+	/** Antigravity's task.md as its last call left it: its next edit applies to this. */
+	private planFile?: { path: string; text: string };
 	/** The agent can load its session again: only then does its process end when the conversation is idle. */
 	private canLoad = false;
 
@@ -274,7 +313,10 @@ export class AcpRuntime extends CodingAgentRuntime {
 		for (const [id, t] of this.tools) {
 			if (t.done) continue;
 			const running = t.name === "bash" && result.stopReason !== "cancelled";
-			if (running) t.terminal = `${t.terminal}${t.terminal && !t.terminal.endsWith("\n") ? "\n" : ""}Still running in ${this.agentName} when its turn ended.`;
+			if (running) {
+				t.terminal = `${t.terminal}${t.terminal && !t.terminal.endsWith("\n") ? "\n" : ""}Still running in ${this.agentName} when its turn ended.`;
+				t.leftRunning = true;
+			}
 			this.endTool(id, { toolCallId: id, status: running ? "completed" : "failed" }, t);
 		}
 		// The plan pays (CA6): tokens, no spending.
@@ -401,7 +443,14 @@ export class AcpRuntime extends CodingAgentRuntime {
 		// Codex wraps an MCP call's arguments: { server, tool, arguments }. Antigravity adds its own `toolSummary`.
 		const { toolSummary: _summary, ...bare } = (call.rawInput ?? {}) as Record<string, unknown>;
 		const ownArgs = (call.rawInput?.arguments && typeof call.rawInput.arguments === "object" ? call.rawInput.arguments : bare) as Record<string, unknown>;
-		const tool = own ? { name: own, args: ownArgs } : acpTool(call);
+		const plan = own ? undefined : antigravityPlan((call.rawInput ?? (call as { args?: Record<string, unknown> }).args ?? {}) as Record<string, unknown>, (path) => (this.planFile?.path === path ? this.planFile.text : fileStart(path)));
+		const items = plan ? checklist(plan.text) : [];
+		if (plan) this.planFile = plan;
+		if (items.length) {
+			this.stored.todos = items; // for whoever takes the conversation over (handoff.ts)
+			this.builder.setState({ todos: items });
+		}
+		const tool = own ? { name: own, args: ownArgs } : items.length ? { name: "todo", args: { items, path: plan!.path } } : acpTool(call);
 		if (own) {
 			this.piopioCalls.push({ id: call.toolCallId, name: own, input: JSON.stringify(ownArgs) });
 			this.piopioIds.add(call.toolCallId);
@@ -432,12 +481,19 @@ export class AcpRuntime extends CodingAgentRuntime {
 		const mcp = (call.rawOutput?.result as { content?: { type: string; text?: string }[] } | undefined)?.content ?? [];
 		const raw = typeof call.rawOutput?.output === "string" ? call.rawOutput.output : mcp.flatMap((c) => (c.type === "text" ? [c.text ?? ""] : [])).join("\n");
 		let output = texts.join("\n") || t.terminal || raw || this.piopioResults.get(id) || "";
+		// Its plan as Piopio's checklist says how far it is; a read it didn't report shows the file it read.
+		if (!output && t.name === "todo" && Array.isArray(t.args.items)) {
+			const list = t.args.items as { status: string }[];
+			output = `${list.filter((i) => i.status === "done").length} of ${list.length} done.`;
+		}
+		if (!output && t.name === "read" && typeof t.args.path === "string" && call.status !== "failed") output = fileStart(t.args.path);
 		this.piopioResults.delete(id);
 		const exit = t.exitCode ?? (typeof call.rawOutput?.exit_code === "number" ? call.rawOutput.exit_code : undefined);
 		const failed = call.status === "failed" || (exit !== undefined && exit !== 0);
 		if (t.name === "bash" && exit !== undefined && !/exited with code/.test(output)) output = `${output}${output.endsWith("\n") || !output ? "" : "\n"}Command exited with code ${exit}`;
 		const patch = t.name === "edit" || t.name === "write" ? patchOf(call.content) : undefined;
-		const details = patch && t.name === "edit" ? { details: { patch } } : this.takeDetails(id);
+		const taken = patch && t.name === "edit" ? { details: { patch } as Record<string, unknown> } : this.takeDetails(id);
+		const details = t.leftRunning ? { details: { ...((taken as { details?: Record<string, unknown> } | undefined)?.details ?? {}), leftRunning: true } } : taken;
 		const piContent: PiContentBlock[] = [{ type: "text", text: output }, ...images];
 		this.stored.messages.push({ role: "toolResult", toolCallId: id, toolName: t.name, content: piContent, ...details, isError: failed, timestamp: Date.now() });
 		this.save();

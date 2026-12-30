@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/protocol";
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { acpTool } from "../src/runtimes/acp.js";
+import { acpTool, antigravityPlan, checklist } from "../src/runtimes/acp.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
@@ -294,4 +294,20 @@ test("Codex doesn't start in a project whose network is filtered; it does once t
 	await turn(a, ref, sub, "hello again");
 	const after = ((await a.client.call("sessions.open", { ref })) as Snapshot).items;
 	expect(after.at(-1)).toMatchObject({ kind: "assistant" });
+});
+
+test("Antigravity's task.md reads as its checklist, and its daemon as a background command", () => {
+	expect(checklist("# Plan\n\n- [x] 1. Leer `a.md`\n- [/] 2. Crear ag1.txt\n- [ ] 3. Verificar\nNotes")).toEqual([
+		{ text: "Leer a.md", status: "done" },
+		{ text: "Crear ag1.txt", status: "in_progress" },
+		{ text: "Verificar", status: "pending" },
+	]);
+	const path = "/Users/me/.gemini/antigravity-cli/brain/70bb/task.md";
+	const first = antigravityPlan({ ArtifactMetadata: {}, Path: path, Content: "- [ ] 1. Leer a.md\n- [ ] 2. Echo" }, () => "")!;
+	const next = antigravityPlan({ ArtifactMetadata: {}, Path: path, Target: "- [ ] 1. Leer a.md", Replacement: "- [x] 1. Leer a.md" }, () => first.text)!;
+	expect(checklist(next.text).map((i) => i.status)).toEqual(["done", "pending"]);
+	// Any other file, or one without its artifact marker, is an ordinary edit.
+	expect(antigravityPlan({ Path: path, Content: "- [ ] x" }, () => "")).toBeUndefined();
+	expect(antigravityPlan({ ArtifactMetadata: {}, Path: "/p/task.md", Content: "- [ ] x" }, () => "")).toBeUndefined();
+	expect(acpTool({ kind: "execute", rawInput: { CommandLine: "npm run dev", IsDaemon: true } }).args).toMatchObject({ command: "npm run dev", background: true });
 });
