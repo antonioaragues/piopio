@@ -48,7 +48,7 @@ import { queuedNote } from "./timeline/queued.js";
 import { sideExtension } from "./tools/side.js";
 import { Coordinators } from "./sessions/coordinators.js";
 import { broughtInNote, consultExtension, handedTo, handNote, otherAgentsSection } from "./consult.js";
-import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
+import { AGENT_PROVIDERS, agentModelNamed, CLAUDE_CODE, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { earlierParts, firstCheckpoint, handoffBrief } from "./runtimes/handoff.js";
 import { fileAnswers, fileItems, innerOf, pastItems, runnerName, sameRunner, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
@@ -513,6 +513,7 @@ export class Sessions {
 					this.ask(entry);
 				},
 				log: (line) => this.log(line),
+				fullUntil: async (model) => (model.provider === CLAUDE_CODE ? this.hub.claudeCode.fullUntil(model) : undefined),
 			},
 			new UsedUp(paths.home),
 		);

@@ -7096,6 +7096,23 @@ public struct PiopioBudget: Codable, Sendable, Hashable {
     public init(month: String, limitUsd: Double? = nil, spentUsd: Double, resets: String, state: State, held: [Held]) { self.month = month; self.limitUsd = limitUsd; self.spentUsd = spentUsd; self.resets = resets; self.state = state; self.held = held }
 }
 
+/// One window of a coding agent's plan and how much of it is used (docs/spec/67 QP4): the 5-hour session, the week, or
+/// the week for one model ("Opus").
+public struct PlanWindow: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case session, weekly, weeklyModel = "weekly_model"
+        public var description: String { rawValue }
+    }
+    public var kind: Kind
+    /// For `weekly_model`: the model's name, as the agent gives it.
+    public var model: String?
+    /// How much is used, 0–100.
+    public var percent: Double
+    /// When it starts again (ISO 8601).
+    public var resetsAt: String?
+    public init(kind: Kind, model: String? = nil, percent: Double, resetsAt: String? = nil) { self.kind = kind; self.model = model; self.percent = percent; self.resetsAt = resetsAt }
+}
+
 /// A pull request's checks, summed up.
 public enum PrChecks: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
     case pending, passing, failing, none
@@ -7550,12 +7567,20 @@ public struct ProviderInfo: Codable, Sendable, Hashable, Identifiable {
         public var description: String { rawValue }
     }
     public struct Agent: Codable, Sendable, Hashable {
+        public struct Plan: Codable, Sendable, Hashable {
+            public var windows: [PlanWindow]
+            public var checkedAt: String
+            public init(windows: [PlanWindow], checkedAt: String) { self.windows = windows; self.checkedAt = checkedAt }
+        }
         public var path: String?
         public var version: String?
         public var signedIn: Bool
         public var install: String
         public var signIn: String
-        public init(path: String? = nil, version: String? = nil, signedIn: Bool, install: String, signIn: String) { self.path = path; self.version = version; self.signedIn = signedIn; self.install = install; self.signIn = signIn }
+        /// How much of its plan is used, as the agent itself last said (docs/spec/67): Claude Code only. Absent when it
+        /// couldn't say; empty windows on an API key, which has none.
+        public var plan: Plan?
+        public init(path: String? = nil, version: String? = nil, signedIn: Bool, install: String, signIn: String, plan: Plan? = nil) { self.path = path; self.version = version; self.signedIn = signedIn; self.install = install; self.signIn = signIn; self.plan = plan }
     }
     public var id: String
     public var name: String

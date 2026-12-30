@@ -37,6 +37,11 @@ export interface WhenOutHost {
 	/** It waits for your yes. */
 	ask(entry: CatalogEntry): void;
 	log(line: string): void;
+	/**
+	 * Until when `model`'s plan can't be used, as its agent says before any turn (Claude Code: docs/spec/67 QP7), and for
+	 * one model's week, the family it holds. Undefined when it has room or can't say.
+	 */
+	fullUntil?(model: ModelInfo): Promise<{ until: number; family?: string } | undefined>;
 }
 
 type Out = { until?: number; family?: string; unsent: string[] };
@@ -213,6 +218,9 @@ export class WhenOut {
 		if ((!entry.picked && !this.host.list().next.length) || !follows(entry) || this.moving.has(entry.ref.id)) return;
 		const models = await this.host.models();
 		const current = find(models, entry.model ?? this.host.defaultModel());
+		// A plan its agent says is full isn't sent a turn only to be refused (docs/spec/67 QP7).
+		const full = current && !isLocal(current) ? await this.host.fullUntil?.(current).catch(() => undefined) : undefined;
+		if (current && full) this.usedUp.mark(current, full.until, full.family);
 		const target = this.first(entry, models);
 		if (!current || !target || same(current, target) || this.needsYes(entry, current, target)) return;
 		if ((await this.host.runtime(entry.ref)).snapshot().state.status === "running") return;

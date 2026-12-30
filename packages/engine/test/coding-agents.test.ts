@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { claudeBilling, ClaudeCodeAgent, taskModel } from "../src/coding-agents.js";
 import { enginePaths } from "../src/paths.js";
 import { ClaudeTaskTracker, editPatch, permissionMode, piopioTool } from "../src/runtimes/claude-code.js";
-import { fakeQueryOptions } from "../src/runtimes/claude-code-fake.js";
+import { fakeClaudeQuery, fakeQueryOptions, fakeUsageReads } from "../src/runtimes/claude-code-fake.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
 
@@ -430,6 +430,52 @@ test("detection reads claude --version and claude auth status", async () => {
 	expect(await agent.providerInfo()).toMatchObject({ status: "needs_attention", message: expect.stringContaining("signed out"), models: 0 });
 	expect(await new ClaudeCodeAgent({ find: () => undefined }).providerInfo()).toMatchObject({ status: "not_connected", agent: { signedIn: false, install: expect.stringContaining("claude-code") } });
 	expect(runs).toEqual([["--version"], ["auth", "status"]]);
+});
+
+describe("how much of the plan is left (docs/spec/67 QP1–QP4)", () => {
+	afterEach(() => {
+		delete process.env.PIOPIO_FAKE_CLAUDE_PLAN;
+	});
+
+	test("read once in five minutes from a query that starts no MCP servers, hooks or claude.ai connectors", async () => {
+		process.env.PIOPIO_FAKE_CLAUDE_PLAN = "session=42,opus=100";
+		const agent = new ClaudeCodeAgent({ fake: true });
+		const reads = fakeUsageReads.count;
+		const queries = fakeQueryOptions.length;
+		const first = await agent.planWindows();
+		expect(first?.windows).toEqual([
+			{ kind: "session", percent: 42, resetsAt: expect.any(String) },
+			{ kind: "weekly", percent: 0, resetsAt: expect.any(String) },
+			{ kind: "weekly_model", model: "Opus", percent: 100, resetsAt: expect.any(String) },
+		]);
+		await agent.planWindows();
+		expect([fakeUsageReads.count - reads, fakeQueryOptions.length - queries]).toEqual([1, 1]);
+		expect(fakeQueryOptions.at(-1)).toMatchObject({ settingSources: [], persistSession: false, mcpServers: {}, strictMcpConfig: true, env: { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } });
+		// Settings › Models has it, and one model's full week holds only that model.
+		expect((await agent.providerInfo()).agent?.plan).toEqual({ windows: first!.windows, checkedAt: new Date(first!.at).toISOString() });
+		expect(await agent.fullUntil({ id: "opus", name: "Opus 5.5" })).toEqual({ until: expect.any(Number), family: "opus" });
+		expect(await agent.fullUntil({ id: "sonnet", name: "Sonnet 5.5" })).toBeUndefined();
+		// A turn's rate_limit_event moves the session and the week, with no call of its own.
+		agent.noteRateLimit({ status: "allowed", unifiedWindows: { five_hour: { utilization: 1, resetsAt: Math.round(Date.now() / 1000) + 600 } } });
+		expect(await agent.fullUntil({ id: "sonnet", name: "Sonnet 5.5" })).toEqual({ until: expect.any(Number) });
+		expect(fakeUsageReads.count - reads).toBe(1);
+	});
+
+	test("an open conversation's query is asked first, and one without the experimental call says nothing", async () => {
+		const agent = new ClaudeCodeAgent({ fake: true });
+		const live = fakeClaudeQuery({ prompt: "", options: {} });
+		agent.opened(live);
+		const queries = fakeQueryOptions.length;
+		expect(await agent.planWindows(0)).toBeDefined();
+		expect(fakeQueryOptions.length).toBe(queries);
+		agent.closed(live);
+		// An SDK without the experimental call, or signed out: it can't say, and nothing fails.
+		const signedIn = async (_path: string, args: string[]) => (args[0] === "--version" ? { stdout: "2.1.358 (Claude Code)\n", code: 0 } : { stdout: JSON.stringify({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" }), code: 0 });
+		const older = new ClaudeCodeAgent({ find: () => "/opt/claude", run: signedIn, query: async () => (params) => Object.assign(fakeClaudeQuery(params), { usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: undefined }) });
+		expect(await older.planWindows()).toBeUndefined();
+		expect((await older.providerInfo()).agent).not.toHaveProperty("plan");
+		expect(await new ClaudeCodeAgent({ find: () => undefined }).planWindows()).toBeUndefined();
+	});
 });
 
 // CA14 (docs/spec/31, 41 §14 step 4): one way to run a coding agent. A task to Claude Code is a task conversation on

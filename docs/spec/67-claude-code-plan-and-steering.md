@@ -1,6 +1,6 @@
 # 67 · Claude Code: cuánto queda del plan, y escribirle mientras trabaja
 
-**Propuesta, pendiente de decisión. Nada construido; la P0 se hizo el 2026-12-30 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
+**Propuesta, pendiente de decisión. La P0 y la P1 se hicieron el 2026-12-30 (§6); la interfaz no está construida. La P0 ([nota](../research/claude-code-p0-2026-12-30.md)).** Escrita el 2026-12-30 a partir del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer), un fork de T3 Code con licencia MIT. Upcomputer resolvió estos dos
 problemas con el mismo SDK que usa Piopio (`@anthropic-ai/claude-agent-sdk` 0.3.319). Esta spec toma sus ideas, no su
 código.
@@ -107,7 +107,7 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
 | Fase | Qué | Hecho cuando |
 |---|---|---|
 | **P0** ✓ | Prueba con el Claude Code real del usuario: la respuesta de uso y lo que tarda; que la consulta inactiva no arranca hooks ni MCP; `"next"` durante un `sleep 60` en Bash con y sin `backgroundTasks`; cómo se confirma que lo leyó; `cancel_async_message` | Hecho el 2026-12-30: [nota](../research/claude-code-p0-2026-12-30.md) |
-| **P1** | QP1–QP4, QP6 y QP7 en el motor: las ventanas en el estado del agente en el protocolo, el agente falso y `when-out.ts` antes de enviar | Tests: con el falso al 100 %, una conversación nueva no envía nada a Claude Code y sigue con el siguiente modelo de la lista |
+| **P1** ✓ | QP1–QP4, QP6 y QP7 en el motor: las ventanas en el estado del agente en el protocolo, el agente falso y `when-out.ts` antes de enviar | Tests: con el falso al 100 %, una conversación nueva no envía nada a Claude Code y sigue con el siguiente modelo de la lista |
 | **P2** | Bocetos de QP5 y de las líneas de la cola de MT2, MT6 y MT8 | El usuario los aprueba |
 | **P3** | QP5 en la app | Settings › Models y el selector muestran las ventanas del Claude Code real |
 | **P4** | MT1–MT7 en el motor y la app | Con Claude Code en un `npm test` largo, ⌥Intro "para" llega en segundos, el test sigue en segundo plano y el transcript muestra el mensaje donde se leyó |
@@ -122,3 +122,28 @@ que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de 
   cuando lo manda él, en vez de fijar un número.
 - **Qué hacer si cambia la API experimental.** QP6 cubre que no se rompa. Si un día desaparece sin sustituta, nos
   quedamos con lo que dice `rate_limit_event` durante los turnos.
+
+## 6. Lo construido
+
+**P1 (2026-12-30), en el motor:**
+
+- `plan-windows.ts` lee las ventanas de la respuesta de uso (la lista `limits`, y si falta `five_hour`, `seven_day` y
+  las semanas por modelo) y del `unifiedWindows` de cada `rate_limit_event`, en escala 0–1. También dice si una ventana
+  llena retiene un modelo y hasta cuándo (`fullWindow`).
+- `ClaudeCodeAgent` (`coding-agents.ts`) guarda la última lectura. `planWindows()` la vuelve a leer si tiene más de
+  5 minutos: primero pregunta a la consulta de una conversación abierta (`opened` y `closed`, desde
+  `runtimes/claude-code.ts`) y, si no hay ninguna, a una consulta pasiva propia. `noteRateLimit` la actualiza con cada
+  aviso de límite de un turno. `passiveOptions` es la configuración pasiva de QP2, y la usan también `readModels` y las
+  preguntas de una vez (títulos, sugerencias), que antes conectaban los conectores de claude.ai.
+- Protocolo: `PlanWindow` y `ProviderInfo.agent.plan` (`windows`, `checkedAt`), regenerados para Swift. Settings ›
+  Models los recibe con `providers.list`, pero aún no los muestra (P3).
+- QP7: `WhenOut.beforeSending` pregunta al anfitrión `fullUntil` por el modelo actual. Si Claude Code dice que una
+  ventana está llena, lo marca como agotado hasta su reinicio en `UsedUp`, y el envío ya existente salta al siguiente
+  modelo de la lista. Solo actúa cuando hay lista, como el resto de 62. **Sin otro modelo libre, el mensaje se envía**
+  y la espera la hace el camino de siempre, después del rechazo. Esperar antes de enviar queda para más adelante.
+- El falso responde a la llamada de uso. `PIOPIO_FAKE_CLAUDE_PLAN="session=100,weekly=40,opus=100"` fija los
+  porcentajes, y `fakeUsageReads` cuenta las lecturas.
+- Tests: `plan-windows.test.ts` (con las formas del CLI real), `coding-agents.test.ts` (una lectura cada 5 minutos, la
+  consulta pasiva, la consulta abierta primero, y un SDK sin la llamada no dice nada) y `when-out.test.ts` (al 100 % el
+  mensaje va a Codex sin turno para Claude Code, y con sitio vuelve).
+- Probado con el CLI real 2.1.358: la lectura tardó 406 ms y dio la sesión, la semana y la semana de un modelo.

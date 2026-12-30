@@ -45,6 +45,7 @@ You still pick a model as always. If it’s used up, the conversation goes on wi
 - **Before spending money, it asks.** If the next one is paid by use, press **Go On**, or wait for your plan. Your yes counts for that conversation until it’s back on a plan. To never be asked, turn off **Ask before using credits**; nothing limits the spending of your conversations then.
 - **If everything is used up, it waits** when it knows the time, for example “Waiting for Codex · goes on at 14:05”. Press **Cancel** to leave it.
 - **If a command that acts outside your Mac was cut,** such as a push, it asks before going on, because it may already have happened.
+- **Claude Code says ahead of time.** When Claude Code reports that its 5-hour session or its week is used up, your message goes straight to the next one in the list, without a turn that would only be refused.
 - **Automations** follow the same list, but skip the coding agents in it.
 - **A project’s coordinator** skips them too, because it runs only on Piopio’s own agent.
 

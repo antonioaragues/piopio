@@ -14,6 +14,7 @@ import type { Runtime } from "../src/runtimes/runtime.js";
 import { Engine } from "../src/server.js";
 import type { CatalogEntry } from "../src/sessions/catalog-entry.js";
 import { WhenOut } from "../src/sessions/when-out.js";
+import { fakeQueryOptions } from "../src/runtimes/claude-code-fake.js";
 import { planOf, resetIn, saysRanOut, UsedUp } from "../src/used-up.js";
 import { TestClient } from "./client.js";
 
@@ -200,6 +201,7 @@ describe("a conversation", () => {
 	};
 	afterEach(async () => {
 		delete process.env.PIOPIO_FAKE_CLAUDE_LIMIT;
+		delete process.env.PIOPIO_FAKE_CLAUDE_PLAN;
 		for (const ctx of [...open]) await stop(ctx);
 	});
 	/** `billing`: who pays for the scripted model. */
@@ -274,6 +276,30 @@ describe("a conversation", () => {
 		await send(a, other, "hello");
 		const o = await until(() => snapshot(a, other), (x) => idle(x) && answer(x).includes("hello"));
 		expect([o.state.model, continued(o)]).toEqual([CLAUDE, []]);
+	});
+
+	test("Claude Code says its plan is full: the message goes to the next of the list, and Claude Code gets no turn (docs/spec/67 QP7)", { timeout: 60_000 }, async () => {
+		process.env.PIOPIO_FAKE_CLAUDE_PLAN = "session=100";
+		const a = await start({ next: [CLAUDE, CODEX] });
+		const ref = await create(a, CLAUDE);
+		// Only a conversation's query is given canUseTool: the plan's query isn't one.
+		const conversations = () => fakeQueryOptions.filter((o) => o.canUseTool).length;
+		const before = conversations();
+		await send(a, ref, "hello");
+		const s = await until(() => snapshot(a, ref), (x) => idle(x) && answer(x).includes("hello"));
+		expect(s.state.model).toEqual(CODEX);
+		expect(conversations()).toBe(before);
+		// It rests until the session starts again, as Claude Code said: two hours from now in the fake.
+		const claude = (await a.engine.hub.listModels()).find((m) => m.provider === CLAUDE.provider && m.id === CLAUDE.id)!;
+		expect(a.engine.sessions.whenOut.usedUp.until(claude)! - Date.now()).toBeGreaterThan(115 * 60_000);
+		// With room again, the next message goes back to Claude Code.
+		process.env.PIOPIO_FAKE_CLAUDE_PLAN = "session=40";
+		a.engine.hub.claudeCode.noteRateLimit({ unifiedWindows: { five_hour: { utilization: 0.4, resetsAt: Math.round(Date.now() / 1000) + 7200 } } });
+		a.engine.sessions.whenOut.usedUp.works(claude);
+		await send(a, ref, "and now?");
+		const back = await until(() => snapshot(a, ref), (x) => idle(x) && answer(x).includes("and now?"));
+		expect(back.state.model).toEqual(CLAUDE);
+		expect(conversations()).toBe(before + 1);
 	});
 
 	test("credits ask once; Go On holds for the conversation, and choosing a model yourself starts over", { timeout: 60_000 }, async () => {

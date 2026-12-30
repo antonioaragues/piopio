@@ -8,7 +8,8 @@ import { spawn } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { ModelInfo, ModelRef, ProviderInfo } from "@piopio/protocol";
+import type { ModelInfo, ModelRef, PlanWindow, ProviderInfo } from "@piopio/protocol";
+import { fullWindow, windowsFromRateLimit, windowsFromUsage } from "./plan-windows.js";
 import { fakeClaudeQuery } from "./runtimes/claude-code-fake.js";
 import { acpSpec } from "./acp.js";
 import { installFolders } from "./command-path.js";
@@ -104,6 +105,8 @@ export interface AgentQuery extends AsyncIterable<AgentMessage> {
 	setModel(model?: string): Promise<void>;
 	setPermissionMode(mode: AgentPermissionMode): Promise<void>;
 	supportedModels(): Promise<AgentModel[]>;
+	/** How much of the plan is used (docs/spec/67). Experimental in the SDK: absent or failing means it can't say. */
+	usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(options?: { skipBehaviors?: boolean }): Promise<unknown>;
 	close(): void;
 }
 export type AgentPermissionMode = "default" | "acceptEdits" | "bypassPermissions" | "plan";
@@ -162,6 +165,33 @@ export function claudeBilling(status: Pick<ClaudeCodeStatus, "plan" | "method">)
 	return `Claude ${plan.charAt(0).toUpperCase()}${plan.slice(1)} plan`;
 }
 
+/**
+ * A query that only asks Claude Code something (its models, its plan, a one-off answer): no settings, hooks or MCP
+ * servers of the user or the project, and none of the account's claude.ai connectors, which it otherwise connects to
+ * every time (docs/spec/67 QP2, checked on the real CLI 2026-12-30).
+ */
+export function passiveOptions(path: string, env: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
+	const vars: Record<string, string> = {};
+	for (const [k, v] of Object.entries(agentEnv(env))) if (v !== undefined) vars[k] = v;
+	vars.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
+	return { pathToClaudeCodeExecutable: path, settingSources: [], persistSession: false, mcpServers: {}, strictMcpConfig: true, env: vars };
+}
+
+/** A prompt that never sends anything: the query answers control requests without a turn. */
+const idlePrompt = (): AsyncIterable<AgentUserMessage> => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) });
+
+/** How long a plan reading holds before it's read again (docs/spec/67 QP3). */
+export const PLAN_MAX_AGE_MS = 5 * 60_000;
+const PLAN_READ_TIMEOUT_MS = 10_000;
+
+function within<T>(work: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	return Promise.race([work, new Promise<T>((_, reject) => (timer = setTimeout(() => reject(new Error("timeout")), ms)))]).finally(() => clearTimeout(timer));
+}
+
+/** What Claude Code last said of its plan, and when. */
+export type PlanReading = { windows: PlanWindow[]; at: number };
+
 const FALLBACK_MODELS: AgentModel[] = [
 	{ value: "opus", displayName: "Opus" },
 	{ value: "sonnet", displayName: "Sonnet" },
@@ -183,6 +213,10 @@ export class ClaudeCodeAgent {
 	private cached?: { at: number; status: ClaudeCodeStatus };
 	private modelList?: AgentModel[];
 	private loadingModels?: Promise<AgentModel[]>;
+	private plan?: PlanReading;
+	private readingPlan?: Promise<PlanReading | undefined>;
+	/** Open conversations' queries, asked first for the plan: no process of its own (QP2). */
+	private readonly live = new Set<AgentQuery>();
 
 	constructor(private readonly options: ClaudeCodeOptions = {}) {}
 
@@ -250,8 +284,7 @@ export class ClaudeCodeAgent {
 		const status = await this.status();
 		if (!status.path || !status.signedIn) return FALLBACK_MODELS;
 		const query = await this.queryFn();
-		const idle: AsyncIterable<AgentUserMessage> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
-		const q = query({ prompt: idle, options: { pathToClaudeCodeExecutable: status.path, settingSources: [], persistSession: false } });
+		const q = query({ prompt: idlePrompt(), options: passiveOptions(status.path) });
 		try {
 			const list = await Promise.race([q.supportedModels(), new Promise<AgentModel[]>((_, reject) => setTimeout(() => reject(new Error("timeout")), 20_000))]);
 			return list.filter((m) => m.value !== "default");
@@ -280,10 +313,68 @@ export class ClaudeCodeAgent {
 		}));
 	}
 
+	/** A conversation's query started: asked first for the plan while it's open. */
+	opened(query: AgentQuery): void {
+		this.live.add(query);
+	}
+
+	closed(query: AgentQuery): void {
+		this.live.delete(query);
+	}
+
+	/** What a turn's `rate_limit_event` says of the session and the week: no call of its own (QP3). */
+	noteRateLimit(info: unknown): void {
+		const windows = windowsFromRateLimit(info, this.plan?.windows);
+		if (windows) this.plan = { windows, at: Date.now() };
+	}
+
+	/**
+	 * How much of its plan is used, as Claude Code last said it, read again when older than `maxAgeMs` (QP3): from an
+	 * open conversation, else a passive query of its own. Undefined when it can't say (signed out, or the SDK's
+	 * experimental call failed or changed: QP6).
+	 */
+	async planWindows(maxAgeMs = PLAN_MAX_AGE_MS): Promise<PlanReading | undefined> {
+		if (this.plan && Date.now() - this.plan.at < maxAgeMs) return this.plan;
+		this.readingPlan ??= this.readPlan().finally(() => (this.readingPlan = undefined));
+		return this.readingPlan;
+	}
+
+	/** Until when `model` can't be used, when one of its plan's windows is full (QP7). */
+	async fullUntil(model: { id: string; name: string }): Promise<{ until: number; family?: string } | undefined> {
+		const plan = await this.planWindows().catch(() => undefined);
+		return plan && fullWindow(plan.windows, model);
+	}
+
+	private async readPlan(): Promise<PlanReading | undefined> {
+		const status = await this.status();
+		if (!status.path || !status.signedIn) return undefined;
+		for (const q of this.live) {
+			const windows = await this.usageOf(q);
+			if (windows) return (this.plan = { windows, at: Date.now() });
+		}
+		const q = (await this.queryFn())({ prompt: idlePrompt(), options: passiveOptions(status.path) });
+		try {
+			const windows = await this.usageOf(q);
+			return windows ? (this.plan = { windows, at: Date.now() }) : undefined;
+		} finally {
+			q.close();
+		}
+	}
+
+	private async usageOf(q: AgentQuery): Promise<PlanWindow[] | undefined> {
+		if (typeof q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET !== "function") return undefined;
+		try {
+			return windowsFromUsage(await within(q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }), PLAN_READ_TIMEOUT_MS));
+		} catch {
+			return undefined;
+		}
+	}
+
 	/** Its row in Settings › Models › Agents on this Mac. */
 	async providerInfo(): Promise<ProviderInfo> {
 		const status = await this.status();
 		const models = status.signedIn ? await this.models() : [];
+		const plan = status.signedIn ? await this.planWindows().catch(() => undefined) : undefined;
 		return {
 			id: CLAUDE_CODE,
 			name: CLAUDE_CODE_NAME,
@@ -302,6 +393,7 @@ export class ClaudeCodeAgent {
 				signedIn: status.signedIn,
 				install: "npm install -g @anthropic-ai/claude-code",
 				signIn: "claude",
+				...(plan ? { plan: { windows: plan.windows, checkedAt: new Date(plan.at).toISOString() } } : {}),
 			},
 		};
 	}
@@ -329,7 +421,7 @@ export class ClaudeCodeAgent {
 		const query = await this.queryFn();
 		const q = query({
 			prompt,
-			options: { pathToClaudeCodeExecutable: status.path, model: model.id, systemPrompt, tools: [], maxTurns: 1, settingSources: [], persistSession: false },
+			options: { ...passiveOptions(status.path), model: model.id, systemPrompt, tools: [], maxTurns: 1 },
 		});
 		let text: string | undefined;
 		try {

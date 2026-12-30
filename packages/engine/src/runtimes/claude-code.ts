@@ -456,6 +456,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 				...(this.querySandboxed ? { sandbox: { enabled: true, failIfUnavailable: false, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true } } : {}),
 			},
 		});
+		this.options.agent.opened(this.query);
 		void this.pump(this.query);
 	}
 
@@ -472,6 +473,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			}
 			if (this.busy) this.fail(message);
 		} finally {
+			this.options.agent.closed(q);
 			if (this.query === q) {
 				this.query = undefined;
 				this.inbox = undefined;
@@ -519,6 +521,8 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 
 	/** How its plan is doing (docs/spec/62): only refused, or going on with paid extra usage, matters. */
 	private rateLimit(info: RateLimitInfo | undefined): void {
+		// Its session and week, for Settings and for the next conversation (docs/spec/67 QP3).
+		this.options.agent.noteRateLimit(info);
 		const rejected = info?.status === "rejected" && !info.isUsingOverage;
 		if (!info || (!rejected && !info.isUsingOverage)) return;
 		const family = /^seven_day_(opus|sonnet)$/.exec(info.rateLimitType ?? "")?.[1];
@@ -716,6 +720,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	/** Ends Claude Code's session; the next message starts it again, resumed (a new effort, docs/spec/31). */
 	private endQuery(): void {
 		this.inbox?.end();
+		if (this.query) this.options.agent.closed(this.query);
 		this.query?.close();
 		this.query = undefined;
 		this.inbox = undefined;

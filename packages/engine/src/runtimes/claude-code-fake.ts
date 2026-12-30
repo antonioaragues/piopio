@@ -6,6 +6,9 @@
  *   $ <command>                    Bash (not run; the output says so)
  *   ask: <question> | <option>…    AskUserQuestion
  *   call: <tool> | <JSON arguments>  one of Piopio's tools, through the "piopio" MCP server it was given (as the real one)
+ *
+ * Its plan (docs/spec/67), as the usage call answers it: PIOPIO_FAKE_CLAUDE_PLAN="session=100,weekly=40,opus=100" (used,
+ * in percent; the session resets in two hours, the weeks in three days). Unset, it says 0 % of each.
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -23,6 +26,31 @@ export const fakeClaudeQuery: QueryFn = ({ prompt, options }) => {
 	fakeQueryOptions.push(options as Record<string, unknown>);
 	return new FakeQuery(prompt, options);
 };
+
+/** How many times its plan was asked, by any query (tests check it isn't asked again within five minutes). */
+export const fakeUsageReads = { count: 0 };
+
+/** The usage call's answer, in the real CLI's shape (2.1.358). */
+export function fakeUsage(spec = process.env.PIOPIO_FAKE_CLAUDE_PLAN ?? "", now = Date.now()): Record<string, unknown> {
+	const used = Object.fromEntries(spec.split(",").flatMap((part) => {
+		const [k, v] = part.split("=").map((x) => x.trim());
+		return k && v && Number.isFinite(Number(v)) ? [[k, Number(v)]] : [];
+	})) as Record<string, number>;
+	const session = new Date(now + 2 * 3_600_000).toISOString();
+	const week = new Date(now + 3 * 86_400_000).toISOString();
+	const limits = [
+		{ kind: "session", group: "session", percent: Math.round(used.session ?? 0), percent_precise: used.session ?? 0, resets_at: session, severity: "normal", is_active: true, scope: null },
+		{ kind: "weekly_all", group: "weekly", percent: Math.round(used.weekly ?? 0), percent_precise: used.weekly ?? 0, resets_at: week, severity: "normal", is_active: false, scope: null },
+		...(used.opus === undefined ? [] : [{ kind: "weekly_scoped", group: "weekly", percent: Math.round(used.opus), percent_precise: used.opus, resets_at: week, severity: "normal", is_active: false, scope: { model: { display_name: "Opus", id: null }, surface: null } }]),
+	];
+	return {
+		session: { total_cost_usd: 0, total_api_duration_ms: 0, total_duration_ms: 0, total_lines_added: 0, total_lines_removed: 0, model_usage: {} },
+		subscription_type: "pro",
+		rate_limits_available: true,
+		rate_limits: { five_hour: { utilization: used.session ?? 0, resets_at: session }, seven_day: { utilization: used.weekly ?? 0, resets_at: week }, seven_day_opus: null, seven_day_sonnet: null, limits },
+		behaviors: null,
+	};
+}
 
 export const FAKE_MODELS: AgentModel[] = [
 	{ value: "opus", displayName: "Opus 5.5", description: "Best for everyday, complex tasks" },
@@ -75,6 +103,10 @@ class FakeQuery implements AgentQuery {
 	}
 	async supportedModels(): Promise<AgentModel[]> {
 		return FAKE_MODELS;
+	}
+	async usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(): Promise<unknown> {
+		fakeUsageReads.count++;
+		return fakeUsage();
 	}
 	close(): void {
 		this.closed = true;

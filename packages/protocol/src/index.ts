@@ -1125,6 +1125,23 @@ export type AuthMethod = Static<typeof AuthMethod>;
 /** The API a custom endpoint speaks. */
 export const EndpointFormat = named("EndpointFormat", literals("openai", "anthropic"));
 export type EndpointFormat = Static<typeof EndpointFormat>;
+/**
+ * One window of a coding agent's plan and how much of it is used (docs/spec/67 QP4): the 5-hour session, the week, or
+ * the week for one model ("Opus").
+ */
+export const PlanWindow = named(
+	"PlanWindow",
+	Type.Object({
+		kind: literals("session", "weekly", "weekly_model"),
+		/** For `weekly_model`: the model's name, as the agent gives it. */
+		model: Type.Optional(Type.String()),
+		/** How much is used, 0–100. */
+		percent: Type.Number(),
+		/** When it starts again (ISO 8601). */
+		resetsAt: Type.Optional(Type.String()),
+	}),
+);
+export type PlanWindow = Static<typeof PlanWindow>;
 /** A model provider and how it's connected (docs/spec/10-model-providers FR1). */
 export const ProviderInfo = named("ProviderInfo", Type.Object({
 	id: Type.String(),
@@ -1153,7 +1170,20 @@ export const ProviderInfo = named("ProviderInfo", Type.Object({
 	/** Catalog (Add provider sheet): cloud API, subscription or cloud platform; "agent": a coding agent on this Mac (docs/spec/31). */
 	kind: Type.Optional(literals("cloud", "subscription", "platform", "custom", "agent")),
 	/** A coding agent: where it is, its version, whether it's signed in, and the commands to install it and sign in. */
-	agent: Type.Optional(Type.Object({ path: Type.Optional(Type.String()), version: Type.Optional(Type.String()), signedIn: Type.Boolean(), install: Type.String(), signIn: Type.String() })),
+	agent: Type.Optional(
+		Type.Object({
+			path: Type.Optional(Type.String()),
+			version: Type.Optional(Type.String()),
+			signedIn: Type.Boolean(),
+			install: Type.String(),
+			signIn: Type.String(),
+			/**
+			 * How much of its plan is used, as the agent itself last said (docs/spec/67): Claude Code only. Absent when it
+			 * couldn't say; empty windows on an API key, which has none.
+			 */
+			plan: Type.Optional(Type.Object({ windows: Type.Array(PlanWindow), checkedAt: Type.String() })),
+		}),
+	),
 	/** The "Popular" card's one line. */
 	popular: Type.Optional(Type.String()),
 	/** Where to create a key. */

@@ -84399,6 +84399,56 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										}
 									}
 								}
 							},
@@ -84902,6 +84952,56 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										}
 									}
 								}
 							},
@@ -85117,6 +85217,56 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										}
 									}
 								}
 							},
@@ -120204,6 +120354,56 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										}
 									}
 								}
 							},
@@ -120419,6 +120619,56 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										}
 									}
 								}
 							},
