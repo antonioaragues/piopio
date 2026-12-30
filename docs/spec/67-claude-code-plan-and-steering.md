@@ -1,0 +1,119 @@
+# 67 · Claude Code: cuánto queda del plan, y escribirle mientras trabaja
+
+**Propuesta, pendiente de decisión. Nada construido.** Escrita el 2026-12-30 a partir del análisis de
+[upcomputer](https://github.com/krl-gr/upcomputer), un fork de T3 Code con licencia MIT. Upcomputer resolvió estos dos
+problemas con el mismo SDK que usa Piopio (`@anthropic-ai/claude-agent-sdk` 0.3.319). Esta spec toma sus ideas, no su
+código.
+
+**En una línea:** Piopio sabe cuánto te queda del plan de Claude Code antes de chocar con el límite. Además, un mensaje
+que escribes mientras Claude Code trabaja le llega en el mismo turno, en vez de esperar a que termine.
+
+## 1. Lo que hay hoy
+
+- **El plan solo se ve cuando se acaba.** `ClaudeCodeRuntime.rateLimit` ([claude-code.ts:521](../../packages/engine/src/runtimes/claude-code.ts))
+  lee el `rate_limit_event` del SDK, pero solo le importan dos casos: rechazado, o siguiendo con uso extra de pago.
+  Con eso `when-out.ts` mueve la conversación al siguiente modelo de tu lista (62). Antes de ese momento Piopio no sabe
+  nada. Es justo el problema que dejó A4 aparcado en la spec 31 (§7: "Piopio can't see how much is left until it
+  fails"). También bloquea la regla de 62 §6, que reserva la mitad de cada ventana para ti antes de que una
+  automatización use el plan.
+- **Los mensajes mientras trabaja esperan al final del turno.** En el composer, Intro deja el mensaje en cola y ⌥Intro
+  lo manda "Steering" (`Composer.swift`, `whenBusy: "steer"`). Con el agente de Piopio, ⌥Intro usa el `steer` de pi.
+  Con un agente de código las dos teclas hacen lo mismo: `CodingAgentRuntime.submit`
+  ([coding-agent-runtime.ts:177](../../packages/engine/src/runtimes/coding-agent-runtime.ts)) lo pone en `followUps`
+  hasta que acaba el turno. Si Claude Code está veinte minutos con un `npm test`, tu "para, eso no" llega veinte minutos
+  tarde.
+
+## 2. Lo que ofrece el SDK (comprobado en 0.3.319)
+
+| Qué | API | Notas |
+|---|---|---|
+| Cuánto queda del plan | `query.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })` | Devuelve `subscription_type` y `rate_limits` con `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`… (`utilization` 0–100 y `resets_at` en ISO). `rate_limits_available: false` con clave de API, Bedrock o Vertex. `skipBehaviors` evita leer los transcripts locales. **Experimental:** el nombre cambiará. |
+| Cuánto queda, durante el turno | `rate_limit_event` → `rate_limit_info` | Ya llega a Piopio. Trae `utilization`, `status: "allowed_warning"` y `surpassedThreshold`, que hoy se ignoran. |
+| Un mensaje dentro del turno | `SDKUserMessage.priority: "now" \| "next" \| "later"` | `"next"`: Claude lo lee en el siguiente paso del mismo turno. `"now"` puede cortar una respuesta a medias. Upcomputer usa `"next"`. |
+| Liberar a Claude de un comando largo | `query.backgroundTasks(toolUseId)` | Pasa a segundo plano un Bash o un subagente en primer plano, como Ctrl+B en la terminal. La tarea sigue y avisa con `task_notification` al acabar, que Piopio ya sabe leer (419d75fb). Lanza un error si `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` está puesto. |
+| Retirar un mensaje aún no leído | control request `cancel_async_message` (por `uuid`) | Existe en el protocolo. Falta comprobar si `Query` tiene un método para ella o hay que mandarla a mano (P0). |
+
+## 3. Decisiones propuestas
+
+### Cuánto queda del plan (QP)
+
+- **QP1 · Lo pregunta el propio Claude Code, nunca sus credenciales.** Piopio usa la llamada de uso del SDK y el
+  `rate_limit_event`. No lee el Keychain ni llama al endpoint de claude.ai por su cuenta. Así sigue valiendo CA2 (31 §4).
+  Upcomputer sí lee el inicio de sesión para otras cosas, como canjear créditos de reinicio o reconocer la misma cuenta en
+  varias máquinas. Eso no se copia.
+- **QP2 · Sin procesos de más.** Si hay una conversación abierta en Claude Code, se pregunta a su `query`. Si no, se usa
+  la consulta inactiva que ya abre `readModels` (`coding-agents.ts`), con un prompt que nunca envía nada. Esa consulta
+  tiene que ser pasiva: sin hooks, sin servidores MCP del usuario ni de claude.ai y sin iniciar sesión. Hoy ya pasa
+  `settingSources: []`. Falta añadir `mcpServers: {}`, `strictMcpConfig` y `ENABLE_CLAUDEAI_MCP_SERVERS=false`, y
+  comprobarlo en P0.
+- **QP3 · Cuándo se pregunta.** Durante un turno, gratis, con cada `rate_limit_event`. Fuera de un turno, al abrir el
+  selector de modelos o Settings › Models, como mucho una vez cada 5 minutos. También justo antes de que una
+  automatización use el plan (62 §6, cuando llegue UO-3). Nunca con un temporizador en segundo plano.
+- **QP4 · Qué se guarda.** Por agente, cada ventana con su porcentaje usado y la hora a la que se reinicia, además del
+  tipo de plan. `ClaudeCodeRuntime.planLimit` pasa a ser una foto de estas ventanas, y `when-out.ts` sigue leyendo
+  `resetsAt` como hoy. Con una clave de API no hay ventanas, y el gasto se cuenta como dice CA6.
+- **QP5 · Dónde se ve (bocetos antes de construir).** Lo mínimo:
+  - en la fila del agente en Settings › Models: "Sesión 42 % · se reinicia a las 18:30 · Semana 61 %";
+  - en la segunda línea de la fila del agente en el selector, el número más alto: "Opus 5.5 · Pro · 42 % de la sesión";
+  - un aviso en el composer cuando una ventana pasa del 90 %, una vez por ventana: "Te queda el 8 % de la sesión de
+    Claude Code. Se reinicia a las 18:30."
+  - En Overview (34), la fila del plan con las mismas ventanas.
+
+  Ninguno de estos sitios se toca sin enseñar antes el boceto.
+- **QP6 · Si la API cambia, no se rompe nada.** La llamada vive en una función con su propio tiempo límite. Si falla o
+  desaparece, no se muestran números y Piopio sigue como hoy. El SDK ya está fijado a la versión del CLI (31 §6). El
+  agente falso (`PIOPIO_FAKE_CLAUDE_CODE=1`) devuelve ventanas para los tests y las capturas.
+- **QP7 · Con el plan agotado no se gasta un turno.** Si al empezar un turno la ventana que toca está al 100 % y su
+  reinicio aún no ha llegado, `when-out.ts` actúa antes de enviar: siguiente modelo de la lista, o esperar. Hoy lo hace
+  después de que Claude Code rechace el turno.
+- **QP8 · Codex y Antigravity, fuera de esta spec.** Codex da sus ventanas con `account/rateLimits/read` y
+  `account/rateLimits/updated`, pero solo en `codex app-server`, no en `codex-acp`: es la otra propuesta del análisis.
+  Según la documentación de upcomputer, Antigravity las da con `agy usage` desde la 1.5.22. Está por comprobar.
+
+### Escribirle mientras trabaja (MT)
+
+- **MT1 · Las mismas teclas que con el agente de Piopio.** Intro sigue dejando el mensaje para después del turno.
+  ⌥Intro lo manda a Claude Code al momento con `priority: "next"` y un `uuid` propio. La línea de la cola dice
+  "Steering", como ya hace.
+- **MT2 · Si un comando le tiene bloqueado, se pasa a segundo plano.** Se aplica cuando hay un mensaje "Steering"
+  esperando y Claude Code lleva 3 segundos o más en un Bash o un subagente en primer plano. Entonces Piopio llama a
+  `backgroundTasks(toolUseId)` para que Claude pueda leer el mensaje. Upcomputer da 3 segundos porque es lo que tarda
+  Claude Code en registrar un comando como movible, y reintenta durante 15 segundos. El comando sigue y su tarjeta dice
+  "Sigue en segundo plano para leer tu mensaje". Al acabar se cierra con el `task_notification` que ya se maneja. Otras
+  herramientas acaban primero (WebFetch y WebSearch ya se apartan solas: `detachedToolCall`). Si Claude Code no deja
+  pasar comandos a segundo plano, el mensaje espera al siguiente paso.
+- **MT3 · Nunca `"now"`.** Piopio no corta una respuesta a medias para meter tu mensaje.
+- **MT4 · El mensaje aparece donde Claude lo leyó.** Mientras no lo lee, está en la cola del composer, con Editar y
+  Quitar. Cuando Claude Code lo recoge, pasa al transcript entre los dos pasos en que lo leyó, como hace el `steer` de
+  pi. Si el turno acaba sin leerlo, se convierte en el mensaje del siguiente turno, sin perderse. Cómo sabe Piopio que lo
+  leyó (el `uuid` devuelto, el adjunto `queued_command`…) se decide en P0.
+- **MT5 · Quitar es retirar de verdad.** Mientras no se ha leído, Quitar manda `cancel_async_message` con su `uuid`. Si
+  Claude Code ya lo había recogido, el mensaje se queda en el transcript y la cola lo dice.
+- **MT6 · Lo que empieza por `/` va después del turno.** Claude Code espera al final del turno para las órdenes con
+  barra aunque lleven `"next"`. Piopio no lo intenta. La línea dice "Queued" y explica que las órdenes van al acabar el
+  turno.
+- **MT7 · Sin punto de control propio.** Un mensaje leído a mitad de turno forma parte de ese turno. Deshacer vuelve al
+  principio del turno, como con el agente de Piopio.
+- **MT8 · Codex y Antigravity siguen igual.** ACP no tiene nada equivalente. Codex sí (`turn/steer`), pero solo por
+  `app-server`. Con ellos ⌥Intro sigue esperando al final del turno, y la cola lo dice ("Codex lo leerá cuando acabe").
+
+## 4. Fases
+
+| Fase | Qué | Hecho cuando |
+|---|---|---|
+| **P0** | Prueba con el Claude Code real del usuario (plan Pro): la respuesta de uso y lo que tarda; que la consulta inactiva no arranca hooks ni MCP; `"next"` durante un `sleep 60` en Bash con y sin `backgroundTasks`; cómo se confirma que lo leyó; `cancel_async_message` | Una nota en `docs/research/` con lo que respondió cada llamada |
+| **P1** | QP1–QP4, QP6 y QP7 en el motor: las ventanas en el estado del agente en el protocolo, el agente falso y `when-out.ts` antes de enviar | Tests: con el falso al 100 %, una conversación nueva no envía nada a Claude Code y sigue con el siguiente modelo de la lista |
+| **P2** | Bocetos de QP5 y de las líneas de la cola de MT2, MT6 y MT8 | El usuario los aprueba |
+| **P3** | QP5 en la app | Settings › Models y el selector muestran las ventanas del Claude Code real |
+| **P4** | MT1–MT7 en el motor y la app | Con Claude Code en un `npm test` largo, ⌥Intro "para" llega en segundos, el test sigue en segundo plano y el transcript muestra el mensaje donde se leyó |
+| **P5** | Artículo de la guía (`docs/guide/`) sobre usar Claude Code en Piopio: las ventanas y ⌥Intro | `corepack pnpm web` pasa |
+
+## 5. Preguntas abiertas
+
+- **¿Intro también debería llegar al momento con un agente de código?** Upcomputer lo hace por defecto. Aquí se propone
+  mantener las mismas teclas que con el agente de Piopio, para que Intro y ⌥Intro signifiquen lo mismo en cualquier
+  conversación.
+- **¿Avisar al 90 % o al 80 %?** Claude Code manda su propio `allowed_warning` con `surpassedThreshold`. Se podría avisar
+  cuando lo manda él, en vez de fijar un número.
+- **Qué hacer si cambia la API experimental.** QP6 cubre que no se rompa. Si un día desaparece sin sustituta, nos
+  quedamos con lo que dice `rate_limit_event` durante los turnos.
