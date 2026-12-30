@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Factories, simpler: the three screens</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 36px 40px 44px; width: 1680px; background: #f3f2ef; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; color: #1d1d1b; font-size: 13px; line-height: 1.45; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+  .lead { color: #6b6a66; font-size: 14px; margin: 0 0 26px; }
+  .row { display: flex; gap: 28px; align-items: flex-start; margin-bottom: 34px; }
+  .col { display: flex; flex-direction: column; gap: 10px; }
+  .label { font-size: 15px; font-weight: 600; }
+  .label span { color: #b07a12; margin-right: 6px; }
+  .note { color: #6b6a66; font-size: 12.5px; margin: -4px 0 4px; max-width: 100%; }
+  .win { background: #fff; border: 1px solid #d9d8d3; border-radius: 12px; overflow: hidden; }
+  .bar { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #ebeae6; }
+  .tl { width: 11px; height: 11px; border-radius: 50%; background: #e4e3df; display: inline-block; }
+  .muted { color: #7a7974; }
+  .faint { color: #a3a29d; }
+  .t { font-weight: 600; }
+  .card { border: 1px solid #e6e5e1; border-radius: 12px; padding: 12px 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #e9a320; display: inline-block; flex: none; }
+  .btn { display: inline-block; padding: 4px 11px; border: 1px solid #d4d3ce; border-radius: 7px; font-size: 12.5px; background: #fff; white-space: nowrap; }
+  .btn.ghost { border-color: transparent; }
+  .btn.pri { background: #1f1f1e; color: #fff; border-color: #1f1f1e; }
+  .chip { display: inline-block; padding: 3px 10px; border: 1px solid #d4d3ce; border-radius: 999px; font-size: 12px; }
+  .ok { color: #2f7a3a; }
+  .warn { color: #a06608; }
+  .link { color: #2a6fd6; }
+  .sec { font-size: 12px; color: #7a7974; margin: 16px 0 5px; }
+  .line { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .composer { border: 1px solid #d4d3ce; border-radius: 14px; padding: 8px 8px 8px 14px; display: flex; align-items: center; gap: 8px; }
+  .send { width: 26px; height: 26px; border-radius: 50%; background: #1f1f1e; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  code { font-family: "SF Mono", Menlo, monospace; font-size: 11.5px; background: #f1f0ec; padding: 0 4px; border-radius: 4px; }
+  .kv { display: flex; gap: 12px; padding: 9px 14px; border-bottom: 1px solid #efeeea; }
+  .kv:last-child { border-bottom: none; }
+  .kv .k { width: 76px; flex: none; color: #7a7974; }
+  .kv .v { flex: 1; }
+  .rail { background: #faf9f7; border-right: 1px solid #ebeae6; padding: 10px 8px; }
+  .ri { padding: 7px 9px; border-radius: 8px; }
+  .ri.sel { background: #ebeae6; }
+  .diff { border: 1px solid #e6e5e1; border-radius: 8px; overflow: hidden; font-family: "SF Mono", Menlo, monospace; font-size: 11.5px; line-height: 1.65; }
+  .dh { padding: 5px 10px; background: #faf9f7; border-bottom: 1px solid #ebeae6; display: flex; }
+  .dl { padding: 0 10px; white-space: pre; }
+  .add { background: #e8f4ea; color: #24632d; }
+  .del { background: #fbe9e7; color: #9a2b1f; }
+  .lookbox { display: flex; gap: 10px; padding: 9px 11px; border: 1px solid #efd9a6; background: #fdf6e3; border-radius: 8px; }
+  .rules { background: #fff; border: 1px solid #d9d8d3; border-radius: 12px; padding: 16px 18px; font-size: 12.5px; }
+  .rules h3 { font-size: 13px; margin: 0 0 8px; }
+  .rules ul { margin: 0 0 12px; padding-left: 18px; }
+  .rules li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<h1>Factories, simpler</h1>
+<p class="lead">A is the factory's home: one stream, no tabs. B is the review deck, in Home › Waiting on you, across every factory. Hands-off is the default.</p>
+
+<div class="row">
+  <!-- 1 · Create -->
+  <div class="col" style="width: 520px;">
+    <div class="label"><span>1</span>Make it with one sentence</div>
+    <div class="note">Replaces playbook › Make Draft › Setup. The sentence goes to <code>make_factory</code>; Turn On activates it here.</div>
+    <div class="win">
+      <div class="bar"><span class="tl"></span><span class="tl"></span><span class="tl"></span><span class="t" style="margin-left: 8px;">New factory</span><span class="muted">piopio</span></div>
+      <div style="padding: 18px 20px 14px;">
+        <div style="font-size: 17px; font-weight: 600;">What should it keep doing?</div>
+        <div style="display: flex; gap: 6px; margin: 10px 0 16px;"><span class="chip" style="background:#f1f0ec;">Issues to pull requests</span><span class="chip">Fix bugs, test first</span><span class="chip">Weekly upkeep</span></div>
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 14px;"><div style="max-width: 82%; background: #f1f0ec; border-radius: 12px; padding: 8px 12px; font-size: 13.5px;">Take the issues labeled autopilot, do them and open a pull request for each.</div></div>
+        <div class="muted" style="margin-bottom: 8px;">Here's the draft. 4 open issues have that label now.</div>
+        <div class="card" style="padding: 0; overflow: hidden;">
+          <div class="kv"><span class="k">Takes</span><span class="v">GitHub issues labeled <code>autopilot</code>, and what you add</span><span class="muted">4 open</span></div>
+          <div class="kv"><span class="k">Does</span><span class="v">Plans, writes the code, tests it, reviews it, opens a pull request</span><span class="muted">2 at once</span></div>
+          <div class="kv"><span class="k">Asks you</span><span class="v">Only before merging, or when something is unclear</span><span class="link">Change</span></div>
+          <div class="kv"><span class="k">Spends</span><span class="v">Up to $3 a job and $15 a day, on this Mac</span><span class="link">Change</span></div>
+          <div style="display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #faf9f7; border-top: 1px solid #efeeea;">
+            <span>☑ Start with the 4 open issues</span><span style="flex: 1;"></span><span class="btn">Try One Issue…</span><span class="btn pri">Turn On</span>
+          </div>
+        </div>
+      </div>
+      <div style="padding: 0 20px 18px;"><div class="composer"><span class="faint" style="flex: 1;">Change the draft: "only bugs", "ask me before it starts"…</span><span class="send">↑</span></div></div>
+    </div>
+  </div>
+
+  <!-- 2 · Stream -->
+  <div class="col" style="width: 700px;">
+    <div class="label"><span>2</span>The factory is one stream</div>
+    <div class="note">Replaces Line · Intake · History · Setup. What waits for you first, as cards; the rest in grey lines. The composer only adds work.</div>
+    <div class="win">
+      <div class="bar"><span class="t">Autopilot</span><span class="muted">piopio · Only before merging</span><span style="flex: 1;"></span><span class="muted">12 merged this month · 0 reverted</span><span class="muted" style="margin-left: 8px; font-size: 15px;">◨</span></div>
+      <div style="padding: 14px 20px 6px;">
+        <div class="sec" style="margin-top: 0;">Waiting on you · 2</div>
+        <div class="card" style="margin-bottom: 10px;">
+          <div style="display: flex; align-items: center; gap: 8px;"><span class="dot"></span><span class="t" style="font-size: 14px;">Parse verbose pytest results</span><span style="flex: 1;"></span><span class="muted">PR #452 · +44 −3</span></div>
+          <div style="margin: 6px 0 0 17px;">Reads every test <code>pytest -v</code> prints, so the evidence names all of them.</div>
+          <div class="ok" style="margin: 6px 0 0 17px;">✓ Done and proved · CI passed · Review found nothing</div>
+          <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px;"><span class="btn ghost">Ask for a Change</span><span class="btn">Review</span><span class="btn pri">Merge</span></div>
+        </div>
+        <div class="card">
+          <div style="display: flex; align-items: center; gap: 8px;"><span class="dot"></span><span class="t" style="font-size: 14px;">Auto-archive old engine logs</span><span style="flex: 1;"></span><span class="muted">#421 · a question</span></div>
+          <div style="margin: 6px 0 8px 17px;">The issue doesn't say after how long, or whether archived logs are deleted later.</div>
+          <div style="display: flex; flex-direction: column; gap: 6px; margin-left: 17px;"><span class="btn" style="text-align: left;">Compress after 30 days, delete after 90</span><span class="btn" style="text-align: left;">Only compress after 30 days</span></div>
+          <div style="display: flex; gap: 8px; align-items: center; margin: 8px 0 0 17px;"><span class="faint" style="flex: 1; border: 1px solid #e6e5e1; border-radius: 7px; padding: 5px 10px;">Or answer in your words…</span><span class="btn ghost">Ask on GitHub</span></div>
+        </div>
+        <div class="sec">Working now</div>
+        <div class="line"><span class="muted">◌</span><span>Export monthly report to CSV</span><span class="muted">Check · 42 of 42 tests</span><span style="flex: 1;"></span><span class="muted">3 min</span></div>
+        <div class="line"><span class="muted">◌</span><span>Retry GitHub 502 on intake</span><span class="muted">Implement</span><span style="flex: 1;"></span><span class="muted">1 min</span></div>
+        <div class="line muted"><span>○</span><span>Next: Allow a custom port in the CLI, and 1 more</span></div>
+        <div class="sec">Done</div>
+        <div class="line muted"><span class="ok">✓</span><span>Fix Safari cookie expiry · merged</span><span style="flex: 1;"></span><span>3 h ago</span></div>
+        <div class="line muted"><span class="ok">✓</span><span>Dark receipts in the PDF · merged</span><span style="flex: 1;"></span><span>1 h ago</span></div>
+        <div class="line muted"><span>–</span><span>3 issues left out · <span class="link">see why</span></span></div>
+      </div>
+      <div style="padding: 10px 20px 18px;"><div class="composer"><span class="faint" style="flex: 1;">Add a change, or paste an issue link…</span><span class="send">↑</span></div></div>
+    </div>
+  </div>
+
+  <!-- 2b · Inspector -->
+  <div class="col" style="width: 316px;">
+    <div class="label"><span>2b</span>The inspector</div>
+    <div class="note">Opened with ◨. Replaces Setup; the rest folds under Advanced.</div>
+    <div class="win" style="padding: 16px 18px;">
+      <div class="sec" style="margin-top: 0;">Takes</div>
+      <div class="line"><span>GitHub · <code>autopilot</code></span><span style="flex: 1;"></span><span class="ok">On</span></div>
+      <div class="line muted"><span>Linear, Jira, a schedule</span><span style="flex: 1;"></span><span class="link">Add</span></div>
+      <div class="sec">Asks you</div>
+      <div class="line" style="align-items: flex-start;"><span>◉</span><div><div>Only before merging</div><div class="muted" style="font-size: 12px;">And when something is unclear</div></div></div>
+      <div class="line muted"><span>○</span><span>The brief, and before merging</span></div>
+      <div class="line muted" style="align-items: flex-start;"><span>○</span><div><div>Never: it merges by itself</div><div style="font-size: 12px;">After 10 good merges</div></div></div>
+      <div class="sec">Spends</div>
+      <div class="line"><span>$3 a job · $15 a day</span><span style="flex: 1;"></span><span class="muted">$2.10 today</span></div>
+      <div class="line"><span>On this Mac</span><span style="flex: 1;"></span><span class="link">Move…</span></div>
+      <div class="line muted" style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #ebeae6;"><span>›</span><span>Advanced · steps, rules, scenarios, paths</span></div>
+      <div class="line" style="font-size: 12px;"><span class="link">History</span><span style="flex: 1;"></span><span style="color: #b3261e;">Pause</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <!-- 3 · Needs you -->
+  <div class="col" style="width: 1060px;">
+    <div class="label"><span>3</span>Home › Waiting on you is the review deck, for every factory</div>
+    <div class="note">What to look at first, then one grey line for the rest, then the diff in place. ⌘↩ merges and moves to the next one. Opens from Home, a notification, a factory's yellow number or Review on a card.</div>
+    <div class="win">
+      <div class="bar"><span class="muted">Home ›</span><span class="t">Waiting on you</span><span class="muted">4 from 2 factories</span></div>
+      <div style="display: flex;">
+        <div class="rail" style="width: 260px;">
+          <div class="sec" style="margin: 2px 8px 6px;">Ready to merge</div>
+          <div class="ri sel"><div class="t">Keep sidebar scroll on reload</div><div class="muted" style="font-size: 12px;">Autopilot · +19 −6</div><div class="warn" style="font-size: 12px;">1 thing to look at</div></div>
+          <div class="ri"><div>Parse verbose pytest results</div><div class="muted" style="font-size: 12px;">Autopilot · +44 −3 · <span class="ok">proved</span></div></div>
+          <div class="ri"><div>Update 6 packages</div><div class="muted" style="font-size: 12px;">Dependency keeper · <span class="ok">proved</span></div></div>
+          <div class="sec" style="margin: 12px 8px 6px;">A question</div>
+          <div class="ri"><div>Auto-archive old engine logs</div><div class="muted" style="font-size: 12px;">Autopilot · before it starts</div></div>
+        </div>
+        <div style="flex: 1; display: flex; flex-direction: column;">
+          <div style="padding: 16px 20px; flex: 1;">
+            <div style="display: flex; align-items: baseline; gap: 8px;"><span class="t" style="font-size: 16px;">Keep sidebar scroll on reload</span><span style="flex: 1;"></span><span class="link">PR #453 ↗</span></div>
+            <div style="margin: 6px 0 12px;">The sidebar stays where you left it when projects reload, instead of jumping to the top.</div>
+            <div class="lookbox"><span class="warn">◉</span><div>It changed a test that was already there<div class="muted" style="font-size: 12px;"><code>SidebarScrollTests.swift</code> +3 −1, shown first below</div></div></div>
+            <div class="muted" style="font-size: 12px; margin: 9px 0 12px;">The rest: 2 of 2 proved · CI passed · Review found nothing · <span class="link">Evidence</span></div>
+            <div class="diff">
+              <div class="dh"><span>SidebarScrollTests.swift</span><span style="flex: 1;"></span><span class="muted">+3 −1</span></div>
+              <div class="dl muted">  func testKeepsScroll() {</div>
+              <div class="dl del">-   XCTAssertEqual(offset, 0)</div>
+              <div class="dl add">+   XCTAssertEqual(offset, saved)</div>
+              <div class="dh" style="border-top: 1px solid #ebeae6; margin-top: 4px;"><span>Sidebar.swift</span><span style="flex: 1;"></span><span class="muted">+16 −5</span></div>
+              <div class="dl add">+   .onChange(of: engine.projectsGeneration) {</div>
+              <div class="dl add">+     if let id = lastRow { proxy.scrollTo(id) }</div>
+              <div class="dl add">+   }</div>
+              <div class="dl muted">…</div>
+            </div>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-top: 1px solid #ebeae6; background: #faf9f7;">
+            <span class="faint" style="flex: 1; border: 1px solid #e6e5e1; border-radius: 7px; padding: 5px 10px; background: #fff;">Ask for a change…</span>
+            <span class="btn ghost">Close</span><span class="btn pri">Merge <span style="opacity: .65; font-size: 11px;">⌘↩</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules -->
+  <div class="col" style="width: 504px;">
+    <div class="label"><span>·</span>Rules for every screen</div>
+    <div class="note">Details and engine changes in factories-simplify.md.</div>
+    <div class="rules">
+      <h3>What you see</h3>
+      <ul>
+        <li>Only what waits for you is a card. Everything else is a grey line that opens the job.</li>
+        <li>Every gate is a card in the stream: PR, brief in Supervised, question, Accept, initiative plan, a step's note, limits, suggestions it learned.</li>
+        <li>Each card starts with one plain sentence. Commands, tags and Won't do stay folded.</li>
+        <li>"Review found nothing" only when Review left nothing for you, the same signal Lights out uses.</li>
+      </ul>
+      <h3>What you do</h3>
+      <ul>
+        <li>One composer, one meaning: in the factory it adds work; on the draft it changes the draft.</li>
+        <li>Changes to a PR: Ask for a Change, on its card. Settings: the inspector.</li>
+        <li>Merge with ⌘↩ in Waiting on you; it moves to the next one.</li>
+      </ul>
+      <h3>Words</h3>
+      <ul>
+        <li>"Brief" for one job's plan; "plan" only for an initiative.</li>
+        <li>Asks you: Only before merging · The brief, and before merging · Never: it merges by itself.</li>
+        <li>Plain words, no "&amp;" or dashes.</li>
+      </ul>
+      <h3>Build order</h3>
+      <ul style="margin-bottom: 0;">
+        <li>Fix the uncommitted changes, commit · engine: one-sentence brief, Review's remarks in the protocol · 2 the stream · 1 make with a sentence · 3 Waiting on you · questions with answers.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</body>
+</html>
