@@ -166,7 +166,8 @@ public enum Themes {
     private static let greyTonesDark = WaitingTones(tint: RGBA(0x3D3621), line: RGBA(0xFFD75E, alpha: 0.20), text: RGBA(0xCDBF93), well: RGBA.black.alpha(0.22))
 
     public static let grey = Theme(
-        id: "grey", name: "Grey", note: "Piopio as it is",
+        // Shown as Piopio; the id stays "grey", which is what's saved.
+        id: "grey", name: "Piopio", note: "As it comes",
         light: Palette(win: 0xFCFCFB, side: 0xF4F4F2, card: 0xFFFFFF, bubble: 0xEDEDEC, seg: 0xFFFFFF, field: 0xE9E9E6, cardField: 0xF1F1EF,
                        fg: 0x1F1F1E, fg2: 0x6B6B67, fg3: 0x9B9B96, inv: 0x1F1F1E, invfg: 0xFFFFFF, ink: 0x000000,
                        link: nil, waiting: 0xFFD75E, waitingTones: greyTonesLight, dark: false),

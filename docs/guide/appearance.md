@@ -8,7 +8,7 @@ A theme sets the colours of the whole app: the window, the text, the lines and t
 
 | Theme | What it's like |
 |---|---|
-| **Grey** | Piopio as it comes. Links follow the accent colour you chose for your Mac. |
+| **Piopio** | As it comes, in grey. Links follow the accent colour you chose for your Mac. |
 | **Paper** | Warm, like a page. |
 | **Slate** | A cool blue-grey. |
 | **Ember** | Retro and earthy. |
@@ -18,9 +18,9 @@ A theme sets the colours of the whole app: the window, the text, the lines and t
 
 ## Light or dark
 
-**Appearance** follows macOS by default. Choose **Light** or **Dark** to keep Piopio one way whatever your Mac does.
+Under the themes, beside the name of the one you chose, pick **System**, **Light** or **Dark**. System follows your Mac; Light and Dark keep Piopio one way whatever your Mac does. The choice is the same for every theme, so it stays when you switch.
 
-Nocturne and Midnight are always dark. While you use one, the choice waits, and it comes back when you pick another theme.
+Nocturne and Midnight are always dark, and say so there instead. Your choice comes back when you pick another theme.
 
 ## The colour of what waits for you
 

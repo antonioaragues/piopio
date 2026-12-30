@@ -2,7 +2,7 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-// Settings › Appearance (docs/design/themes): the theme, light or dark, the colour of what waits for you and the size
+// Settings › Appearance (docs/design/themes): the theme and how it looks (light, dark or as the Mac is), the colour of what waits for you and the size
 // of the conversation's text, with a preview beside them. Everything changes at once, the whole app with it.
 
 struct AppearancePane: View {
@@ -29,9 +29,27 @@ struct AppearancePane: View {
     private var choices: some View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle("Theme")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 14, alignment: .top)], alignment: .leading, spacing: 16) {
-                ForEach(Themes.all) { theme in
-                    ThemeTile(theme: theme, dark: theme.darkOnly || scheme == .dark, selected: theme == look.theme) { choose(theme) }
+            VStack(alignment: .leading, spacing: 0) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 14, alignment: .top)], alignment: .leading, spacing: 16) {
+                    ForEach(Themes.all) { theme in
+                        ThemeTile(theme: theme, dark: theme.darkOnly || scheme == .dark, selected: theme == look.theme) { choose(theme) }
+                    }
+                }
+                Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.top, 16).padding(.bottom, 12)
+                // How the chosen theme looks: light, dark or as the Mac is. One choice for every theme; a theme that's
+                // always dark says so instead.
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(look.theme.name).font(.system(size: 13))
+                        Text(modeNote).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
+                    Spacer(minLength: 16)
+                    if !look.theme.darkOnly {
+                        NeutralSegmented(selection: Binding(get: { mode }, set: { mode = $0; $0.save() }),
+                                         options: AppAppearance.allCases.map { (value: $0, title: $0.title) })
+                            .frame(width: 220)
+                            .accessibilityLabel("Light or dark")
+                    }
                 }
             }
             .padding(14)
@@ -39,14 +57,6 @@ struct AppearancePane: View {
             .padding(.bottom, 22)
 
             ListCard {
-                SettingRow(title: "Appearance", subtitle: look.theme.darkOnly ? "\(look.theme.name) is always dark" : mode == .system ? "Follows macOS" : "Just for Piopio") {
-                    NeutralSegmented(selection: Binding(get: { look.theme.darkOnly ? .dark : mode }, set: { mode = $0; $0.save() }),
-                                     options: AppAppearance.allCases.map { (value: $0, title: $0.title) })
-                        .frame(width: 220)
-                        .disabled(look.theme.darkOnly)
-                        .opacity(look.theme.darkOnly ? 0.7 : 1)
-                        .accessibilityLabel("Appearance")
-                }
                 SettingRow(title: "Waiting on you", subtitle: "Approvals, questions and the dot beside a conversation") {
                     HStack(spacing: 12) {
                         ForEach(WaitingColor.allCases) { color in
@@ -70,6 +80,15 @@ struct AppearancePane: View {
                         .accessibilityLabel("Text size")
                 }
             }
+        }
+    }
+
+    private var modeNote: String {
+        if look.theme.darkOnly { return "Always dark" }
+        return switch mode {
+        case .system: "Light or dark, as your Mac is"
+        case .light: "Light, whatever your Mac does"
+        case .dark: "Dark, whatever your Mac does"
         }
     }
 
