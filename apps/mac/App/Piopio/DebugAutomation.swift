@@ -522,8 +522,11 @@ enum DebugAutomation {
             Task {
                 NotificationCenter.default.post(name: .setMode, object: AppMode.build)
                 guard let project = await engine.addProject(URL(fileURLWithPath: folder)) else { return }
-                // PIOPIO_DEMO_COORDINATOR=1: give it a coordinator first (its sidebar row, docs/spec/61 §4.1).
-                if env["PIOPIO_DEMO_COORDINATOR"] == "1" { _ = try? await engine.addCoordinator(to: project, askFirst: false) }
+                // PIOPIO_DEMO_COORDINATOR=1: give it a coordinator and open it (its sidebar row, docs/spec/61 §4.1).
+                if env["PIOPIO_DEMO_COORDINATOR"] == "1", let ref = try? await engine.addCoordinator(to: project, askFirst: false) {
+                    NotificationCenter.default.post(name: .selectBuildSession, object: ref.id)
+                    return
+                }
                 // PIOPIO_DEMO_PROJECT_ONLY=1: just add it (the empty state with a project).
                 if env["PIOPIO_DEMO_PROJECT_ONLY"] == "1" { return }
                 // PIOPIO_DEMO_NEW_SESSION=<prompt>: open the new session sheet with this prompt (PIOPIO_DEMO_WORKTREE=1: on a worktree).
