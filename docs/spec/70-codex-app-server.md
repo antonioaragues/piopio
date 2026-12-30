@@ -1,6 +1,6 @@
 # 70 · Codex por `codex app-server`
 
-**Propuesta, pendiente de decisión. Nada construido.** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
+**Propuesta, pendiente de decisión. Nada construido; la P0 se hizo el 2026-12-31 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer) que dio lugar a la [spec 67](67-claude-code-plan-and-steering.md), y
 cierra lo que esta dejó fuera para Codex (QP8, MT8). T3 Code y upcomputer hablan con Codex así desde el principio.
 
@@ -64,15 +64,17 @@ reinicio disponibles; `model/list` dio los ocho modelos de la cuenta.
 - **CX4 · Los modos, con el sandbox y la política de aprobación de Codex.** Read only: `read-only` y `on-request`, y
   Piopio rechaza escrituras y comandos que no solo leen (60 §11). Ask: `workspace-write` y `untrusted`. Auto-edit:
   `workspace-write` y `on-request`. Full auto: `danger-full-access` y `never`. El toolbar sigue diciendo qué lo guarda
-  (31 CA13). Que `untrusted` pida permiso antes de cada edición se comprueba en la P0.
+  (31 CA13). Comprobado en la P0 (§3 de la nota): Read only no escribe y Codex lo dice; Ask pide permiso antes del comando
+  que escribe; Auto-edit y Full auto escriben sin preguntar.
 - **CX5 · Las herramientas de Piopio, por MCP como hoy.** El mismo `tool-server.ts` por dirección, pasado en el
-  `config` de `thread/start` (`mcp_servers.piopio.url`). Así sigue habiendo un solo catálogo (31 CA11). La P0 comprueba
-  que esa forma funciona. app-server también tiene herramientas del cliente (`item/tool/call`): quedan como alternativa
-  si la otra falla.
+  `config` de `thread/start` (`mcp_servers.piopio.url`). Así sigue habiendo un solo catálogo (31 CA11). Funciona (P0
+  §3), y cada llamada llega como `mcpToolCall` con servidor, herramienta y argumentos separados. Codex pide permiso para
+  cada herramienta MCP con `mcpServer/elicitation/request` (`codex_approval_kind: "mcp_tool_call"`) salvo en Full auto:
+  Piopio acepta las de su servidor sin preguntar, como hoy, y lleva al tray las de los demás.
 - **CX6 · Lo que Piopio añade a las instrucciones** va en `developerInstructions` (hoy, `systemPrompt` de ACP en modo
   añadir).
-- **CX7 · La lista de pasos sale de `turn/plan/updated`.** Se quita el `CODEX_CONFIG` con `update_plan` que hoy hace
-  falta para tenerla.
+- **CX7 · La lista de pasos sale de `turn/plan/updated`.** Hace falta activar `update_plan`, como hoy, pero en el
+  `config` del hilo (`tools.update_plan.enabled`) en vez de en `CODEX_CONFIG` (P0 §5).
 - **CX8 · Cuánto queda del plan, como en la spec 67.** `account/rateLimits/read` al detectar y como mucho cada 5 minutos
   (QP3), y `account/rateLimits/updated` durante los turnos, sin coste. Se traduce a las mismas `PlanWindow` (QP4): la
   ventana de 300 minutos es la sesión, la de 10.080 la semana, y en los planes Free y Go la principal es mensual. Solo el
@@ -81,22 +83,28 @@ reinicio disponibles; `model/list` dio los ocho modelos de la cuenta.
   (`PlanWords`). QP7 también: un plan lleno salta al siguiente de la lista sin gastar un turno. Los créditos de reinicio
   se ven pero no se canjean desde Piopio.
 - **CX9 · ⌥↩ con `turn/steer`.** El mensaje va con `expectedTurnId` (el turno en marcha) y un `clientUserMessageId`
-  propio, y aparece en el transcript cuando Codex lo devuelve como `userMessage`. Se quita la espera de 67 MT8. Codex no
-  tiene cómo pasar un comando a segundo plano, así que con un comando largo espera a que acabe ese paso; la línea de la
-  cola lo dice. Las órdenes con `/` siguen esperando al final del turno.
-- **CX10 · Las preguntas de Codex son las de Piopio.** `item/tool/requestUserInput` va al tray como las de Claude Code.
-  Una que no bloquea se puede contestar o descartar mientras Codex sigue.
-- **CX11 · Títulos y sugerencias de Codex mismo (CA5).** Con un hilo `ephemeral` en el modelo más pequeño de la cuenta,
-  como Claude Code con su consulta suelta. Un Mac con solo Codex deja de necesitar otro proveedor para eso.
+  propio. Codex lo acepta al momento y lo devuelve enseguida como `userMessage` con ese `clientId`, pero lo lee al acabar
+  el paso en marcha: con un `sleep 25`, aceptado a los 8 s y leído a los 31 (P0 §4). Como no se sabe cuándo lo lee, el
+  mensaje va al transcript al aceptarlo, que es donde Codex lo pone en su historia, y la línea de la cola ya no
+  hace falta. Se quita la espera de 67 MT8. Codex no tiene cómo pasar un comando a segundo plano. Las órdenes con `/`
+  siguen esperando al final del turno.
+- **CX10 · Las preguntas de Codex, cuando se pueda.** `item/tool/requestUserInput` iría al tray como las de Claude Code.
+  Pero en 0.170 Codex solo tiene su herramienta de preguntas en el modo de colaboración "plan", y app-server no tiene
+  ninguna petición para cambiar a él (P0 §6). Queda para cuando la tenga; mientras, Piopio responde a la petición
+  si llega, pero no la busca.
+- **CX11 · Títulos y sugerencias de Codex, solo si no hay otro proveedor (CA5).** Un hilo `ephemeral` en el modelo más
+  pequeño de la cuenta da un buen título, pero gasta unos 15.000 tokens de entrada (unos 9.800 de caché) y arranca los
+  servidores MCP del usuario (P0 §7). Por eso solo se usa en un Mac sin otro proveedor ni el modelo de Apple, y con los
+  servidores apagados uno a uno en el `config` del hilo, con los nombres de `config/read`.
 - **CX12 · Reabrir y borrar.** `thread/resume` con `excludeTurns` (Piopio ya tiene el transcript) y el modelo guardado en
   la misma llamada, sin el aviso del modelo por defecto. Borrar una conversación usa `thread/delete`.
 - **CX13 · Detectar sin arrancar nada.** `codex --version`, y después `initialize` y `account/read` sin abrir ningún hilo:
   ni servidores MCP ni hooks (la regla de upcomputer para comprobar el estado). Sustituye a la detección de hoy, que abre
-  una sesión de usar y tirar. La P0 comprueba que `initialize` no arranca los servidores MCP del usuario.
+  una sesión de usar y tirar. Comprobado: ni `initialize`, ni `account/read`, ni `config/read` arrancan nada; abrir un
+  hilo sí arranca los servidores MCP del usuario (P0 §1).
 - **CX14 · Un solo paquete.** Settings ofrece `npm install -g @openai/codex`, sin `codex-acp`.
-- **CX15 · Las conversaciones de ahora siguen.** Si el id de sesión que guardó codex-acp es un hilo que
-  `thread/resume` acepta, siguen tal cual. Si no, la siguiente empieza con el resumen de un cambio de agente (62 §5).
-  La P0 lo comprueba.
+- **CX15 · Las conversaciones de ahora siguen tal cual.** El id de sesión que guarda codex-acp es un hilo que
+  `thread/resume` acepta, con su modelo y sus turnos (P0 §2): no hace falta resumen.
 - **CX16 · Pruebas con grabaciones reales.** El falso de Codex se escribe a partir de mensajes grabados del Codex real
   (un registro como `PIOPIO_ACP_LOG`), no a mano. Cuando codex-acp cambió de forma, el falso escrito a mano
   (`acp-fake-agent.ts`) siguió pasando los tests y no avisó.
@@ -114,11 +122,11 @@ antes de la P5.
 
 | Fase | Qué | Hecho cuando |
 |---|---|---|
-| **P0** | Prueba con el Codex real: un hilo con las herramientas de Piopio por `config`; los cuatro modos y si `untrusted` pide permiso antes de editar; `turn/steer` durante un comando largo y cómo vuelve el mensaje; `turn/plan/updated`; una pregunta que no bloquea; un título con un hilo `ephemeral` y lo que gasta; si `thread/resume` acepta un id de codex-acp; si `initialize` arranca servidores MCP. Se graban los mensajes para el falso | Una nota en `docs/research/` con cada respuesta |
+| **P0** ✓ | Prueba con el Codex real: un hilo con las herramientas de Piopio por `config`; los cuatro modos y si `untrusted` pide permiso antes de editar; `turn/steer` durante un comando largo y cómo vuelve el mensaje; `turn/plan/updated`; una pregunta que no bloquea; un título con un hilo `ephemeral` y lo que gasta; si `thread/resume` acepta un id de codex-acp; si `initialize` arranca servidores MCP. Se graban los mensajes para el falso | Hecho el 2026-12-31: [nota](../research/codex-app-server-p0-2026-12-31.md), con las grabaciones |
 | **P1** | `CodexRuntime` con lo de hoy: hilos, turnos, transcript, aprobaciones, modos, instrucciones, herramientas, reabrir y borrar (CX1–CX7, CX12, CX13), y el falso a partir de las grabaciones. Un interruptor oculto (`PIOPIO_CODEX=acp`) vuelve a codex-acp durante una versión | Los tests de Codex que hoy pasan por ACP pasan por app-server, y una conversación real escribe un fichero en Ask tras el permiso |
 | **P2** | El plan (CX8), sobre lo de la spec 67 | Settings › Models enseña las ventanas del Codex real, y con el falso al 100 % el mensaje salta al siguiente de la lista |
-| **P3** | ⌥↩ y las preguntas (CX9, CX10) | Con el Codex real, un mensaje con ⌥↩ se lee antes de que acabe el turno |
-| **P4** | Títulos y sugerencias de Codex (CX11), las conversaciones de antes (CX15) e instalar solo Codex (CX14) | Un Mac con solo Codex pone títulos sin otro proveedor |
+| **P3** | ⌥↩ (CX9); las preguntas (CX10) esperan a que app-server pueda cambiar al modo "plan" | Con el Codex real, un mensaje enviado con ⌥↩ entra en el turno en marcha y Codex lo lee en su siguiente paso |
+| **P4** | Títulos y sugerencias de Codex en un Mac sin otro proveedor (CX11), con sus servidores MCP apagados, e instalar solo Codex (CX14). Las conversaciones de antes siguen sin hacer nada (CX15) | Un Mac con solo Codex pone títulos sin otro proveedor y sin arrancar servidores MCP |
 | **P5** | Se quitan codex-acp y el interruptor; la guía (`coding-agents.md`) dice lo que cambia para Codex | `corepack pnpm web` pasa |
 
 ## 5. Preguntas abiertas
@@ -129,5 +137,7 @@ antes de la P5.
   podría volver atrás en ficheros y en lo que Codex recuerda, en vez de solo avisarle de que los ficheros cambiaron.
 - **¿Hasta qué versión mínima?** app-server cambia rápido. Hace falta decidir cada cuánto se regeneran los tipos y qué
   versión se exige.
+- **¿Cómo enseñar un mensaje aceptado que Codex aún no ha leído?** CX9 lo pone en el transcript al aceptarlo. Otra
+  opción es dejarlo como "Steering" hasta el siguiente elemento del turno, aunque eso tampoco dice cuándo lo leyó.
 - **¿Codex en las automatizaciones?** Con el plan a la vista, la parte de UO-3 (62 §6) que dependía de saber cuánto queda
   deja de estar bloqueada para Codex, aunque sigue pendiente su propia decisión.
