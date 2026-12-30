@@ -145,12 +145,16 @@ public struct TurnFold: Sendable, Equatable {
         public var removed: Int
     }
 
-    public static func changes(_ parts: [Part]) -> [Change] {
+    /// `root`: the project's folder. A file outside it isn't the project's change (Antigravity keeps its own plan in a
+    /// task.md of its own), so it isn't counted.
+    public static func changes(_ parts: [Part], root: String? = nil) -> [Change] {
         var out: [Change] = []
+        let inside = root.flatMap { $0.isEmpty ? nil : ($0.hasSuffix("/") ? $0 : $0 + "/") }
         for part in parts {
             guard case .steps(let s) = part else { continue }
             for t in s.tools where ["edit", "write"].contains(t.tool) && t.status != .error {
                 guard case .diff(let path, let patch)? = t.details else { continue }
+                if let inside, path.hasPrefix("/"), !path.hasPrefix(inside) { continue }
                 let parsed = DiffLine.parse(patch)
                 if let i = out.firstIndex(where: { $0.path == path }) {
                     out[i].added += parsed.added
@@ -179,6 +183,13 @@ public struct TurnFold: Sendable, Equatable {
         guard let range = output.range(of: "It already ended (exit ") else { return nil }
         let code = output[range.upperBound...].prefix { $0 != ")" }
         return code == "0" ? (false, "finished") : (true, "failed · exit \(code)")
+    }
+
+    /// An agent's command still running when its turn ended ("Still running in Codex when its turn ended."): it was left
+    /// running, and how it went isn't known.
+    public static func leftRunning(_ output: String?) -> Bool {
+        guard let output else { return false }
+        return output.contains("Still running in ") && output.contains(" when its turn ended.")
     }
 
     /// The commands a turn started in the background.

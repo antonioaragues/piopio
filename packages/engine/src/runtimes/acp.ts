@@ -17,7 +17,7 @@ import { bridgeScript, TOOLS_URL_VAR, type ToolServer } from "../tool-server.js"
 import { collectTools, PIOPIO_MCP, type CapturedTool } from "./claude-code-tools.js";
 import type { ToolAsk } from "./claude-code.js";
 import { CodingAgentRuntime, type CodingAgentOptions, type Input } from "./coding-agent-runtime.js";
-type Streaming = { id: string; index: number; blocks: PiContentBlock[]; lastKind?: "text" | "thinking"; part: number };
+type Streaming = { id: string; index: number; blocks: PiContentBlock[]; lastKind?: "text" | "thinking"; part: number; messageId?: string };
 type ToolState = { name: string; args: Record<string, unknown>; at: number; terminal: string; exitCode?: number; done: boolean };
 /** A tool call as ACP describes it (`tool_call` and `tool_call_update`). */
 type AcpToolCall = {
@@ -325,14 +325,20 @@ export class AcpRuntime extends CodingAgentRuntime {
 		return s;
 	}
 
-	private chunk(kind: "text" | "thinking", text: string): void {
+	private chunk(kind: "text" | "thinking", text: string, messageId?: string): void {
 		if (!text) return;
 		const s = this.current ?? this.beginAssistant();
 		if (s.lastKind !== kind) {
 			s.part++;
 			s.lastKind = kind;
 			s.blocks.push(kind === "text" ? { type: "text", text: "" } : { type: "thinking", thinking: "" });
+		} else if (messageId && s.messageId && messageId !== s.messageId) {
+			// Another of its messages, right after the last (Codex says "Halfway there" between two steps): a new paragraph.
+			const last = s.blocks[s.blocks.length - 1]!;
+			const so = last.type === "text" ? last.text : last.type === "thinking" ? last.thinking : "";
+			if (so && !so.endsWith("\n\n")) text = `${so.endsWith("\n") ? "\n" : "\n\n"}${text}`;
 		}
+		if (messageId) s.messageId = messageId;
 		const block = s.blocks[s.blocks.length - 1]!;
 		if (block.type === "text") block.text += text;
 		else if (block.type === "thinking") block.thinking += text;
@@ -358,7 +364,7 @@ export class AcpRuntime extends CodingAgentRuntime {
 		switch (u.sessionUpdate) {
 			case "agent_message_chunk":
 			case "agent_message":
-				if (content?.type === "text") this.chunk("text", content.text ?? "");
+				if (content?.type === "text") this.chunk("text", content.text ?? "", typeof u.messageId === "string" ? u.messageId : undefined);
 				break;
 			case "agent_thought_chunk":
 			case "agent_thought":

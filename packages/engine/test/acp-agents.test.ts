@@ -202,6 +202,14 @@ test.each([
 	expect(said).toContain("Visuals");
 });
 
+test("Codex's messages one right after the other read as paragraphs, not run together", { timeout: 20_000 }, async () => {
+	const a = await start();
+	const { ref } = await a.client.call("sessions.create", { kind: "thread", model: CODEX });
+	const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
+	await turn(a, ref, sub, "two messages");
+	expect(answers((await a.client.call("sessions.open", { ref })) as Snapshot).at(-1)).toBe("Step 2 done.\n\nHalfway there.");
+});
+
 test("after a switch, the state says who ran it before (the composer's Undo) until the first message", { timeout: 20_000 }, async () => {
 	const a = await start();
 	const { ref } = await a.client.call("sessions.create", { kind: "thread", model: { provider: "faux", id: "faux-1" } });

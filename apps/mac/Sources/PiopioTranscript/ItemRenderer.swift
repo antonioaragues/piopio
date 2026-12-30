@@ -686,7 +686,7 @@ nonisolated struct ItemRenderer: Sendable {
     /// Under a finished turn's answer: the files it changed, and the commands it left running.
     func turnReceipt(_ head: String) -> NSAttributedString? {
         guard let parts = turnFold?.parts[head] else { return nil }
-        let changes = TurnFold.changes(parts)
+        let changes = TurnFold.changes(parts, root: root)
         let running: [TurnReceiptModel.Running] = TurnFold.backgroundCommands(parts).compactMap { t in
             let status = Self.backgroundStatus(t, processes: processes)
             guard status.running, let live = status.live else { return nil }
@@ -952,6 +952,8 @@ nonisolated struct ItemRenderer: Sendable {
             var trailing = [String]()
             if let folder = shown.folder { trailing.append("in \(folder)") }
             if let exitCode, exitCode != 0 { trailing.append("exit \(exitCode)") }
+            // An agent's command its turn ended on: left running, how it went unknown (not "done").
+            if TurnFold.leftRunning(t.output) { trailing.append("left running") }
             // Ran without asking you because auto review judged it safe: said on the row, and why when opened.
             if t.review != nil { trailing.append("auto-reviewed") }
             if !duration.isEmpty { trailing.append(duration) }

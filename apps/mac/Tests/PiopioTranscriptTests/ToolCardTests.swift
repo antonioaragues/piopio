@@ -726,3 +726,17 @@ private func pngFile(width: Int, height: Int) -> String {
     let short = ItemRenderer.stepsCard(StepsItem(id: "s3", at: "2026-12-30T10:00:00Z", tools: [ToolItem(id: "e2", at: "", callId: "e2", tool: "edit", args: .object(["path": .string("/p/a.swift")]), status: .error, output: "no match")]))
     #expect(short.workedLabel == nil && short.failure == nil)
 }
+
+@MainActor @Test func agentsOwnFilesAndCommandsLeftRunningReadAsTheyAre() {
+    // Antigravity's own plan (a task.md outside the project) isn't one of the project's changed files.
+    let mine = ToolItem(id: "w1", at: "", callId: "w1", tool: "edit", args: .object(["path": .string("/p/ag-a.txt")]), status: .done, details: .diff(path: "/p/ag-a.txt", diff: "@@ -0,0 +1,1 @@\n+a"))
+    let plan = ToolItem(id: "w2", at: "", callId: "w2", tool: "edit", args: .object(["path": .string("/Users/me/.gemini/brain/x/task.md")]), status: .done, details: .diff(path: "/Users/me/.gemini/brain/x/task.md", diff: "@@ -0,0 +1,1 @@\n+- [ ] Read"))
+    let parts: [TurnFold.Part] = [.steps(StepsItem(id: "s", at: "", tools: [mine, plan]))]
+    #expect(TurnFold.changes(parts, root: "/p").map(\.path) == ["/p/ag-a.txt"])
+    #expect(TurnFold.changes(parts).count == 2)
+
+    // A command Codex's turn ended on says it was left running.
+    let left = ToolItem(id: "b", at: "", callId: "b", tool: "bash", args: .object(["command": .string("sleep 5 && exit 3")]), status: .done,
+                        output: "Still running in Codex when its turn ended.", details: .terminal(command: "sleep 5 && exit 3", exitCode: nil))
+    #expect(ItemRenderer.toolCard(left).trailing.contains("left running"))
+}
