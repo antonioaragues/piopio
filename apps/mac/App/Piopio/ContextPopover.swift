@@ -59,7 +59,7 @@ struct ContextPopover: View {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.dsTrack)
-                        Capsule().fill(fraction >= 0.85 ? Color.dsFg : Color.dsFg2).frame(width: geometry.size.width * fraction)
+                        Capsule().fill(Self.nearlyFull(context) ? Color.dsWarn : Color.dsFg2).frame(width: geometry.size.width * fraction)
                     }
                 }
                 .frame(height: 4)
@@ -156,6 +156,12 @@ struct ContextPopover: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// 85% or more of the window used: the bar turns amber here and in the inspector, and the composer warns.
+    static func nearlyFull(_ context: SessionState.Context) -> Bool {
+        guard let tokens = context.tokens, context.window > 0 else { return false }
+        return tokens / context.window >= 0.85
     }
 
     static func short(_ tokens: Double) -> String {

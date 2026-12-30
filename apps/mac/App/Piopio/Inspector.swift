@@ -82,12 +82,14 @@ struct InspectorFooter: View {
                             let fraction = min(1, max(0, tokens / context.window))
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.dsTrack)
-                                Capsule().fill(fraction >= 0.85 ? Color.dsFg : Color.dsFg2).frame(width: 32 * fraction)
+                                Capsule().fill(ContextPopover.nearlyFull(context) ? Color.dsWarn : Color.dsFg2).frame(width: 32 * fraction)
                             }
                             .frame(width: 32, height: 3)
                         }
+                        // From 85% the bar and its words are amber (docs/design/j3-ideas), like the composer's notice.
                         Text("\(context.tokens.map(ContextPopover.short) ?? "—") of \(ContextPopover.short(context.window))")
                             .monospacedDigit().lineLimit(1).fixedSize()
+                            .foregroundStyle(ContextPopover.nearlyFull(context) ? Color.dsWarn : Color.dsFg3)
                         Image(systemName: "chevron.up").font(.system(size: 8, weight: .semibold))
                     }
                     .contentShape(Rectangle())
