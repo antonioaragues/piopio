@@ -34,6 +34,10 @@ public enum TranscriptAction: Equatable, Sendable {
     case restoreCheckpoint(itemId: String)
     /// Opens another session (a subagent's).
     case openSession(String)
+    /// Opens a background command's tab in the terminal drawer.
+    case openProcess(String)
+    /// Opens this conversation's changes, line by line (Review › All Changes).
+    case reviewChanges
     /// Opens one of your conversations, a chat or a Build session (an earlier one a turn found, docs/spec/14 M4).
     case openConversation(String)
     /// A /learn card's choice (docs/spec/14 M5): save, later, dismiss, undo, edit, or review (the document's own).
@@ -114,6 +118,8 @@ public enum TranscriptAction: Equatable, Sendable {
         case .copy(let id): c.host = "copy"; c.queryItems = [URLQueryItem(name: "item", value: id)]
         case .restoreCheckpoint(let id): c.host = "restore"; c.queryItems = [URLQueryItem(name: "item", value: id)]
         case .openSession(let id): c.host = "session"; c.queryItems = [URLQueryItem(name: "id", value: id)]
+        case .openProcess(let id): c.host = "process"; c.queryItems = [URLQueryItem(name: "id", value: id)]
+        case .reviewChanges: c.host = "review-changes"
         case .openConversation(let id): c.host = "conversation"; c.queryItems = [URLQueryItem(name: "id", value: id)]
         case .learn(let kind, let callId): c.host = "learn"; c.queryItems = [URLQueryItem(name: "kind", value: kind), URLQueryItem(name: "call", value: callId)]
         case .revealFile(let path): c.host = "reveal"; c.queryItems = [URLQueryItem(name: "path", value: path)]
@@ -164,6 +170,8 @@ public enum TranscriptAction: Equatable, Sendable {
         case "copy": guard let id = q("item") else { return nil }; self = .copy(itemId: id)
         case "restore": guard let id = q("item") else { return nil }; self = .restoreCheckpoint(itemId: id)
         case "session": guard let id = q("id") else { return nil }; self = .openSession(id)
+        case "process": guard let id = q("id") else { return nil }; self = .openProcess(id)
+        case "review-changes": self = .reviewChanges
         case "conversation": guard let id = q("id") else { return nil }; self = .openConversation(id)
         case "learn": guard let kind = q("kind"), let call = q("call") else { return nil }; self = .learn(kind: kind, callId: call)
         case "file": guard let path = q("path") else { return nil }; self = .openFile(path: path, line: q("line").flatMap(Int.init))

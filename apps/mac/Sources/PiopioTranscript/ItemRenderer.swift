@@ -30,6 +30,12 @@ nonisolated struct ItemRenderer: Sendable {
     /// This conversation's subagents now, and the one open beside (docs/spec/37): their rows say where each stands.
     var subagents: [SubagentInfo] = []
     var openSubagent: String?
+    /// This conversation's background commands now: their transcript rows follow them live.
+    var processes: [BackgroundProcess] = []
+    /// Errors and handoff notes superseded by an automatic fallback continuation (so "out of credits" is said once).
+    var suppressedFallbackErrors: Set<String> = []
+    var suppressedFallbackSystems: Set<String> = []
+    var fallbackSuffix: [String: String] = [:]
     /// In a subagent's transcript: who wrote its first message (Piopio), and that message's id.
     var briefFrom: String?
     var briefId: String?
@@ -51,6 +57,19 @@ nonisolated struct ItemRenderer: Sendable {
     var undoneAutomations: Set<String> = []
     /// The factories that exist now, and whether each is still a draft (docs/spec/56 §5.4); nil until the app says.
     var factories: [String: Bool]?
+    /// Where each turn's checklist and time show (`ToolWords.stepsLayout`). Nil in standalone single-item rendering
+    /// (e.g. unit tests), which shows the item's own steps and time.
+    var stepsLayout: ToolWords.StepsLayout?
+    /// What the reader opened of each plan, by its key: kept while the pill moves down to the turn's newest line.
+    var stepsOpen: [String: StepsOpen] = [:]
+    /// Whether a background command's row opens its terminal tab (not where there's no terminal drawer).
+    var opensProcesses = true
+    /// Each turn's work folded into its first line (nil: every item drawn on its own, as in tests).
+    var turnFold: TurnFold?
+    /// Whether a turn's "files changed" has Review (a Build session's changes open line by line).
+    var reviewsChanges = false
+    /// The turns whose "files changed" the reader opened, by head.
+    var receiptsOpen: Set<String> = []
 
     /// Answers 14 (docs/design/card-layout); Quick Chat keeps the compact 13.5.
     private var bodySize: CGFloat { compact ? DS.transcriptSize : 14 }
@@ -90,7 +109,11 @@ nonisolated struct ItemRenderer: Sendable {
             if compact { return NSAttributedString() }
             // One ran out and another goes on, or it's back (docs/spec/62): the note's first line says which.
             let line = u.text.dropFirst(11).prefix { $0 != "\n" }
-            if line.hasSuffix(" goes on.") || line.contains(" ran out. ") && line.contains(" goes on ") { return note(String(line.dropLast())) }
+            if line.hasSuffix(" goes on.") || line.contains(" ran out. ") && line.contains(" goes on ") {
+                let clean = String(line.dropLast()).replacingOccurrences(of: ". ", with: " · ")
+                if let suffix = fallbackSuffix[u.id], !suffix.isEmpty { return note("\(clean) · \(suffix)") }
+                return note(clean)
+            }
             return note(u.text.contains("model couldn't be reached") ? "Continued once the model answered again" : "Continued after the stop")
         case .user(let u) where u.text.hasPrefix("[Automation] "):
             // An automation started this conversation (docs/spec/27 §5): "Automation · Weekly brief", what it was told
@@ -135,6 +158,11 @@ nonisolated struct ItemRenderer: Sendable {
             out.append(userFooter(u))
             return out
         case .assistant(let a):
+            if suppressedFallbackErrors.contains(a.id), a.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return NSAttributedString()
+            }
+            // What it wrote along the way reads inside its turn's line.
+            if turnFold?.headOf[a.id] != nil { return NSAttributedString() }
             let out = NSMutableAttributedString()
             let thinking = a.thoughtInLine == true ? "" : a.parts.filter { $0.isThinking }.map(\.text).joined()
             if !thinking.isEmpty { out.append(thinkingCard(DisclosureCard(kind: .thinking, title: Self.thought(a.thinkingMs), detail: "", body: thinking))) }
@@ -143,6 +171,7 @@ nonisolated struct ItemRenderer: Sendable {
             if let o = a.outbound, o.from != "greeting", !o.from.hasPrefix("run_") { out.append(note("Sent on its own" + (Self.date(a.at).map { " · " + $0.formatted(date: .omitted, time: .shortened) } ?? ""))) }
             for block in MarkdownStream(text: a.text).blocks { out.append(render(block)) }
             out.append(statusCard(a))
+            if !compact, let head = turnFold?.answers[a.id], let receipt = turnReceipt(head) { out.append(receipt) }
             if a.status != .streaming, !compact, !midTurn.contains(a.id) { out.append(answerFooter(a)) }
             return out
         case .tool(let t) where t.tool == "ask_user":
@@ -164,6 +193,14 @@ nonisolated struct ItemRenderer: Sendable {
             return agentAnswer(t)
         case .tool(let t) where Self.isPiopioTask(t) && !compact:
             return subagentRow(t)
+        case .tool(let t) where turnFold?.headOf[t.id] != nil:
+            return NSAttributedString()
+        case .tool(let t) where !compact && turnFold?.parts[t.id] != nil:
+            // A turn whose only work is a command it left running: that command is its line.
+            let head = StepsItem(id: t.id, at: t.at, tools: [])
+            return attachmentParagraph(DisclosureAttachment(card: Self.stepsCard(head, root: root, attachments: attachments, todos: [], turn: turnFold?.parts[t.id], live: turnFold?.live == t.id, processes: processes)))
+        case .tool(let t) where Self.isBackgroundCommand(t) && !compact:
+            return backgroundProcessRow(t)
         case .tool(let t) where t.tool == "side_start" && t.status != .error:
             return sideStarted(t)
         case .tool(let t) where t.tool == "side_handoff" && t.status != .error:
@@ -248,6 +285,7 @@ nonisolated struct ItemRenderer: Sendable {
             card.failed = run.status == .failed
             return thinkingCard(card)
         case .system(let s):
+            if suppressedFallbackSystems.contains(s.id) { return NSAttributedString() }
             if s.level == .error { return errorCard(title: s.text, safe: "Nothing was lost.", actions: []) }
             return note(s.text)
         case .compaction:
@@ -256,7 +294,20 @@ nonisolated struct ItemRenderer: Sendable {
             // Saved silently before every message (chat v3, 14b): rewinding is an action on your message.
             return NSAttributedString()
         case .steps(let s):
-            return attachmentParagraph(DisclosureAttachment(card: Self.stepsCard(s, root: root, attachments: attachments)))
+            // Drawn inside its turn's first line (`TurnFold`).
+            if turnFold?.headOf[s.id] != nil { return NSAttributedString() }
+            guard let layout = stepsLayout else { return attachmentParagraph(DisclosureAttachment(card: Self.stepsCard(s, root: root, attachments: attachments))) }
+            let plan = layout.plans[s.id]
+            let card = Self.stepsCard(s, root: root, attachments: attachments, todos: plan?.todos ?? [], turn: turnFold?.parts[s.id], live: turnFold?.live == s.id, processes: processes)
+            if let plan {
+                card.planKey = plan.key
+                if let open = stepsOpen[plan.key] {
+                    card.stepsExpanded = open.expanded
+                    card.stepsToggledByReader = true
+                    card.openStepDetails = open.details
+                }
+            }
+            return attachmentParagraph(DisclosureAttachment(card: card))
         case .approval(let a):
             return approvalCard(a)
         case .result(let r):
@@ -264,6 +315,57 @@ nonisolated struct ItemRenderer: Sendable {
         case .agentMsg(let m):
             return agentMessage(m)
         }
+    }
+
+    /// A `bash` command started with `background: true` (rendered as a live row in the chat, like subagents).
+    static func isBackgroundCommand(_ t: ToolItem) -> Bool { TurnFold.isBackgroundCommand(t) }
+
+    /// One live row in the chat for a background command: running with a ticking timer, or how it ended.
+    private func backgroundProcessRow(_ t: ToolItem) -> NSAttributedString {
+        let id = BackgroundWork.processId(from: t.output)
+        let live = id.flatMap { pid in processes.first { $0.id == pid } }
+        let rawCommand = t.args["command"]?.stringValue ?? ""
+        let desc = t.args["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title: String
+        let isCommand: Bool
+        if let desc, !desc.isEmpty {
+            title = desc
+            isCommand = false
+        } else if let live {
+            title = BackgroundWork.label(live)
+            isCommand = live.command.count <= 28
+        } else {
+            title = rawCommand.count <= 48 ? rawCommand : String(rawCommand.prefix(47)) + "…"
+            isCommand = true
+        }
+        let state: String
+        let statusLine: String
+        let startedAt: Date?
+        if let live {
+            let row = BackgroundWork.row(live)
+            state = row.state
+            startedAt = row.startedAt
+            if row.running {
+                statusLine = live.urls.first.map { "running · \(BackgroundWork.address($0))" } ?? "running in background"
+            } else {
+                statusLine = row.line ?? "finished"
+            }
+        } else if t.status == .running {
+            state = "working"
+            startedAt = Self.date(t.at)
+            statusLine = "starting in background"
+        } else if let ended = TurnFold.ended(t.output) {
+            state = ended.failed ? "failed" : "done"
+            statusLine = ended.words
+            startedAt = Self.date(t.at)
+        } else {
+            // Historical session where the process is no longer live in memory.
+            state = "done"
+            statusLine = "ran in background"
+            startedAt = Self.date(t.at)
+        }
+        let model = BackgroundProcessRowModel(processId: opensProcesses ? live?.id : nil, title: title, isCommand: isCommand, state: state, statusLine: statusLine, startedAt: startedAt)
+        return attachmentParagraph(BackgroundProcessRowAttachment(model: model), spacing: 10)
     }
 
     /// Something waits on your OK before it acts: a connected app's change, a site, an app to make, an agent's action
@@ -506,36 +608,94 @@ nonisolated struct ItemRenderer: Sendable {
         return card(out, .link, lineHeight: 1.5)
     }
 
-    /// A turn's activity as one quiet line (chat v3, 14a): "Thought for 3s, edited RESUMEN.md +13 ›", or what's running
-    /// now ("Running a command…", "Editing RESUMEN.md…"). It opens to the thought and each step's card.
-    static func stepsCard(_ s: StepsItem, root: String? = nil, attachments: URL? = nil) -> DisclosureCard {
-        let running = s.tools.first { $0.status == .running }
-        let waiting = s.tools.contains { $0.status == .pendingApproval }
+    /// A turn's activity as one quiet line (docs/guide/projects.md), collapsed from its first second to its end:
+    /// while working, what it's on now and the turn's ticking time ›, beside the "2/5 steps" pill; finished, "Worked
+    /// for 4m 38s ›" (a plan, or five seconds and more) or what it did. It opens to the turn's trace in order: thoughts,
+    /// what it wrote along the way, its tools, with a soft divider at each step.
+    /// `todos`: the turn's plan (nil: the line's own list, as when drawn alone). `turn`: everything folded into this line
+    /// (nil: the line alone). `live`: the turn isn't over, so the line works on between its steps.
+    static func stepsCard(_ s: StepsItem, root: String? = nil, attachments: URL? = nil, todos plan: [Todo]? = nil, turn: [TurnFold.Part]? = nil, live: Bool = false, processes: [BackgroundProcess] = []) -> DisclosureCard {
+        let parts = turn ?? [.steps(s)]
+        let line = ToolWords.turnLine(s, parts: parts, plan: plan, live: live, root: root)
+        let all = line.all
         let card = DisclosureCard(kind: .activity, title: "", body: "")
-        var nested = s.tools.map { toolCard($0, root: root) }
-        // The answer thinking now streams its thought into the line (TranscriptDocument adds it to `thinking`).
-        let thinkingNow = s.thinkingLive != nil
-        if let thinking = s.thinking, !thinking.isEmpty {
-            let thought = DisclosureCard(kind: .thinking, title: thinkingNow ? "Thinking…" : thought(s.thinkingMs), body: thinking.trimmingCharacters(in: .whitespacesAndNewlines))
-            thought.glyph = "circle.dashed"
-            nested.insert(thought, at: 0)
+        let todos = line.todos
+        let nested: [DisclosureCard] = ToolWords.turnTrace(parts).map { entry in
+            switch entry {
+            case .thought(let x):
+                // The answer thinking now streams its thought into the line (TranscriptDocument adds it to `thinking`).
+                let thought = DisclosureCard(kind: .thinking, title: x.thinkingLive != nil ? "Thinking…" : thought(x.thinkingMs), body: (x.thinking ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+                thought.glyph = "circle.dashed"
+                thought.sourceId = x.id
+                return thought
+            case .text(let id, let text):
+                let said = DisclosureCard(kind: .thinking, title: "Wrote to you", body: text.trimmingCharacters(in: .whitespacesAndNewlines))
+                said.glyph = "text.bubble"
+                said.narration = true
+                said.sourceId = id
+                return said
+            case .divider(let title):
+                return DisclosureCard(kind: .divider, title: title, body: "")
+            case .tool(let t):
+                let step = toolCard(t, root: root)
+                if TurnFold.isBackgroundCommand(t) { step.trailing = backgroundStatus(t, processes: processes).line }
+                return step
+            }
         }
         card.content = .cards(nested)
+        card.todos = todos
+        card.startedAt = Self.date(s.at)
         if let attachments {
-            card.images = s.tools.flatMap { $0.images ?? [] }.compactMap { image in
+            card.images = all.tools.flatMap { $0.images ?? [] }.compactMap { image in
                 image.stored.map { CardImage(url: attachments.appending(path: $0), stored: $0, name: image.name) }
             }
         }
-        card.working = running != nil || (thinkingNow && !waiting)
-        card.waiting = waiting
-        card.failed = s.tools.contains { $0.status == .error && !ComputerUseText.isFreshLook(tool: $0.tool, output: $0.output) }
-        if let now = ToolWords.activityNow(s, root: root) {
-            card.title = now
+        card.working = line.working
+        card.waiting = line.waiting
+        card.failed = all.tools.contains { $0.status == .error && !ComputerUseText.isFreshLook(tool: $0.tool, output: $0.output) }
+        if let focus = line.focus {
+            card.title = focus
         } else {
-            card.parts = ToolWords.activityParts(s, root: root)
-            card.title = ToolWords.plain(card.parts)
+            card.parts = ToolWords.activityParts(all, root: root)
+            if let worked = line.worked {
+                card.workedLabel = worked
+                card.title = worked
+            } else {
+                card.title = ToolWords.plain(card.parts)
+            }
+            // What failed shows on the folded line: after "Worked for", or after a summary that doesn't say it already.
+            if let failure = line.failure, line.worked != nil || failure.background { card.failure = failure.words }
         }
         return card
+    }
+
+    /// Where a background command stands: "running · localhost:3000", "finished · 15s", "failed · exit 1".
+    static func backgroundStatus(_ t: ToolItem, processes: [BackgroundProcess]) -> (live: BackgroundProcess?, running: Bool, line: String) {
+        let id = BackgroundWork.processId(from: t.output)
+        let live = id.flatMap { pid in processes.first { $0.id == pid } }
+        if let live {
+            let row = BackgroundWork.row(live)
+            if row.running { return (live, true, live.urls.first.map { "running · \(BackgroundWork.address($0))" } ?? "running") }
+            return (live, false, row.line ?? "finished")
+        }
+        if t.status == .running { return (nil, true, "starting") }
+        if let ended = TurnFold.ended(t.output) { return (nil, false, ended.words) }
+        return (nil, false, "ran in the background")
+    }
+
+    /// Under a finished turn's answer: the files it changed, and the commands it left running.
+    func turnReceipt(_ head: String) -> NSAttributedString? {
+        guard let parts = turnFold?.parts[head] else { return nil }
+        let changes = TurnFold.changes(parts)
+        let running: [TurnReceiptModel.Running] = TurnFold.backgroundCommands(parts).compactMap { t in
+            let status = Self.backgroundStatus(t, processes: processes)
+            guard status.running, let live = status.live else { return nil }
+            let desc = t.args["description"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .init(id: opensProcesses ? live.id : nil, title: desc.flatMap { $0.isEmpty ? nil : $0 } ?? BackgroundWork.label(live), startedAt: BackgroundWork.row(live).startedAt)
+        }
+        guard !changes.isEmpty || !running.isEmpty else { return nil }
+        let model = TurnReceiptModel(head: head, changes: changes, running: running, reviews: reviewsChanges, root: root, expanded: receiptsOpen.contains(head))
+        return attachmentParagraph(TurnReceiptAttachment(model: model), spacing: 12)
     }
 
     // MARK: Messages
@@ -800,6 +960,7 @@ nonisolated struct ItemRenderer: Sendable {
             let review = t.review.map { "# Auto review ran this without asking: \($0)\n" } ?? ""
             card = DisclosureCard(tool: title, detail: detail, trailing: trailing.joined(separator: " · "), content: .terminal(review + "$ \(full)" + (output.isEmpty ? "" : "\n\n\(output)")))
             card.action = ("Copy", .copyText(full))
+            card.sandboxed = t.review != nil
         default:
             var body = t.output ?? ""
             if t.tool == "propose_plan", case .array(let steps)? = t.args["steps"] {

@@ -304,7 +304,8 @@ public struct CardImage: Sendable, Hashable {
 @Observable
 public final class DisclosureCard: @unchecked Sendable {
     /// `activity`: a turn's tool calls folded into one quiet line that opens to their cards (docs/design v2).
-    public enum Kind: Sendable { case tool, thinking, activity, plan }
+    /// `divider`: a soft phase heading inside an activity trace when the agent switched steps/focus.
+    public enum Kind: Sendable { case tool, thinking, activity, plan, divider }
     /// How the expanded body is drawn: plain text, terminal output, diff rows, nested cards (activity), or a plan.
     public enum Body: Sendable { case text(String), terminal(String), diff([DiffLine]), cards([DisclosureCard]), plan(PlanContent) }
     /// Activity: done (✓), still working (spinner).
@@ -313,6 +314,28 @@ public final class DisclosureCard: @unchecked Sendable {
     public var title: String
     /// An activity line's pieces; when empty, `title` is the line.
     public var parts: [ActivityPart] = []
+    /// Activity: "Worked for 4m 38s" for multi-step or longer turns once finished.
+    public var workedLabel: String?
+    /// Activity: when the stretch started, for the live ticking timer while `working` is true.
+    public var startedAt: Date?
+    /// Activity: checklist steps shown behind the inline "2/5 steps" toggle (collapsed by default).
+    public var todos: [Todo] = []
+    public var stepsExpanded = false
+    public var stepsToggledByReader = false
+    /// Titles of steps whose optional `detail` sentence the reader opened.
+    public var openStepDetails: Set<String> = []
+    /// A step in a turn's trace: the item it came from (an activity line's thought, so the live one finds it; what the
+    /// agent wrote along the way).
+    public var sourceId: String?
+    /// What the agent wrote you along the way, read in the trace (a thought's look, in the text's own grey).
+    public var narration = false
+    /// Activity, once over: what failed, read on the folded line in red with a red dot ("1 step failed").
+    public var failure: String?
+    /// The plan this line's pill shows (`ToolWords.StepsPlan.key`), and who keeps what the reader opened of it.
+    public var planKey: String?
+    public var onStepsToggle: (@MainActor (DisclosureCard) -> Void)?
+    /// Tool: ran inside Piopio's sandbox or via auto-review (subtle shield mark in the log).
+    public var sandboxed = false
     public var detail: String
     public var trailing: String
     public var content: Body
@@ -406,14 +429,42 @@ public final class DisclosureCard: @unchecked Sendable {
         return (Array(lines.prefix(Self.previewLines)), lines.count - Self.previewLines)
     }
 
+    /// Height of the inline checklist card when `stepsExpanded` is true.
+    func checklistHeight(width: CGFloat) -> CGFloat {
+        guard !todos.isEmpty else { return 0 }
+        let inner = max(120, width - 28 - 26) // card horizontal padding (28) + icon & gap (26)
+        let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let detailFont = NSFont.systemFont(ofSize: 12)
+        var total: CGFloat = 16 // vertical padding (8 top + 8 bottom)
+        for (i, todo) in todos.enumerated() {
+            if i > 0 { total += 2 }
+            let titleH = ceil(NSAttributedString(string: todo.text, attributes: [.font: titleFont])
+                .boundingRect(with: NSSize(width: inner, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+            var rowH = max(20, titleH) + 10
+            if openStepDetails.contains(todo.text), let detail = todo.detail, !detail.isEmpty {
+                let detailH = ceil(NSAttributedString(string: detail, attributes: [.font: detailFont])
+                    .boundingRect(with: NSSize(width: inner, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+                rowH += detailH + 5
+            }
+            total += rowH
+        }
+        return total
+    }
+
     func height(width: CGFloat) -> CGFloat {
         measuredWidth = width
         if case .plan(let plan) = content { return plan.height(width: width, folded: plan.answered && !expanded) }
+        if kind == .divider { return 24 }
         let header = kind == .tool ? Self.collapsedHeight : lineHeight
-        guard expanded, !isEmpty else { return header }
+        var total = header
+        if kind == .activity, stepsExpanded, !todos.isEmpty {
+            total += 6 + checklistHeight(width: width)
+        }
+        guard expanded, !isEmpty else { return total }
         if case .cards(let cards) = content {
-            if let only = soleCommand { return header + 4 + only.bodyHeight(width: width) }
-            return header + 2 + cards.reduce(0) { $0 + $1.logHeight(width: width) + Self.logSpacing }
+            let gap: CGFloat = stepsExpanded && !todos.isEmpty ? 8 : 4
+            if let only = soleCommand { return total + gap + only.bodyHeight(width: width) }
+            return total + gap + cards.reduce(0) { $0 + $1.logHeight(width: width) + Self.logSpacing }
         }
         if case .diff = content { return Self.collapsedHeight + bodyHeight(width: width) }
         // A thought on its own: measured as it's drawn (13pt, 2pt line spacing, 14 in from the rule, 4 above and below),
@@ -476,6 +527,7 @@ extension DisclosureCard {
 
     /// A step's height inside an activity log.
     func logHeight(width: CGFloat) -> CGFloat {
+        if kind == .divider { return 24 }
         guard kind == .thinking else { return height(width: width - Self.logIndent) }
         measuredWidth = width - Self.logIndent
         let (full, clamped) = thoughtHeights(width: width)
@@ -658,13 +710,23 @@ struct DisclosureCardView: View {
     }
 
     private func toggle() {
+        guard !card.isEmpty else { return }
         card.expanded.toggle()
         card.toggledByReader = true
         if let relay { relay() } else { card.onToggle?(card) }
     }
 
-    /// One line, 13 fg3, no icon (chat v3, 14a): "Thought for 3s, edited [RESUMEN.md] +13 ›", or a spinner and what's
-    /// running now. A dot only when it waits for you (yolk) or a step failed (red).
+    private func toggleSteps() {
+        guard !card.todos.isEmpty else { return }
+        card.stepsExpanded.toggle()
+        card.stepsToggledByReader = true
+        card.onStepsToggle?(card)
+        if let relay { relay() } else { card.onToggle?(card) }
+    }
+
+    /// Unified 1-line header (collapsed by default from second 0 to completion):
+    /// Left: focus/worked label + elapsed time + chevron (opens chronological thought + tool trace).
+    /// Inline right next to it (when steps exist): "◌ 2/5 steps" pill (opens the checklist card).
     private var quietLine: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
@@ -672,18 +734,36 @@ struct DisclosureCardView: View {
                     HStack(spacing: 5) {
                         if card.working {
                             RunningRing()
-                        } else if card.waiting {
+                        } else if card.waiting, card.todos.isEmpty {
                             WaitingDot()
+                        } else if card.failure != nil {
+                            Circle().fill(Color(nsColor: DS.red)).frame(width: 7, height: 7).accessibilityHidden(true)
                         }
-                        if card.parts.isEmpty {
+                        if card.working {
+                            Text(card.title)
+                                .foregroundStyle(Color(nsColor: card.expanded ? DS.fg : DS.fg2))
+                                .lineLimit(1).truncationMode(.tail)
+                            if let startedAt = card.startedAt {
+                                LiveElapsedText(since: startedAt)
+                            }
+                        } else if let worked = card.workedLabel {
+                            Text(worked)
+                                .foregroundStyle(Color(nsColor: card.expanded ? DS.fg : DS.fg3))
+                                .lineLimit(1).truncationMode(.tail)
+                        } else if card.parts.isEmpty {
                             Text(card.title).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(1).truncationMode(.tail)
                         } else {
                             Text(Self.line(card.parts)).lineLimit(1).truncationMode(.tail)
                         }
-                        if !card.working && !card.isEmpty {
-                            Image(systemName: card.expanded ? "chevron.down" : "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Color(nsColor: DS.fg3))
+                        if !card.working, let failure = card.failure {
+                            Text("· \(failure)").foregroundStyle(Color(nsColor: DS.red)).lineLimit(1).truncationMode(.middle)
+                                .accessibilityLabel("Failed: \(failure)")
                         }
-                        Spacer(minLength: 0)
+                        if !card.isEmpty {
+                            Image(systemName: card.expanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(Color(nsColor: DS.fg3))
+                        }
                     }
                     .font(.system(size: 13))
                     .frame(height: card.lineHeight)
@@ -691,14 +771,38 @@ struct DisclosureCardView: View {
                     .help(card.parts.compactMap(\.help).joined(separator: "\n"))
                 }
                 .buttonStyle(.plain)
+
+                if !card.todos.isEmpty {
+                    StepsPillButton(todos: card.todos, waiting: card.waiting, open: card.stepsExpanded, action: toggleSteps)
+                }
+
+                Spacer(minLength: 0)
                 if !card.images.isEmpty { StepImagesView(images: card.images) { card.onAction?($0) } }
             }
-            if card.expanded {
+
+            if card.stepsExpanded, !card.todos.isEmpty {
+                StepsChecklistCard(
+                    todos: card.todos,
+                    working: card.working,
+                    waiting: card.waiting,
+                    openDetails: card.openStepDetails,
+                    onToggleDetail: { title in
+                        if card.openStepDetails.contains(title) { card.openStepDetails.remove(title) }
+                        else { card.openStepDetails.insert(title) }
+                        card.onStepsToggle?(card)
+                        if let relay { relay() } else { card.onToggle?(card) }
+                    }
+                )
+                .padding(.top, 6)
+            }
+
+            if card.expanded, !card.isEmpty {
+                let topPad: CGFloat = (card.stepsExpanded && !card.todos.isEmpty) ? 8 : 4
                 switch card.content {
                 case .cards where card.soleCommand != nil:
                     // One command: its command and output, nothing repeating the line.
                     if let only = card.soleCommand {
-                        DisclosureCardView(card: only, relay: { [card] in card.onToggle?(card) }).expandedBody.padding(.top, 4)
+                        DisclosureCardView(card: only, relay: { [card] in card.onToggle?(card) }).expandedBody.padding(.top, topPad)
                     }
                 case .cards(let cards):
                     // The log (docs/design/activity): steps in the order they happened, on a thin rail.
@@ -709,7 +813,7 @@ struct DisclosureCardView: View {
                                 .onAppear { child.onAction = card.onAction }
                         }
                     }
-                    .padding(.top, 2)
+                    .padding(.top, topPad)
                     .background(alignment: .topLeading) {
                         Rectangle().fill(Color(nsColor: DS.line)).frame(width: 1).padding(.leading, 7.5).padding(.vertical, 13)
                     }
@@ -868,7 +972,21 @@ struct LogStepView: View {
     @State private var hovering = false
 
     var body: some View {
-        if card.kind == .thinking { thought } else { step }
+        if card.kind == .divider { dividerRow }
+        else if card.kind == .thinking { thought }
+        else { step }
+    }
+
+    private var dividerRow: some View {
+        HStack(spacing: 8) {
+            Text(card.title)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color(nsColor: DS.fg2))
+                .lineLimit(1).truncationMode(.tail)
+            Rectangle().fill(Color(nsColor: DS.line)).frame(height: 0.5)
+        }
+        .padding(.leading, DisclosureCard.logIndent)
+        .frame(height: 24)
     }
 
     private func changed() { if let relay { relay() } else { card.onToggle?(card) } }
@@ -921,7 +1039,7 @@ struct LogStepView: View {
     }
 
     private var thoughtText: some View {
-        Text(card.body).font(.system(size: 13)).lineSpacing(2).foregroundStyle(Color(nsColor: DS.fg3))
+        Text(card.body).font(.system(size: 13)).lineSpacing(2).foregroundStyle(Color(nsColor: card.narration ? DS.fg2 : DS.fg3))
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -942,6 +1060,12 @@ struct LogStepView: View {
                         if !card.detail.isEmpty {
                             Text(card.detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color(nsColor: DS.fg2))
                                 .lineLimit(1).truncationMode(card.truncateTail ? .tail : .middle)
+                        }
+                        if card.sandboxed {
+                            Image(systemName: "shield")
+                                .font(.system(size: 10))
+                                .foregroundStyle(Color(nsColor: DS.fg3))
+                                .help("Ran automatically in sandbox")
                         }
                     }
                     Spacer(minLength: 8)
@@ -972,6 +1096,211 @@ struct LogStepView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// What the reader opened of a plan's checklist: the card, and which steps show their sentence.
+public struct StepsOpen: Sendable, Equatable {
+    public var expanded: Bool
+    public var details: Set<String>
+}
+
+/// Ticking elapsed time beside a live focus line, paused when the window is inactive.
+private struct LiveElapsedText: View {
+    let since: Date
+    @Environment(\.controlActiveState) private var activeState
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let elapsed = ctx.date.timeIntervalSince(since)
+            if elapsed >= 1 {
+                Text(ToolWords.elapsedShort(elapsed))
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(Color(nsColor: DS.fg3))
+                    .fixedSize()
+            }
+        }
+        .opacity(activeState == .inactive ? 0.7 : 1)
+    }
+}
+
+/// Inline "◌ 2/5 steps" pill on the turn header; opens/closes the checklist card independently of the trace.
+private struct StepsPillButton: View {
+    let todos: [Todo]
+    let waiting: Bool
+    let open: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    private var done: Int { todos.filter { $0.status == .done }.count }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if waiting {
+                    WaitingDot()
+                } else {
+                    StepProgressRing(done: done, total: todos.count, active: open)
+                }
+                Text("\(done)/\(todos.count) \(todos.count == 1 ? "step" : "steps")")
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color(nsColor: open ? DS.fg : DS.fg2))
+                    .fixedSize()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color(nsColor: (open || hovering) ? DS.chip : .clear)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(open ? "Hide steps" : "Show steps")
+        .accessibilityLabel("\(done) of \(todos.count) steps")
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
+    }
+}
+
+/// Compact 13pt progress ring (checkmark circle when all steps are done).
+private struct StepProgressRing: View {
+    let done: Int
+    let total: Int
+    let active: Bool
+
+    var body: some View {
+        let fraction = total > 0 ? Double(done) / Double(total) : 0
+        ZStack {
+            if total > 0, done >= total {
+                Circle().strokeBorder(Color(nsColor: active ? DS.fg : DS.fg2), lineWidth: 1.3)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(Color(nsColor: active ? DS.fg : DS.fg2))
+            } else {
+                Circle().strokeBorder(Color(nsColor: DS.line), lineWidth: 1.5)
+                Circle()
+                    .trim(from: 0, to: max(0.06, fraction))
+                    .stroke(Color(nsColor: active ? DS.fg : DS.fg2), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .frame(width: 13, height: 13)
+    }
+}
+
+/// Clean rounded checklist card shown inline under the turn header when the reader opens "N/M steps".
+private struct StepsChecklistCard: View {
+    let todos: [Todo]
+    let working: Bool
+    let waiting: Bool
+    let openDetails: Set<String>
+    let onToggleDetail: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(todos.enumerated()), id: \.offset) { _, todo in
+                StepChecklistRow(
+                    todo: todo,
+                    working: working,
+                    waitingOnUser: waiting && (todo.status == .inProgress || todo.status == .waiting),
+                    detailOpen: openDetails.contains(todo.text),
+                    onToggle: {
+                        guard let d = todo.detail, !d.isEmpty else { return }
+                        onToggleDetail(todo.text)
+                    }
+                )
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: DS.card), in: RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(Color(nsColor: DS.line), lineWidth: 0.5))
+    }
+}
+
+private struct StepChecklistRow: View {
+    let todo: Todo
+    let working: Bool
+    let waitingOnUser: Bool
+    let detailOpen: Bool
+    let onToggle: () -> Void
+    @State private var hovering = false
+
+    private var hasDetail: Bool { !(todo.detail ?? "").isEmpty }
+    private var isActive: Bool { todo.status == .inProgress || todo.status == .waiting }
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(alignment: .top, spacing: 10) {
+                marker.padding(.top, 2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(todo.text)
+                        .font(.system(size: 13, weight: isActive ? .medium : .regular))
+                        .foregroundStyle(Color(nsColor: todo.status == .done ? DS.fg3 : isActive ? DS.fg : DS.fg2))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if detailOpen, let detail = todo.detail, !detail.isEmpty {
+                        Text(detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color(nsColor: DS.fg2))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                if waitingOnUser {
+                    Text("waiting for you")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(nsColor: DS.fg2))
+                        .fixedSize()
+                } else if todo.status == .waiting {
+                    Text("waiting")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color(nsColor: DS.fg3))
+                        .fixedSize()
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).fill(Color(nsColor: (hovering && hasDetail) ? DS.chip : .clear)))
+            .padding(.horizontal, -6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(hasDetail && !detailOpen ? (todo.detail ?? "") : "")
+    }
+
+    @ViewBuilder private var marker: some View {
+        Group {
+            if waitingOnUser {
+                WaitingDot()
+            } else {
+                switch todo.status {
+                case .done:
+                    ZStack {
+                        Circle().strokeBorder(Color(nsColor: DS.fg3), lineWidth: 1.2)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 7.5, weight: .bold))
+                            .foregroundStyle(Color(nsColor: DS.fg3))
+                    }
+                    .frame(width: 15, height: 15)
+                case .inProgress:
+                    if working {
+                        RunningRing(size: 13)
+                    } else {
+                        Circle().strokeBorder(Color(nsColor: DS.fg), lineWidth: 1.8)
+                            .frame(width: 14, height: 14)
+                    }
+                case .waiting:
+                    Image(systemName: "pause")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color(nsColor: DS.fg2))
+                        .frame(width: 15, height: 15)
+                case .pending:
+                    Circle().strokeBorder(Color(nsColor: DS.fg3).opacity(0.55), lineWidth: 1.25)
+                        .frame(width: 15, height: 15)
+                }
+            }
+        }
+        .frame(width: 16, height: 16)
     }
 }
 

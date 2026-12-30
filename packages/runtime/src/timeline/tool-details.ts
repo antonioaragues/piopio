@@ -2,7 +2,7 @@
  * What tool cards show beyond the raw output (docs/spec/05-build BR1), from pi's built-in tools:
  * edit → its unified patch, write → the new file as added lines, bash → command + exit code, read → path.
  */
-import type { ToolDetails } from "@piopio/protocol";
+import type { Todo, ToolDetails } from "@piopio/protocol";
 
 type Args = Record<string, unknown>;
 /** pi's tool result: `details` is tool-specific and persisted in the session file; `structuredContent` is live only. */
@@ -24,7 +24,7 @@ export function startDetails(tool: string, args: unknown): ToolDetails | undefin
 		case "write":
 			return path && typeof a.content === "string" ? { type: "diff", path, diff: newFilePatch(a.content) } : undefined;
 		case "todo":
-			return Array.isArray(a.items) ? { type: "todos", items: a.items as { text: string; detail?: string; status: "pending" | "in_progress" | "done" }[] } : undefined;
+			return Array.isArray(a.items) ? { type: "todos", items: a.items as Todo[] } : undefined;
 		case "task":
 			return { type: "task" };
 		case "ask_agent":

@@ -71,3 +71,12 @@ test("the list comes back from the session, so a reopened session still checks i
 	h.step();
 	expect(h.finish()?.entries?.[0]?.content).toContain("1 of 2 not done");
 });
+
+test("waiting steps count as open until done", () => {
+	const h = harness();
+	h.ask();
+	h.step(plan("done", "waiting", "pending"));
+	h.step();
+	h.step();
+	expect(h.finish()?.entries?.[0]?.content).toContain("2 of 3 not done");
+});

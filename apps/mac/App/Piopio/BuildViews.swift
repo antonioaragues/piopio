@@ -247,20 +247,14 @@ struct BuildSessionView: View {
         .task(id: summary.ref.id) {
             backgroundClearedAt = BackgroundBlock.clearedAt(summary.ref.id)
             threadsOn = !Self.threadsHidden.contains(summary.ref.id)
-            showInspector = Self.inspectorChoice(summary.ref.id) ?? hasChanges
+            // The panel opens when you ask for it: what a turn changed shows under its answer.
+            showInspector = Self.inspectorChoice(summary.ref.id) ?? false
             // PIOPIO_DEMO_PANEL=files | files:touched | files:<path> | inspector: captures open on that panel.
             if let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_PANEL"] {
                 let parts = demo.split(separator: ":", maxSplits: 1).map(String.init)
                 inspectorTab = parts[0] == "files" ? .files : .inspector
                 if parts.count == 2 { if parts[1] == "touched" { filesFilter = .touched } else { previewing = parts[1] } }
                 showInspector = true
-            }
-        }
-        .onChange(of: hasChanges) { _, changed in
-            // Opens on the Inspector the first time a turn changes files; a panel you already have open stays as it is.
-            if changed, !showInspector, !threadsUp, Self.inspectorChoice(summary.ref.id) == nil {
-                inspectorTab = .inspector
-                withAnimation(.easeOut(duration: 0.15)) { showInspector = true }
             }
         }
         .onChange(of: summary.followUps) { _, items in session.setFollowUps(items ?? ThreadView.demoFollowUps) }
@@ -348,6 +342,16 @@ struct BuildSessionView: View {
             }
         }
         .onChange(of: subagentShown) { _, open in session.document.setSubagents(subagents, open: open) }
+        .onChange(of: session.processes, initial: true) { _, now in session.document.setProcesses(now) }
+        .onChange(of: chatLens, initial: true) { _, lens in
+            session.document.setOpensProcesses(!lens)
+            session.document.setReviewsChanges(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openBackgroundProcess)) { note in
+            guard let target = note.object as? BackgroundProcessTarget, target.sessionId == summary.ref.id, !chatLens else { return }
+            drawerProcess = target.processId
+            showTerminal = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: .createPullRequest)) { note in
             if note.object as? String == summary.ref.id { creatingPR = true }
         }
@@ -393,17 +397,6 @@ struct BuildSessionView: View {
         }
     }
 
-    /// The session changed files: the inspector opens by itself the first time.
-    private var hasChanges: Bool {
-        _ = session.revision
-        return session.document.items.contains { item in
-            switch item {
-            case .tool(let t): ["edit", "write"].contains(t.tool) && t.status == .done
-            case .steps(let s): s.tools.contains { ["edit", "write"].contains($0.tool) && $0.status == .done }
-            default: false
-            }
-        }
-    }
 
     /// Background (docs/spec/43): its commands and subagents, for the Summary column's last block; nil when there's none.
     private var background: BackgroundBlock? {

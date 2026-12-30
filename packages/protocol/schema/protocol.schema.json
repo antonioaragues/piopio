@@ -556,6 +556,10 @@
 															},
 															{
 																"type": "string",
+																"const": "waiting"
+															},
+															{
+																"type": "string",
 																"const": "done"
 															}
 														]
@@ -1444,6 +1448,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -2850,6 +2858,10 @@
 									},
 									{
 										"type": "string",
+										"const": "waiting"
+									},
+									{
+										"type": "string",
 										"const": "done"
 									}
 								]
@@ -3543,6 +3555,10 @@
 																			{
 																				"type": "string",
 																				"const": "in_progress"
+																			},
+																			{
+																				"type": "string",
+																				"const": "waiting"
 																			},
 																			{
 																				"type": "string",
@@ -4434,6 +4450,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -6048,6 +6068,10 @@
 																			},
 																			{
 																				"type": "string",
+																				"const": "waiting"
+																			},
+																			{
+																				"type": "string",
 																				"const": "done"
 																			}
 																		]
@@ -6936,6 +6960,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -8530,6 +8558,10 @@
 																			},
 																			{
 																				"type": "string",
+																				"const": "waiting"
+																			},
+																			{
+																				"type": "string",
 																				"const": "done"
 																			}
 																		]
@@ -9418,6 +9450,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -10837,6 +10873,10 @@
 													},
 													{
 														"type": "string",
+														"const": "waiting"
+													},
+													{
+														"type": "string",
 														"const": "done"
 													}
 												]
@@ -11573,6 +11613,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -12464,6 +12508,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -13871,6 +13919,10 @@
 															},
 															{
 																"type": "string",
+																"const": "waiting"
+															},
+															{
+																"type": "string",
 																"const": "done"
 															}
 														]
@@ -14602,6 +14654,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -15493,6 +15549,10 @@
 																					{
 																						"type": "string",
 																						"const": "in_progress"
+																					},
+																					{
+																						"type": "string",
+																						"const": "waiting"
 																					},
 																					{
 																						"type": "string",
@@ -16897,6 +16957,10 @@
 											{
 												"type": "string",
 												"const": "in_progress"
+											},
+											{
+												"type": "string",
+												"const": "waiting"
 											},
 											{
 												"type": "string",
@@ -18537,6 +18601,10 @@
 																						},
 																						{
 																							"type": "string",
+																							"const": "waiting"
+																						},
+																						{
+																							"type": "string",
 																							"const": "done"
 																						}
 																					]
@@ -19425,6 +19493,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -21039,6 +21111,10 @@
 																						},
 																						{
 																							"type": "string",
+																							"const": "waiting"
+																						},
+																						{
+																							"type": "string",
 																							"const": "done"
 																						}
 																					]
@@ -21927,6 +22003,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -23521,6 +23601,10 @@
 																						},
 																						{
 																							"type": "string",
+																							"const": "waiting"
+																						},
+																						{
+																							"type": "string",
 																							"const": "done"
 																						}
 																					]
@@ -24409,6 +24493,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -25828,6 +25916,10 @@
 																},
 																{
 																	"type": "string",
+																	"const": "waiting"
+																},
+																{
+																	"type": "string",
 																	"const": "done"
 																}
 															]
@@ -26564,6 +26656,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -27455,6 +27551,10 @@
 																												{
 																													"type": "string",
 																													"const": "in_progress"
+																												},
+																												{
+																													"type": "string",
+																													"const": "waiting"
 																												},
 																												{
 																													"type": "string",
@@ -28859,6 +28959,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -71506,6 +71610,10 @@
 																		},
 																		{
 																			"type": "string",
+																			"const": "waiting"
+																		},
+																		{
+																			"type": "string",
 																			"const": "done"
 																		}
 																	]
@@ -72394,6 +72502,10 @@
 																					{
 																						"type": "string",
 																						"const": "in_progress"
+																					},
+																					{
+																						"type": "string",
+																						"const": "waiting"
 																					},
 																					{
 																						"type": "string",
@@ -73801,6 +73913,10 @@
 											},
 											{
 												"type": "string",
+												"const": "waiting"
+											},
+											{
+												"type": "string",
 												"const": "done"
 											}
 										]
@@ -74581,6 +74697,10 @@
 																				{
 																					"type": "string",
 																					"const": "in_progress"
+																				},
+																				{
+																					"type": "string",
+																					"const": "waiting"
 																				},
 																				{
 																					"type": "string",
@@ -75472,6 +75592,10 @@
 																							{
 																								"type": "string",
 																								"const": "in_progress"
+																							},
+																							{
+																								"type": "string",
+																								"const": "waiting"
 																							},
 																							{
 																								"type": "string",
@@ -76876,6 +77000,10 @@
 													{
 														"type": "string",
 														"const": "in_progress"
+													},
+													{
+														"type": "string",
+														"const": "waiting"
 													},
 													{
 														"type": "string",
@@ -106188,6 +106316,10 @@
 																						},
 																						{
 																							"type": "string",
+																							"const": "waiting"
+																						},
+																						{
+																							"type": "string",
 																							"const": "done"
 																						}
 																					]
@@ -107076,6 +107208,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -108690,6 +108826,10 @@
 																						},
 																						{
 																							"type": "string",
+																							"const": "waiting"
+																						},
+																						{
+																							"type": "string",
 																							"const": "done"
 																						}
 																					]
@@ -109578,6 +109718,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -111172,6 +111316,10 @@
 																						},
 																						{
 																							"type": "string",
+																							"const": "waiting"
+																						},
+																						{
+																							"type": "string",
 																							"const": "done"
 																						}
 																					]
@@ -112060,6 +112208,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -113479,6 +113631,10 @@
 																},
 																{
 																	"type": "string",
+																	"const": "waiting"
+																},
+																{
+																	"type": "string",
 																	"const": "done"
 																}
 															]
@@ -114215,6 +114371,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -115106,6 +115266,10 @@
 																												{
 																													"type": "string",
 																													"const": "in_progress"
+																												},
+																												{
+																													"type": "string",
+																													"const": "waiting"
 																												},
 																												{
 																													"type": "string",
@@ -116510,6 +116674,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",

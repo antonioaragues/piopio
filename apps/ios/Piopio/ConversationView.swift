@@ -16,7 +16,12 @@ struct ConversationView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if let transcript {
-                    ForEach(transcript.items) { ItemView(item: $0, root: summary?.cwd, open: { step = $0 }) }
+                    let layout = ToolWords.stepsLayout(in: transcript.items, activeTodos: transcript.state.todos ?? [])
+                    let fold = Self.fold(transcript)
+                    // A turn's work reads in its first line; what folded into it isn't drawn again.
+                    ForEach(transcript.items.filter { fold.headOf[$0.id] == nil }) { item in
+                        ItemView(item: item, root: summary?.cwd, layout: layout, fold: fold, processes: transcript.state.processes ?? [], open: { step = $0 })
+                    }
                     if transcript.items.isEmpty {
                         ContentUnavailableView("What's on your mind?", systemImage: "bubble.left", description: Text("This chat runs \(place == .cloud ? "in your cloud, with your Mac on or off" : "on your Mac")."))
                             .padding(.top, 60)
@@ -52,8 +57,15 @@ struct ConversationView: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .sheet(item: $step) { StepsSheet(steps: $0, root: summary?.cwd) }
+        .sheet(item: $step) { head in
+            StepsSheet(steps: head, parts: store.transcripts[ref.key].flatMap { Self.fold($0).parts[head.id] }, root: summary?.cwd)
+        }
         .task { await store.open(ref) }
+    }
+
+    /// Each turn folded into its first line; the last one is still working while the session is.
+    static func fold(_ transcript: Transcript) -> TurnFold {
+        TurnFold.of(transcript.items, running: transcript.state.status == .running || transcript.state.status == .waitingApproval)
     }
 
     private var asleep: some View {

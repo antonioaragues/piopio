@@ -28,7 +28,9 @@ A Build session could show two plans that disagreed, and ask for the same answer
 4. **Sent back** (Keep planning): the panel's Plan reads "Revising…" while the agent works on a new proposal.
 
 Code: `PlanCardView` and `PlanContent.latest(in:)` in `PiopioTranscript/PlanCard.swift`, the fold in `Cards.swift`
-(`DisclosureCard(plan:)` starts open only while pending), `PlanBlock.shown` in `Inspector.swift`.
+(`DisclosureCard(plan:)` starts open only while pending). Since 2026-12-30 the panel's Plan block is gone: the
+agent's list shows in the conversation, as the "N/M steps" pill on each turn's last activity line
+(`ToolWords.stepsLayout`).
 
 ## Checked
 

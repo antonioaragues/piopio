@@ -443,3 +443,286 @@ private func pngFile(width: Int, height: Int) -> String {
     #expect(model.limits == "2 at once · $3 a job, $15 a day")
     for action in [TranscriptAction.openFactory(id: "f1"), .tryFactory(id: "f1"), .discardFactory(id: "f1")] { #expect(TranscriptAction(url: action.url) == action) }
 }
+
+@MainActor @Test func multiStepTurnsStartCollapsedWithFocusWorkedLabelAndPhaseDividers() {
+    let todo1 = ToolItem(id: "td1", at: "2026-12-29T10:00:00Z", callId: "td1", tool: "todo",
+                         args: .object(["focus": .string("Inspecting schema"), "items": .array([
+                             .object(["text": .string("Inspect schema"), "detail": .string("Read protocol files"), "status": .string("in_progress")]),
+                             .object(["text": .string("Update Swift"), "status": .string("pending")]),
+                         ])]), status: .done)
+    let read1 = ToolItem(id: "r1", at: "2026-12-29T10:00:02Z", callId: "r1", tool: "read",
+                         args: .object(["path": .string("/p/schema.ts")]), status: .done, durationMs: 400)
+    let todo2 = ToolItem(id: "td2", at: "2026-12-29T10:00:10Z", callId: "td2", tool: "todo",
+                         args: .object(["focus": .string("Updating Swift views"), "items": .array([
+                             .object(["text": .string("Inspect schema"), "detail": .string("Read protocol files"), "status": .string("done")]),
+                             .object(["text": .string("Update Swift"), "status": .string("in_progress")]),
+                         ])]), status: .done)
+    let editRunning = ToolItem(id: "e1", at: "2026-12-29T10:00:12Z", callId: "e1", tool: "edit",
+                               args: .object(["path": .string("/p/Cards.swift")]), status: .running)
+
+    let liveSteps = StepsItem(id: "s1", at: "2026-12-29T10:00:00Z", tools: [todo1, read1, todo2, editRunning])
+    let liveCard = ItemRenderer.stepsCard(liveSteps, root: "/p")
+    #expect(liveCard.working)
+    #expect(liveCard.title == "Updating Swift views")
+    #expect(!liveCard.expanded)
+    #expect(!liveCard.stepsExpanded)
+    #expect(liveCard.todos.count == 2)
+    #expect(liveCard.todos[0].status == .done && liveCard.todos[1].status == .inProgress)
+
+    // Trace omits raw todo calls and inserts soft phase dividers only when work follows each phase change.
+    let entries = ToolWords.traceEntries(liveSteps)
+    #expect(entries.count == 4)
+    if case .divider(let d1) = entries[0], case .tool(let t1) = entries[1], case .divider(let d2) = entries[2], case .tool(let t2) = entries[3] {
+        #expect(d1 == "Inspecting schema" && t1.id == "r1")
+        #expect(d2 == "Updating Swift views" && t2.id == "e1")
+    } else {
+        Issue.record("unexpected trace entry order: \(entries)")
+    }
+
+    // Finished multi-step turn shows "Worked for …", and keeps reader's steps toggle across updates.
+    var editDone = editRunning
+    editDone.status = .done
+    editDone.durationMs = 8000
+    let doneSteps = StepsItem(id: "s1", at: "2026-12-29T10:00:00Z", tools: [todo1, read1, todo2, editDone])
+    let doneCard = ItemRenderer.stepsCard(doneSteps, root: "/p")
+    #expect(!doneCard.working)
+    #expect(doneCard.workedLabel == "Worked for 20s")
+    let closedHeight = doneCard.height(width: 600)
+    doneCard.stepsExpanded = true
+    doneCard.stepsToggledByReader = true
+    doneCard.openStepDetails.insert("Inspect schema")
+    #expect(doneCard.height(width: 600) > closedHeight)
+
+    let nextCard = ItemRenderer.stepsCard(doneSteps, root: "/p")
+    TranscriptDocument.keepToggles(from: [doneCard], to: [nextCard])
+    #expect(nextCard.stepsExpanded)
+    #expect(nextCard.openStepDetails.contains("Inspect schema"))
+
+    // Chaotic model: creates checklist once, runs tools, then bulk-closes all steps at the end -> no empty tail divider.
+    let bulkDone = ToolItem(id: "td3", at: "2026-12-29T10:00:25Z", callId: "td3", tool: "todo",
+                            args: .object(["items": .array([
+                                .object(["text": .string("Inspect schema"), "status": .string("done")]),
+                                .object(["text": .string("Update Swift"), "status": .string("done")]),
+                            ])]), status: .done)
+    let chaotic = StepsItem(id: "s2", at: "2026-12-29T10:00:00Z", tools: [todo1, read1, editDone, bulkDone])
+    let chaoticEntries = ToolWords.traceEntries(chaotic)
+    #expect(chaoticEntries.filter { if case .tool = $0 { true } else { false } }.count == 2)
+    #expect(chaoticEntries.last.map { if case .tool = $0 { true } else { false } } == true)
+
+    // Mid-turn prose splits one turn into two StepsItems: the turn's first line owns the plan pill (no duplicate plan card).
+    let u1 = TimelineItem.user(UserItem(id: "u1", at: "", text: "Do it"))
+    let s1 = TimelineItem.steps(StepsItem(id: "steps:1", at: "", tools: [todo1, read1]))
+    let mid = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [.text("Checking files…")], status: .done))
+    let s2 = TimelineItem.steps(StepsItem(id: "steps:2", at: "", tools: [todo2, editDone, bulkDone]))
+    #expect(ToolWords.stepPillOwners(in: [u1, s1, mid, s2]) == ["steps:1"])
+
+    // A different plan in a later user turn keeps its own pill alongside the earlier completed plan.
+    let u2 = TimelineItem.user(UserItem(id: "u2", at: "", text: "Now something new"))
+    let newTodo = ToolItem(id: "td4", at: "", callId: "td4", tool: "todo",
+                           args: .object(["items": .array([.object(["text": .string("Ship website"), "status": .string("done")])])]), status: .done)
+    let s3 = TimelineItem.steps(StepsItem(id: "steps:3", at: "", tools: [newTodo]))
+    #expect(ToolWords.stepPillOwners(in: [u1, s1, mid, s2, u2, s3]) == ["steps:1", "steps:3"])
+}
+
+@MainActor @Test func aFinishedPlanStaysInItsTurnAndTheTurnIsTimedWhole() {
+    let doneTodo = ToolItem(id: "td1", at: "2026-12-29T10:00:00Z", callId: "td1", tool: "todo",
+                            args: .object(["items": .array([.object(["text": .string("Inspect"), "status": .string("done")]), .object(["text": .string("Write"), "status": .string("done")])])]), status: .done)
+    let read = ToolItem(id: "r1", at: "2026-12-29T10:00:30Z", callId: "r1", tool: "read", args: .object(["path": .string("/p/a.swift")]), status: .done, durationMs: 1000)
+    let u1 = TimelineItem.user(UserItem(id: "u1", at: "", text: "Plan it"))
+    let s1 = TimelineItem.steps(StepsItem(id: "s1", at: "2026-12-29T10:00:00Z", tools: [doneTodo]))
+    let mid = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [.text("Now the files…")], status: .done))
+    let s2 = TimelineItem.steps(StepsItem(id: "s2", at: "2026-12-29T10:00:20Z", tools: [read]))
+    let u2 = TimelineItem.user(UserItem(id: "u2", at: "", text: "Something else"))
+    let s3 = TimelineItem.steps(StepsItem(id: "s3", at: "2026-12-29T11:00:00Z", tools: [read]))
+    let finished = [Todo(text: "Inspect", status: .done), Todo(text: "Write", status: .done)]
+
+    // An unrelated later turn doesn't pick up the finished list from the session's state.
+    let layout = ToolWords.stepsLayout(in: [u1, s1, mid, s2, u2, s3], activeTodos: finished)
+    #expect(Set(layout.plans.keys) == ["s1"])
+    #expect(layout.turnStart["s2"] == "2026-12-29T10:00:00Z")
+    // An unfinished one carries on into it.
+    let open = [Todo(text: "Inspect", status: .done), Todo(text: "Write", status: .pending)]
+    #expect(Set(ToolWords.stepsLayout(in: [u1, s1, mid, s2, u2, s3], activeTodos: open).plans.keys) == ["s3"])
+
+    // "Worked for" covers the whole turn, from its first line, on the line the turn folds into.
+    let fold = TurnFold.of([u1, s1, mid, s2], running: false)
+    guard case .steps(let head) = s1 else { return }
+    let line = ItemRenderer.stepsCard(head, todos: finished, turn: fold.parts["s1"])
+    #expect(line.workedLabel == "Worked for 31s")
+
+    // The live focus is the newest list's only: an older call's focus names a step that's done.
+    var focused = doneTodo
+    focused.args = .object(["focus": .string("Inspecting the app"), "items": doneTodo.args["items"]!])
+    let noFocus = ToolItem(id: "td2", at: "", callId: "td2", tool: "todo", args: .object(["items": .array([.object(["text": .string("Write"), "status": .string("in_progress")])])]), status: .done)
+    var running = read
+    running.status = .running
+    #expect(ToolWords.liveFocus(StepsItem(id: "s", at: "", tools: [focused, noFocus, running]), todos: [Todo(text: "Write", status: .inProgress)], root: nil) == "Write")
+}
+
+@MainActor @Test func backgroundCommandsRenderLiveInTranscriptAndFallbacksCollapseToOneLine() {
+    #expect(BackgroundWork.processId(from: "Started in the background as p1-k3x: sleep 15\nNo output yet.") == "p1-k3x")
+    let bgTool = ToolItem(id: "t1", at: "2026-12-29T10:00:00Z", callId: "c1", tool: "bash",
+                          args: .object(["command": .string("sleep 15"), "background": .bool(true), "description": .string("Build test")]),
+                          status: .done, output: "Started in the background as p1-k3x: sleep 15\nNo output yet.")
+    #expect(ItemRenderer.isBackgroundCommand(bgTool))
+    var renderer = ItemRenderer()
+    renderer.processes = [BackgroundProcess(id: "p1-k3x", command: "sleep 15", description: "Build test", cwd: "/p", status: .running, startedAt: "2026-12-29T10:00:00Z", urls: [])]
+    let rendered = renderer.render(.tool(bgTool))
+    var rowModel: BackgroundProcessRowModel?
+    rendered.enumerateAttribute(.attachment, in: NSRange(location: 0, length: rendered.length)) { v, _, _ in
+        if let a = v as? BackgroundProcessRowAttachment { rowModel = a.model }
+    }
+    #expect(rowModel?.processId == "p1-k3x")
+    #expect(rowModel?.title == "Build test")
+    #expect(rowModel?.state == "working")
+    #expect(TranscriptAction(url: TranscriptAction.openProcess("p1-k3x").url) == .openProcess("p1-k3x"))
+
+    // Automatic out-of-credits fallback collapses the error card + runner switch + continue into one quiet line.
+    let err = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [], status: .error, error: "Your OpenRouter account is out of credits.", errorKind: .credits))
+    let sys = TimelineItem.system(SystemItem(id: "sys1", at: "", level: .info, text: "Now running in Claude Code · it starts from a summary of the 7 messages above"))
+    let cont = TimelineItem.user(UserItem(id: "u2", at: "", text: "[Continue] OpenRouter ran out. Opus 5.6 goes on in Claude Code.\nGo on."))
+    let folded = TranscriptDocument.handledFallbacks([err, sys, cont])
+    #expect(folded.errors == ["a1"])
+    #expect(folded.systems == ["sys1"])
+    #expect(folded.suffixes["u2"] == "starts from a summary of the 7 messages above")
+
+    renderer.suppressedFallbackErrors = folded.errors
+    renderer.suppressedFallbackSystems = folded.systems
+    renderer.fallbackSuffix = folded.suffixes
+    #expect(renderer.render(err).length == 0)
+    #expect(renderer.render(sys).length == 0)
+    let contText = renderer.render(cont).string.trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(contText == "OpenRouter ran out · Opus 5.6 goes on in Claude Code · starts from a summary of the 7 messages above")
+}
+
+@MainActor @Test func aTurnFoldsIntoItsFirstLineWithWhatItWroteAlongTheWay() {
+    func todo(_ id: String, _ items: [(String, String)], focus: String? = nil) -> ToolItem {
+        var args: [String: JSONValue] = ["items": .array(items.map { .object(["text": .string($0.0), "status": .string($0.1)]) })]
+        if let focus { args["focus"] = .string(focus) }
+        return ToolItem(id: id, at: "2026-12-30T07:45:10Z", callId: id, tool: "todo", args: .object(args), status: .done)
+    }
+    func bash(_ id: String, _ at: String, background: Bool = false) -> ToolItem {
+        var args: [String: JSONValue] = ["command": .string("ls")]
+        if background { args["background"] = .bool(true) }
+        return ToolItem(id: id, at: at, callId: id, tool: "bash", args: .object(args), status: .done, output: background ? "Started in the background as p1-2am: sleep 15" : "ok", durationMs: 1000)
+    }
+    let write = ToolItem(id: "w1", at: "2026-12-30T07:45:16Z", callId: "w1", tool: "write", args: .object(["path": .string("/p/demo.md")]), status: .done,
+                         details: .diff(path: "/p/demo.md", diff: "@@ -0,0 +1,2 @@\n+a\n+b"))
+    let u = TimelineItem.user(UserItem(id: "u", at: "", text: "Four steps"))
+    let s1 = TimelineItem.steps(StepsItem(id: "s1", at: "2026-12-30T07:45:07Z", tools: [todo("t1", [("Inspect", "in_progress"), ("Write", "pending")]), bash("b1", "2026-12-30T07:45:10Z")]))
+    let said = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [.text("No package.json here.")], status: .done))
+    let s2 = TimelineItem.steps(StepsItem(id: "s2", at: "2026-12-30T07:45:16Z", tools: [todo("t2", [("Inspect", "done"), ("Write", "in_progress")]), write]))
+    let bg = TimelineItem.tool(bash("bg", "2026-12-30T07:45:18Z", background: true))
+    let s3 = TimelineItem.steps(StepsItem(id: "s3", at: "2026-12-30T07:45:46Z", tools: [todo("t3", [("Inspect", "done"), ("Write", "done")])]))
+    let answer = TimelineItem.assistant(AssistantItem(id: "a2", at: "", parts: [.text("Done.")], status: .done))
+    let items = [u, s1, said, s2, bg, s3, answer]
+
+    // Finished: everything but the answer goes into the first line; the answer carries what the turn changed.
+    let fold = TurnFold.of(items, running: false)
+    #expect(Set(fold.headOf.keys) == ["a1", "s2", "bg", "s3"])
+    #expect(Set(fold.headOf.values) == ["s1"])
+    #expect(fold.answers == ["a2": "s1"])
+    #expect(fold.live == nil)
+    #expect(TurnFold.changes(fold.parts["s1"]!) == [TurnFold.Change(path: "/p/demo.md", added: 2, removed: 0)])
+
+    // Its trace reads in order, with a divider where the checklist moved on to "Write".
+    let trace = ToolWords.turnTrace(fold.parts["s1"]!)
+    let kinds: [String] = trace.map { entry in
+        switch entry {
+        case .thought: "thought"
+        case .text(_, let t): "text:\(t)"
+        case .divider(let d): "divider:\(d)"
+        case .tool(let t): "tool:\(t.id)"
+        }
+    }
+    #expect(kinds == ["divider:Inspect", "tool:b1", "text:No package.json here.", "divider:Write", "tool:w1", "tool:bg"])
+
+    // Working, before the answer: what it wrote before its latest steps folds in at once, and the line stays live.
+    let live = TurnFold.of([u, s1, said, s2], running: true)
+    #expect(live.headOf["a1"] == "s1")
+    #expect(live.live == "s1")
+    #expect(live.answers.isEmpty)
+    guard case .steps(let head) = s1 else { return }
+    let card = ItemRenderer.stepsCard(head, turn: live.parts["s1"], live: true)
+    #expect(card.working)
+    #expect(card.title == "Write")
+    // A turn whose list was marked done after its last words still shows those words as its answer.
+    let doneLast = TurnFold.of([u, s1, answer, s3], running: false)
+    #expect(doneLast.answers == ["a2": "s1"])
+    #expect(doneLast.headOf["a2"] == nil)
+
+    // The renderer draws folded items as nothing and the answer with its receipt.
+    var renderer = ItemRenderer()
+    renderer.turnFold = fold
+    #expect(renderer.render(said).length == 0)
+    #expect(renderer.render(s2).length == 0)
+    var receipt: TurnReceiptModel?
+    let drawn = renderer.render(answer)
+    drawn.enumerateAttribute(.attachment, in: NSRange(location: 0, length: drawn.length)) { v, _, _ in
+        if let a = v as? TurnReceiptAttachment { receipt = a.model }
+    }
+    #expect(receipt?.changes.count == 1)
+    #expect(receipt?.running.isEmpty == true)
+}
+
+@MainActor @Test func theAnswerKeepsItsResultsAndACommandOnlyTurnHasALine() {
+    func todo(_ id: String) -> ToolItem {
+        ToolItem(id: id, at: "", callId: id, tool: "todo", args: .object(["items": .array([.object(["text": .string("Read"), "status": .string("done")])])]), status: .done)
+    }
+    let read = ToolItem(id: "r1", at: "", callId: "r1", tool: "read", args: .object(["path": .string("/p/a.md")]), status: .done)
+    let u = TimelineItem.user(UserItem(id: "u", at: "", text: "Read three files"))
+    let s1 = TimelineItem.steps(StepsItem(id: "s1", at: "", tools: [todo("t1"), read]))
+    let results = TimelineItem.assistant(AssistantItem(id: "a1", at: "", parts: [.text("A says x, B says y.")], status: .done))
+    let s2 = TimelineItem.steps(StepsItem(id: "s2", at: "", tools: [todo("t2")]))
+    let confirm = TimelineItem.assistant(AssistantItem(id: "a2", at: "", parts: [.text("All three steps are done.")], status: .done))
+    let again = TimelineItem.assistant(AssistantItem(id: "a3", at: "", parts: [.text("A says x,  B says y.")], status: .done))
+
+    // The results stay in sight when only a checklist update came before the closing words (Codex case 5).
+    let fold = TurnFold.of([u, s1, results, s2, confirm], running: false)
+    #expect(fold.headOf["a1"] == nil && fold.headOf["a2"] == nil)
+    #expect(fold.headOf["s2"] == "s1")
+    #expect(fold.answers == ["a2": "s1"])
+    // The same words said again read once.
+    let twice = TurnFold.of([u, s1, results, s2, again], running: false)
+    #expect(twice.headOf["a3"] == "s1")
+    #expect(twice.answers == ["a1": "s1"])
+    // A progress line before real work still folds (case 1).
+    let progress = TurnFold.of([u, results, s1, confirm], running: false)
+    #expect(progress.headOf["a1"] == "s1")
+
+    // A turn whose only work is a background command gets a line and its answer the receipt (case 2).
+    let bg = ToolItem(id: "bg", at: "2026-12-30T10:00:00Z", callId: "bg", tool: "bash", args: .object(["command": .string("python3 -m http.server 8765"), "background": .bool(true)]), status: .done, output: "Started in the background as p1-k3x: python3 -m http.server 8765")
+    let served = TimelineItem.assistant(AssistantItem(id: "a4", at: "", parts: [.text("It's at localhost:8765.")], status: .done))
+    let server = TurnFold.of([u, .tool(bg), served], running: false)
+    #expect(server.parts["bg"] != nil && server.headOf["bg"] == nil)
+    #expect(server.answers == ["a4": "bg"])
+    var renderer = ItemRenderer()
+    renderer.turnFold = server
+    renderer.processes = [BackgroundProcess(id: "p1-k3x", command: "python3 -m http.server 8765", cwd: "/p", status: .running, startedAt: "2026-12-30T10:00:00Z", urls: [])]
+    var receipt: TurnReceiptModel?
+    let drawn = renderer.render(served)
+    drawn.enumerateAttribute(.attachment, in: NSRange(location: 0, length: drawn.length)) { v, _, _ in if let a = v as? TurnReceiptAttachment { receipt = a.model } }
+    #expect(receipt?.running.count == 1)
+
+    // How a background command ended reads with its code, Claude Code's included once its notification came (case 9).
+    #expect(TurnFold.ended("Command running in background with ID: b1.\nIt already ended (exit 3).")?.words == "failed · exit 3")
+    #expect(TurnFold.ended("It already ended (exit 0).")?.failed == false)
+    #expect(TurnFold.ended("Command running in background with ID: b1.") == nil)
+}
+
+@MainActor @Test func aFoldedTurnSaysWhatFailed() {
+    let todo = ToolItem(id: "t", at: "2026-12-30T10:00:00Z", callId: "t", tool: "todo", args: .object(["items": .array([.object(["text": .string("Run"), "status": .string("done")])])]), status: .done)
+    let bg = ToolItem(id: "bg", at: "2026-12-30T10:00:01Z", callId: "bg", tool: "bash", args: .object(["command": .string("sleep 5 && exit 3"), "background": .bool(true)]), status: .done,
+                      output: "Command running in background with ID: b1.\nIt already ended (exit 3).", durationMs: 9000)
+    let head = StepsItem(id: "s", at: "2026-12-30T10:00:00Z", tools: [todo])
+    let card = ItemRenderer.stepsCard(head, todos: [Todo(text: "Run", status: .done)], turn: [.steps(head), .tool(bg)])
+    #expect(card.workedLabel != nil)
+    #expect(card.failure == "sleep 5 && exit 3 failed · exit 3")
+
+    let broken = ToolItem(id: "e", at: "2026-12-30T10:00:00Z", callId: "e", tool: "edit", args: .object(["path": .string("/p/a.swift")]), status: .error, output: "no match", durationMs: 6000)
+    let failedEdit = ItemRenderer.stepsCard(StepsItem(id: "s2", at: "2026-12-30T10:00:00Z", tools: [todo, broken]), todos: [Todo(text: "Run", status: .done)])
+    #expect(failedEdit.failure == "1 step failed")
+    // A summary that already says it doesn't say it twice.
+    let short = ItemRenderer.stepsCard(StepsItem(id: "s3", at: "2026-12-30T10:00:00Z", tools: [ToolItem(id: "e2", at: "", callId: "e2", tool: "edit", args: .object(["path": .string("/p/a.swift")]), status: .error, output: "no match")]))
+    #expect(short.workedLabel == nil && short.failure == nil)
+}

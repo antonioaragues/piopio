@@ -451,6 +451,10 @@ final class ThreadModel {
             NotificationCenter.default.post(name: .openAgentRun, object: id)
         case .openSession(let id):
             NotificationCenter.default.post(name: .selectBuildSession, object: id)
+        case .openProcess(let id):
+            NotificationCenter.default.post(name: .openBackgroundProcess, object: BackgroundProcessTarget(sessionId: ref.id, processId: id))
+        case .reviewChanges:
+            NotificationCenter.default.post(name: .showReview, object: ref.id)
         case .learn(let kind, let callId):
             Task { await learn(kind, callId) }
         case .openConversation(let id):
@@ -919,9 +923,13 @@ extension ThreadModel {
     }
 }
 
+/// A background command to open in a Build session's terminal drawer.
+struct BackgroundProcessTarget { let sessionId: String; let processId: String }
+
 extension Notification.Name {
     static let revealInInspector = Notification.Name("piopio.revealInInspector")
     static let showThreadChange = Notification.Name("piopio.showThreadChange")
+    static let openBackgroundProcess = Notification.Name("piopio.openBackgroundProcess")
 }
 
 extension FileChange.Status {

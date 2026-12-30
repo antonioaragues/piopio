@@ -9316,7 +9316,7 @@ public enum TimelineItem: Codable, Sendable, Hashable {
 /// An item of the agent's checklist (piopio-todos): its title in a few words, a sentence on what it covers, how far it is.
 public struct Todo: Codable, Sendable, Hashable {
     public enum Status: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case pending, inProgress = "in_progress", done
+        case pending, inProgress = "in_progress", waiting, done
         public var description: String { rawValue }
     }
     public var text: String

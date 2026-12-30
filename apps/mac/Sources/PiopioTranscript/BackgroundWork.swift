@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import PiopioKit
+import SwiftUI
 
 // Background work in the Summary column (docs/spec/43): what a conversation left running and what it ran, its
 // background commands (05-build §9 TM4) and its subagents (37), as one list of rows: running first, then finished.
@@ -54,7 +56,8 @@ public enum BackgroundWork {
         [running > 0 ? "\(running) running" : nil, finished > 0 ? "\(finished) finished" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// A background command: its label; while it runs, its address; when it ends, how ("exited 0 · 2m 10s").
+    /// A background command: its label; while it runs, its address; when it ends, how ("finished · 2m 10s",
+    /// "failed · exit 1 · 12s").
     static func row(_ p: BackgroundProcess) -> BackgroundRow {
         let started = ISODate.parse(p.startedAt), ended = p.endedAt.flatMap(ISODate.parse)
         let took = started.flatMap { s in ended.map { duration($0.timeIntervalSince(s)) } }
@@ -69,7 +72,7 @@ public enum BackgroundWork {
         case .exited:
             let code = p.exitCode
             state = code == nil || code == 0 ? "done" : "failed"
-            line = ([code == 0 ? "exited 0" : code.map { "exit \($0)" } ?? "exited", took].compactMap { $0 }).joined(separator: " · ")
+            line = (code == nil || code == 0 ? ["finished", took] : ["failed", code.map { "exit \($0)" }, took]).compactMap { $0 }.joined(separator: " · ")
         }
         return BackgroundRow(kind: .command, id: p.id, title: label(p), line: line, state: state, startedAt: started, endedAt: ended, urls: p.urls)
     }
@@ -97,5 +100,110 @@ public enum BackgroundWork {
         if s < 60 { return "\(s)s" }
         if s < 3600 { return "\(s / 60)m \(String(format: "%02d", s % 60))s" }
         return "\(s / 3600)h \(String(format: "%02d", (s % 3600) / 60))m"
+    }
+
+    /// Extracts the process id ("p1-k3x") from `bash` background tool output ("Started in the background as p1-k3x: …").
+    public static func processId(from output: String?) -> String? { TurnFold.processId(from: output) }
+}
+
+/// Live transcript row for a `bash` command started with `background: true`, matching `SubagentRow` and Claude's pattern:
+/// visible right in the chat while it runs and once it exits, clicking opens its tab in the terminal drawer.
+public final class BackgroundProcessRowModel: @unchecked Sendable {
+    let processId: String?
+    let title: String
+    let isCommand: Bool
+    let state: String
+    let statusLine: String
+    let startedAt: Date?
+    var onAction: (@MainActor (TranscriptAction) -> Void)?
+
+    init(processId: String?, title: String, isCommand: Bool, state: String, statusLine: String, startedAt: Date?) {
+        self.processId = processId
+        self.title = title
+        self.isCommand = isCommand
+        self.state = state
+        self.statusLine = statusLine
+        self.startedAt = startedAt
+    }
+
+    static let height: CGFloat = 28
+}
+
+final class BackgroundProcessRowAttachment: NSTextAttachment, @unchecked Sendable {
+    let model: BackgroundProcessRowModel
+
+    init(model: BackgroundProcessRowModel) {
+        self.model = model
+        super.init(data: nil, ofType: nil)
+        allowsTextAttachmentView = true
+        image = NSImage(size: NSSize(width: 1, height: 1))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func viewProvider(for parentView: NSView?, location: NSTextLocation, textContainer: NSTextContainer?) -> NSTextAttachmentViewProvider? {
+        let p = BackgroundProcessRowViewProvider(textAttachment: self, parentView: parentView, textLayoutManager: textContainer?.textLayoutManager, location: location)
+        p.tracksTextAttachmentViewBounds = true
+        return p
+    }
+}
+
+final class BackgroundProcessRowViewProvider: NSTextAttachmentViewProvider {
+    override func loadView() {
+        let model = (textAttachment as! BackgroundProcessRowAttachment).model
+        view = MainActor.assumeIsolated { ArrowHostingView(rootView: BackgroundProcessRowView(model: model)) }
+    }
+
+    override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: NSTextLocation, textContainer: NSTextContainer?, proposedLineFragment: CGRect, position: CGPoint) -> CGRect {
+        let width = textContainer?.size.width ?? proposedLineFragment.width
+        return CGRect(x: 0, y: -8, width: width, height: BackgroundProcessRowModel.height)
+    }
+}
+
+private struct BackgroundProcessRowView: View {
+    let model: BackgroundProcessRowModel
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            if let id = model.processId { model.onAction?(.openProcess(id)) }
+        } label: {
+            HStack(spacing: 8) {
+                SubagentGlyph(state: model.state)
+                Text(model.title)
+                    .font(model.isCommand ? .system(size: 12, design: .monospaced) : .system(size: 13, weight: .medium))
+                    .foregroundStyle(Color(nsColor: DS.fg))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if model.state == "working", let startedAt = model.startedAt {
+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                        let elapsed = BackgroundWork.duration(ctx.date.timeIntervalSince(startedAt))
+                        Text("\(model.statusLine) · \(elapsed)")
+                            .font(.system(size: 12).monospacedDigit())
+                            .foregroundStyle(Color(nsColor: DS.fg3))
+                            .lineLimit(1)
+                    }
+                } else {
+                    Text(model.statusLine)
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(Color(nsColor: model.state == "failed" ? DS.red : DS.fg3))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if model.processId != nil {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(Color(nsColor: DS.fg3))
+                }
+            }
+            .padding(.horizontal, 6)
+            .frame(height: BackgroundProcessRowModel.height)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.processId == nil)
+        .background(hovering && model.processId != nil ? Color(nsColor: DS.chip) : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+        .onHover { hovering = $0 }
+        .help(model.processId == nil ? "" : "Open in the terminal")
     }
 }

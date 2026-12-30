@@ -175,7 +175,7 @@ export const SubagentInfo = named("SubagentInfo", Type.Object({
 export type SubagentInfo = Static<typeof SubagentInfo>;
 
 /** An item of the agent's checklist (piopio-todos): its title in a few words, a sentence on what it covers, how far it is. */
-export const Todo = named("Todo", Type.Object({ text: Type.String(), detail: Type.Optional(Type.String()), status: literals("pending", "in_progress", "done") }));
+export const Todo = named("Todo", Type.Object({ text: Type.String(), detail: Type.Optional(Type.String()), status: literals("pending", "in_progress", "waiting", "done") }));
 export type Todo = Static<typeof Todo>;
 
 export const ToolDetails = named("ToolDetails", Type.Union([
