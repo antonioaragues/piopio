@@ -6,7 +6,7 @@ import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/pr
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { claudeBilling, ClaudeCodeAgent, taskModel } from "../src/coding-agents.js";
 import { enginePaths } from "../src/paths.js";
-import { editPatch, permissionMode, piopioTool } from "../src/runtimes/claude-code.js";
+import { ClaudeTaskTracker, editPatch, permissionMode, piopioTool } from "../src/runtimes/claude-code.js";
 import { fakeQueryOptions } from "../src/runtimes/claude-code-fake.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
@@ -340,12 +340,81 @@ describe("Piopio's tools in Claude Code (docs/spec/31 CA8)", () => {
 test("Claude Code's tools get Piopio's names and details; modes map to its permission modes", () => {
 	expect(piopioTool("Read", { file_path: "/a/b.ts" })).toEqual({ name: "read", args: { file_path: "/a/b.ts", path: "/a/b.ts" } });
 	expect(piopioTool("Bash", { command: "ls" }).name).toBe("bash");
-	expect(piopioTool("TodoWrite", { todos: [{ content: "x", status: "completed" }] }).args.items).toEqual([{ text: "x", status: "done" }]);
+	expect(piopioTool("Bash", { command: "sleep 20", run_in_background: true }).args.background).toBe(true);
+	expect(piopioTool("TodoWrite", { todos: [{ content: "x", status: "completed" }, { content: "y", status: "in_progress", activeForm: "Working on y" }] }).args).toMatchObject({
+		items: [
+			{ text: "x", status: "done" },
+			{ text: "y", status: "in_progress" },
+		],
+		focus: "Working on y",
+	});
 	expect(piopioTool("mcp__github__list", {}).name).toBe("mcp__github__list");
 	expect(editPatch({ old_string: "a\nb", new_string: "c" })).toBe("@@ -1,2 +1,1 @@\n-a\n-b\n+c");
 	expect(["read_only", "ask", "auto_edit", "full_auto"].map((m) => permissionMode(m as never))).toEqual(["plan", "default", "acceptEdits", "bypassPermissions"]);
 	expect(claudeBilling({ plan: "max", method: "claude.ai" })).toBe("Claude Max plan");
 	expect(claudeBilling({ method: "api_key" })).toBe("Anthropic API via Claude Code");
+});
+
+test("ClaudeTaskTracker maps TaskCreate, TaskUpdate, and TodoWrite into Piopio todo updates", () => {
+	const tracker = new ClaudeTaskTracker();
+	const c1 = tracker.apply("TaskCreate", { subject: "Inspect project", activeForm: "Inspecting project" })!;
+	expect(c1.name).toBe("todo");
+	expect(c1.args.items).toEqual([{ text: "Inspect project", status: "pending" }]);
+	tracker.onCreateResult(c1.createdTask!, "Task #10 created successfully: Inspect project", false);
+
+	const c2 = tracker.apply("TaskCreate", { subject: "Create demo files", activeForm: "Creating demo files" })!;
+	tracker.onCreateResult(c2.createdTask!, JSON.stringify({ task: { id: "11", subject: "Create demo files" } }), false);
+
+	const c3 = tracker.apply("TaskCreate", { subject: "Temporary step" })!;
+	tracker.onCreateResult(c3.createdTask!, "failed", true);
+
+	const u1 = tracker.apply("TaskUpdate", { taskId: "10", status: "in_progress" })!;
+	expect(u1.args).toMatchObject({
+		items: [
+			{ text: "Inspect project", status: "in_progress" },
+			{ text: "Create demo files", status: "pending" },
+		],
+		focus: "Inspecting project",
+	});
+
+	const u2 = tracker.apply("TaskUpdate", { taskId: "10", status: "completed" })!;
+	expect(u2.args.items).toEqual([
+		{ text: "Inspect project", status: "done" },
+		{ text: "Create demo files", status: "pending" },
+	]);
+	expect(u2.args.focus).toBeUndefined();
+
+	const u3 = tracker.apply("TaskUpdate", { taskId: "11", status: "deleted" })!;
+	expect(u3.args.items).toEqual([{ text: "Inspect project", status: "done" }]);
+
+	// Reopening a session replays its stored calls, so Claude Code's own ids (#10, #11) still match.
+	const created = tracker.apply("TaskCreate", { subject: "Write docs" })!;
+	const stored = [
+		{ role: "assistant", content: [{ type: "toolCall", id: "a", name: "todo", arguments: { subject: "Inspect project", ...c1.args } }] },
+		{ role: "toolResult", toolCallId: "a", content: [{ type: "text", text: "Task #10 created successfully: Inspect project" }] },
+		{ role: "assistant", content: [{ type: "toolCall", id: "b", name: "todo", arguments: { ...created.args, subject: "Write docs" } }] },
+		{ role: "toolResult", toolCallId: "b", content: [{ type: "text", text: "Task #11 created successfully: Write docs" }] },
+		{ role: "assistant", content: [{ type: "toolCall", id: "c", name: "todo", arguments: { taskId: "10", status: "completed" } }] },
+	];
+	const reopened = ClaudeTaskTracker.replay(stored, [{ text: "ignored", status: "pending" }]);
+	expect(reopened.apply("TaskUpdate", { taskId: "11", status: "in_progress" })!.args.items).toEqual([
+		{ text: "Inspect project", status: "done" },
+		{ text: "Write docs", status: "in_progress" },
+	]);
+
+	// With nothing to replay, prior todos are restored so numeric TaskUpdate calls stay in sync.
+	const resumed = ClaudeTaskTracker.replay([], [
+		{ text: "Step one", status: "done" },
+		{ text: "Step two", status: "pending" },
+	]);
+	const r1 = resumed.apply("TaskUpdate", { taskId: "2", status: "in_progress", activeForm: "Finishing step two" })!;
+	expect(r1.args).toMatchObject({
+		items: [
+			{ text: "Step one", status: "done" },
+			{ text: "Step two", status: "in_progress" },
+		],
+		focus: "Finishing step two",
+	});
 });
 
 test("detection reads claude --version and claude auth status", async () => {
