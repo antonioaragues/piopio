@@ -40,6 +40,7 @@ import { AgentFiles } from "./agent-files.js";
 import { DEFAULT_HOOKS_PORT, Hooks } from "./hooks.js";
 import { Outside } from "./outside/index.js";
 import { CLAUDE_CODE, isCodingAgent } from "./coding-agents.js";
+import { CodexAgent } from "./codex.js";
 import type { ContainerRef, SpendRange } from "@piopio/protocol";
 
 import { AppServices } from "./app-services.js";
@@ -272,6 +273,14 @@ export class Engine {
 		this.hub.onProvidersChanged = () => {
 			for (const conn of this.authed) conn.notify("providers.changed", {});
 		};
+		// Codex's too (docs/spec/70 CX8): the same notification, under its provider.
+		for (const agent of this.hub.acpAgents) {
+			if (!(agent instanceof CodexAgent)) continue;
+			agent.onPlan = (reading) => {
+				const plan = { windows: reading.windows, checkedAt: new Date(reading.at).toISOString() };
+				for (const conn of this.authed) conn.notify("providers.plan", { provider: agent.spec.id, plan });
+			};
+		}
 		this.hub.claudeCode.onPlan = (reading) => {
 			const plan = { windows: reading.windows, checkedAt: new Date(reading.at).toISOString() };
 			for (const conn of this.authed) conn.notify("providers.plan", { provider: CLAUDE_CODE, plan });

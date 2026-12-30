@@ -22,15 +22,15 @@ If you scroll up while it works, a round button over the box takes you back to t
 
 Changed your mind about one in the queue? **Send now** on its line sends it as ⌥↩ would have. It's there only when the agent can read it before its turn ends, so not for a command that starts with / or for Codex and Antigravity. Until a message is read, **Edit** puts it back in the box and **Remove** takes it back. A message the agent already read stays in the conversation. **Stop** (esc or ⌘.) stops the turn, empties the queue and takes back what you sent with ⌥↩.
 
-## How much of Claude Code's plan is left
+## How much of the plan is left
 
-Claude Code says how much of its plan is used: its 5-hour session, its week, and the week of a model that has its own, such as Opus. Piopio shows only what Claude Code said, with when it said it.
+Claude Code and Codex say how much of their plans is used: the 5-hour session, the week, and the week of a model that has its own, such as Opus. On ChatGPT's Free and Go plans, Codex's main window is a month. Piopio shows only what the agent said, with when it said it.
 
-- **In Settings › Models**, under Claude Code: each window with how full it is and when it resets.
-- **In the model picker**, once a window is half used, Claude Code's row says how much. When one is used up, the row says when it's back, and so does the model it holds.
+- **In Settings › Models**, under the agent: each window with how full it is and when it resets.
+- **In the model picker**, once a window is half used, the agent's row says how much. When one is used up, the row says when it's back, and so does the model it holds.
 - **Above the message box**, once a window passes 90%: when it resets and, if you have a list in **When one runs out**, who goes on after it. Close it with ✕ and it stays closed until the next window.
 - **In Overview**, when you group by provider.
 
 When a window is used up and you have a list in **When one runs out**, your message goes straight to the next one in the list, without a turn that would only be refused. See [When one runs out](connect-a-model.md#when-one-runs-out).
 
-Codex and Antigravity don't say how much of their plans is left yet. Signed in to Claude Code with an API key, there are no windows: what it spends counts as spending.
+Antigravity doesn't say how much of its plan is left yet. Signed in with an API key, there are no windows: what the agent spends counts as spending.

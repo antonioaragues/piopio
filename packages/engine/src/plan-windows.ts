@@ -75,6 +75,48 @@ export function windowsFromRateLimit(info: unknown, known: readonly PlanWindow[]
 }
 
 /**
+ * Codex's windows (docs/spec/70 CX8), from `account/rateLimits/read` (its `rateLimitsByLimitId`, or `rateLimits`) or an
+ * `account/rateLimits/updated` (one snapshot), in the shapes the real Codex 0.170 sent (docs/research/
+ * codex-app-server-p0-2026-12-31.md): `primary` and `secondary`, used 0–100, reset in seconds, and how long each lasts.
+ * The `codex` bucket (or one with no id) is the whole plan: 300 minutes is the session, a week the week, a month the
+ * month (Free and Go). Another bucket is one model's: its longest window, with the model's name. Undefined when it isn't
+ * a shape Piopio knows; `[]` when it says no window.
+ */
+export function windowsFromCodex(value: unknown): PlanWindow[] | undefined {
+	const r = record(value);
+	if (!r) return undefined;
+	const byId = record(r.rateLimitsByLimitId);
+	const snapshots = byId ? Object.values(byId).flatMap((v) => (record(v) ? [record(v)!] : [])) : record(r.rateLimits) ? [record(r.rateLimits)!] : "primary" in r || "secondary" in r ? [r] : [];
+	if (!snapshots.length) return byId || record(r.rateLimits) ? [] : undefined;
+	const out: PlanWindow[] = [];
+	for (const s of snapshots) {
+		const monthly = s.planType === "free" || s.planType === "go";
+		const windows = (["primary", "secondary"] as const).flatMap((at) => {
+			const w = record(s[at]);
+			const used = percent(w?.usedPercent);
+			if (!w || used === undefined) return [];
+			const mins = typeof w.windowDurationMins === "number" ? w.windowDurationMins : at === "secondary" ? 10_080 : monthly ? 43_200 : 300;
+			const resetsAt = iso(w.resetsAt);
+			return [{ mins, used, ...(resetsAt ? { resetsAt } : {}) }];
+		});
+		if (!s.limitId || s.limitId === "codex") {
+			for (const w of windows) out.push({ kind: w.mins >= 43_200 ? "monthly" : w.mins >= 10_080 ? "weekly" : "session", percent: w.used, ...(w.resetsAt ? { resetsAt: w.resetsAt } : {}) });
+			continue;
+		}
+		const name = typeof s.limitName === "string" ? s.limitName : typeof s.normalModelSlug === "string" ? s.normalModelSlug : undefined;
+		const longest = windows.sort((a, b) => b.mins - a.mins)[0];
+		if (name && longest) out.push({ kind: "weekly_model", model: name, percent: longest.used, ...(longest.resetsAt ? { resetsAt: longest.resetsAt } : {}) });
+	}
+	return out;
+}
+
+/** What one update says, over what was known: the windows it names replace theirs, the others stay. */
+export function mergeWindows(fresh: readonly PlanWindow[], known: readonly PlanWindow[] = []): PlanWindow[] {
+	const key = (w: PlanWindow) => `${w.kind}:${w.model ?? ""}`;
+	return [...fresh, ...known.filter((w) => !fresh.some((f) => key(f) === key(w)))];
+}
+
+/**
  * Whether `model` can't be used now because a window is full and hasn't started again (QP7): until when, and for a
  * per-model week, the family it holds ("opus"), as `UsedUp.mark` takes it. A full window with no reset time is left to
  * the turn itself, which says when.

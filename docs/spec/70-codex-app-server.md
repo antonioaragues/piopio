@@ -1,6 +1,6 @@
 # 70 · Codex por `codex app-server`
 
-**En construcción: la P0 y la P1 se hicieron el 2026-12-31 (§6); quedan de la P2 a la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
+**En construcción: de la P0 a la P2 se hicieron el 2026-12-31 (§6); quedan de la P3 a la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer) que dio lugar a la [spec 67](67-claude-code-plan-and-steering.md), y
 cierra lo que esta dejó fuera para Codex (QP8, MT8). T3 Code y upcomputer hablan con Codex así desde el principio.
 
@@ -124,7 +124,7 @@ antes de la P5.
 |---|---|---|
 | **P0** ✓ | Prueba con el Codex real: un hilo con las herramientas de Piopio por `config`; los cuatro modos y si `untrusted` pide permiso antes de editar; `turn/steer` durante un comando largo y cómo vuelve el mensaje; `turn/plan/updated`; una pregunta que no bloquea; un título con un hilo `ephemeral` y lo que gasta; si `thread/resume` acepta un id de codex-acp; si `initialize` arranca servidores MCP. Se graban los mensajes para el falso | Hecho el 2026-12-31: [nota](../research/codex-app-server-p0-2026-12-31.md), con las grabaciones |
 | **P1** ✓ | `CodexRuntime` con lo de hoy: hilos, turnos, transcript, aprobaciones, modos, instrucciones, herramientas, reabrir y borrar (CX1–CX7, CX12, CX13), y el falso a partir de las grabaciones. Un interruptor oculto (`PIOPIO_CODEX=acp`) vuelve a codex-acp durante una versión | Los tests de Codex que hoy pasan por ACP pasan por app-server, y una conversación real escribe un fichero en Ask tras el permiso |
-| **P2** | El plan (CX8), sobre lo de la spec 67 | Settings › Models enseña las ventanas del Codex real, y con el falso al 100 % el mensaje salta al siguiente de la lista |
+| **P2** ✓ | El plan (CX8), sobre lo de la spec 67 | Settings › Models enseña las ventanas del Codex real, y con el falso al 100 % el mensaje salta al siguiente de la lista |
 | **P3** | ⌥↩ (CX9); las preguntas (CX10) esperan a que app-server pueda cambiar al modo "plan" | Con el Codex real, un mensaje enviado con ⌥↩ entra en el turno en marcha y Codex lo lee en su siguiente paso |
 | **P4** | Títulos y sugerencias de Codex en un Mac sin otro proveedor (CX11), con sus servidores MCP apagados, e instalar solo Codex (CX14). Las conversaciones de antes siguen sin hacer nada (CX15) | Un Mac con solo Codex pone títulos sin otro proveedor y sin arrancar servidores MCP |
 | **P5** | Se quitan codex-acp y el interruptor; la guía (`coding-agents.md`) dice lo que cambia para Codex | `corepack pnpm web` pasa |
@@ -175,4 +175,24 @@ antes de la P5.
 - **Diferencias con la propuesta:** los tipos de app-server se escribieron a mano, solo los campos que Piopio lee, en
   vez de generarlos y guardarlos enteros (CX3). Y el comando de instalación ya es solo `npm install -g @openai/codex`
   (CX14, que era de la P4).
+
+**P2 (2026-12-31), el plan de Codex:**
+
+- `plan-windows.ts` traduce lo que dice Codex a `PlanWindow` (`windowsFromCodex`): de `account/rateLimits/read` todos
+  sus cubos, y de `account/rateLimits/updated` el que trae. El cubo `codex` es el plan entero: 300 minutos son la
+  sesión, una semana la semana y un mes el mes. Otro cubo es la semana de un modelo, con su nombre. `mergeWindows` pone
+  una actualización sobre lo que se sabía. `PlanWindow` gana el tipo `monthly`, para los planes Free y Go, y la app lo
+  llama "Month".
+- `CodexAgent` guarda la última lectura y la vuelve a pedir si tiene más de 5 minutos (QP3). Cada
+  `account/rateLimits/updated` de un turno la actualiza sin coste: llega sin `threadId`, como aviso del proceso. Settings
+  la recibe en `ProviderInfo.agent.plan`, y la app con `providers.plan` cuando cambia. `fullUntil` hace que un plan lleno
+  salte al siguiente modelo de la lista antes de enviar (QP7). La app no ha necesitado cambios: Settings, el selector, el
+  aviso del 90 % y Overview ya servían para cualquier agente.
+- El falso da su plan con `PIOPIO_FAKE_CODEX_PLAN` y manda `account/rateLimits/updated` tras cada turno, como el real.
+  Hay tests de la traducción con las formas grabadas, de la lectura cada 5 minutos y el aviso a la app, y de que con la
+  sesión llena el mensaje va a Claude Code sin turno para Codex. En Swift, un test de la ventana mensual.
+- Probado con el Codex real: la lectura tardó 1,9 s y dio la sesión y la semana, y la fila de Settings las recibe.
+- La guía (`coding-agents.md`, `connect-a-model.md`) dice que Codex también da su plan, y la ventana mensual. La
+  captura de Settings con el Codex falso no salió: con el agente ACP falso, el gancho de demo no llega a abrir Settings.
+  La fila es la misma vista que la de Claude Code, capturada en la P3 de la spec 67.
 

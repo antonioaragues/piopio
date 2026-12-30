@@ -13,8 +13,10 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ModelInfo, ProviderInfo } from "@piopio/protocol";
+import type { ModelInfo, PlanWindow, ProviderInfo } from "@piopio/protocol";
 import { ACP_AGENTS, AcpConnection, findCommand, type AcpAgentSpec } from "./acp.js";
+import { PLAN_MAX_AGE_MS, type PlanReading } from "./coding-agents.js";
+import { fullWindow, mergeWindows, windowsFromCodex } from "./plan-windows.js";
 import { agentIdleMs } from "./runtimes/runtime.js";
 
 export const CODEX_PROVIDER = "codex-cli";
@@ -185,9 +187,54 @@ export class CodexAgent {
 	readonly server: CodexServer;
 	private cached?: { at: number; status: CodexStatus };
 	private probing?: Promise<CodexStatus>;
+	private plan?: PlanReading;
+	private readingPlan?: Promise<PlanReading | undefined>;
+	/** What it says of its plan changed: the app is told (`providers.plan`, docs/spec/70 CX8). */
+	onPlan?: (reading: PlanReading) => void;
 
 	constructor(private readonly options: { fake?: boolean; find?: (name: string) => string | undefined } = {}) {
 		this.server = new CodexServer(() => this.command());
+		// During its turns it says how its plan is going on its own, at no cost (QP3).
+		this.server.onNotification = (method, params) => {
+			if (method === "account/rateLimits/updated") this.noteRateLimits(params);
+		};
+	}
+
+	/** An `account/rateLimits/updated`: the windows it names, over what was known. */
+	noteRateLimits(params: unknown): void {
+		const windows = windowsFromCodex(params);
+		if (windows?.length) this.keep(mergeWindows(windows, this.plan?.windows));
+	}
+
+	private keep(windows: PlanWindow[]): PlanReading {
+		const changed = JSON.stringify(windows) !== JSON.stringify(this.plan?.windows);
+		this.plan = { windows, at: Date.now() };
+		if (changed) this.onPlan?.(this.plan);
+		return this.plan;
+	}
+
+	/**
+	 * How much of its plan is used, as Codex last said it, read again with `account/rateLimits/read` when older than
+	 * `maxAgeMs` (CX8, as Claude Code's in docs/spec/67). Undefined when it can't say (signed out, an API key).
+	 */
+	async planWindows(maxAgeMs = PLAN_MAX_AGE_MS): Promise<PlanReading | undefined> {
+		if (this.plan && Date.now() - this.plan.at < maxAgeMs) return this.plan;
+		this.readingPlan ??= this.readPlan().finally(() => (this.readingPlan = undefined));
+		return this.readingPlan;
+	}
+
+	private async readPlan(): Promise<PlanReading | undefined> {
+		const status = await this.status();
+		if (!status.signedIn) return undefined;
+		const answer = await this.server.request("account/rateLimits/read", null, 20_000).catch(() => undefined);
+		const windows = windowsFromCodex(answer);
+		return windows ? this.keep(windows) : undefined;
+	}
+
+	/** Until when `model` can't be used, when one of its plan's windows is full (QP7). */
+	async fullUntil(model: { id: string; name: string }): Promise<{ until: number; family?: string } | undefined> {
+		const plan = await this.planWindows().catch(() => undefined);
+		return plan && fullWindow(plan.windows, model);
 	}
 
 	get fake(): boolean {
@@ -305,6 +352,7 @@ export class CodexAgent {
 	/** Its row in Settings › Models › Agents on this Mac. */
 	async providerInfo(): Promise<ProviderInfo> {
 		const s = await this.status();
+		const plan = s.signedIn ? await this.planWindows().catch(() => undefined) : undefined;
 		return {
 			id: this.spec.id,
 			name: this.spec.name,
@@ -317,7 +365,7 @@ export class CodexAgent {
 			kind: "agent",
 			families: ["gpt"],
 			sampleModels: s.models.slice(0, 3).map((m) => m.name),
-			agent: { ...(s.path ? { path: s.path } : {}), ...(s.version ? { version: s.version } : {}), signedIn: s.signedIn, install: this.spec.install, signIn: this.spec.signIn },
+			agent: { ...(s.path ? { path: s.path } : {}), ...(s.version ? { version: s.version } : {}), signedIn: s.signedIn, install: this.spec.install, signIn: this.spec.signIn, ...(plan ? { plan: { windows: plan.windows, checkedAt: new Date(plan.at).toISOString() } } : {}) },
 		};
 	}
 

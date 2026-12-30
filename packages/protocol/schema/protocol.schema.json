@@ -84774,6 +84774,10 @@
 																{
 																	"type": "string",
 																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
 																}
 															]
 														},
@@ -85328,6 +85332,10 @@
 																{
 																	"type": "string",
 																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
 																}
 															]
 														},
@@ -85594,6 +85602,10 @@
 																{
 																	"type": "string",
 																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
 																}
 															]
 														},
@@ -120581,6 +120593,10 @@
 											{
 												"type": "string",
 												"const": "weekly_model"
+											},
+											{
+												"type": "string",
+												"const": "monthly"
 											}
 										]
 									},
@@ -120850,6 +120866,10 @@
 																{
 																	"type": "string",
 																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
 																}
 															]
 														},
@@ -121116,6 +121136,10 @@
 																{
 																	"type": "string",
 																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
 																}
 															]
 														},

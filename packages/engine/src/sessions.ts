@@ -522,7 +522,12 @@ export class Sessions {
 					this.ask(entry);
 				},
 				log: (line) => this.log(line),
-				fullUntil: async (model) => (model.provider === CLAUDE_CODE ? this.hub.claudeCode.fullUntil(model) : undefined),
+				fullUntil: async (model) => {
+					if (model.provider === CLAUDE_CODE) return this.hub.claudeCode.fullUntil(model);
+					// Codex's plan too (docs/spec/70 CX8).
+					const codex = this.hub.acpAgents.find((a): a is CodexAgent => a instanceof CodexAgent && a.spec.id === model.provider);
+					return codex?.fullUntil(model);
+				},
 			},
 			new UsedUp(paths.home),
 		);

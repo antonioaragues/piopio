@@ -1144,7 +1144,8 @@ export type EndpointFormat = Static<typeof EndpointFormat>;
 export const PlanWindow = named(
 	"PlanWindow",
 	Type.Object({
-		kind: literals("session", "weekly", "weekly_model"),
+		/** `monthly`: a plan whose main window is a month (Codex's Free and Go: docs/spec/70 CX8). */
+		kind: literals("session", "weekly", "weekly_model", "monthly"),
 		/** For `weekly_model`: the model's name, as the agent gives it. */
 		model: Type.Optional(Type.String()),
 		/** How much is used, 0–100. */

@@ -7110,9 +7110,10 @@ public struct PiopioBudget: Codable, Sendable, Hashable {
 /// the week for one model ("Opus").
 public struct PlanWindow: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case session, weekly, weeklyModel = "weekly_model"
+        case session, weekly, weeklyModel = "weekly_model", monthly
         public var description: String { rawValue }
     }
+    /// `monthly`: a plan whose main window is a month (Codex's Free and Go: docs/spec/70 CX8).
     public var kind: Kind
     /// For `weekly_model`: the model's name, as the agent gives it.
     public var model: String?

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SessionEvent, Snapshot } from "@piopio/protocol";
-import { afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { CodexAgent, codexBilling } from "../src/codex.js";
 import { bareCommand, CODEX_MODES, codexTool } from "../src/runtimes/codex.js";
 import { enginePaths } from "../src/paths.js";
@@ -179,3 +179,46 @@ test("at its plan's limit the turn fails with Codex's words, which Piopio reads 
 	const snap: Snapshot = await a.client.call("sessions.open", { ref });
 	expect(snap.items.some((i) => i.kind === "system" && i.level === "error" && /usage limit/.test(i.text))).toBe(true);
 });
+
+describe("how much of Codex's plan is left (docs/spec/70 CX8)", () => {
+	afterEach(() => {
+		delete process.env.PIOPIO_FAKE_CODEX_PLAN;
+		delete process.env.PIOPIO_FAKE_CLAUDE_CODE;
+	});
+
+	test("read once in five minutes, in Settings, updated by a turn's notice, and the app hears of each change", async () => {
+		process.env.PIOPIO_FAKE_CODEX_PLAN = "session=42,weekly=10";
+		const agent = new CodexAgent({ fake: true });
+		const told: number[] = [];
+		agent.onPlan = (r) => void told.push(r.windows[0]!.percent);
+		const first = await agent.planWindows();
+		expect(first?.windows.map((w) => [w.kind, w.percent])).toEqual([
+			["session", 42],
+			["weekly", 10],
+		]);
+		expect((await agent.planWindows())?.at).toBe(first!.at);
+		expect((await agent.providerInfo()).agent?.plan?.windows).toEqual(first!.windows);
+		expect(await agent.fullUntil({ id: "gpt-6.2-sol", name: "6.2 Sol" })).toBeUndefined();
+		agent.noteRateLimits({ rateLimits: { limitId: "codex", primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: Math.round(Date.now() / 1000) + 600 }, secondary: null } });
+		expect(await agent.fullUntil({ id: "gpt-6.2-sol", name: "6.2 Sol" })).toEqual({ until: expect.any(Number) });
+		expect(told).toEqual([42, 100]);
+		agent.close();
+	});
+
+	test("with Codex's session full, the message goes to the next of the list and Codex gets no turn (QP7)", { timeout: 30_000 }, async () => {
+		process.env.PIOPIO_FAKE_CODEX_PLAN = "session=100";
+		process.env.PIOPIO_FAKE_CLAUDE_CODE = "1";
+		const a = await start();
+		const CLAUDE = { provider: "claude-code", id: "opus" };
+		await a.client.call("settings.set", { models: { next: [CODEX, CLAUDE] } });
+		const { ref } = await a.client.call("sessions.create", { kind: "thread", model: CODEX });
+		const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
+		await turn(a, ref, sub, "hello");
+		const snap: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(snap.state.model).toEqual(CLAUDE);
+		expect(snap.items.find((i) => i.kind === "assistant" && i.model)).toMatchObject({ model: "claude-code/opus" });
+		const codex = (await a.engine.hub.listModels()).find((m) => m.provider === CODEX.provider && m.id === CODEX.id)!;
+		expect(a.engine.sessions.whenOut.usedUp.until(codex)! - Date.now()).toBeGreaterThan(115 * 60_000);
+	});
+});
+

@@ -29,6 +29,7 @@ public enum PlanWords {
         case .session: "Session"
         case .weekly: "Week"
         case .weeklyModel: "\(w.model ?? "Model") week"
+        case .monthly: "Month"
         }
     }
 

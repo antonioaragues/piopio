@@ -65,3 +65,12 @@ private func opus(_ p: Double) -> PlanWindow { PlanWindow(kind: .weeklyModel, mo
     #expect(parts.map(\.text) == ["Session 92%", "Week 18%"])
     #expect(parts.map(\.level) == [.near, .normal])
 }
+
+@Test func codexWindowsReadTheSameWayAndAFreePlanHasAMonth() {
+    // docs/spec/70 CX8: Codex's session and week are Claude Code's words; Free and Go have a month.
+    let month = PlanWindow(kind: .monthly, percent: 95, resetsAt: thursday)
+    #expect(PlanWords.label(month) == "Month")
+    #expect(PlanWords.notice(plan([month]), agent: "Codex", model: "6.2 Sol", now: now)?.title == "Codex’s month is 95% used")
+    #expect(PlanWords.picker(plan([session(60)]), model: "6.2 Sol", now: now) == .init(text: "60% of the session", replaces: false, warn: false))
+}
+

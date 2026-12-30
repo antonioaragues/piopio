@@ -3,7 +3,7 @@
  * 2026-12-30: the usage call's answer and a turn's `rate_limit_event`.
  */
 import { describe, expect, test } from "vitest";
-import { fullWindow, windowsFromRateLimit, windowsFromUsage } from "../src/plan-windows.js";
+import { fullWindow, mergeWindows, windowsFromCodex, windowsFromRateLimit, windowsFromUsage } from "../src/plan-windows.js";
 
 const now = Date.parse("2026-12-30T15:00:00Z");
 
@@ -83,3 +83,32 @@ describe("a full window holds the plan until it starts again", () => {
 		expect(fullWindow([{ kind: "session", percent: 100 }], opus, now)).toBeUndefined();
 	});
 });
+
+describe("Codex's windows (docs/spec/70 CX8), as the real Codex 0.170 sent them", () => {
+	const bucket = (over: Record<string, unknown> = {}) => ({ limitId: "codex", limitName: null, normalModelSlug: null, primary: { usedPercent: 4, windowDurationMins: 300, resetsAt: 1798680434 }, secondary: { usedPercent: 16, windowDurationMins: 10080, resetsAt: 1799223440 }, credits: { hasCredits: false, unlimited: false, balance: "0" }, planType: "plus", rateLimitReachedType: null, ...over });
+
+	test("a turn's account/rateLimits/updated: the session and the week", () => {
+		expect(windowsFromCodex({ rateLimits: bucket() })).toEqual([
+			{ kind: "session", percent: 4, resetsAt: new Date(1798680434_000).toISOString() },
+			{ kind: "weekly", percent: 16, resetsAt: new Date(1799223440_000).toISOString() },
+		]);
+	});
+
+	test("account/rateLimits/read: every bucket, one model's with its name; Free's main window is a month", () => {
+		const read = { rateLimits: bucket(), rateLimitsByLimitId: { codex: bucket(), spark: bucket({ limitId: "spark", limitName: "GPT-6-Spark", primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: null }, secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: 1799223440 } }) } };
+		expect(windowsFromCodex(read)?.map((w) => [w.kind, w.model, w.percent])).toEqual([
+			["session", undefined, 4],
+			["weekly", undefined, 16],
+			["weekly_model", "GPT-6-Spark", 100],
+		]);
+		expect(windowsFromCodex({ rateLimits: bucket({ planType: "free", primary: { usedPercent: 50, windowDurationMins: null, resetsAt: null }, secondary: null }) })).toEqual([{ kind: "monthly", percent: 50 }]);
+		expect(windowsFromCodex({ rateLimits: bucket({ primary: null, secondary: null }) })).toEqual([]);
+		for (const strange of [undefined, null, 3, {}]) expect(windowsFromCodex(strange)).toBeUndefined();
+	});
+
+	test("an update replaces the windows it names and keeps the others", () => {
+		const known = [{ kind: "session" as const, percent: 4 }, { kind: "weekly_model" as const, model: "GPT-6-Spark", percent: 100 }];
+		expect(mergeWindows([{ kind: "session", percent: 9 }], known)).toEqual([{ kind: "session", percent: 9 }, { kind: "weekly_model", model: "GPT-6-Spark", percent: 100 }]);
+	});
+});
+

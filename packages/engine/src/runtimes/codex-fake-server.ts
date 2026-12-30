@@ -12,6 +12,9 @@
  *   instructions? / process?     answers with the thread's developer instructions, or this process's id
  *   limit!                       fails the turn as the real one does at its plan's limit
  *   two messages                 two agent messages right after each other
+ * Its plan (docs/spec/70 CX8): PIOPIO_FAKE_CODEX_PLAN="session=100,weekly=40" (used, in percent; the session resets in
+ * two hours, the week in three days), read with account/rateLimits/read and sent as account/rateLimits/updated after
+ * each turn, as the real one does. Unset, 0 % of each.
  * No imports from the project: Node runs it as it is.
  */
 import { writeFileSync } from "node:fs";
@@ -37,6 +40,27 @@ const ask = (method: string, params: unknown) =>
 		send({ jsonrpc: "2.0", id, method, params });
 	});
 const uuid = () => `fake-${process.pid}-${++counter}`;
+
+/** The plan's `codex` bucket, in the real shape (recorded 2026-12-31). */
+function rateLimits() {
+	const used = Object.fromEntries((process.env.PIOPIO_FAKE_CODEX_PLAN ?? "").split(",").flatMap((part) => {
+		const [k, v] = part.split("=").map((x) => x.trim());
+		return k && v && Number.isFinite(Number(v)) ? [[k, Number(v)]] : [];
+	})) as Record<string, number>;
+	const now = Math.round(Date.now() / 1000);
+	return {
+		limitId: "codex",
+		limitName: null,
+		normalModelSlug: null,
+		primary: { usedPercent: used.session ?? 0, windowDurationMins: 300, resetsAt: now + 7200 },
+		secondary: { usedPercent: used.weekly ?? 0, windowDurationMins: 10080, resetsAt: now + 3 * 86400 },
+		credits: { hasCredits: false, unlimited: false, balance: "0" },
+		individualLimit: null,
+		spendControlReached: null,
+		planType: "plus",
+		rateLimitReachedType: (used.session ?? 0) >= 100 || (used.weekly ?? 0) >= 100 ? "rate_limit_reached" : null,
+	};
+}
 
 /** Calls a tool of the thread's "piopio" MCP server by HTTP, as Codex does. */
 async function callPiopio(url: string, name: string, args: unknown): Promise<any> {
@@ -175,6 +199,8 @@ async function handle(m: any): Promise<unknown> {
 			return { account: { type: "chatgpt", email: "someone@example.com", planType: "plus", workspaceName: null }, requiresOpenaiAuth: true };
 		case "model/list":
 			return { data: models, nextCursor: null };
+		case "account/rateLimits/read":
+			return { ordinaryUsageAllowed: true, rateLimits: rateLimits(), rateLimitsByLimitId: { codex: rateLimits() }, rateLimitResetCredits: null, accountId: null, rateLimitUpsell: null };
 		case "config/read":
 			return { config: { mcp_servers: {} } };
 		case "thread/start": {
@@ -202,6 +228,7 @@ async function handle(m: any): Promise<unknown> {
 				notify("turn/started", { threadId: t.id, turn: { id: turnId, items: [], status: "inProgress", error: null } });
 				const result = await turn(t, turnId, text, p.effort, t.model);
 				notify("turn/completed", { threadId: t.id, turn: { ...result, items: [] } });
+				notify("account/rateLimits/updated", { rateLimits: rateLimits() });
 			}, 5);
 			return { turn: { id: turnId, items: [], status: "inProgress", error: null } };
 		}
