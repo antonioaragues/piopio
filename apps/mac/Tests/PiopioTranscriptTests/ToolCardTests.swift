@@ -765,3 +765,15 @@ private func pngFile(width: Int, height: Int) -> String {
     let line = ToolWords.turnLine(first, parts: [.steps(first), .steps(later)], plan: [Todo(text: "Do", status: .done)])
     #expect(line.worked == "Worked for 10m")
 }
+
+@MainActor @Test func aListWithoutAStepInProgressStillDividesTheTrace() {
+    // Antigravity marks steps only "[ ]" or "[x]": the first one not done is what it's on.
+    func todo(_ id: String, _ done: Int) -> ToolItem {
+        let names = ["Read a.md", "Read b.md", "Write c.txt"]
+        return ToolItem(id: id, at: "", callId: id, tool: "todo", args: .object(["items": .array(names.enumerated().map { i, n in .object(["text": .string(n), "status": .string(i < done ? "done" : "pending")]) })]), status: .done)
+    }
+    func read(_ id: String) -> ToolItem { ToolItem(id: id, at: "", callId: id, tool: "read", args: .object(["path": .string("/p/\(id)")]), status: .done) }
+    let s = StepsItem(id: "s", at: "", tools: [todo("t0", 0), read("a"), todo("t1", 1), read("b"), todo("t2", 3)])
+    let dividers = ToolWords.turnTrace([.steps(s)]).compactMap { if case .divider(let d) = $0 { d } else { nil } }
+    #expect(dividers == ["Read a.md", "Read b.md"])
+}

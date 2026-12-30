@@ -273,11 +273,15 @@ extension ToolWords {
         return entries
     }
 
-    /// The step a `todo` call marks in progress.
+    /// The step a `todo` call marks in progress, or, when the agent doesn't mark one (Antigravity's task.md has only
+    /// "[ ]" and "[x]"), its first step not done: what it's on next.
     static func currentStep(_ t: ToolItem) -> String? {
-        if case .todos(let items)? = t.details { return items.first(where: { $0.status == .inProgress })?.text }
-        if case .array(let raw)? = t.args["items"] { return raw.first(where: { $0["status"]?.stringValue == "in_progress" })?["text"]?.stringValue }
-        return nil
+        var items: [Todo] = []
+        if case .todos(let list)? = t.details { items = list }
+        else if case .array(let raw)? = t.args["items"] {
+            items = raw.compactMap { item in item["text"]?.stringValue.map { Todo(text: $0, status: item["status"]?.stringValue.flatMap(Todo.Status.init(rawValue:)) ?? .pending) } }
+        }
+        return (items.first { $0.status == .inProgress || $0.status == .waiting } ?? items.first { $0.status != .done })?.text
     }
 }
 
@@ -313,7 +317,7 @@ extension ToolWords {
         if focus == nil, live {
             // Between its steps (writing, about to call the next tool): still on the turn's current step.
             let said = all.tools.last(where: { $0.tool == "todo" && $0.status != .error }).flatMap(todoFocus)
-            focus = said ?? todos.first(where: { $0.status == .inProgress || $0.status == .waiting })?.text ?? "Working…"
+            focus = said ?? todos.first(where: { $0.status == .inProgress || $0.status == .waiting })?.text ?? todos.first(where: { $0.status == .pending })?.text ?? "Working…"
         }
         var worked: String?
         if focus == nil {
