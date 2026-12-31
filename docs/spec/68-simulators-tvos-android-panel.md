@@ -1,8 +1,8 @@
 # 68 · Simuladores: tvOS, Android y el panel del simulador
 
 **Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
-([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3) y PN6–PN7 (§4.4), el
-2026-12-31; el resto, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3), PN6–PN7 (§4.4) y
+tvOS, S2 (§4.5), el 2026-12-31; Android, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
 `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
@@ -167,7 +167,7 @@ rectángulo redondeado propio.
 |---|---|---|
 | S0 | Probar PAR9 de verdad en iOS 27.3 (el runtime ya está) y arreglar lo que falle | Un agente compila, lanza y mira una app de ejemplo de iPhone |
 | S1 | Prueba SP0: los dos caminos de iOS y el gRPC de Android | Un informe con latencia, fiabilidad de los toques y permisos, y el camino elegido. **iOS hecho el 2026-12-31** ([nota](../research/simulator-s1-2026-12-31.md)); Android espera al SDK |
-| S2 | tvOS: PL2, TV1–TV3 (`simulator_press` con teclas) | Un proyecto solo de tvOS compila, se lanza y se navega con el mando |
+| S2 | tvOS: PL2, TV1–TV3 (`simulator_press` con teclas) | Un proyecto solo de tvOS compila, se lanza y se navega con el mando. **Hecho el 2026-12-31** (§4.5) |
 | S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado. **iOS hecho el 2026-12-31** (§4.2); tvOS con S2 |
 | S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control. **iOS hecho el 2026-12-31** con la opción B (§4.3) |
 | S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca |
@@ -257,7 +257,7 @@ Opción **B** de los bocetos ([docs/design/simulator-panel](../design/simulator-
   - Girar, que no está en SimulatorKit por la misma vía;
   - ~~reservar el dispositivo por conversación (PN6) y apagar lo que encendió Piopio (PN7)~~, hecho (§4.4);
   - los pasos plegados con miniaturas en el transcript (PN5);
-  - tvOS y su mando (con S2).
+  - ~~tvOS y su mando (con S2)~~, hecho (§4.5).
 
 ### 4.4 PN6 y PN7, hechas el 2026-12-31
 
@@ -278,6 +278,32 @@ Opción **B** de los bocetos ([docs/design/simulator-panel](../design/simulator-
   panel muestra el dispositivo que tiene su conversación.
 - **Probado en real:** la prueba encendió el iPhone 18 Pro con `simulator_boot` para una conversación, lo usó, lo soltó
   y quedó apagado.
+
+### 4.5 S2, tvOS, hecha el 2026-12-31
+
+Con el runtime tvOS 27.3 (arm64, 3,89 GB) bajado con `xcodebuild -downloadPlatform tvOS -architectureVariant arm64`.
+
+- **Detección (PL2).** `projectPlatforms` devuelve iOS, tvOS o los dos: `SDKROOT = appletvos`, `tvOS` en un
+  `project.yml` o `.tvOS(` en un `Package.swift`. `isIosProject` pasa a querer decir "compila para un simulador", así
+  que un proyecto solo de tvOS también recibe las herramientas y la vista Simulador.
+- **Compilar (TV1).** `simulator_build` acepta `platform`. Si no se indica, usa la del dispositivo nombrado, y si
+  tampoco hay, la del proyecto (iOS si compila para los dos). Destino `tvOS Simulator`, productos en
+  `-appletvsimulator`.
+- **Elegir (TV2).** `pickDevice` elige por plataforma, y en tvOS vale cualquier Apple TV. `simulator_boot` acepta
+  `platform`, y `simulator_run` lee `DTPlatformName` del `.app` para llevar una app de tvOS a un Apple TV. Las reservas
+  de PN6 se filtran por plataforma.
+- **El mando (TV3), medido en tvOS 27.3.** El simulador traduce el teclado al mando: las flechas mueven el foco,
+  Retorno selecciona, Esc es Menu, Espacio es Play/Pause, y el botón Inicio de SimulatorKit lleva a la pantalla de
+  inicio. `simulator_press` gana `select`, `menu` y `play_pause`. `simulator_tap` y `simulator_swipe` se niegan en un
+  Apple TV y dicen qué usar. El prompt añade una línea para tvOS.
+- **El panel.** Los proyectos de tvOS también tienen la vista. Sin nada elegido, muestra el iPhone o el Apple TV
+  encendido. Debajo de la pantalla de un Apple TV hay un mando (estado S3 de los bocetos): flechas, seleccionar, Menu,
+  Play/Pause e Inicio. Las flechas, Retorno, Esc y Espacio del teclado también valen con el panel enfocado.
+- **Probado en real** (`PIOPIO_REAL_TV`, con la app de ejemplo `test/fixtures/simulator-tv`): compila para tvOS dentro
+  del sandbox, la lanza en el Apple TV, mueve el foco a la derecha dos veces y a la izquierda una, selecciona, pulsa
+  Play/Pause y Menu, y el log de la app muestra "focus: Three", "pressed: Two", "play/pause" y "phase: background". El
+  toque se rechaza, y al soltar la reserva el Apple TV que encendió quedó apagado. El panel se vio en vivo con el Apple
+  TV y su mando.
 
 ## 5. Preguntas abiertas
 

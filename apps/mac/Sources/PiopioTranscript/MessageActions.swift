@@ -10,6 +10,11 @@ import SwiftUI
 // the text (an attachment), shown on hover only. Rewind opens a popover that says what
 // goes back before doing it. "Ask next" suggestions sit at the end of the thread, after the last answer.
 
+extension NSAttributedString.Key {
+    /// Your message's actions, on its bubble: the document shows them beside it on hover.
+    static let piopioUserActions = NSAttributedString.Key("piopio.userActions")
+}
+
 /// The row under one message. Built with the item; the document shows or hides it and gives it somewhere to act.
 @Observable
 public final class MessageActions: @unchecked Sendable {

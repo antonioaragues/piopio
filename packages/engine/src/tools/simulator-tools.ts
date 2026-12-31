@@ -89,7 +89,7 @@ const SIMCTL_MS = 3 * 60_000;
 const LOG_LINES = 150;
 const BUILD_LINES = 60;
 
-const SECTION = `This project builds an iOS app, and you have the iOS Simulator:
+const SECTION = `This project builds an app for the simulator, and you have it:
 - simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
   shows its screen. Build, run, then look before you say a change works.
 - simulator_screenshot shows the screen as it is now; simulator_logs with the bundle id reads what the app printed and
@@ -98,8 +98,17 @@ const SECTION = `This project builds an iOS app, and you have the iOS Simulator:
 - Taps, swipes and typing aren't simctl's: with computer use on, act in the "Simulator" app (computer_see with
   image:true, then computer_press on a ref or computer_click on a point of that picture). Without it, say what to tap.`;
 
+/** For a project that builds for tvOS (68 S2). */
+const SECTION_TV = `
+- It also builds for Apple TV: simulator_build and simulator_boot take platform "tvOS", and simulator_run puts a tvOS
+  app on an Apple TV. An Apple TV isn't touched: simulator_press up, down, left and right move the focus, select
+  presses what has it, menu goes back, play_pause and home are the remote's.`;
+const SECTION_TV_NO_INPUT = `
+- It also builds for Apple TV: simulator_build and simulator_boot take platform "tvOS", and simulator_run puts a tvOS
+  app on an Apple TV. Its remote is the Simulator app's arrow keys, Return (select) and Esc (menu).`;
+
 /** The section when Piopio can touch the device itself (68 S3). */
-const SECTION_INPUT = `This project builds an iOS app, and you have the iOS Simulator:
+const SECTION_INPUT = `This project builds an app for the simulator, and you have it:
 - simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
   shows its screen. Build, run, then look before you say a change works.
 - simulator_tap, simulator_swipe, simulator_type and simulator_press use the app as a person would. Points are pixels
@@ -109,17 +118,38 @@ const SECTION_INPUT = `This project builds an iOS app, and you have the iOS Simu
   logged (crashes too).
 - simulator_open_url opens a link or a deep link in the simulator.`;
 
-/** A project that builds for iOS: an Xcode project, workspace, XcodeGen spec or package naming iOS, here or one folder down. */
+/** A project that builds for a simulator (iOS or tvOS): an Xcode project, XcodeGen spec or package naming one, here or one folder down. */
 export function isIosProject(cwd: string): boolean {
+	return projectPlatforms(cwd).size > 0;
+}
+
+/** A simulator platform the tools build for and run on (68 PL1, PL2). */
+export type Platform = "iOS" | "tvOS";
+
+/**
+ * The simulator platforms a project builds for: iOS and tvOS, from an Xcode project's SDKROOT, an XcodeGen spec or a
+ * package naming them, here or one folder down (68 PL2).
+ */
+export function projectPlatforms(cwd: string): Set<Platform> {
+	const found = new Set<Platform>();
 	for (const dir of [cwd, ...subfolders(cwd)]) {
 		for (const name of safeList(dir)) {
 			const path = join(dir, name);
-			if (name.endsWith(".xcodeproj") && readSmall(join(path, "project.pbxproj"), 4_000_000).includes("SDKROOT = iphoneos")) return true;
-			if ((name === "project.yml" || name === "project.yaml") && /\biOS\b/.test(readSmall(path, 200_000))) return true;
-			if (name === "Package.swift" && /\.iOS\s*\(/.test(readSmall(path, 200_000))) return true;
+			const text = name.endsWith(".xcodeproj") ? readSmall(join(path, "project.pbxproj"), 4_000_000) : name === "project.yml" || name === "project.yaml" || name === "Package.swift" ? readSmall(path, 200_000) : "";
+			if (!text) continue;
+			if (name.endsWith(".xcodeproj")) {
+				if (text.includes("SDKROOT = iphoneos")) found.add("iOS");
+				if (text.includes("SDKROOT = appletvos")) found.add("tvOS");
+			} else if (name === "Package.swift") {
+				if (/\.iOS\s*\(/.test(text)) found.add("iOS");
+				if (/\.tvOS\s*\(/.test(text)) found.add("tvOS");
+			} else {
+				if (/\biOS\b/.test(text)) found.add("iOS");
+				if (/\btvOS\b/.test(text)) found.add("tvOS");
+			}
 		}
 	}
-	return false;
+	return found;
 }
 
 /** What xcodebuild builds: a workspace, a project or a package, here or one folder down (workspace first). */
@@ -209,8 +239,8 @@ export function parseDevices(json: string): Device[] {
 	return out.sort((a, b) => compareVersions(b.version, a.version));
 }
 
-/** The device asked for (a UDID or a name), or the booted iPhone, or the newest iPhone. */
-export function pickDevice(devices: readonly Device[], wanted?: string): Device | undefined {
+/** The device asked for (a UDID or a name), or the booted one of the platform, or the newest (an iPhone on iOS). */
+export function pickDevice(devices: readonly Device[], wanted?: string, platform: Platform = "iOS"): Device | undefined {
 	const booted = (d: Device) => d.state === "Booted";
 	if (wanted?.trim()) {
 		const w = wanted.trim().toLowerCase();
@@ -218,8 +248,18 @@ export function pickDevice(devices: readonly Device[], wanted?: string): Device 
 		const loose = matches.length ? matches : devices.filter((d) => d.name.toLowerCase().includes(w));
 		return loose.find(booted) ?? loose[0];
 	}
-	const ios = devices.filter((d) => d.platform === "iOS");
-	return ios.find(booted) ?? ios.find((d) => d.name.startsWith("iPhone")) ?? ios[0];
+	const same = devices.filter((d) => d.platform === platform);
+	// An iPhone over an iPad; on tvOS, any Apple TV.
+	return same.find(booted) ?? same.find((d) => platform !== "iOS" || d.name.startsWith("iPhone")) ?? same[0];
+}
+
+/** An Apple TV has no touch screen (68 TV3). */
+const NO_TOUCH = "An Apple TV isn't touched: move the focus with simulator_press up, down, left or right, and select with select.";
+
+/** A platform the model named: "tvOS", "tvos", "Apple TV"… */
+function asPlatform(value: string | undefined): Platform | undefined {
+	if (!value?.trim()) return undefined;
+	return /tv/i.test(value) ? "tvOS" : /ios|iphone|ipad/i.test(value) ? "iOS" : undefined;
 }
 
 /** Single quotes for a shell. */
@@ -304,28 +344,39 @@ export function simulatorTools(options: SimulatorOptions) {
 		return h !== undefined && h.owner !== owner;
 	};
 
+	/** The platform when nothing says which: iOS if the project builds for it, else tvOS (68 TV2). */
+	let platforms: Set<Platform> | undefined;
+	const defaultPlatform = (): Platform => {
+		platforms ??= projectPlatforms(options.cwd);
+		return platforms.has("iOS") || platforms.size === 0 ? "iOS" : "tvOS";
+	};
+	const kind = (platform: Platform) => (platform === "tvOS" ? "Apple TV" : "iPhone");
+
 	/**
-	 * The device for a call, or why there's none. Unnamed: the one this conversation holds, else a free one. A device
-	 * another conversation holds is refused for acting (`acts`), and can still be looked at.
+	 * The device for a call, or why there's none. Unnamed: the one this conversation holds (of `platform`, when the call
+	 * needs one), else a free one of `platform` or the project's. A device another conversation holds is refused for
+	 * acting (`acts`), and can still be looked at.
 	 */
-	const device = async (wanted: string | undefined, signal?: AbortSignal, acts = false): Promise<Device | string> => {
+	const device = async (wanted: string | undefined, signal?: AbortSignal, acts = false, platform?: Platform): Promise<Device | string> => {
 		const list = await devices(signal);
 		if (typeof list === "string") return list;
 		if (list.length === 0) return "There are no simulators on this Mac. Install an iOS simulator runtime in Xcode › Settings › Components, then try again.";
+		const want = platform ?? defaultPlatform();
 		if (holds && owner && !wanted?.trim()) {
-			const mine = holds.held(owner).flatMap((h) => list.filter((d) => d.udid === h.udid));
-			const pick = mine.find((d) => d.state === "Booted") ?? mine[0] ?? pickDevice(list.filter((d) => !heldElsewhere(d.udid)));
+			const mine = holds.held(owner).flatMap((h) => list.filter((d) => d.udid === h.udid && (!platform || d.platform === platform)));
+			const pick = mine.find((d) => d.state === "Booted") ?? mine[0] ?? pickDevice(list.filter((d) => !heldElsewhere(d.udid)), undefined, want);
 			if (pick) return pick;
-			if (acts) return "Every iPhone simulator is in use by another conversation. Ask the user which one to use, or add another in Xcode › Settings › Components.";
+			if (acts && list.some((d) => d.platform === want)) return `Every ${kind(want)} simulator is in use by another conversation. Ask the user which one to use, or add another in Xcode › Settings › Components.`;
 		}
-		const d = pickDevice(list, wanted);
+		const d = pickDevice(list, wanted, want);
+		if (!d && !wanted?.trim()) return `There's no ${kind(want)} simulator on this Mac. Add a ${want} simulator runtime in Xcode › Settings › Components.`;
 		if (!d) return `No simulator called "${wanted}". simulator_devices lists them.`;
 		if (acts && heldElsewhere(d.udid)) return `${d.name} is in use by another conversation. Use another one (simulator_devices lists them), or ask the user.`;
 		return d;
 	};
 
-	const booted = async (wanted: string | undefined, signal?: AbortSignal, acts = false): Promise<Device | string> => {
-		const d = await device(wanted, signal, acts);
+	const booted = async (wanted: string | undefined, signal?: AbortSignal, acts = false, platform?: Platform): Promise<Device | string> => {
+		const d = await device(wanted, signal, acts, platform);
 		if (typeof d === "string") return d;
 		return d.state === "Booted" ? d : `${d.name} isn't running. Start it with simulator_boot first.`;
 	};
@@ -463,8 +514,8 @@ export function simulatorTools(options: SimulatorOptions) {
 			return text(`${lines.join("\n")}${list.length > 40 ? `\n… and ${list.length - 40} more` : ""}`, { count: list.length });
 		},
 
-		async simulator_boot(p: { device?: string }, signal?: AbortSignal): Promise<Result> {
-			const d = await device(p.device, signal, true);
+		async simulator_boot(p: { device?: string; platform?: string }, signal?: AbortSignal): Promise<Result> {
+			const d = await device(p.device, signal, true, asPlatform(p.platform));
 			if (typeof d === "string") return fail(d);
 			// bootstatus -b boots it if it's off and waits until it can run apps.
 			const r = await simctl(["bootstatus", d.udid, "-b"], signal, SIMCTL_MS);
@@ -476,7 +527,7 @@ export function simulatorTools(options: SimulatorOptions) {
 			return withPicture(d, `${d.name} (${d.runtime}) is running.`, signal);
 		},
 
-		async simulator_build(p: { scheme?: string; configuration?: string; device?: string }, signal?: AbortSignal): Promise<Result> {
+		async simulator_build(p: { scheme?: string; configuration?: string; device?: string; platform?: string }, signal?: AbortSignal): Promise<Result> {
 			if (!options.wrap) return fail("Build with your own commands here, then pass the .app to simulator_run.");
 			const buildable = findBuildable(options.cwd);
 			if (!buildable) return fail("No Xcode project, workspace or Package.swift here or one folder down.");
@@ -493,7 +544,9 @@ export function simulatorTools(options: SimulatorOptions) {
 			const configuration = p.configuration?.trim() || "Debug";
 			const target = p.device ? await device(p.device, signal) : undefined;
 			if (typeof target === "string") return fail(target);
-			const destination = target ? `platform=iOS Simulator,id=${target.udid}` : "generic/platform=iOS Simulator";
+			// tvOS when asked, when the device is an Apple TV, or when the project builds for nothing else (68 TV1).
+			const platform: Platform = asPlatform(p.platform) ?? (target?.platform === "tvOS" ? "tvOS" : target ? "iOS" : defaultPlatform());
+			const destination = target ? `platform=${platform} Simulator,id=${target.udid}` : `generic/platform=${platform} Simulator`;
 			const data = derivedData(buildable.path);
 			const args = ["xcodebuild", ...container, "-scheme", scheme, "-configuration", configuration, "-destination", destination, "-derivedDataPath", data, "build"];
 			const started = Date.now();
@@ -504,7 +557,7 @@ export function simulatorTools(options: SimulatorOptions) {
 				const errors = built.output.split("\n").filter((l) => /\berror:/.test(l)).slice(0, 30);
 				return fail(`The build failed (${seconds} s, scheme ${scheme}).\n${errors.length ? errors.join("\n") : lastLines(built.output, BUILD_LINES)}`, { scheme });
 			}
-			const products = join(data, "Build", "Products", `${configuration}-iphonesimulator`);
+			const products = join(data, "Build", "Products", `${configuration}-${platform === "tvOS" ? "appletvsimulator" : "iphonesimulator"}`);
 			const apps = safeList(products)
 				.filter((n) => n.endsWith(".app"))
 				.map((n) => join(products, n))
@@ -517,7 +570,10 @@ export function simulatorTools(options: SimulatorOptions) {
 
 		async simulator_run(p: { app?: string; bundle_id?: string; device?: string }, signal?: AbortSignal): Promise<Result> {
 			if (!p.app && !p.bundle_id) return fail("Give the .app to install (from simulator_build) or the bundle id of an app already installed.");
-			const d = await booted(p.device, signal, true);
+			// An Apple TV for a tvOS app, an iPhone for an iOS one (its Info.plist's DTPlatformName, 68 TV2).
+			const given = p.app ? (isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app)) : undefined;
+			const built = given && existsSync(join(given, "Info.plist")) ? await plist(join(given, "Info.plist"), "DTPlatformName", signal) : undefined;
+			const d = await booted(p.device, signal, true, built ? (/appletv/i.test(built) ? "tvOS" : "iOS") : undefined);
 			if (typeof d === "string") return fail(d);
 			let bundle = p.bundle_id?.trim();
 			if (p.app) {
@@ -553,6 +609,7 @@ export function simulatorTools(options: SimulatorOptions) {
 
 		async simulator_tap(p: { x: number; y: number; device?: string }, signal?: AbortSignal): Promise<Result> {
 			return act(p.device, signal, async (d, link, at) => {
+				if (d.platform === "tvOS") return NO_TOUCH;
 				const point = await at(p.x, p.y);
 				if (typeof point === "string") return point;
 				return (await link.send(`tap ${point.x} ${point.y}`, signal)) ?? `Tapped at ${Math.round(p.x)}, ${Math.round(p.y)} on ${d.name}.`;
@@ -561,6 +618,7 @@ export function simulatorTools(options: SimulatorOptions) {
 
 		async simulator_swipe(p: { from_x: number; from_y: number; to_x: number; to_y: number; duration_ms?: number; device?: string }, signal?: AbortSignal): Promise<Result> {
 			return act(p.device, signal, async (d, link, at) => {
+				if (d.platform === "tvOS") return NO_TOUCH;
 				const from = await at(p.from_x, p.from_y);
 				if (typeof from === "string") return from;
 				const to = await at(p.to_x, p.to_y);
@@ -657,8 +715,13 @@ type Def = { name: keyof ReturnType<typeof simulatorTools>; label: string; descr
 const device = Type.Optional(Type.String({ description: "A simulator's name or UDID (simulator_devices). Default: the one running, else the newest iPhone." }));
 
 export const SIMULATOR_TOOLS: Def[] = [
-	{ name: "simulator_devices", label: "List simulators", description: "The iOS simulators on this Mac: name, iOS version, UDID, and which one is running.", parameters: Type.Object({}) },
-	{ name: "simulator_boot", label: "Start a simulator", description: "Starts a simulator and opens its window, then shows its screen.", parameters: Type.Object({ device }) },
+	{ name: "simulator_devices", label: "List simulators", description: "The iOS and tvOS simulators on this Mac: name, version, UDID, which are running, and which this conversation holds.", parameters: Type.Object({}) },
+	{
+		name: "simulator_boot",
+		label: "Start a simulator",
+		description: "Starts a simulator and opens its window, then shows its screen.",
+		parameters: Type.Object({ device, platform: Type.Optional(Type.String({ description: "iOS or tvOS, when no device is named. Default: the project's (iOS if it builds for both)." })) }),
+	},
 	{
 		name: "simulator_build",
 		label: "Build for the simulator",
@@ -666,6 +729,7 @@ export const SIMULATOR_TOOLS: Def[] = [
 		parameters: Type.Object({
 			scheme: Type.Optional(Type.String({ description: "The scheme. Default: the only one, or the one named like the project." })),
 			configuration: Type.Optional(Type.String({ description: "Debug (default) or Release." })),
+			platform: Type.Optional(Type.String({ description: "iOS or tvOS. Default: the device's, else the project's (iOS if it builds for both)." })),
 			device,
 		}),
 	},
@@ -708,7 +772,7 @@ export const SIMULATOR_TOOLS: Def[] = [
 	{
 		name: "simulator_press",
 		label: "Press a key in the simulator",
-		description: "Presses a key or button on the running simulator: home, lock, return, escape, delete, tab, space, up, down, left or right; then shows the screen.",
+		description: "Presses a key or button on the running simulator: home, lock, return, escape, delete, tab, space, up, down, left or right; on an Apple TV the remote's up, down, left, right, select, menu, play_pause and home. Then shows the screen.",
 		parameters: Type.Object({ key: Type.String(), device }),
 	},
 	{ name: "simulator_screenshot", label: "Look at the simulator", description: "A picture of the running simulator's screen as it is now.", parameters: Type.Object({ device }) },
@@ -732,8 +796,9 @@ export function simulatorExtension(options: SimulatorOptions): ExtensionFactory 
 	return (pi) => {
 		const tools = simulatorTools(options);
 		const touches = Boolean(simulatorInput(options));
+		const tv = projectPlatforms(options.cwd).has("tvOS");
 		pi.on("before_agent_start", (event) => {
-			promptSection(event as unknown as PromptEvent, "simulator", touches ? SECTION_INPUT : SECTION);
+			promptSection(event as unknown as PromptEvent, "simulator", (touches ? SECTION_INPUT : SECTION) + (tv ? (touches ? SECTION_TV : SECTION_TV_NO_INPUT) : ""));
 			return undefined;
 		});
 		for (const def of SIMULATOR_TOOLS) {

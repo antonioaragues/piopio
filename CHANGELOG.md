@@ -95,6 +95,8 @@ menus, then checks the result before it answers. It asks before using each app, 
   takes the conversation to your cloud and back.
 - An event's card says the year when it isn't this one.
 - An answered permission card is a small box that says what you decided, with Change to revisit it.
+- Conversations have less blank space: steps and side conversations sit together like a list, and the buttons under
+  an answer or beside your message show where you point without taking room of their own.
 - Text in an app that looks like a key or a token is hidden before the model sees it.
 - Each message sends less: tools few answers need (most of the browser's, making apps and images, changing
   automations) load when a request needs them. Answers start sooner on local models and cost less.
@@ -133,6 +135,8 @@ menus, then checks the result before it answers. It asks before using each app, 
   tap and type in it yourself.
 - Each conversation keeps its own simulator, and Piopio turns off the simulators it started once the conversation is
   deleted or hasn't used them for 30 minutes.
+- Apple TV apps too: Piopio builds them for the tvOS simulator and moves through them with the remote, and the
+  Simulator view shows a remote under the screen.
 
 ## 0.1.1 · 2026-12-12
 

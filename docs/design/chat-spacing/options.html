@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Huecos del chat: hoy y propuesta</title>
+<style>
+  :root {
+    --win: #FCFCFB; --side: #F4F4F2; --card: #FFFFFF; --bubble: #EDEDEC;
+    --chip: rgba(0,0,0,.06); --codeChip: rgba(0,0,0,.045); --line: rgba(0,0,0,.08); --lineStrong: rgba(0,0,0,.12);
+    --fg: #1F1F1E; --fg2: #6B6B67; --fg3: #9B9B96; --green: #3A8A55;
+    --gapA: rgba(194,73,63,.13); --gapB: rgba(58,138,85,.14); --gapInk: #B0483E; --gapInkB: #2F7A49;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+  .dark {
+    --win: #1E1E1D; --side: #191918; --card: #252524; --bubble: #2B2B29;
+    --chip: rgba(255,255,255,.07); --codeChip: rgba(255,255,255,.06); --line: rgba(255,255,255,.09); --lineStrong: rgba(255,255,255,.13);
+    --fg: #ECECEA; --fg2: #A6A6A1; --fg3: #77776F; --green: #6CC28A;
+    --gapA: rgba(239,125,114,.16); --gapB: rgba(108,194,138,.16); --gapInk: #EF7D72; --gapInkB: #6CC28A;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--side); color: var(--fg); font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+
+  header { position: sticky; top: 0; z-index: 3; background: var(--side); padding: 18px 28px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  header .sub { color: var(--fg2); font-size: 12px; flex-basis: 100%; margin-top: -6px; }
+  .seg { display: inline-flex; background: var(--chip); border-radius: 7px; padding: 2px; }
+  .seg button { font: 12px var(--sans); color: var(--fg2); background: none; border: 0; border-radius: 5px; padding: 4px 11px; cursor: pointer; }
+  .seg button.on { background: var(--card); color: var(--fg); box-shadow: 0 0 0 .5px var(--lineStrong), 0 1px 2px rgba(0,0,0,.06); }
+  .spacer { flex: 1; }
+  .hint { color: var(--fg3); font-size: 12px; }
+  kbd { font: 11px var(--sans); border: .5px solid var(--lineStrong); border-radius: 4px; padding: 0 5px; background: var(--card); color: var(--fg2); }
+
+  main { display: grid; gap: 16px; padding: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  main.one { grid-template-columns: minmax(0, 1fr); }
+  main.one .panel:not(.shown) { display: none; }
+  .panel { background: var(--win); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; }
+  .panel > .label { display: flex; align-items: baseline; gap: 10px; padding: 12px 18px 10px; border-bottom: 1px solid var(--line); }
+  .panel > .label b { font-size: 13px; font-weight: 600; }
+  .panel > .label .spec { font-size: 11.5px; color: var(--fg2); }
+  .panel > .label .total { margin-left: auto; font-size: 11.5px; color: var(--fg3); white-space: nowrap; }
+  .panel > .label .total b { font-size: 11.5px; color: var(--fg2); }
+  .scroll { padding: 24px 24px 40px; overflow-x: auto; }
+
+  /* ── The conversation ── */
+  .chat { width: var(--col, 720px); max-width: 100%; margin: 0 auto; font-size: 15px; line-height: 1.4; }
+  main:not(.one) .chat { --col: 100%; }
+  .chat p { margin: 0; }
+  .chat code { font: 12.8px var(--mono); background: var(--codeChip); border-radius: 4px; padding: 1px 4px; }
+  .row { position: relative; }
+
+  /* Your message */
+  .you { display: flex; justify-content: flex-end; padding-left: 120px; }
+  .you .bubble { background: var(--bubble); border-radius: 16px; padding: 10px 14px; line-height: 1.5; }
+
+  /* Quiet rows: folded steps, "Worked for", a side conversation */
+  .quiet { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 1.4; color: var(--fg3); }
+  .quiet .title { color: var(--fg2); }
+  .quiet svg { width: 9px; height: 9px; opacity: .8; }
+
+  /* Under an answer: Copy, Retry, Fork, when */
+  .actions { display: flex; align-items: center; gap: 2px; color: var(--fg3); font-size: 12px; height: 26px; opacity: 0; transition: opacity .12s; }
+  .actions .ic { width: 24px; height: 22px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; }
+  .actions .ic:hover { background: var(--chip); color: var(--fg2); }
+  .actions svg { width: 13px; height: 13px; }
+  .actions .when { margin-left: 8px; }
+  .turn:hover .actions, .actions.always { opacity: 1; }
+  /* Your message's actions, proposal: beside the bubble, on hover */
+  .you .bubble { position: relative; }
+  .you .side-actions { position: absolute; right: 100%; bottom: 2px; display: flex; white-space: nowrap; gap: 2px; margin-right: 6px; color: var(--fg3); opacity: 0; transition: opacity .12s; font-size: 12px; align-items: center; }
+  .you .side-actions svg { width: 13px; height: 13px; }
+  .you .side-actions .ic { width: 24px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; }
+  .you .side-actions .ic:hover { background: var(--chip); }
+  .you:hover .side-actions { opacity: 1; }
+  .you .below-actions { display: none; }
+
+  /* The gaps, drawn when "Ver huecos" is on */
+  .gap { position: relative; }
+  .show-gaps .gap { background: var(--gapA); }
+  .show-gaps .proposal .gap { background: var(--gapB); }
+  .gap .n { display: none; position: absolute; right: -2px; top: 50%; transform: translate(100%, -50%); font: 10px var(--mono); color: var(--gapInk); padding-left: 4px; }
+  .show-gaps .proposal .gap .n { color: var(--gapInkB); }
+  .show-gaps .gap .n { display: block; }
+  .show-gaps .gap.tiny .n { font-size: 9px; }
+  .show-gaps .row.boxed { box-shadow: inset 0 0 0 .5px var(--lineStrong); }
+  .scroll { padding-right: 64px; }
+
+  /* The turn's actions sit inside the gap after it, so the gap holds them */
+  .turn { position: relative; }
+  .turn .actions.in-gap { position: absolute; left: 0; bottom: 0; transform: translateY(100%); height: var(--endGap); z-index: 1; }
+
+  .legend { padding: 0 16px 20px; color: var(--fg2); font-size: 12.5px; max-width: 980px; }
+  .legend ul { margin: 6px 0 0; padding-left: 18px; }
+  .legend li { margin: 3px 0; }
+  .legend b { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Huecos del chat: hoy y propuesta</h1>
+  <div class="seg" id="view"><button data-v="both" class="on">Lado a lado</button><button data-v="one">Una sola</button></div>
+  <div class="seg" id="gaps"><button data-g="off" class="on">Normal</button><button data-g="on">Ver huecos</button></div>
+  <div class="seg" id="theme"><button data-t="light" class="on">Claro</button><button data-t="dark">Oscuro</button></div>
+  <span class="spacer"></span>
+  <span class="hint">Pasa el ratón por una respuesta o tu mensaje · <kbd>Espacio</kbd> alterna en «Una sola»</span>
+  <div class="sub">La conversación de tu captura, con las medidas que usa hoy el transcript y con la propuesta. La letra no cambia (15 pt, 1,4); solo los huecos.</div>
+</header>
+
+<main id="main">
+  <section class="panel today shown" id="p-today">
+    <div class="label"><b>Hoy</b><span class="spec">huecos de 2 a 58 pt · barra de acciones siempre reservada</span><span class="total">alto: <b data-total></b></span></div>
+    <div class="scroll"><div class="chat" data-chat="today"></div></div>
+  </section>
+  <section class="panel proposal" id="p-prop">
+    <div class="label"><b>Propuesta</b><span class="spec">huecos de 4, 10 y 26 pt</span><span class="total">alto: <b data-total></b></span></div>
+    <div class="scroll"><div class="chat" data-chat="proposal"></div></div>
+  </section>
+</main>
+
+<div class="legend">
+  <b>Qué cambia</b>
+  <ul>
+    <li><b>Fin de turno: de 56–58 a 26.</b> Hoy la barra de Copiar / Reintentar / Bifurcar ocupa 12 + 26 + 18 pt aunque solo se vea al pasar el ratón. En la propuesta el hueco tras el turno es de 26 y la barra aparece dentro de él, sin empujar nada.</li>
+    <li><b>Tu mensaje: sin barra debajo.</b> Hoy reserva 28 pt bajo la burbuja. Copiar, Editar y la hora salen a su izquierda al pasar el ratón, donde siempre hay sitio.</li>
+    <li><b>Filas grises de 24 y a 4 entre ellas.</b> Hoy los pasos plegados miden 28 y las conversaciones laterales 36, con márgenes de 2, 4 o 12 según el tipo. Todas pasan a medir lo mismo y a ir juntas como una lista.</li>
+    <li><b>Un solo hueco entre bloques: 10.</b> Entre una fila gris y la respuesta, entre la respuesta y la fila siguiente. Entre párrafos de una respuesta sigue habiendo 12.</li>
+  </ul>
+</div>
+
+<script>
+const ICON = {
+  chev: '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 1.8 6.7 5 3.5 8.2"/></svg>',
+  copy: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="5.2" y="5.2" width="8.3" height="8.3" rx="1.6"/><path d="M10.8 5.2V3.6c0-.9-.7-1.6-1.6-1.6H3.6C2.7 2 2 2.7 2 3.6v5.6c0 .9.7 1.6 1.6 1.6h1.6"/></svg>',
+  down: '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:8px;height:8px"><path d="M2 3.7 5 6.7 8 3.7"/></svg>',
+  retry: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M13.2 8A5.2 5.2 0 1 1 11.6 4.2"/><path d="M11.8 1.6v2.8H9" stroke-linejoin="round"/></svg>',
+  fork: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 2.5v3.2c0 1.5 1.2 2.6 2.6 2.6H8m4-5.8v3.2c0 1.5-1.2 2.6-2.6 2.6H8m0 0v5.2"/></svg>',
+  edit: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M10.8 2.6 13.4 5.2 6 12.6 2.8 13.2 3.4 10Z"/></svg>',
+};
+
+// The conversation in your capture.
+const items = [
+  { kind: 'you', text: 'Pídele al hilo de ayuda.md que escriba la frase en segunda persona y añade la palabra «naturales» tras «días». Mantén el resto como estaba, sin merge.' },
+  { kind: 'fold', text: '1 step' },
+  { kind: 'answer', end: true, paras: ['Se lo he enviado al hilo de <code>ayuda.md</code>. La frase quedará en segunda persona, con «naturales» tras «días» y el plazo de 21 días. El resto del archivo queda igual y no hago merge. Te aviso cuando termine y lo haya revisado.'], when: '6 min ago' },
+  { kind: 'side', title: 'Corregir envío y pruebas', state: 'finished' },
+  { kind: 'fold', text: 'Worked for 19s' },
+  { kind: 'answer', end: true, paras: ['El hilo de <code>envio.mjs</code> está listo y revisado. Cambia <code>&gt;</code> por <code>&gt;=</code> en <code>envio.mjs</code>, así que 50 € ya tiene envío gratis. <code>prueba.mjs</code> comprueba con <code>node:assert</code> que 49 € paga 5, 50 € paga 0 y 51 € paga 0.', 'Lo comprobé leyendo el diff de la rama <code>side/corregir-envi-o-y-pruebas-3a7f</code>, que solo toca esos dos archivos. No ejecuté la prueba yo mismo; el hilo dice que <code>node prueba.mjs</code> pasa. La rama está sin mergear, a la espera de tu decisión.'], when: '5 min ago' },
+  { kind: 'side', title: 'Corregir plazo en ayuda.md', state: 'finished' },
+  { kind: 'fold', text: 'Ran a command, 2 steps' },
+  { kind: 'answer', end: true, last: true, paras: ['El hilo de <code>ayuda.md</code> también está listo. La frase queda en segunda persona: «Tienes 21 días naturales para devolverlo». Solo cambia esa línea, y la rama <code>side/corregir-plazo-en-ayuda-md-91c2</code> sigue sin mergear.'], when: 'now' },
+];
+
+// Measures, in pt (= px here). "today" copies ItemRenderer / Cards / SubagentRow / MessageActions as they are.
+const SPEC = {
+  today: {
+    rowH: { fold: 28, side: 36 },
+    paraGap: 12,
+    // what each block leaves after it (paragraphSpacing) and asks before it (paragraphSpacingBefore)
+    after:  { you: 14, fold: 12, side: 4, answer: 12 },
+    before: { you: 14, fold: 2, side: 2, answer: 0 },
+    youFooter: 28,           // MessageActions under your message: 26 + 2, hidden until hover
+    answerFooter: [26, 18],  // under a turn's last answer: 26 tall + 18 after, hidden until hover
+  },
+  proposal: {
+    rowH: { fold: 24, side: 24 },
+    paraGap: 12,
+    gap(prev, next) {
+      if (prev.kind === 'answer' && prev.end) return 26;      // a turn ends: its actions live in here
+      if (prev.kind === 'you') return 10;
+      if (isQuiet(prev) && isQuiet(next)) return 4;
+      return 10;
+    },
+  },
+};
+const isQuiet = it => it.kind === 'fold' || it.kind === 'side';
+
+function gapEl(h, label) {
+  const d = document.createElement('div');
+  d.className = 'gap' + (h < 8 ? ' tiny' : '');
+  d.style.height = h + 'px';
+  d.innerHTML = `<span class="n">${label ?? h}</span>`;
+  return d;
+}
+function actionsHTML(it, cls) {
+  return `<div class="actions ${cls}"><span class="ic">${ICON.copy}</span><span class="ic" style="width:14px">${ICON.down}</span><span class="ic">${ICON.retry}</span><span class="ic">${ICON.fork}</span><span class="when">Opus 5.5 · ${it.when}</span></div>`;
+}
+function blockEl(it, mode) {
+  const s = SPEC[mode];
+  const d = document.createElement('div');
+  d.className = 'row';
+  if (it.kind === 'you') {
+    d.classList.add('you');
+    d.innerHTML = `<div class="bubble">${mode === 'proposal' ? `<div class="side-actions"><span class="ic">${ICON.copy}</span><span class="ic">${ICON.edit}</span><span style="margin:0 4px">10:42</span></div>` : ''}${it.text}</div>`;
+  } else if (isQuiet(it)) {
+    d.classList.add('quiet', 'boxed');
+    d.style.height = s.rowH[it.kind] + 'px';
+    d.innerHTML = it.kind === 'side'
+      ? `<span class="title">${it.title}</span><span>· ${it.state}</span>${ICON.chev}`
+      : `<span>${it.text}</span>${ICON.chev}`;
+  } else {
+    d.classList.add('turn');
+    it.paras.forEach((p, i) => {
+      if (i) d.appendChild(gapEl(s.paraGap));
+      const e = document.createElement('p'); e.innerHTML = p; d.appendChild(e);
+    });
+  }
+  return d;
+}
+
+function renderProposal() {
+  const host = document.querySelector('[data-chat="proposal"]');
+  host.innerHTML = '';
+  const s = SPEC.proposal;
+  items.forEach((it, i) => {
+    const prev = items[i - 1];
+    if (prev) host.appendChild(gapEl(s.gap(prev, it)));
+    const b = blockEl(it, 'proposal');
+    if (it.kind === 'answer' && it.end) {
+      b.style.setProperty('--endGap', '26px');
+      b.insertAdjacentHTML('beforeend', actionsHTML(it, 'in-gap'));
+    }
+    host.appendChild(b);
+    if (it.last) host.appendChild(gapEl(26));
+  });
+  host.closest('.panel').querySelector('[data-total]').textContent = Math.round(host.getBoundingClientRect().height) + ' pt';
+}
+
+// "today": a turn-ending answer is followed by 12 + its 26 strip + 18; your message by 14 + its 28 strip.
+function renderToday() {
+  const host = document.querySelector('[data-chat="today"]');
+  host.innerHTML = '';
+  const s = SPEC.today;
+  items.forEach((it, i) => {
+    const prev = items[i - 1];
+    if (prev) {
+      const h = prev.kind === 'answer' && prev.end ? s.before[it.kind] : prev.kind === 'you' ? s.before[it.kind] : s.after[prev.kind] + s.before[it.kind];
+      if (h) host.appendChild(gapEl(h));
+    }
+    const b = blockEl(it, 'today');
+    host.appendChild(b);
+    if (it.kind === 'you') {
+      host.appendChild(gapEl(s.after.you));
+      host.appendChild(gapEl(s.youFooter, '28 barra'));
+    }
+    if (it.kind === 'answer' && it.end) {
+      host.appendChild(gapEl(s.after.answer));
+      const bar = document.createElement('div');
+      bar.className = 'gap';
+      bar.style.height = s.answerFooter[0] + 'px';
+      bar.innerHTML = actionsHTML(it, '') + '<span class="n">26 barra</span>';
+      const strip = bar.firstElementChild;
+      [b, bar].forEach(el => {
+        el.addEventListener('mouseenter', () => strip.style.opacity = 1);
+        el.addEventListener('mouseleave', () => strip.style.opacity = '');
+      });
+      host.appendChild(bar);
+      host.appendChild(gapEl(s.answerFooter[1]));
+    }
+  });
+  host.closest('.panel').querySelector('[data-total]').textContent = Math.round(host.getBoundingClientRect().height) + ' pt';
+}
+
+function renderAll() { renderToday(); renderProposal(); }
+renderAll();
+addEventListener('resize', renderAll);
+
+function seg(id, fn) {
+  const el = document.getElementById(id);
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    fn(b); renderAll();
+  });
+}
+seg('view', b => document.getElementById('main').classList.toggle('one', b.dataset.v === 'one'));
+seg('gaps', b => document.body.classList.toggle('show-gaps', b.dataset.g === 'on'));
+seg('theme', b => document.documentElement.classList.toggle('dark', b.dataset.t === 'dark'));
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || !document.getElementById('main').classList.contains('one')) return;
+  e.preventDefault();
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('shown'));
+});
+</script>
+</body>
+</html>
