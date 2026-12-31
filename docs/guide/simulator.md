@@ -1,11 +1,11 @@
-# Try your iPhone app in the simulator
+# Try your iPhone or Apple TV app in the simulator
 
-In a project that builds an iPhone app, Piopio can build it, run it in Xcode's simulator and use it as a person would: it looks at the screen, taps, swipes and types, and reads what the app printed. The **Simulator** view beside the conversation shows the simulator live while Piopio works, and you can take over at any moment.
+In a project that builds an iPhone or Apple TV app, Piopio can build it, run it in Xcode's simulator and use it as a person would: it looks at the screen, taps, swipes and types, and reads what the app printed. The **Simulator** view beside the conversation shows the simulator live while Piopio works, and you can take over at any moment.
 
 ## What you need
 
-- Xcode on your Mac, with an iOS simulator (Xcode › Settings › Components adds one).
-- A project whose app builds for iPhone: an Xcode project, an XcodeGen `project.yml` or a `Package.swift` that names iOS, in the project's folder or one folder down.
+- Xcode on your Mac, with an iOS simulator, and a tvOS one for Apple TV apps (Xcode › Settings › Components adds them).
+- A project whose app builds for iPhone or Apple TV: an Xcode project, an XcodeGen `project.yml` or a `Package.swift` that names iOS or tvOS, in the project's folder or one folder down.
 
 ## Ask Piopio to try it
 
@@ -29,6 +29,14 @@ At the top:
 - **More** switches the simulator between light and dark, shuts it down, or opens it in Xcode's Simulator app.
 
 While Piopio uses the simulator, a bar says **Piopio is using the simulator**. **Stop** ends its turn and leaves the app as it is, for you.
+
+## Apple TV
+
+An Apple TV isn't touched: Piopio moves through your app with the remote, as you would, with the arrows, Select, Menu and Play/Pause. In the Simulator view, a remote sits under the screen, and with the view selected the arrow keys, Return (Select), Esc (Menu) and Space (Play/Pause) work too.
+
+If the project builds for both iPhone and Apple TV, ask for the one you mean:
+
+> Run it on the Apple TV and check that Select on Two opens it.
 
 ## One simulator per conversation
 

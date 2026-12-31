@@ -119,7 +119,7 @@ Accent options shown in Tweaks: Blue #0a84ff, Purple #9b5de5, Orange #f2711c, Gr
 
 **Radii:** window/sheet 18 · composer 20 · Quick Chat 22 · glass panel 14 · card/tool card 12 · rows 8 · chips/buttons capsule · small badges 5.
 
-**Spacing:** 4pt grid: 4 · 8 · 12 · 16 · 22 · 28. Panel inset 8. Row padding 6–8 vertical.
+**Spacing:** 4pt grid: 4 · 8 · 12 · 16 · 22 · 28. Panel inset 8. Row padding 6–8 vertical. In a conversation: quiet rows 24 tall and 4 apart, 10 between other blocks, 26 after a turn (docs/design/chat-spacing).
 
 **Shadows:** window `0 0 0 .5px rgba(0,0,0,.18), 0 30px 80px rgba(20,20,40,.22), 0 8px 24px rgba(20,20,40,.1)` (use the system window shadow). Panel `0 0 0 .5px rgba(0,0,0,.08), 0 8px 30px rgba(0,0,0,.08)`. Decision halo `0 0 0 4px accentSoft` + 1px `accentLine` border.
 

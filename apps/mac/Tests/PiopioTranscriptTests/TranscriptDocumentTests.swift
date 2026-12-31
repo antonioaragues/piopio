@@ -354,6 +354,35 @@ private func thinker(_ thought: String, text: String = "", status: AssistantItem
     expectConsistent(doc)
 }
 
+// docs/design/chat-spacing: a turn's actions are the gap after it; yours show beside the bubble, on no line of their own.
+@MainActor @Test func aTurnsActionsAreTheGapAfterItAndYoursTakeNoLine() async {
+    let doc = await loaded([user("1", "first"), answer("2", "One.\n\nTwo.")])
+    let storage = doc.textView.textStorage!
+    var rows: [(range: NSRange, id: String)] = []
+    storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { v, r, _ in
+        if let a = v as? ActionsAttachment { rows.append((r, a.actions.itemId)) }
+    }
+    #expect(rows.map(\.id) == ["2"])
+    func style(_ i: Int) -> NSParagraphStyle { storage.attribute(.paragraphStyle, at: i, effectiveRange: nil) as! NSParagraphStyle }
+    #expect(style(rows[0].range.location).paragraphSpacing == 0)
+    #expect(style(rows[0].range.location - 1).paragraphSpacing == 0) // the text sits right on it
+    #expect(doc.actionRow("1")?.role == .user)
+    expectConsistent(doc)
+}
+
+// docs/design/chat-spacing: quiet rows 4 apart, 10 from what follows them.
+@MainActor @Test func quietRowsSitFourApartAndTenFromTheRest() async {
+    let doc = await loaded([user("1", "go"), answer("2", "", thinking: "first"), answer("3", "Done.", thinking: "second")])
+    let storage = doc.textView.textStorage!
+    var after: [CGFloat] = []
+    storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { v, r, _ in
+        guard (v as? DisclosureAttachment)?.card.kind == .thinking else { return }
+        after.append((storage.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as! NSParagraphStyle).paragraphSpacing)
+    }
+    #expect(after == [4, 10])
+    expectConsistent(doc)
+}
+
 @MainActor @Test func projectPathsShowRelativeAsChips() async {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("piopio-root-\(UUID().uuidString)").path
     try? FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)

@@ -74,8 +74,11 @@ public final class TranscriptDocument {
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
     private let hover = HoverTracker()
     private var hoveredItem: String?
-    /// The action row under each message, by item (shown on hover).
+    /// The action row of each message, by item (shown on hover): under a turn's last answer, beside your bubble.
     private var actionRows: [String: MessageActions] = [:]
+    /// Your message's actions, left of its bubble while you point at it: they take no line of their own.
+    private var bubbleActions: ArrowHostingView<AnyView>?
+    private weak var bubbleActionsRow: MessageActions?
     private var columnWidth: CGFloat = 0
     private var laidOutWidth: CGFloat = 0
     /// Extra space at the bottom so the floating composer never covers the last line.
@@ -323,6 +326,8 @@ public final class TranscriptDocument {
         storage.setAttributedString(built.0.value)
         tailLength = 0
         actionRows = [:]
+        bubbleActionsRow = nil
+        bubbleActions?.isHidden = true
         documentIDs = window.map(\.id)
         lengths = Dictionary(uniqueKeysWithValues: zip(documentIDs, built.1))
         for item in window { if case .assistant(let a) = item, a.status == .streaming { startStream(a) } }
@@ -951,6 +956,7 @@ public final class TranscriptDocument {
     /// User bubbles hug their text on the right: indent = column − text width (at most 480 wide, chat v3).
     private func layoutBubbles(in range: NSRange) {
         boxThreads(in: range)
+        spaceQuietRows(in: range)
         let column = columnWidth > 0 ? columnWidth : (textView.textContainer?.size.width ?? 600)
         guard range.length > 0, column > 100 else { return }
         storage.beginEditing()
@@ -983,6 +989,7 @@ public final class TranscriptDocument {
         // Captures: PIOPIO_DEMO_SHOW_ROWS=1 shows every row, as if hovered.
         if ProcessInfo.processInfo.environment["PIOPIO_DEMO_SHOW_ROWS"] == "1" { wanted = Set(actionRows.keys) }
         for (id, row) in actionRows where row.visible != wanted.contains(id) { row.visible = wanted.contains(id) }
+        placeBubbleActions()
         // Your messages are read once an answer to them starts (the model that took them up, for the tooltip).
         var readBy: String?
         for item in items.reversed() {
@@ -993,6 +1000,91 @@ public final class TranscriptDocument {
                 readBy = nil
             default: break
             }
+        }
+    }
+
+    /// Your message's actions, right-aligned to the left of its bubble, level with its bottom (docs/design/chat-spacing).
+    private func placeBubbleActions() {
+        let row = actionRows.values.first { $0.role == .user && ($0.visible || $0.popoverOpen) }
+        guard let row, let bubble = bubbleRect(row.itemId) else {
+            bubbleActions?.isHidden = true
+            return
+        }
+        let host: ArrowHostingView<AnyView>
+        if let existing = bubbleActions {
+            host = existing
+        } else {
+            host = ArrowHostingView(rootView: AnyView(EmptyView()))
+            host.sizingOptions = []
+            textView.addSubview(host)
+            bubbleActions = host
+        }
+        if bubbleActionsRow !== row {
+            host.rootView = AnyView(ActionsRow(actions: row))
+            bubbleActionsRow = row
+        }
+        let right = bubble.minX - 6
+        let left = max(0, right - Self.bubbleActionsWidth)
+        host.frame = CGRect(x: left, y: bubble.maxY - MessageActions.height, width: max(0, right - left), height: MessageActions.height)
+        host.isHidden = false
+    }
+
+    /// Room for Copy, Edit, Rewind, a versions switcher and the time.
+    static let bubbleActionsWidth: CGFloat = 260
+
+    /// Where a message's bubble is drawn, in the text view.
+    func bubbleRect(_ id: String) -> CGRect? {
+        guard let d = documentIDs.firstIndex(of: id), let content = layoutManager.textContentManager else { return nil }
+        let range = NSRange(location: offset(ofIndex: d), length: lengths[id] ?? 0)
+        guard range.length > 0, NSMaxRange(range) <= storage.length else { return nil }
+        var at: Int?
+        storage.enumerateAttribute(.piopioUserActions, in: range) { value, run, stop in
+            if value != nil { at = run.location; stop.pointee = true }
+        }
+        guard let at, let location = content.location(content.documentRange.location, offsetBy: at),
+              let fragment = layoutManager.textLayoutFragment(for: location) as? CardLayoutFragment else { return nil }
+        let card = fragment.cardRect
+        guard card != .zero else { return nil }
+        let origin = textView.textContainerOrigin
+        return card.offsetBy(dx: fragment.layoutFragmentFrame.minX + origin.x, dy: fragment.layoutFragmentFrame.minY + origin.y)
+    }
+
+    /// Quiet rows (a turn's folded steps, "Worked for", tool lines, side conversations, notes) sit 4 apart like a list,
+    /// and 10 from anything else (docs/design/chat-spacing). An edit changes what the paragraphs either side of it sit
+    /// next to, so those are looked at too.
+    private func spaceQuietRows(in range: NSRange) {
+        guard storage.length > 0 else { return }
+        let text = storage.string as NSString
+        func paragraph(at i: Int) -> NSRange { text.paragraphRange(for: NSRange(location: min(max(0, i), storage.length - 1), length: 0)) }
+        func quiet(_ p: NSRange) -> Bool {
+            guard p.length > 0, NSMaxRange(p) <= storage.length else { return false }
+            if let card = (storage.attribute(.attachment, at: p.location, effectiveRange: nil) as? DisclosureAttachment)?.card {
+                return card.kind == .activity || card.kind == .thinking || card.kind == .tool
+            }
+            if let row = (storage.attribute(.attachment, at: p.location, effectiveRange: nil) as? SubagentRowAttachment)?.model { return !row.thread }
+            return storage.attribute(.piopioCard, at: p.location, effectiveRange: nil) as? String == CardStyle.note.rawValue
+        }
+        var p = paragraph(at: range.location)
+        if p.location > 0 { p = paragraph(at: p.location - 1) }
+        let endP = paragraph(at: NSMaxRange(range))
+        let end = endP.location + endP.length < storage.length ? NSMaxRange(paragraph(at: NSMaxRange(endP))) : NSMaxRange(endP)
+        storage.beginEditing()
+        defer { storage.endEditing() }
+        while p.length > 0 {
+            let next = NSMaxRange(p) < storage.length ? paragraph(at: NSMaxRange(p)) : NSRange(location: storage.length, length: 0)
+            if quiet(p), let style = (storage.attribute(.paragraphStyle, at: p.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+                // A note is a line of text, shorter than a row: half the difference either side keeps it on the same pitch.
+                let note = storage.attribute(.attachment, at: p.location, effectiveRange: nil) == nil
+                let pad: CGFloat = note ? 2.5 : 0
+                let after = (quiet(next) ? 4 : 10) + pad
+                if abs(style.paragraphSpacing - after) > 0.1 || abs(style.paragraphSpacingBefore - pad) > 0.1 {
+                    style.paragraphSpacing = after
+                    style.paragraphSpacingBefore = pad
+                    storage.addAttribute(.paragraphStyle, value: style, range: p)
+                }
+            }
+            if NSMaxRange(p) >= end || next.length == 0 { break }
+            p = next
         }
     }
 
@@ -1339,6 +1431,11 @@ public final class TranscriptDocument {
                 row.document = self
                 actionRows[row.itemId] = row
             }
+        }
+        storage.enumerateAttribute(.piopioUserActions, in: range) { value, _, _ in
+            guard let row = value as? MessageActions else { return }
+            row.document = self
+            actionRows[row.itemId] = row
         }
     }
 

@@ -157,8 +157,10 @@ nonisolated struct ItemRenderer: Sendable {
             let chips = files.filter { $0.kind != .image || $0.stored == nil || attachments == nil }
             if !chips.isEmpty { out.append(fileChips(chips)) }
             if let via = u.via { out.append(sentFrom(via, Self.date(u.at))) }
-            out.append(bubble(u.text))
-            out.append(userFooter(u))
+            // Its actions show beside the bubble on hover, drawn by the document: no row of their own under it.
+            let said = NSMutableAttributedString(attributedString: bubble(u.text))
+            said.addAttribute(.piopioUserActions, value: userActions(u), range: NSRange(location: 0, length: said.length))
+            out.append(said)
             return out
         case .assistant(let a):
             if suppressedFallbackErrors.contains(a.id), a.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -175,7 +177,11 @@ nonisolated struct ItemRenderer: Sendable {
             for block in MarkdownStream(text: a.text).blocks { out.append(render(block)) }
             out.append(statusCard(a))
             if !compact, let head = turnFold?.answers[a.id], let receipt = turnReceipt(head) { out.append(receipt) }
-            if a.status != .streaming, !compact, !midTurn.contains(a.id) { out.append(answerFooter(a)) }
+            if a.status != .streaming, !compact, !midTurn.contains(a.id), !a.text.isEmpty {
+                // The row is the gap after the turn: it sits right under the text, whose own spacing it takes the place of.
+                Self.closeUp(out)
+                out.append(answerFooter(a))
+            }
             return out
         case .tool(let t) where t.tool == "ask_user":
             return questionCard(t)
@@ -749,8 +755,8 @@ nonisolated struct ItemRenderer: Sendable {
         let natural = text.split(separator: "\n", omittingEmptySubsequences: false)
             .map { NSAttributedString(string: String($0), attributes: attrs).size().width }
             .max() ?? 0
-        // 4 under the bubble: the bubble sits a little below its line box (centred on the glyphs, see CardLayoutFragment).
-        let p = paragraph(spacing: 4 + CardLayoutFragment.bubblePadV, before: CardLayoutFragment.bubblePadV + 4, indent: 120, tail: -CardLayoutFragment.bubblePadH)
+        // 10 under the bubble: its padding reaches below the line box, and the next block keeps that much clear of it.
+        let p = paragraph(spacing: 10 + CardLayoutFragment.bubblePadV, before: CardLayoutFragment.bubblePadV + 4, indent: 120, tail: -CardLayoutFragment.bubblePadH)
         if !compact { p.lineHeightMultiple = 1.5 / 1.2 }
         let m = NSMutableAttributedString(attributedString: line(NSAttributedString(string: lines, attributes: attrs), p))
         let all = NSRange(location: 0, length: m.length)
@@ -1101,14 +1107,14 @@ nonisolated struct ItemRenderer: Sendable {
         return out
     }
 
-    /// Under your message, on hover (14b): Copy, Edit and, in Build, Rewind to here; a thread's versions switcher.
-    func userFooter(_ u: UserItem) -> NSAttributedString {
+    /// Beside your message, on hover (14b): Copy, Edit and, in Build, Rewind to here; a thread's versions switcher.
+    func userActions(_ u: UserItem) -> MessageActions {
         let actions = MessageActions(itemId: u.id, role: .user, text: u.text)
         actions.canEdit = versions || build
         actions.canRewind = build
         actions.branch = versions ? u.branch : nil
         actions.at = Self.date(u.at)
-        return actionsLine(actions, spacing: 2)
+        return actions
     }
 
     /// Under an answer (14a): Copy, Retry, Fork from here; the model and cost on the right.
@@ -1125,7 +1131,17 @@ nonisolated struct ItemRenderer: Sendable {
         if let u = a.usage, u.costUsd > 0 { help.append(u.costUsd < 0.01 ? String(format: "$%.4f", u.costUsd) : String(format: "$%.2f", u.costUsd)) }
         if let u = a.usage { help.append("\(Int(u.inputTokens)) in · \(Int(u.outputTokens)) out · \(Int(u.cacheReadTokens)) cached tokens") }
         actions.metaHelp = help.joined(separator: "\n")
-        return actionsLine(actions, spacing: 18)
+        return actionsLine(actions, spacing: 0)
+    }
+
+    /// The space a text paragraph leaves after itself, taken off the last paragraph: what follows sits right under it.
+    /// Cards keep what reaches past their text (their padding).
+    static func closeUp(_ out: NSMutableAttributedString) {
+        guard out.length > 0 else { return }
+        let last = (out.string as NSString).paragraphRange(for: NSRange(location: out.length - 1, length: 0))
+        guard let style = (out.attribute(.paragraphStyle, at: last.location, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle else { return }
+        style.paragraphSpacing = max(0, style.paragraphSpacing - 12)
+        out.addAttribute(.paragraphStyle, value: style, range: last)
     }
 
     /// An item's ISO time, with or without fractional seconds (nil when it has none).

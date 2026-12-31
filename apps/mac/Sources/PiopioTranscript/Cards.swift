@@ -414,7 +414,7 @@ public final class DisclosureCard: @unchecked Sendable {
     }
 
     /// The quiet line's height (activity, thinking).
-    static let lineHeight: CGFloat = 28
+    static let lineHeight: CGFloat = 24
     /// An activity line with thumbnails.
     static let imageLineHeight: CGFloat = 40
     /// The quiet line's height for this card.

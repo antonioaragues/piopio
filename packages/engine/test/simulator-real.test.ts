@@ -9,6 +9,8 @@
  *   PIOPIO_REAL_SIMULATOR_OUT=<folder>                   keeps the pictures
  *   PIOPIO_REAL_SIMULATOR_PROJECT=<folder>               builds another iOS project; then only the tools that need no map of the app run
  *   PIOPIO_SIM=<piopio-sim>                              the helper; else it's compiled from apps/mac/App/SimulatorInput and PiopioSimulator
+ *   PIOPIO_REAL_TV=<an Apple TV simulator's name>        also the Apple TV case (68 S2): the tvOS sample app (fixtures/simulator-tv),
+ *                                                        moved through with the remote; its log shows the focus and the presses
  *
  * It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md). The tools act for one conversation that
  * holds the simulator (spec 68 PN6); letting go of it at the end shuts it down when simulator_boot started it (PN7).
@@ -115,6 +117,47 @@ test.skipIf(!wanted)("the simulator tools on a real simulator", { timeout: 30 * 
 		await holds.release("real-test");
 		const state = execFileSync("xcrun", ["simctl", "list", "devices"], { encoding: "utf8" }).split("\n").find((l) => l.includes(wanted!) || l.includes(`(${wanted})`));
 		console.log(`── after letting go\n${state?.trim()}`);
+		if (!wasRunning) expect(state).toContain("(Shutdown)");
+	}
+});
+
+test.skipIf(!process.env.PIOPIO_REAL_TV)("the simulator tools on a real Apple TV", { timeout: 30 * 60_000 }, async () => {
+	const tv = process.env.PIOPIO_REAL_TV!;
+	const shell = process.env.SHELL ?? "/bin/sh";
+	const developer = execFileSync("xcode-select", ["-p"], { encoding: "utf8" }).trim();
+	const project = resolve(import.meta.dirname, "fixtures/simulator-tv");
+	const holds = new SimulatorHolds({ file: join(mkdtempSync(join(tmpdir(), "piopio-holds-")), "holds.json"), shutDown: shutDownSimulator });
+	const tools = simulatorTools({
+		owner: "real-tv-test",
+		holds,
+		cwd: project,
+		shell: () => shell,
+		wrap: (command, dir) => projectCommandLine(command, dir, { sandbox: true, mode: "auto_edit", network: "open", shell }),
+		input: helperInput(helper(), async () => developer),
+	});
+	const said = (r: Result) => r.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
+	const step = (name: string, r: Result) => {
+		console.log(`── tv ${name}${r.isError ? " (error)" : ""}\n${said(r)}`);
+		if (out) for (const c of r.content) if (c.type === "image") writeFileSync(join(out, `tv-${name}.png`), Buffer.from(c.data, "base64"));
+		expect(r.isError).toBeFalsy();
+		return r;
+	};
+	if (out) mkdirSync(out, { recursive: true });
+	const wasRunning = said(await tools.simulator_devices({})).includes(`● ${tv}`);
+	try {
+		// The project builds only for tvOS: the build is for the Apple TV simulator, and the app goes to the Apple TV.
+		step("boot", await tools.simulator_boot({ platform: "tvOS", device: tv }));
+		const built = step("build", await tools.simulator_build({}));
+		step("run", await tools.simulator_run({ app: String(built.details.app) }));
+		for (const key of ["right", "right", "left", "select", "play_pause"]) step(key, await tools.simulator_press({ key }));
+		expect((await tools.simulator_tap({ x: 10, y: 10 })).isError).toBe(true);
+		step("menu", await tools.simulator_press({ key: "menu" }));
+		const logs = step("logs", await tools.simulator_logs({ bundle_id: String(built.details.bundleId), minutes: 10 }));
+		for (const line of ["Remote started", "focus: Two", "focus: Three", "pressed: Two", "play/pause", "phase: background"]) expect(said(logs)).toContain(line);
+	} finally {
+		await holds.release("real-tv-test");
+		const state = execFileSync("xcrun", ["simctl", "list", "devices"], { encoding: "utf8" }).split("\n").find((l) => l.includes(`${tv} (`));
+		console.log(`── tv after letting go\n${state?.trim()}`);
 		if (!wasRunning) expect(state).toContain("(Shutdown)");
 	}
 });

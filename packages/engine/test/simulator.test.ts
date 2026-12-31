@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { decide } from "@piopio/pi-extensions";
-import { findBuildable, isIosProject, listedSchemes, sameScreen, parseDevices, pickDevice, simulatorExtension, simulatorTools, type Exec, type ExecResult, type RunLine } from "../src/tools/simulator-tools.js";
+import { findBuildable, isIosProject, listedSchemes, sameScreen, parseDevices, pickDevice, projectPlatforms, simulatorExtension, simulatorTools, type Exec, type ExecResult, type RunLine } from "../src/tools/simulator-tools.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -322,3 +322,39 @@ it("compares screens without their status bar", () => {
 	expect(sameScreen(Buffer.from("APP"), Buffer.from("BLANK"))).toBe(false);
 });
 
+
+// 68 S2: projects for Apple TV, and the devices and builds that go with them.
+describe("tvOS", () => {
+	it("finds the platforms a project builds for", () => {
+		const tv = folder();
+		mkdirSync(join(tv, "Remote.xcodeproj"));
+		writeFileSync(join(tv, "Remote.xcodeproj", "project.pbxproj"), "SDKROOT = appletvos;");
+		expect([...projectPlatforms(tv)]).toEqual(["tvOS"]);
+		expect(isIosProject(tv)).toBe(true);
+		const both = folder();
+		writeFileSync(join(both, "Package.swift"), "platforms: [.iOS(.v18), .tvOS(.v18)]");
+		expect([...projectPlatforms(both)].sort()).toEqual(["iOS", "tvOS"]);
+		const gen = folder();
+		writeFileSync(join(gen, "project.yml"), "targets:\n  Remote:\n    platform: tvOS\n");
+		expect([...projectPlatforms(gen)]).toEqual(["tvOS"]);
+	});
+
+	it("picks an Apple TV for tvOS", () => {
+		const devices = parseDevices(JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.tvOS-27-3": [{ udid: "TV-1", name: "Apple TV 4K (4th generation)", state: "Shutdown", isAvailable: true }], "com.apple.CoreSimulator.SimRuntime.iOS-27-3": [{ udid: "P-1", name: "iPhone 18 Pro", state: "Booted", isAvailable: true }] } }));
+		expect(pickDevice(devices, undefined, "tvOS")?.udid).toBe("TV-1");
+		expect(pickDevice(devices)?.udid).toBe("P-1");
+	});
+
+	it("builds a tvOS-only project for the Apple TV simulator", async () => {
+		const dir = folder();
+		mkdirSync(join(dir, "Remote.xcodeproj"));
+		writeFileSync(join(dir, "Remote.xcodeproj", "project.pbxproj"), "SDKROOT = appletvos;");
+		const lines: string[] = [];
+		const run: RunLine = async (line) => {
+			lines.push(line);
+			return line.includes("'-list'") ? { code: 0, output: JSON.stringify({ project: { schemes: ["Remote"] } }), timedOut: false } : { code: 0, output: "", timedOut: false };
+		};
+		await simulatorTools({ cwd: dir, exec: fakeExec(() => undefined).exec, run, wrap: (c) => c }).simulator_build({});
+		expect(lines.at(-1)).toContain("'generic/platform=tvOS Simulator'");
+	});
+});
