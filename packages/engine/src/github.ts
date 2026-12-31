@@ -28,9 +28,13 @@ export const SECRET_GITHUB = "github.token";
  * Piopio's own GitHub OAuth App (registered by the owner 2026-12-09, device flow on; docs/setup.md §13). A client ID is
  * public, as the GitHub CLI's is: the device flow has no secret.
  */
+/** A Projects (v2) board and its single-select fields. */
+export type ProjectBoard = { id: string; name: string; fields: { id: string; name: string; options: { id: string; name: string }[] }[] };
+
 export const GITHUB_CLIENT_ID = "Ov23liHGX8ViuudkZC8j";
 /** What Piopio asks for: private repositories and pull requests, the orgs you're in, and changing workflow files. */
-export const GITHUB_SCOPES = "repo read:org workflow";
+/** `project`: moving issues on a Projects board (56 SF34). */
+export const GITHUB_SCOPES = "repo read:org workflow project";
 
 /**
  * `home`: where git's short-lived sign-in file goes (Piopio's data folder by default, which the sandbox can't read).
@@ -371,6 +375,63 @@ export class GitHub {
 			body: { query: "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }", variables: { id: pr.node_id } },
 		});
 		if (answer.errors?.length) throw new EngineError("INVALID", `GitHub didn't mark #${number} ready: ${answer.errors.map((e) => e.message).filter(Boolean).join("; ")}`);
+	}
+
+	/**
+	 * A GraphQL query, its errors said in words. A sign-in without a permission it needs (`project` for Projects boards)
+	 * says how to give it: `gh auth refresh` for the GitHub CLI's, signing in again for Piopio's own.
+	 */
+	private async graphql<T>(query: string, variables: Record<string, unknown>, what: string): Promise<T> {
+		const r = await this.request<{ data?: T; errors?: { type?: string; message?: string }[] }>("/graphql", { method: "POST", body: { query, variables } });
+		if (r.errors?.length) {
+			if (r.errors.some((e) => e.type === "INSUFFICIENT_SCOPES" || /required scopes|read:project/i.test(e.message ?? ""))) {
+				const via = (await this.token())?.via;
+				throw new EngineError("AUTH", `GitHub needs the project permission for Projects boards. ${via === "gh" ? "Run `gh auth refresh -s project` in Terminal, then try again." : "Sign in to GitHub again in Settings › Connectors, or use a token that has project."}`);
+			}
+			throw new EngineError("INVALID", `GitHub didn't ${what}: ${r.errors.map((e) => e.message).filter(Boolean).join("; ")}`);
+		}
+		if (!r.data) throw new EngineError("INVALID", `GitHub didn't ${what}.`);
+		return r.data;
+	}
+
+	/** The open Projects boards linked to a repository, with their single-select fields and options in their order (56 SF34). */
+	async projectBoards(repo: string): Promise<ProjectBoard[]> {
+		const [owner, name] = repo.split("/");
+		type Field = { id?: string; name?: string; options?: { id: string; name: string }[] };
+		const data = await this.graphql<{ repository?: { projectsV2?: { nodes?: ({ id: string; title: string; closed?: boolean; fields?: { nodes?: (Field | null)[] } } | null)[] } } | null }>(
+			"query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { projectsV2(first: 50) { nodes { id title closed fields(first: 50) { nodes { ... on ProjectV2SingleSelectField { id name options { id name } } } } } } } }",
+			{ owner, name },
+			"list the repository's Projects boards",
+		);
+		return (data.repository?.projectsV2?.nodes ?? [])
+			.filter((p): p is NonNullable<typeof p> => !!p && !p.closed)
+			.map((p) => ({ id: p.id, name: p.title, fields: (p.fields?.nodes ?? []).filter((f): f is Required<Field> => !!f?.id && !!f.name && Array.isArray(f.options)).map((f) => ({ id: f.id, name: f.name, options: f.options.map((o) => ({ id: o.id, name: o.name })) })) }))
+			.sort((a, b) => a.name.localeCompare(b.name));
+	}
+
+	/**
+	 * Where an issue is on a board: its item there and the option its field has, with the field's options in their order.
+	 * Nothing when the issue isn't on that board.
+	 */
+	async projectItem(repo: string, number: number, project: string, field: string): Promise<{ item: string; option?: string; options: string[] } | undefined> {
+		const [owner, name] = repo.split("/");
+		const data = await this.graphql<{ repository?: { issue?: { projectItems?: { nodes?: ({ id: string; project?: { id: string }; fieldValueByName?: { optionId?: string } | null } | null)[] } } | null } | null; node?: { field?: { options?: { id: string }[] } | null } | null }>(
+			"query($owner: String!, $name: String!, $number: Int!, $project: ID!, $field: String!) { repository(owner: $owner, name: $name) { issue(number: $number) { projectItems(first: 50) { nodes { id project { id } fieldValueByName(name: $field) { ... on ProjectV2ItemFieldSingleSelectValue { optionId } } } } } } node(id: $project) { ... on ProjectV2 { field(name: $field) { ... on ProjectV2SingleSelectField { options { id } } } } } }",
+			{ owner, name, number, project, field },
+			`read #${number} on its Projects board`,
+		);
+		const item = data.repository?.issue?.projectItems?.nodes?.find((n) => n?.project?.id === project);
+		if (!item) return undefined;
+		return { item: item.id, ...(item.fieldValueByName?.optionId ? { option: item.fieldValueByName.optionId } : {}), options: (data.node?.field?.options ?? []).map((o) => o.id) };
+	}
+
+	/** Sets a board item's single-select field to an option. */
+	async setProjectOption(project: string, item: string, field: string, option: string): Promise<void> {
+		await this.graphql(
+			"mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }) { projectV2Item { id } } }",
+			{ project, item, field, option },
+			"move the issue on its Projects board",
+		);
 	}
 
 	/** Whether anyone can read a repository; nothing when GitHub doesn't say. */

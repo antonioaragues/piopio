@@ -252,6 +252,11 @@ extension EngineController {
     }
 
     /// What a tracker's source can be set to (SF32): its teams and people, and a team's states and labels.
+    /// The Projects boards linked to the factory's repository (SF34).
+    func factoryBoards(_ id: String) async throws -> [FactoriesBoardsResult.Board] {
+        try await connected().call("factories.boards", FactoriesBoardsParams(id: id), as: FactoriesBoardsResult.self).boards
+    }
+
     func trackerChoices(_ tracker: FactoryTracker, team: String?, account: String?) async throws -> FactoriesTrackerResult {
         try await connected().call("factories.tracker", FactoriesTrackerParams(tracker: tracker, team: team, account: account), as: FactoriesTrackerResult.self)
     }

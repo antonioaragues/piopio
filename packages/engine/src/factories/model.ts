@@ -239,7 +239,7 @@ export type Factory = {
 	 * Where its work comes from besides its queue (SF4): open GitHub issues with a label. `since`: when it was turned
 	 * on; issues that already matched then start only when you pick them (SF19).
 	 */
-	sources?: { github?: { label: string; since: string }; linear?: TrackerSource; jira?: TrackerSource; schedule?: Schedule; automations?: AutomationSource[] };
+	sources?: { github?: { label: string; since: string; board?: Board }; linear?: TrackerSource; jira?: TrackerSource; schedule?: Schedule; automations?: AutomationSource[] };
 	baseCheck?: BaseCheck;
 	createdAt: string;
 	updatedAt: string;
@@ -266,6 +266,8 @@ type Named = { id: string; name: string };
  * big for one job. `move`: the state the issue goes to when its job starts, when its pull request opens and when it's
  * merged; `comment`: one comment kept with where the job is. Both write in the tracker, and both are off unless you turn them on (SF34).
  */
+/** A GitHub Projects board a factory's GitHub issues move on (SF34): a single-select field, an option for each moment. */
+export type Board = { project: Named; field: Named; move: { started?: Named; review?: Named; done?: Named } };
 export type TrackerSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; /** Jira: your own query, in place of label, state and person. */ jql?: string; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
 
 /** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), its schedule, an automation's run, or an issue. */

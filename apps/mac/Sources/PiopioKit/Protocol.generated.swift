@@ -3446,6 +3446,35 @@ public struct FactoriesAdoptResult: Codable, Sendable, Hashable {
     public init(state: State, why: String? = nil) { self.state = state; self.why = why }
 }
 
+/// The params of `factories.boards`.
+public struct FactoriesBoardsParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// The result of `factories.boards`.
+public struct FactoriesBoardsResult: Codable, Sendable, Hashable {
+    public struct Board: Codable, Sendable, Hashable, Identifiable {
+        public struct Field: Codable, Sendable, Hashable, Identifiable {
+            public struct Option: Codable, Sendable, Hashable, Identifiable {
+                public var id: String
+                public var name: String
+                public init(id: String, name: String) { self.id = id; self.name = name }
+            }
+            public var id: String
+            public var name: String
+            public var options: [Option]
+            public init(id: String, name: String, options: [Option]) { self.id = id; self.name = name; self.options = options }
+        }
+        public var id: String
+        public var name: String
+        public var fields: [Field]
+        public init(id: String, name: String, fields: [Field]) { self.id = id; self.name = name; self.fields = fields }
+    }
+    public var boards: [Board]
+    public init(boards: [Board]) { self.boards = boards }
+}
+
 /// The params of `factories.cancel`.
 public struct FactoriesCancelParams: Codable, Sendable, Hashable {
     public var job: String
@@ -4227,7 +4256,8 @@ public struct FactoriesUpdateParams: Codable, Sendable, Hashable, Identifiable {
     }
     public struct Github: Codable, Sendable, Hashable {
         public var label: String
-        public init(label: String) { self.label = label }
+        public var board: Nullable<FactoryBoard>?
+        public init(label: String, board: Nullable<FactoryBoard>? = nil) { self.label = label; self.board = board }
     }
     public struct Instructions: Codable, Sendable, Hashable {
         public var station: String
@@ -4287,7 +4317,8 @@ public struct Factory: Codable, Sendable, Hashable, Identifiable {
         public struct Github: Codable, Sendable, Hashable {
             public var label: String
             public var since: String
-            public init(label: String, since: String) { self.label = label; self.since = since }
+            public var board: FactoryBoard?
+            public init(label: String, since: String, board: FactoryBoard? = nil) { self.label = label; self.since = since; self.board = board }
         }
         public var github: Github?
         public var linear: FactoryTrackerOn?
@@ -4385,6 +4416,44 @@ public struct FactoryBaseCheck: Codable, Sendable, Hashable {
     public var ms: Double?
     public var notCovered: [NotCovered]
     public init(commit: String, at: String, command: String, result: Result, why: String? = nil, ms: Double? = nil, notCovered: [NotCovered]) { self.commit = commit; self.at = at; self.command = command; self.result = result; self.why = why; self.ms = ms; self.notCovered = notCovered }
+}
+
+public struct FactoryBoard: Codable, Sendable, Hashable {
+    public struct Project: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct Field: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var name: String
+        public init(id: String, name: String) { self.id = id; self.name = name }
+    }
+    public struct Move: Codable, Sendable, Hashable {
+        public struct Started: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public struct Review: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public struct Done: Codable, Sendable, Hashable, Identifiable {
+            public var id: String
+            public var name: String
+            public init(id: String, name: String) { self.id = id; self.name = name }
+        }
+        public var started: Started?
+        public var review: Review?
+        public var done: Done?
+        public init(started: Started? = nil, review: Review? = nil, done: Done? = nil) { self.started = started; self.review = review; self.done = done }
+    }
+    public var project: Project
+    public var field: Field
+    public var move: Move
+    public init(project: Project, field: Field, move: Move) { self.project = project; self.field = field; self.move = move }
 }
 
 public enum FactoryCapability: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
@@ -10096,6 +10165,7 @@ public enum ProtocolTypes {
         "engine.status": Empty.self,
         "factories.activate": FactoriesActivateParams.self,
         "factories.adopt": FactoriesAdoptParams.self,
+        "factories.boards": FactoriesBoardsParams.self,
         "factories.cancel": FactoriesCancelParams.self,
         "factories.checkBase": FactoriesCheckBaseParams.self,
         "factories.conversation": FactoriesConversationParams.self,
@@ -10465,6 +10535,7 @@ public enum ProtocolTypes {
         "engine.status": EngineStatusResult.self,
         "factories.activate": FactoriesActivateResult.self,
         "factories.adopt": FactoriesAdoptResult.self,
+        "factories.boards": FactoriesBoardsResult.self,
         "factories.cancel": FactoriesCancelResult.self,
         "factories.checkBase": FactoriesCheckBaseResult.self,
         "factories.conversation": FactoriesConversationResult.self,

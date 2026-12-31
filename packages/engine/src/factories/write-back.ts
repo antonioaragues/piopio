@@ -8,10 +8,12 @@
  *   integration, did first (trackers.ts).
  * - Its record is a file of its own beside the job's (tracker.json): the runner saves the job while this one waits.
  * - A line you stopped writes nothing until you resume it. The factory never assigns, closes or edits an issue.
+ * - A GitHub issue moves on a Projects board instead, when Setup names one: only one that's already on it, never to an
+ *   earlier option of its field than the one it has.
  */
 import { join } from "node:path";
 import { readJsonFile, writeFileAtomic } from "../atomic.js";
-import { FINISHED, type Factory, type Job, type Tracker, type TrackerSource } from "./model.js";
+import { FINISHED, issueName, type Board, type Factory, type Job, type Tracker, type TrackerSource } from "./model.js";
 import type { Factories } from "./service.js";
 import { STATUS_MARK, TRACKERS, type TrackerAdapter } from "./trackers.js";
 
@@ -45,6 +47,8 @@ export class FactoryWriteBack {
 		private readonly factories: Factories,
 		private readonly trackers: Record<Tracker, Pick<TrackerAdapter, "move" | "comment" | "commentWith" | "stateOf">>,
 		private readonly host: { on(): boolean; log(line: string): void; now?: () => number },
+		/** GitHub's Projects boards, for a factory's GitHub issues. */
+		private readonly boards?: BoardHost,
 	) {}
 
 	lookAll(): void {
@@ -58,7 +62,7 @@ export class FactoryWriteBack {
 			this.again.add(factoryId);
 			return running;
 		}
-		if (!TRACKERS.some((t) => this.source(factoryId, t))) return Promise.resolve();
+		if (!TRACKERS.some((t) => this.source(factoryId, t)) && !this.board(factoryId)) return Promise.resolve();
 		const run = (async () => {
 			do {
 				this.again.delete(factoryId);
@@ -74,9 +78,10 @@ export class FactoryWriteBack {
 	/** Why its last write couldn't be made, for the intake to say. */
 	problem(factoryId: string): string | undefined {
 		for (const job of [...this.factories.jobs(factoryId)].reverse()) {
-			const tracker = job.item.issue?.tracker;
-			const error = tracker && this.source(factoryId, tracker) && this.due(job) ? this.of(job).error : undefined;
-			if (error) return `${job.item.issue!.key}: ${error}`;
+			const issue = job.item.issue;
+			const mine = issue && (issue.tracker ? this.source(factoryId, issue.tracker) : this.board(factoryId));
+			const error = mine && this.due(job) ? this.of(job).error : undefined;
+			if (error) return `${issueName(issue!)}: ${error}`;
 		}
 		return undefined;
 	}
@@ -88,6 +93,14 @@ export class FactoryWriteBack {
 		// A line that stopped by itself still says where its jobs are; one you stopped does nothing outside (SF16).
 		if (!f || !s || !(s.move || s.comment) || !this.host.on() || !this.factories.runsHere(f.id) || f.state === "draft" || (f.state === "stopped" && !f.failures)) return undefined;
 		return s;
+	}
+
+	/** The board a factory's GitHub issues move on, when this side may write. */
+	private board(factoryId: string): Board | undefined {
+		const f: Factory | undefined = this.factories.list().find((x) => x.id === factoryId);
+		const b = f?.sources?.github?.board;
+		if (!f || !b || !this.boards || !this.host.on() || !this.factories.runsHere(f.id) || f.state === "draft" || (f.state === "stopped" && !f.failures)) return undefined;
+		return b;
 	}
 
 	private now(): number {
@@ -123,6 +136,7 @@ export class FactoryWriteBack {
 		};
 		let { job, s } = source();
 		const issue = job.item.issue;
+		if (issue && !issue.tracker) return this.onBoard(id);
 		if (!s || !issue?.tracker || job.trial || !this.due(job)) return;
 		if (this.now() - (this.failedAt.get(id) ?? -Infinity) < RETRY_MS) return;
 		this.failedAt.delete(id);
@@ -159,6 +173,40 @@ export class FactoryWriteBack {
 		}
 	}
 
+	/** A GitHub issue's job, on its factory's board: the option for where the job is, once. */
+	private async onBoard(id: string): Promise<void> {
+		const job = this.factories.job(id);
+		const issue = job.item.issue!;
+		const board = this.board(job.factory);
+		if (!board || !this.boards || job.trial || !this.due(job)) return;
+		if (this.now() - (this.failedAt.get(id) ?? -Infinity) < RETRY_MS) return;
+		this.failedAt.delete(id);
+		const phase = phaseOf(job);
+		if (!phase || this.of(job).phase === phase) return this.clear(job);
+		try {
+			const to = board.move[phase];
+			let said: string | undefined;
+			if (to) {
+				const at = await this.boards.item(issue.repo, issue.number, board.project.id, board.field.name);
+				const rank = (option?: string) => (option && at ? at.options.indexOf(option) : -1);
+				// One that isn't on the board, or that someone took as far or further, is left as it is.
+				if (at && rank(to.id) >= 0 && rank(at.option) < rank(to.id)) {
+					await this.boards.set(board.project.id, at.item, board.field.id, to.id);
+					said = `${board.field.name} → ${to.name} on ${board.project.name}`;
+				}
+			}
+			const { error: _e, ...w } = this.of(job);
+			this.save(job, { ...w, phase, did: said ? [...w.did, { at: new Date(this.now()).toISOString(), what: said }] : w.did });
+		} catch (error) {
+			const text = (error as Error).message;
+			this.failedAt.set(id, this.now());
+			const w = this.of(job);
+			if (w.error === text) return;
+			this.save(job, { ...w, error: text });
+			this.host.log(`Factory job ${job.id}: moving #${issue.number} on ${board.project.name}: ${text}`);
+		}
+	}
+
 	private clear(job: Job): void {
 		const { error, ...w } = this.of(job);
 		if (error) this.save(job, w);
@@ -190,3 +238,9 @@ export function commentOf(job: Job): string {
 	};
 	return [`**${FINISHED.has(job.status) ? "Piopio:" : "Piopio is on it."}** ${says[job.status] ?? `At ${where}.`}`, ...(job.pr ? [`Pull request: ${job.pr.url}`] : []), `${STATUS_MARK}${job.id}`].join("\n\n");
 }
+
+/** What moving a GitHub issue on a Projects board needs (`GitHub.projectItem`, `GitHub.setProjectOption`). */
+export type BoardHost = {
+	item(repo: string, number: number, project: string, field: string): Promise<{ item: string; option?: string; options: string[] } | undefined>;
+	set(project: string, item: string, field: string, option: string): Promise<void>;
+};

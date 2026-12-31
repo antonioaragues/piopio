@@ -60,7 +60,7 @@ test("device code: the code is shown, GitHub is polled through pending and slow_
 	expect(s.saved.get(SECRET_GITHUB)).toBe("gho_new");
 	const code = gh.asked.find((a) => a.path === "/login/device/code")!;
 	expect(code.form.get("client_id")).toBe(GITHUB_CLIENT_ID);
-	expect(code.form.get("scope")).toBe("repo read:org workflow");
+	expect(code.form.get("scope")).toBe("repo read:org workflow project");
 	const polls = gh.asked.filter((a) => a.path === "/login/oauth/access_token");
 	expect(polls).toHaveLength(3);
 	expect(polls[0]!.form.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:device_code");

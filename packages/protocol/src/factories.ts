@@ -247,6 +247,13 @@ const trackerFields = {
 	comment: Type.Optional(Type.Literal(true)),
 };
 export const FactoryTrackerSource = named("FactoryTrackerSource", Type.Object(trackerFields));
+/**
+ * A GitHub Projects board its GitHub issues move on (SF34): a single-select field of the board (its Status, as a rule) and
+ * the option for when the job starts, when its pull request opens and when it's merged. Only an issue already on the
+ * board moves, never back to an earlier option.
+ */
+export const FactoryBoard = named("FactoryBoard", Type.Object({ project: Named, field: Named, move: Type.Object({ started: Type.Optional(Named), review: Type.Optional(Named), done: Type.Optional(Named) }) }));
+export type FactoryBoard = Static<typeof FactoryBoard>;
 export type FactoryTrackerSource = Static<typeof FactoryTrackerSource>;
 /** The same as the factory has it; `since`: when it was turned on. */
 export const FactoryTrackerOn = named("FactoryTrackerOn", Type.Object({ ...trackerFields, since: Type.String() }));
@@ -281,7 +288,7 @@ export const Factory = named("Factory", Type.Object({
 	/** What to look at closely before a merge (SF44); none from an engine before it. */
 	look: Type.Optional(FactoryLookAt),
 	/** Open GitHub issues with this label, and Linear's and Jira's, as sources (SF4 a, SF32); `since`: when each was turned on. */
-	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String() })), linear: Type.Optional(FactoryTrackerOn), jira: Type.Optional(FactoryTrackerOn), schedule: Type.Optional(FactoryScheduleOn), automations: Type.Optional(Type.Array(FactoryAutomation)) })),
+	sources: Type.Optional(Type.Object({ github: Type.Optional(Type.Object({ label: Type.String(), since: Type.String(), board: Type.Optional(FactoryBoard) })), linear: Type.Optional(FactoryTrackerOn), jira: Type.Optional(FactoryTrackerOn), schedule: Type.Optional(FactoryScheduleOn), automations: Type.Optional(Type.Array(FactoryAutomation)) })),
 	baseCheck: Type.Optional(FactoryBaseCheck),
 	/** The check on the base is running now. */
 	checkingBase: Type.Boolean(),
@@ -703,8 +710,8 @@ export const factoryMethods = {
 			/** When it asks you, for new jobs (SF51): the brief and the merge, the merge, or neither (SF56): refused until `factories.lightsOut` has nothing missing. */
 			preset: Type.Optional(literals("supervised", "hands_off", "lights_out")),
 			look: Type.Optional(FactoryLookAt),
-			/** GitHub issues with this label as a source, or null to stop reading them (SF4 a). */
-			github: Type.Optional(Type.Union([Type.Object({ label: Type.String() }), Type.Null()])),
+			/** GitHub issues with this label as a source, or null to stop reading them (SF4 a). `board`: the Projects board they move on, null for none, left out to keep it. */
+			github: Type.Optional(Type.Union([Type.Object({ label: Type.String(), board: Type.Optional(Type.Union([FactoryBoard, Type.Null()])) }), Type.Null()])),
 			/** Issues from Linear as a source, or null to stop reading them (SF32). Another filter starts a fresh intake. */
 			linear: Type.Optional(Type.Union([FactoryTrackerSource, Type.Null()])),
 			/** The same for Jira. */
@@ -811,6 +818,14 @@ export const factoryMethods = {
 	 * states and labels. No labels: the tracker doesn't list them, so it's typed. `estimates` false: it has none to go by.
 	 * Fails with no sign-in.
 	 */
+	/**
+	 * The GitHub Projects boards linked to the factory's repository, with their single-select fields (SF34), for Setup.
+	 * Fails with what GitHub said, such as a sign-in without the `project` permission.
+	 */
+	"factories.boards": {
+		params: Type.Object({ id: Type.String() }),
+		result: Type.Object({ boards: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), fields: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), options: Type.Array(Named) })) })) }),
+	},
 	"factories.tracker": {
 		params: Type.Object({ tracker: FactoryTracker, team: Type.Optional(Type.String()), account: Type.Optional(Type.String()) }),
 		result: Type.Object({

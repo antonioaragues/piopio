@@ -28,7 +28,7 @@ import { lookAt } from "./look.js";
 import { nextOf, scheduleOf, type ScheduleDraft } from "./schedule.js";
 import { threeInARow } from "./failures.js";
 import { sameFiles, type SameFiles } from "./same-files.js";
-import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Factory, type Hold, type MainFailing, type InitiativePart, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type Preset, type QueueItem, type Station } from "./model.js";
+import { DEFAULT_LIMITS, FINISHED, HOLDS_A_PLACE, KIND_IS_CODE, LIMIT_RANGE, factoryName, type BaseCheck, type Binding, type Board, type Factory, type Hold, type MainFailing, type InitiativePart, type Intake, type IssueRef, type TrackerSource, type ItemSource, type Job, type Limits, type LookAt, type Place, type Playbook, type Preset, type QueueItem, type Station } from "./model.js";
 import { partState, partText, type PartsOf, type PartState } from "./initiatives.js";
 import { ISSUE_TO_PR, lineIssues, partsFor, Playbooks } from "./playbooks.js";
 import { FactoryStore } from "./store.js";
@@ -69,7 +69,7 @@ export type FactoryChange = {
 	/** One station's instructions. A built-in playbook is copied to your library first (SF2). */
 	instructions?: { station: string; text: string };
 	/** GitHub issues with this label as a source (SF4 a), or `null` to stop reading them. */
-	github?: { label: string } | null;
+	github?: { label: string; board?: Board | null } | null;
 	/** Issues from Linear as a source (SF32), or `null` to stop reading them. */
 	linear?: Omit<TrackerSource, "since"> | null;
 	/** The same for Jira. */
@@ -315,7 +315,10 @@ export class Factories {
 				if (!label || label.length > 50 || /[,\n]/.test(label)) throw new EngineError("INVALID", "Name one label, like factory.");
 				// Turning it on, or a new label, starts a fresh intake: what matches now is the backlog (SF19).
 				const same = f.sources?.github?.label === label;
-				next.sources = { ...others, github: same ? f.sources!.github! : { label, since: this.now() } };
+				const kept = same ? f.sources!.github! : { label, since: this.now(), ...(f.sources?.github?.board ? { board: f.sources.github.board } : {}) };
+				const { board: _b, ...without } = kept;
+				const board = change.github.board === undefined ? kept.board : change.github.board === null ? undefined : boardOf(change.github.board);
+				next.sources = { ...others, github: board ? { ...without, board } : without };
 				// A draft's intake is made when it's activated.
 				if (!same && f.state !== "draft") this.store.setIntake(id, { label, since: next.sources.github!.since, primed: false, entries: [] });
 			}
@@ -1071,4 +1074,22 @@ export function withLimits(limits: Limits, change: Partial<Limits>): Limits {
 	}
 	if (out.perJobUsd > out.perDayUsd) throw new EngineError("INVALID", "A job can't spend more than the line spends in a day.");
 	return out;
+}
+
+/** A board as Setup sends it, with only what it knows; one that moves nothing isn't kept. */
+function boardOf(b: Board): Board | undefined {
+	const named = (x: { id: string; name: string } | undefined, what: string) => {
+		if (!x) return undefined;
+		if (typeof x.id !== "string" || typeof x.name !== "string" || !x.id.trim() || !x.name.trim() || x.id.length > 200 || x.name.length > 200) throw new EngineError("INVALID", `Pick ${what} from GitHub.`);
+		return { id: x.id, name: x.name };
+	};
+	const project = named(b.project, "a board")!;
+	const field = named(b.field, "a field")!;
+	if (!project || !field) throw new EngineError("INVALID", "Pick a board and its field from GitHub.");
+	const move = Object.fromEntries((["started", "review", "done"] as const).flatMap((m) => {
+		const to = named(b.move?.[m], "an option");
+		return to ? [[m, to]] : [];
+	}));
+	if (!Object.keys(move).length) throw new EngineError("INVALID", "Pick where it moves the issue to, or turn the board off.");
+	return { project, field, move };
 }

@@ -402,7 +402,10 @@ export class Engine {
 			return { id: use.account.id, label: use.account.label, call: use.call, tools: use.tools, canWrite: this.connectors.permission(connector, `${connector}.write`) !== "off", ...(trouble ? { trouble } : {}) };
 		};
 		this.trackers = { linear: new LinearIssues(signedIn("linear", "linear", "Linear workspace")), jira: new JiraIssues(signedIn("jira", "atlassian", "Atlassian account")) };
-		this.factoryWriteBack = new FactoryWriteBack(this.factories, this.trackers, { on: () => this.factoriesOn(), log: (line) => this.log(line) });
+		this.factoryWriteBack = new FactoryWriteBack(this.factories, this.trackers, { on: () => this.factoriesOn(), log: (line) => this.log(line) }, {
+			item: (repo, number, project, field) => this.github.projectItem(repo, number, project, field),
+			set: (project, item, field, option) => this.github.setProjectOption(project, item, field, option),
+		});
 		this.factoryIntake = new FactoryIntake(this.factories, {
 			trackers: this.trackers,
 			repoOf: async (path) => {

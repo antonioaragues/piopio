@@ -34,6 +34,11 @@ struct FactorySetupView: View {
     /// GitHub issues as a source (SF4 a): on or off, and the label they carry.
     @State private var issuesOn = false
     @State private var label = "factory"
+    /// The Projects board those issues move on (SF34), and the boards GitHub has for the repository.
+    @State private var boardDraft = BoardDraft()
+    @State private var boards: [FactoriesBoardsResult.Board]?
+    @State private var boardsError: String?
+    @State private var readingBoards = false
     /// Linear and Jira as sources (SF32): which are on, and each one's settings, kept while it's off.
     @State private var trackersOn: Set<FactoryTracker> = []
     @State private var trackers: [FactoryTracker: FactoryTrackerSource] = [:]
@@ -104,6 +109,7 @@ struct FactorySetupView: View {
         limits != LimitsDraft(factory.limits) || keepAwake != (factory.keepAwake ?? false) || preset != factory.preset || lookChanged || runtimes != Self.runtimes(factory)
             || FactoryIssues.trackers.contains { wanted($0) != factory.source($0) } || scheduleChanged || automationsChanged
             || issuesOn != (factory.sources?.github != nil) || (issuesOn && label.trimmingCharacters(in: .whitespaces) != (factory.sources?.github?.label ?? ""))
+            || (issuesOn && boardChanged)
     }
 
     static func runtimes(_ f: Factory) -> [String: String] {
@@ -287,6 +293,8 @@ struct FactorySetupView: View {
         runtimes = Self.runtimes(factory)
         issuesOn = factory.sources?.github != nil
         label = factory.sources?.github?.label ?? factory.playbook.label ?? "factory"
+        boardDraft = BoardDraft(factory.sources?.github?.board)
+        if boardDraft.on, boards == nil { Task { await readBoards() } }
         scheduleOn = factory.sources?.schedule != nil
         if let saved = factory.sources?.schedule { schedule = FactorySchedule(saved) } else if schedule == nil { schedule = factory.playbook.schedule }
         automationsOn = factory.sources?.automations != nil
@@ -597,6 +605,17 @@ struct FactorySetupView: View {
                         Toggle("", isOn: $issuesOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
                     }
                 }
+                if issuesOn {
+                    Divider()
+                    limitRow("Move it on a Projects board", note: "only an issue that's already on the board, and never back to an earlier column") {
+                        Toggle("", isOn: Binding { boardDraft.on } set: { on in
+                            boardDraft.on = on
+                            if on, boards == nil { Task { await readBoards() } }
+                        })
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden().accessibilityLabel("Move it on a Projects board")
+                    }
+                    if boardDraft.on { boardRows }
+                }
                 ForEach(FactoryIssues.trackers, id: \.self) { t in
                     Divider()
                     trackerRow(t)
@@ -611,6 +630,72 @@ struct FactorySetupView: View {
                 Text("Issues that match now are only listed: each starts when you pick it. Only new ones start by themselves.")
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    private var boardChanged: Bool { boardDraft != BoardDraft(factory.sources?.github?.board) }
+
+    /// The board, its field, and the option for each moment; or why GitHub's boards can't be read.
+    @ViewBuilder private var boardRows: some View {
+        if readingBoards {
+            boardRow("Reading GitHub's boards…") { ProgressView().controlSize(.small) }
+        } else if let boardsError {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text.withCode(boardsError, size: 12).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Look Again") { Task { await readBoards() } }.buttonStyle(.link).font(.system(size: 12))
+            }
+            .padding(.leading, 30).padding(.trailing, 16).padding(.vertical, 9)
+        } else if let boards {
+            if boards.isEmpty {
+                boardRow("This repository has no open Projects board linked to it") { Button("Look Again") { Task { await readBoards() } }.buttonStyle(.link).font(.system(size: 12)) }
+            } else {
+                let options = boards.first { $0.id == boardDraft.project }.flatMap { b in b.fields.first { $0.id == boardDraft.field } }?.options.map { ($0.id, $0.name) } ?? []
+                let fieldName = boards.first { $0.id == boardDraft.project }.flatMap { b in b.fields.first { $0.id == boardDraft.field } }?.name
+                Divider()
+                boardRow("Board", note: fieldName.map { "field: \($0)" } ?? "it has no single-select field, such as Status") {
+                    boardMenu(Binding { boardDraft.project } set: { boardDraft.project = $0; boardDraft.suggest(boards) }, boards.map { ($0.id, $0.name) }, label: "Board", any: nil)
+                }
+                Divider()
+                boardRow("When it starts") { boardMenu($boardDraft.started, options, label: "When it starts") }
+                Divider()
+                boardRow("When its pull request opens") { boardMenu($boardDraft.review, options, label: "When its pull request opens") }
+                Divider()
+                boardRow("When it's merged") { boardMenu($boardDraft.done, options, label: "When it's merged") }
+            }
+        }
+    }
+
+    private func boardRow<Value: View>(_ title: String, note: String = "", @ViewBuilder value: () -> Value) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
+                if !note.isEmpty { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
+            }
+            Spacer()
+            value()
+        }
+        .padding(.leading, 30).padding(.trailing, 16).padding(.vertical, 9)
+    }
+
+    private func boardMenu(_ selection: Binding<String>, _ options: [(String, String)], label: String, any: String? = "Don't move it") -> some View {
+        Picker(label, selection: selection) {
+            if let any { Text(any).tag("") }
+            ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
+        }
+        .labelsHidden().pickerStyle(.menu).fixedSize()
+    }
+
+    private func readBoards() async {
+        readingBoards = true
+        defer { readingBoards = false }
+        do {
+            let found = try await engine.factoryBoards(factory.id)
+            boards = found
+            boardsError = nil
+            boardDraft.suggest(found)
+        } catch {
+            boardsError = error.localizedDescription
         }
     }
 
@@ -970,7 +1055,8 @@ struct FactorySetupView: View {
     /// The source's change, if any: on with a label, off, or as it was.
     private var githubChange: Nullable<FactoriesUpdateParams.Github>? {
         if !issuesOn { return factory.sources?.github == nil ? nil : .null }
-        return factory.sources?.github?.label == wantedLabel ? nil : .value(.init(label: wantedLabel))
+        guard boardChanged, case .success(let board) = boardDraft.board(boards) else { return factory.sources?.github?.label == wantedLabel ? nil : .value(.init(label: wantedLabel)) }
+        return .value(.init(label: wantedLabel, board: board.map { .value($0) } ?? .null))
     }
 
     private func save(then: (() -> Void)? = nil) {
@@ -979,6 +1065,7 @@ struct FactorySetupView: View {
             error = "Each limit is a number."
             return
         }
+        if issuesOn, boardChanged, case .failure(let p) = boardDraft.board(boards) { error = p.text; return }
         let lines = number(lookLines)
         if lookChanged, lines == nil { error = "A lot to read at once is a number of lines."; return }
         let look = lookChanged ? lines.map { FactoryLookAt(paths: lookPaths, lines: Int($0)) } : nil

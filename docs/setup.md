@@ -387,7 +387,7 @@ Lets Settings › Connectors › GitHub sign in with GitHub by device code, for 
    - **Enable Device Flow:** on.
 2. Copy the **Client ID** into `GITHUB_CLIENT_ID` in `packages/engine/src/github.ts`. It's public, as the GitHub CLI's
    is. **Don't generate a client secret**: the device flow doesn't use one.
-3. The scopes aren't part of the registration: Piopio asks for `repo read:org workflow` at each sign-in
+3. The scopes aren't part of the registration: Piopio asks for `repo read:org workflow project` at each sign-in (`project` since 2027-01-01, for Projects boards)
    (`GITHUB_SCOPES`).
 4. Optional: a logo on the app's page, shown on GitHub's authorization screen.
 

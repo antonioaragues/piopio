@@ -177,6 +177,13 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			const unwritten = engine.factoryWriteBack.problem(p.factory);
 			return { ...(intake ? { intake } : {}), ...(trackers.length ? { trackers } : {}), ...(unwritten ? { unwritten } : {}) } satisfies Result<"factories.intake">;
 		},
+		"factories.boards": async (params, _call) => {
+			const p = params as Params<"factories.boards">;
+			const factory = f().get(p.id);
+			const project = engine.projects.get(factory.project);
+			const { owner, name } = await engine.github.repoOf(project.path);
+			return { boards: await engine.github.projectBoards(`${owner}/${name}`) } satisfies Result<"factories.boards">;
+		},
 		"factories.tracker": async (params, _call) => {
 			const p = params as Params<"factories.tracker">;
 			return (await engine.trackers[p.tracker].choices(p.team, p.account)) satisfies Result<"factories.tracker">;
