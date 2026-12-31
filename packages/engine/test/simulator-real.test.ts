@@ -202,16 +202,24 @@ test.skipIf(!process.env.PIOPIO_REAL_ANDROID)("the simulator tools on a real And
 		expect(pkg).toBe("dev.piopio.sample.birds");
 		step("run", await tools.simulator_run({ app: String(built.details.app) }));
 		// The top half is the button; the text field starts the bottom half (fixtures/simulator-android).
-		for (let i = 0; i < 3; i++) step(`tap-${i + 1}`, await tools.simulator_tap({ ...at(0.5, 0.25) }));
+		// Each tap names what it touched, from the screen's layout (uiautomator), as it's shown: a button in capitals.
+		for (let i = 0; i < 3; i++) expect(said(step(`tap-${i + 1}`, await tools.simulator_tap({ ...at(0.5, 0.25) })))).toMatch(/“Add a bird”/i);
 		step("tap-field", await tools.simulator_tap({ ...at(0.5, 0.56) }));
 		step("type", await tools.simulator_type({ text: "Ana Nu" }));
 		step("return", await tools.simulator_press({ key: "return" }));
 		// adb's input types ASCII only: anything else is refused, with why.
 		expect((await tools.simulator_type({ text: "ñ" })).content[0]).toMatchObject({ text: expect.stringContaining("only ASCII") });
+		// Turned (spec 68 §4.9): the picture is wider than tall, and a point of it lands on the turned screen. Turning
+		// makes the activity again, so its count starts over: the fourth tap prints "birds: 1".
+		step("rotate", await tools.simulator_rotate({ orientation: "landscape" }));
+		expect(picture.width).toBeGreaterThan(picture.height);
+		expect(said(step("tap-turned", await tools.simulator_tap({ ...at(0.5, 0.25) })))).toMatch(/“Add a bird”/i);
+		step("rotate-back", await tools.simulator_rotate({ orientation: "portrait" }));
+		expect(picture.height).toBeGreaterThan(picture.width);
 		step("open_url", await tools.simulator_open_url({ url: "birds://nest" }));
 		const logs = step("logs", await tools.simulator_logs({ bundle_id: pkg, minutes: 10 }));
 		for (const line of ["Birds started", "birds: 3", "name: Ana Nu", "link: birds://nest"]) expect(said(logs)).toContain(line);
-		expect(said(logs)).not.toContain("birds: 4");
+		expect(said(logs).match(/birds: \d/g)).toHaveLength(4);
 		step("back", await tools.simulator_press({ key: "back" }));
 	} finally {
 		// The conversation lets go: the emulator simulator_boot started shuts down (PN7).

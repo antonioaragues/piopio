@@ -452,6 +452,13 @@ De los bocetos [Round2.html](../design/simulator-panel/Round2.html): eligió 1A,
       sale girada.
     - **Android:** screenrecord mantiene la forma con la que empezó, así que se reinicia girado.
     - **Qué orientación hay:** en Apple el panel la lee cada segundo; en Android, después de cada `simulator_rotate`.
+- **Probado en un emulador Android real** (Piopio_Pixel, con `PIOPIO_REAL_ANDROID`):
+  - cada toque dijo lo que tocó ("Tapped “ADD A BIRD”", en mayúsculas como lo pinta el botón);
+  - `simulator_rotate` dejó la foto apaisada (1400 × 630) y un toque en ella dio en el botón (la actividad se rehace al
+    girar, y cuenta "1 birds");
+  - al volver a vertical, la foto volvió a 630 × 1400.
+
+  El panel de la app con Android girado no se ha probado en real.
 
 ## 5. Preguntas abiertas
 
