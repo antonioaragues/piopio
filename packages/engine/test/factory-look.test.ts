@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { decisionOf } from "../src/factories/decisions.js";
-import { closerLook, DEFAULT_LOOK, dependencies, lookLine, parseNumstat, type Changed } from "../src/factories/look.js";
+import { closerLook, DEFAULT_LOOK, delicate, dependencies, lookLine, parseNumstat, type Changed } from "../src/factories/look.js";
 import { git, setup } from "./factory-line.js";
 
 /** What's worth a closer look in a finished job (docs/spec/56 SF44). */
@@ -24,6 +24,18 @@ test("a path says what it touches; the rest of the diff says nothing", async () 
 	// A key taken away holds nothing now; a binary one counts though git counts no lines.
 	expect(await what([file("certs/old.pem", 0, 12)])).toEqual([]);
 	expect(await what([{ ...file("certs/new.p12", 0), binary: true }])).toEqual(["key"]);
+});
+
+test("a .pfx file may hold a key, capitalised or not; an example or a copy of one doesn't", async () => {
+	// Planned: what a job says it will change.
+	expect(delicate(["certs/partner.pfx"], DEFAULT_LOOK)).toEqual([{ what: "key", paths: ["certs/partner.pfx"] }]);
+	for (const path of ["certs/partner.PFX", "Certs/Partner.Pfx"]) expect(delicate([path], DEFAULT_LOOK), path).toEqual([{ what: "key", paths: [path] }]);
+	// Finished: a `.pfx` of the diff, and a binary certificate git counts no lines for.
+	expect(await what([file("certs/partner.pfx"), file("src/a.ts")])).toEqual(["key"]);
+	expect(await what([{ ...file("certs/partner.pfx", 0), binary: true }])).toEqual(["key"]);
+	for (const path of ["certs/partner.PFX", "Certs/Partner.Pfx"]) expect(await what([file(path)]), path).toEqual(["key"]);
+	// An example or a copy of one holds no key, any more than `.env.example` does.
+	for (const path of ["config/partner.pfx.example", "certs/partner.pfx.bak", ".env.example"]) expect(await what([file(path)]), path).toEqual([]);
 });
 
 test("your paths are whole folders and files, and a file that moved counts where it was", async () => {
