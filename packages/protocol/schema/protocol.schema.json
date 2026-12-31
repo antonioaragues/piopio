@@ -97581,6 +97581,24 @@
 							},
 							"at": {
 								"type": "string"
+							},
+							"before": {
+								"type": "string"
+							},
+							"after": {
+								"type": "object",
+								"required": [
+									"path",
+									"answer"
+								],
+								"properties": {
+									"path": {
+										"type": "string"
+									},
+									"answer": {
+										"type": "string"
+									}
+								}
 							}
 						},
 						"title": "CommentInfo"
@@ -97643,6 +97661,9 @@
 								}
 							},
 							"at": {
+								"type": "string"
+							},
+							"picture": {
 								"type": "string"
 							}
 						},
@@ -97828,6 +97849,63 @@
 					]
 				}
 			}
+		},
+		"comments.after.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"id",
+				"answer",
+				"data"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"id": {
+					"type": "string"
+				},
+				"answer": {
+					"type": "string"
+				},
+				"data": {
+					"type": "string"
+				}
+			}
+		},
+		"comments.after.result": {
+			"type": "object",
+			"properties": {}
 		},
 		"comments.resolve.params": {
 			"type": "object",

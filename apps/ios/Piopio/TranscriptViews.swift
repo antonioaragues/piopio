@@ -18,10 +18,11 @@ struct ItemView: View {
         case .user(let u):
             VStack(alignment: .trailing, spacing: 6) {
                 ForEach(u.attachments ?? [], id: \.self) { Label($0.name, systemImage: $0.kind == .image ? "photo" : "doc").font(.footnote).foregroundStyle(Color.fg2) }
-                Text(verbatim: u.text).textSelection(.enabled).padding(.horizontal, 14).padding(.vertical, 10).background(Color.bubble, in: .rect(cornerRadius: 18))
+                // Comments on a visual or a page (docs/spec/71 QU2) read as what was written on each pin.
+                Text(verbatim: CommentMessage.summary(u.text) ?? u.text).textSelection(.enabled).padding(.horizontal, 14).padding(.vertical, 10).background(Color.bubble, in: .rect(cornerRadius: 18))
             }
             .padding(.leading, 48).frame(maxWidth: .infinity, alignment: .trailing)
-            .accessibilityElement(children: .combine).accessibilityLabel("You: \(u.text)")
+            .accessibilityElement(children: .combine).accessibilityLabel("You: \(CommentMessage.summary(u.text) ?? u.text)")
         case .assistant(let a):
             VStack(alignment: .leading, spacing: 12) {
                 AnswerView(answer: a)

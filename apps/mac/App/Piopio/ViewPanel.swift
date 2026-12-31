@@ -40,6 +40,8 @@ struct DraftComment: Identifiable, Equatable {
     /// Drafts, by conversation and surface ("<ref id>|<surface key>"). They stay in the app until sent (71 CV4).
     var drafts: [String: [DraftComment]] = [:]
     var notes: [String: String] = [:]
+    /// Surfaces showing how they were when you sent your comments (Before, 71 DS3), by draft key.
+    var showingBefore: Set<String> = []
     /// The newest request to show the View tab, so the session's column can come forward.
     private(set) var shownAt: [String: Date] = [:]
 
@@ -61,6 +63,11 @@ struct DraftComment: Identifiable, Equatable {
     }
 
     static func draftKey(_ refID: String, _ surface: CommentSurface) -> String { "\(refID)|\(surface.key)" }
+
+    /// The newest send on this surface with its picture of the whole view: what Before shows.
+    func lastSend(_ refID: String, on surface: CommentSurface) -> CommentBatch? {
+        lists[refID]?.batches.last { $0.surface.key == surface.key && $0.picture != nil }
+    }
 }
 
 /// The View tab: a visual or an HTML file, with its comments (CommentCanvas).
@@ -115,6 +122,7 @@ struct ViewPanel: View {
             }
             Spacer(minLength: 6)
             CommentButton(layer: layer) { if layer.on { showList = false } }
+            BeforeButton(refID: refID, surface: surface)
             Button { withAnimation(.easeOut(duration: 0.15)) { showList.toggle() } } label: { Image(systemName: "list.bullet") }
                 .buttonStyle(IconButtonStyle(on: showList)).help("All comments on this").accessibilityLabel("Comments")
             Menu {

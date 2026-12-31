@@ -26,6 +26,13 @@ import WebKit
         public var point: CGPoint
         /// ⌥ was held: the element goes into the message, without a pin (71 CV5).
         public var alt = false
+
+        public init(anchor: CommentAnchor, rect: CGRect, point: CGPoint, alt: Bool = false) {
+            self.anchor = anchor
+            self.rect = rect
+            self.point = point
+            self.alt = alt
+        }
     }
 
     /// Where a tracked comment is now, in the view's coordinates; `nil` when its element can't be found (Unplaced).
@@ -440,40 +447,6 @@ public struct CommentableVisual: NSViewRepresentable {
 
     public final class Coordinator {
         var shown = ""
-    }
-}
-
-// MARK: In the transcript
-
-/// A message of comments as the engine writes it (packages/engine/src/comments.ts `compose`), read back for the
-/// transcript: "3 comments on Settings · B" and a line per comment, the crops above as any message's images.
-public enum CommentMessage {
-    public struct Row: Equatable, Sendable {
-        public var n: Int
-        public var text: String
-        public var reply: Bool
-    }
-
-    public static func parse(_ text: String) -> (title: String, rows: [Row])? {
-        let lines = text.components(separatedBy: "\n")
-        guard let head = lines.first, let m = head.wholeMatch(of: /(\d+) comments? on «(.+)» \((.+)\):/) else { return nil }
-        var rows: [Row] = []
-        for line in lines.dropFirst() where line.hasPrefix("[c") {
-            if let r = line.wholeMatch(of: /\[c(\d+)\] your reply, in the thread of c\d+ \(.*\): «(.*)»/), let n = Int(r.1) {
-                rows.append(Row(n: n, text: String(r.2), reply: true))
-            } else if let r = line.wholeMatch(of: /\[c(\d+)\] on .*?(?: «[^»]*»)?(?: \([^)]*\))?: «(.*)»/), let n = Int(r.1) {
-                rows.append(Row(n: n, text: String(r.2), reply: false))
-            }
-        }
-        guard !rows.isEmpty, rows.count == Int(m.1) else { return nil }
-        return (String(m.2), rows)
-    }
-
-    /// What the bubble says.
-    public static func summary(_ text: String) -> String? {
-        guard let (title, rows) = parse(text) else { return nil }
-        let head = rows.count == 1 ? "1 comment on \(title)" : "\(rows.count) comments on \(title)"
-        return ([head] + rows.map { "\($0.n) · \($0.reply ? "reply: " : "")\($0.text)" }).joined(separator: "\n")
     }
 }
 

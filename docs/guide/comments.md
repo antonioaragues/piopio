@@ -43,7 +43,13 @@ Piopio answers on each pin, and the dot on its corner says how:
 
 Only you close a comment: **Resolve** in its pin, or **Resolve done** in the bar for every done one at once. Resolved pins leave the page. The list icon at the top shows every comment on what you're viewing, resolved ones too; right-click one to reopen or delete it. A comment whose spot is no longer on the page says so there, and its pin doesn't move to something else.
 
-The comments belong to the conversation: they're there when you come back to it, and another conversation doesn't see them.
+## See what changed
+
+When Piopio marks a comment done, Piopio takes a picture of that spot a moment later, once the page shows the change. The pin's thread then has two small pictures side by side: **Before**, the spot as you sent your comment, and **After**. Click one to see both larger. If the page isn't open when the answer arrives, the after picture is taken the next time you open it.
+
+The clock button at the top shows the whole page as it was when you last sent comments on it, over the page as it is now. Click it again, or click the picture, to go back.
+
+The comments belong to the conversation: they're there when you come back to it, and another conversation doesn't see them. When you export the conversation, its comments come at the end as a list, each with its number, what it's on, how it stands and its thread. On your phone, a message of comments reads as the same short list, and its pictures show by name.
 
 ## Not yet
 

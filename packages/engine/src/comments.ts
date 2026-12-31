@@ -6,6 +6,9 @@
  * A send becomes an ordinary message (text and the crops as images) so every runtime takes it as it takes yours: pi,
  * Claude Code, Codex. The message's text is kept with the batch, word for word, so the app can draw that message as
  * comments instead of as text.
+ *
+ * Pictures stay on this Mac, in `<home>/comments/<container id>/`: each comment's crop as it was sent (before), how its
+ * spot looked after Piopio's done answer (after, taken by the app), and the whole view of each send (Before shows it).
  */
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -113,6 +116,14 @@ export class Comments {
 	keep(ref: ContainerRef, composed: ComposedComments): () => void {
 		const s = this.load(ref.id);
 		const before = structuredClone(s);
+		// The crops and the whole view, kept beside the conversation's comments (C3).
+		const picture = (name: string) => composed.attachments.find((a) => a.name === name && a.kind === "image");
+		for (const c of composed.comments) {
+			const crop = picture(`${c.id}.jpg`);
+			if (crop?.kind === "image") c.before = this.writePicture(ref, `${c.id}-before.jpg`, crop.data);
+		}
+		const view = picture("view.jpg");
+		if (view?.kind === "image") composed.batch.picture = this.writePicture(ref, `send-${s.batches.length + 1}.jpg`, view.data);
 		s.next = Math.max(s.next, composed.next);
 		s.comments.push(...composed.comments);
 		for (const r of composed.replies) {
@@ -147,6 +158,16 @@ export class Comments {
 		return structuredClone(c);
 	}
 
+	/** How a comment's spot looks after Piopio's done answer at `answer` (71 RS5): the app took it. */
+	after(ref: ContainerRef, id: string, answer: string, data: string): void {
+		const s = this.load(ref.id);
+		const c = s.comments.find((x) => x.id === id);
+		if (!c) throw new Error(`There's no comment ${id} in this conversation.`);
+		if (!c.thread.some((n) => n.by === "piopio" && n.at === answer)) throw new Error(`Piopio didn't answer ${id} at ${answer}.`);
+		c.after = { path: this.writePicture(ref, `${id}-after.jpg`, data), answer };
+		this.save(ref);
+	}
+
 	/** Only you resolve (71 RS3). */
 	resolve(ref: ContainerRef, ids: string[], resolved: boolean): void {
 		const s = this.load(ref.id);
@@ -166,11 +187,25 @@ export class Comments {
 	forget(containerId: string): void {
 		this.cache.delete(containerId);
 		rmSync(this.file(containerId), { force: true });
+		rmSync(this.pictures(containerId), { recursive: true, force: true });
 	}
 
 	/** Comments the model was sent and hasn't answered since (71 RS2). */
 	unanswered(ref: ContainerRef): string[] {
 		return this.load(ref.id).comments.filter((c) => !c.resolved && c.status === "sent").map((c) => c.id);
+	}
+
+	private pictures(containerId: string): string {
+		return join(this.home, "comments", containerId.replace(/[^\w.-]/g, "_"));
+	}
+
+	/** A JPEG (base64) in the conversation's pictures folder; its path. */
+	private writePicture(ref: ContainerRef, name: string, base64: string): string {
+		const dir = this.pictures(ref.id);
+		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+		const path = join(dir, name);
+		writeFileAtomic(path, Buffer.from(base64, "base64"));
+		return path;
 	}
 
 	private file(containerId: string): string {

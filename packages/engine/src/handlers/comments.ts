@@ -33,6 +33,15 @@ export function commentsHandlers(engine: Engine): Handlers<"comments"> {
 				throw error;
 			}
 		},
+		"comments.after": async (params, _call) => {
+			const p = params as Params<"comments.after">;
+			try {
+				engine.sessions.comments.after(p.ref, p.id, p.answer, p.data);
+			} catch (error) {
+				throw new EngineError("INVALID", (error as Error).message);
+			}
+			return {} satisfies Result<"comments.after">;
+		},
 		"comments.resolve": async (params, _call) => {
 			const p = params as Params<"comments.resolve">;
 			engine.sessions.comments.resolve(p.ref, p.ids, p.resolved);

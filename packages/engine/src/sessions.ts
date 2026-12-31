@@ -1559,7 +1559,9 @@ export class Sessions {
 			title = this.search.destination(`${ref.id}/${conversation}`)?.title ?? title;
 			what = conversation.startsWith("agent:") ? "Between agents" : "Agent conversation";
 		}
-		return exportTranscript(title, items, format, { what, ...(entry.ref.kind === "agent" ? { speaker: entry.title } : {}) });
+		// The comments on what you saw go at the end, as a list (docs/spec/71 DV3).
+		const comments = entry.ref.kind === "agent" ? [] : this.comments.list(entry.ref).comments;
+		return exportTranscript(title, items, format, { what, ...(entry.ref.kind === "agent" ? { speaker: entry.title } : {}), ...(comments.length ? { comments } : {}) });
 	}
 
 	/**

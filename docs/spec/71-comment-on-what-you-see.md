@@ -1,6 +1,6 @@
 # 71 · Comentar lo que ves: mocks y la app web, con el agente
 
-**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) y C2 (la app web en la vista previa, y Añadir al mensaje, §12) construidas el 2026-12-31.** Escrita el 2026-12-31, a partir de una petición del usuario
+**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) C2 (la app web en la vista previa, y Añadir al mensaje, §12) y C3 (cómo quedó: antes y después, Antes, la exportación y el teléfono, §13) construidas el 2026-12-31.** Escrita el 2026-12-31, a partir de una petición del usuario
 ("que podamos ver un mock y hacer comentarios sobre el mock; entonces Piopio actúa sobre esos comentarios y responde.
 Y lo mismo con la app web"). Amplía 25 (visuales), 25 §7 (archivos HTML), 22 §6 (la vista previa) y absorbe la parte C
 de 52 (*Pick an element*, PE1–PE4, propuesta y sin construir). Mocks de la fase C0:
@@ -306,3 +306,32 @@ probar así (el control en segundo plano no manda teclas modificadoras); lo cubr
 
 **Pruebas:** en `comments.test.ts`, el mensaje de una página; en `CommentLayerTests.swift`, una página ya cargada a la
 que se le pone la capa después y que cambia debajo (la chincheta sigue al botón), y el ⌥-clic con su nota.
+
+## 13. C3 tal como se construyó (2026-12-31)
+
+Cómo quedó: el antes y después de cada Hecho, Antes, la exportación y el teléfono.
+
+- **Las fotos se quedan en el Mac**, en `<home>/comments/<id>/`, y se borran con la conversación: el recorte de cada
+  comentario tal como se envió (`CommentInfo.before`), la vista entera de cada envío (`CommentBatch.picture`) y la de
+  después (`CommentInfo.after`, con el `at` de la respuesta Hecho a la que corresponde).
+- **El después (RS5) lo toma la app**: cuando un comentario pasa a Hecho y su chincheta tiene sitio en la página, espera
+  2 s (el cambio recarga la página o redibuja el visual) y hace un recorte alrededor de la chincheta, que manda con
+  `comments.after`. Si la página no está abierta, lo toma la próxima vez que se abra; una respuesta Hecho nueva pide uno
+  nuevo. El motor solo lo acepta para una respuesta Hecho que existe.
+- **En el hilo**, bajo la conversación de la chincheta, Antes y Después lado a lado; un clic los abre en el visor.
+- **Antes (DS3)** se construyó de otra forma que la propuesta: en vez de que el motor guarde la versión anterior de cada
+  archivo, el botón del reloj enseña la foto de la vista entera del último envío sobre esa superficie, encima de la
+  página. Es lo que comentaste, y sirve igual para visuales, archivos y la vista previa. Está en la cabecera de la Vista
+  y en la barra del Navegador, solo cuando hay un envío con foto.
+- **La exportación (DV3)** acaba con una sección "Comments": número, sobre qué, estado y el hilo, en Markdown y HTML.
+  Las conversaciones de agentes no tienen comentarios.
+- **El teléfono (QU2)** lee el mensaje de comentarios como el Mac ("3 comments on Settings · B" y una línea por
+  comentario): `CommentMessage` pasó a PiopioKit, que comparten las dos apps. Sus fotos salen por su nombre, como las
+  de cualquier mensaje en el teléfono, que no puede leer los archivos del Mac.
+
+**Probado:** el camino del motor en la copia de la app (enviar con recorte y vista, contestar Hecho, mandar el después,
+exportar). La parte de la interfaz (el después automático, las miniaturas, Antes) no se pudo probar en la app porque la
+pantalla estaba bloqueada; compila, y la app del teléfono también.
+
+**Pruebas:** en `comments.test.ts`, las fotos guardadas y borradas con la conversación, el después ligado a su
+respuesta, y la sección de la exportación.

@@ -2308,7 +2308,9 @@ public struct CommentBatch: Codable, Sendable, Hashable {
     public var surface: CommentSurface
     public var ids: [String]
     public var at: String
-    public init(text: String, surface: CommentSurface, ids: [String], at: String) { self.text = text; self.surface = surface; self.ids = ids; self.at = at }
+    /// The whole view as it was sent, kept on this Mac: Before shows it (71 DS3).
+    public var picture: String?
+    public init(text: String, surface: CommentSurface, ids: [String], at: String, picture: String? = nil) { self.text = text; self.surface = surface; self.ids = ids; self.at = at; self.picture = picture }
 }
 
 /// A comment to send: new (with `anchor`), or your reply in the thread of `id`. `crop` is a JPEG of its spot, base64.
@@ -2322,6 +2324,11 @@ public struct CommentDraft: Codable, Sendable, Hashable, Identifiable {
 
 /// A comment that was sent (drafts stay in the app). `id` is what the model answers to: "c3", numbered per conversation.
 public struct CommentInfo: Codable, Sendable, Hashable, Identifiable {
+    public struct After: Codable, Sendable, Hashable {
+        public var path: String
+        public var answer: String
+        public init(path: String, answer: String) { self.path = path; self.answer = answer }
+    }
     public var id: String
     public var n: Int
     public var surface: CommentSurface
@@ -2332,7 +2339,11 @@ public struct CommentInfo: Codable, Sendable, Hashable, Identifiable {
     /// Only you resolve (71 RS3).
     public var resolved: Bool
     public var at: String
-    public init(id: String, n: Int, surface: CommentSurface, anchor: CommentAnchor, thread: [CommentNote], status: CommentStatus, resolved: Bool, at: String) { self.id = id; self.n = n; self.surface = surface; self.anchor = anchor; self.thread = thread; self.status = status; self.resolved = resolved; self.at = at }
+    /// The crop sent with it, kept on this Mac: how its spot looked (71 RS5).
+    public var before: String?
+    /// How its spot looked after Piopio's done answer at `answer` (that note's `at`), taken by the app (71 RS5).
+    public var after: After?
+    public init(id: String, n: Int, surface: CommentSurface, anchor: CommentAnchor, thread: [CommentNote], status: CommentStatus, resolved: Bool, at: String, before: String? = nil, after: After? = nil) { self.id = id; self.n = n; self.surface = surface; self.anchor = anchor; self.thread = thread; self.status = status; self.resolved = resolved; self.at = at; self.before = before; self.after = after }
 }
 
 /// One line of a comment's thread: yours, or Piopio's answer with the status it gave.
@@ -2368,6 +2379,16 @@ public struct CommentSurface: Codable, Sendable, Hashable {
     public var title: String
     public var path: String?
     public init(kind: Kind, key: String, title: String, path: String? = nil) { self.kind = kind; self.key = key; self.title = title; self.path = path }
+}
+
+/// The params of `comments.after`.
+/// How a comment's spot looks after Piopio's done answer at `answer` (a JPEG, base64), taken by the app (71 RS5).
+public struct CommentsAfterParams: Codable, Sendable, Hashable, Identifiable {
+    public var ref: ContainerRef
+    public var id: String
+    public var answer: String
+    public var data: String
+    public init(ref: ContainerRef, id: String, answer: String, data: String) { self.ref = ref; self.id = id; self.answer = answer; self.data = data }
 }
 
 /// The notification of `comments.changed`.
@@ -10020,6 +10041,7 @@ public enum ProtocolTypes {
         "cloud.sshInstall": CloudSshInstallParams.self,
         "cloud.status": Empty.self,
         "cloud.update": Empty.self,
+        "comments.after": CommentsAfterParams.self,
         "comments.delete": CommentsDeleteParams.self,
         "comments.list": CommentsListParams.self,
         "comments.resolve": CommentsResolveParams.self,
@@ -10387,6 +10409,7 @@ public enum ProtocolTypes {
         "cloud.sshInstall": CloudStatus.self,
         "cloud.status": CloudStatus.self,
         "cloud.update": CloudStatus.self,
+        "comments.after": Empty.self,
         "comments.delete": Empty.self,
         "comments.list": CommentsListResult.self,
         "comments.resolve": Empty.self,

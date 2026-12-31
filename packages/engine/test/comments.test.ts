@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, resolveTranscript, type FauxResponseStep, type Tool } from "@earendil-works/pi-ai";
 import type { CommentAnchor, CommentSurface, ContainerRef } from "@piopio/protocol";
 import { afterEach, describe, expect, test } from "vitest";
 import { Comments } from "../src/comments.js";
+import { commentsSection, exportTranscript } from "../src/export.js";
 import { enginePaths } from "../src/paths.js";
 import { collectTools } from "../src/runtimes/claude-code-tools.js";
 import { Engine } from "../src/server.js";
@@ -113,6 +114,46 @@ describe("the store", () => {
 		const m = c.compose(ref, file, [{ text: "x", anchor: { ...title, html: `<div>${"a".repeat(5000)}</div>`, x: 3, y: -1 } }]);
 		expect(m.comments[0]!.anchor.html!.length).toBe(2048);
 		expect([m.comments[0]!.anchor.x, m.comments[0]!.anchor.y]).toEqual([1, 0]);
+	});
+});
+
+describe("how it looked (C3)", () => {
+	test("the crop and the whole view are kept as they were sent; the after picture follows a done answer", () => {
+		const dir = home();
+		const c = new Comments(dir);
+		const jpeg = (s: string) => Buffer.from(s).toString("base64");
+		c.keep(ref, c.compose(ref, file, [{ text: "smaller", anchor: title, crop: jpeg("before-1") }, { text: "too much", anchor: area }], undefined, jpeg("view-1")));
+		const listed = c.list(ref);
+		expect(readFileSync(listed.comments[0]!.before!, "utf8")).toBe("before-1");
+		expect(listed.comments[1]!.before).toBeUndefined();
+		expect(readFileSync(listed.batches[0]!.picture!, "utf8")).toBe("view-1");
+
+		const answer = c.reply(ref, "c1", "done", "Down to 17 pt.").thread.at(-1)!.at;
+		expect(() => c.after(ref, "c1", "2020-01-01T00:00:00.000Z", jpeg("x"))).toThrow("Piopio didn't answer c1 at");
+		c.after(ref, "c1", answer, jpeg("after-1"));
+		const after = new Comments(dir).list(ref).comments[0]!.after!;
+		expect(after.answer).toBe(answer);
+		expect(readFileSync(after.path, "utf8")).toBe("after-1");
+
+		// They go with the conversation.
+		c.forget(ref.id);
+		expect(existsSync(after.path)).toBe(false);
+		expect(existsSync(listed.batches[0]!.picture!)).toBe(false);
+	});
+
+	test("an export ends with the comments, each with its state and its thread", () => {
+		const c = new Comments(home());
+		c.keep(ref, c.compose(ref, file, [{ text: "smaller", anchor: title }, { text: "too much", anchor: area }]));
+		c.reply(ref, "c1", "done", "Down to 17 pt.");
+		c.reply(ref, "c2", "question", "One row or two?");
+		c.resolve(ref, ["c1"], true);
+		const section = commentsSection(c.list(ref).comments).join("\n");
+		expect(section).toBe(
+			["## Comments", "", "**1** · Settings · B · resolved", "", "- You: smaller", "- Piopio (done): Down to 17 pt.", "", "**2** · Settings · B · a question for you", "", "- You: too much", "- Piopio (question): One row or two?", ""].join("\n"),
+		);
+		const md = exportTranscript("Settings", [], "markdown", { comments: c.list(ref).comments }).content;
+		expect(md.trimEnd().endsWith("- Piopio (question): One row or two?")).toBe(true);
+		expect(exportTranscript("Settings", [], "markdown").content).not.toContain("## Comments");
 	});
 });
 

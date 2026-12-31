@@ -34,15 +34,62 @@ struct CommentCanvas<Page: View>: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 page()
-                pins
+                if before == nil { pins }
+                if let before { beforeOverlay(before) }
                 if showList { list }
             }
             .clipped()
             if showsTray { tray }
         }
         .task(id: refID) { await center.load(thread.ref, engine: engine) }
+        // How each spot looked after a done answer (71 RS5): taken once the page has settled after the change.
+        .task(id: afterWanted.map { "\($0.comment.id)@\($0.answer)" }) { await takeAfterPictures() }
         .onAppear { wire() }
         .onChange(of: surface.key) { _, _ in selected = nil; showList = false }
+    }
+
+    /// The send Before shows, while you look at it.
+    private var before: CommentBatch? {
+        center.showingBefore.contains(draftsKey) ? center.lastSend(refID, on: surface) : nil
+    }
+
+    /// The whole view as you sent your comments, over the page, with when (71 DS3).
+    private func beforeOverlay(_ send: CommentBatch) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color.dsWin
+            if let path = send.picture, let image = NSImage(contentsOfFile: path) {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(maxWidth: .infinity, alignment: .top)
+            }
+            Text("As you sent your comments \(Self.when(send.at))")
+                .font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
+                .padding(.horizontal, 8).frame(height: 22)
+                .background(Capsule().fill(Color(white: 0.12).opacity(0.86)))
+                .padding(8)
+        }
+        .onTapGesture { center.showingBefore.remove(draftsKey) }
+        .accessibilityLabel("The page as you sent your comments")
+    }
+
+    /// Done answers whose spot has no picture since (or one from an earlier answer), with the answer's time.
+    private var afterWanted: [(comment: CommentInfo, answer: String)] {
+        center.comments(refID, on: surface).compactMap { c in
+            guard !c.resolved, c.status == .done, let note = c.thread.last(where: { $0.by == .piopio && $0.status == .done }),
+                  c.after?.answer != note.at, case .some(.some) = layer.places[c.id] else { return nil }
+            return (c, note.at)
+        }
+    }
+
+    private func takeAfterPictures() async {
+        guard !afterWanted.isEmpty else { return }
+        // The change reloads the page or redraws the visual: give it a moment, then look again at what's still wanted.
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled, layer.ready else { return }
+        for (c, answer) in afterWanted {
+            guard case .some(.some(let place)) = layer.places[c.id] else { continue }
+            let pick = CommentLayer.Pick(anchor: c.anchor, rect: place.isArea ? CGRect(origin: place.point, size: place.size) : .zero, point: place.point)
+            guard let jpeg = await layer.crop(pick, number: c.n) else { continue }
+            try? await engine.commentsAfter(thread.ref, id: c.id, answer: answer, jpeg: jpeg)
+        }
     }
 
     private var showsTray: Bool {
@@ -132,6 +179,7 @@ struct CommentCanvas<Page: View>: View {
                         Text(note.text).font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                 }
+                if c.before != nil || c.after != nil { beforeAfter(c) }
                 if c.status == .sent, c.thread.last?.by == .you {
                     HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Waiting for Piopio").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
                 }
@@ -156,6 +204,31 @@ struct CommentCanvas<Page: View>: View {
         .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.dsLine, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.16), radius: 12, y: 6)
         .onExitCommand { escape(key) }
+    }
+
+    /// The crop as you sent it and the spot after Piopio's done answer, side by side; a click opens them large.
+    private func beforeAfter(_ c: CommentInfo) -> some View {
+        let shots = [(c.before, "Before"), (c.after?.path, "After")].compactMap { path, label in path.map { (URL(fileURLWithPath: $0), label) } }
+        return HStack(alignment: .top, spacing: 6) {
+            ForEach(Array(shots.enumerated()), id: \.offset) { i, shot in
+                Button {
+                    NotificationCenter.default.post(name: .viewFile, object: FileGroup(urls: shots.map(\.0), index: i))
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Group {
+                            if let image = NSImage(contentsOf: shot.0) { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) } else { Color.dsChip }
+                        }
+                        .frame(height: 54).frame(maxWidth: .infinity).clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.dsLine, lineWidth: 0.5))
+                        Text(shot.1).font(.system(size: 10.5)).foregroundStyle(Color.dsFg3)
+                    }
+                }
+                .buttonStyle(.plain)
+                .help("Open \(shot.1.lowercased()) larger")
+            }
+            if c.after == nil, c.status == .done { Text("After: when it's on the page").font(.system(size: 10.5)).foregroundStyle(Color.dsFg3).frame(maxWidth: .infinity, alignment: .leading) }
+        }
     }
 
     // MARK: Tray
@@ -384,6 +457,23 @@ enum CommentWords {
         case .done: "Done"
         case .question: "Question"
         case .notDone: "Not done"
+        }
+    }
+}
+
+/// Before (71 DS3): the page as you sent your comments, over the page while it's on. Only once there's a send.
+struct BeforeButton: View {
+    let refID: String
+    let surface: CommentSurface
+
+    var body: some View {
+        let center = ViewCenter.shared, key = ViewCenter.draftKey(refID, surface)
+        if center.lastSend(refID, on: surface) != nil {
+            let on = center.showingBefore.contains(key)
+            Button { if on { center.showingBefore.remove(key) } else { center.showingBefore.insert(key) } } label: { Image(systemName: "clock.arrow.circlepath") }
+                .buttonStyle(IconButtonStyle(on: on))
+                .help(on ? "Back to the page as it is" : "Before: the page as you sent your comments")
+                .accessibilityLabel(on ? "Hide before" : "Before")
         }
     }
 }

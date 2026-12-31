@@ -1550,6 +1550,11 @@ final class EngineController {
         return try await client.call("comments.send", params, as: CommentsSendResult.self)
     }
 
+    func commentsAfter(_ ref: ContainerRef, id: String, answer: String, jpeg: Data) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("comments.after", CommentsAfterParams(ref: ref, id: id, answer: answer, data: jpeg.base64EncodedString()), as: Empty.self)
+    }
+
     func commentsResolve(_ ref: ContainerRef, ids: [String], resolved: Bool) async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         _ = try await client.call("comments.resolve", CommentsResolveParams(ref: ref, ids: ids, resolved: resolved), as: Empty.self)

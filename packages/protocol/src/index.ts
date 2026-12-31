@@ -1603,11 +1603,22 @@ export const CommentInfo = named("CommentInfo", Type.Object({
 	/** Only you resolve (71 RS3). */
 	resolved: Type.Boolean(),
 	at: Type.String(),
+	/** The crop sent with it, kept on this Mac: how its spot looked (71 RS5). */
+	before: Type.Optional(Type.String()),
+	/** How its spot looked after Piopio's done answer at `answer` (that note's `at`), taken by the app (71 RS5). */
+	after: Type.Optional(Type.Object({ path: Type.String(), answer: Type.String() })),
 }));
 export type CommentInfo = Static<typeof CommentInfo>;
 
 /** One send: the message it became, word for word, so the transcript can draw the user message that starts with it as comments (71 §3, step 5). */
-export const CommentBatch = named("CommentBatch", Type.Object({ text: Type.String(), surface: CommentSurface, ids: Type.Array(Type.String()), at: Type.String() }));
+export const CommentBatch = named("CommentBatch", Type.Object({
+	text: Type.String(),
+	surface: CommentSurface,
+	ids: Type.Array(Type.String()),
+	at: Type.String(),
+	/** The whole view as it was sent, kept on this Mac: Before shows it (71 DS3). */
+	picture: Type.Optional(Type.String()),
+}));
 export type CommentBatch = Static<typeof CommentBatch>;
 
 /** A comment to send: new (with `anchor`), or your reply in the thread of `id`. `crop` is a JPEG of its spot, base64. */
@@ -3036,6 +3047,8 @@ export const methods = {
 		params: Type.Object({ ref: ContainerRef, surface: CommentSurface, comments: Type.Array(CommentDraft, { minItems: 1 }), note: Type.Optional(Type.String()), page: Type.Optional(Type.String()) }),
 		result: Type.Object({ ids: Type.Array(Type.String()), disposition: Type.Union([Type.Literal("started"), Type.Literal("queued")]) }),
 	},
+	/** How a comment's spot looks after Piopio's done answer at `answer` (a JPEG, base64), taken by the app (71 RS5). */
+	"comments.after": { params: Type.Object({ ref: ContainerRef, id: Type.String(), answer: Type.String(), data: Type.String() }), result: Type.Object({}) },
 	/** Resolve or reopen comments: only you do (71 RS3). */
 	"comments.resolve": { params: Type.Object({ ref: ContainerRef, ids: Type.Array(Type.String()), resolved: Type.Boolean() }), result: Type.Object({}) },
 	"comments.delete": { params: Type.Object({ ref: ContainerRef, id: Type.String() }), result: Type.Object({}) },

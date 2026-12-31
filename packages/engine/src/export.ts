@@ -1,6 +1,6 @@
 /** Exports a session's visible transcript (the active branch) as Markdown, HTML or JSONL. */
 import { Marked, type Tokens } from "marked";
-import type { ApprovalItem, ResultItem, TimelineItem, ToolItem } from "@piopio/protocol";
+import type { ApprovalItem, CommentInfo, ResultItem, TimelineItem, ToolItem } from "@piopio/protocol";
 import { escapeHtml } from "@piopio/runtime";
 import { replacedVisuals } from "./tools/visuals.js";
 import { toldMessage } from "./timeline/told.js";
@@ -11,7 +11,7 @@ export type ExportFormat = "markdown" | "html" | "jsonl";
  * What the export says about where it came from (its header line): "Chat", "Build session in piopio", "Agent run";
  * `speaker` names the answers (an agent's name; "Assistant" otherwise).
  */
-export type ExportMeta = { what?: string; speaker?: string; exportedAt?: Date };
+export type ExportMeta = { what?: string; speaker?: string; exportedAt?: Date; comments?: readonly CommentInfo[] };
 
 /** A visual the export shows, for the app to draw in its marker's place (it may not have the conversation open). */
 export type ExportVisual = { callId: string; title: string; html: string };
@@ -158,7 +158,20 @@ export function toMarkdown(title: string, items: readonly TimelineItem[], visual
 				break;
 		}
 	}
+	if (meta.comments?.length) out.push(...commentsSection(meta.comments));
 	return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+}
+
+/** The conversation's comments on what you saw (docs/spec/71 DV3): each with its number, what it's on, its state and its thread. */
+export function commentsSection(comments: readonly CommentInfo[]): string[] {
+	const state = (c: CommentInfo) => (c.resolved ? "resolved" : { sent: "waiting for an answer", done: "done", question: "a question for you", not_done: "not done" }[c.status]);
+	const out = ["## Comments", ""];
+	for (const c of comments) {
+		out.push(`**${c.n}** · ${c.surface.title} · ${state(c)}`, "");
+		for (const note of c.thread) out.push(`- ${note.by === "you" ? "You" : `Piopio${note.status ? ` (${note.status.replace("_", " ")})` : ""}`}: ${note.text}`);
+		out.push("");
+	}
+	return out;
 }
 
 const ANSWERED: Record<ApprovalItem["status"], string> = {

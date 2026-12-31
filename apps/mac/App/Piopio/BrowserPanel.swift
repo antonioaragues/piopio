@@ -114,6 +114,7 @@ struct BrowserPanel: View {
             .padding(.horizontal, 4)
             if let tab, engine != nil, thread != nil, tab.commentable {
                 CommentButton(layer: tab.commentLayer(), compact: true) { if tab.comments?.on == true { showList = false } }
+                if let thread, let surface = tab.commentSurface { BeforeButton(refID: thread.ref.id, surface: surface) }
                 Button { withAnimation(.easeOut(duration: 0.15)) { showList.toggle() } } label: { Image(systemName: "list.bullet") }
                     .buttonStyle(IconButtonStyle(on: showList)).help("All comments on this page").accessibilityLabel("Comments")
             }
