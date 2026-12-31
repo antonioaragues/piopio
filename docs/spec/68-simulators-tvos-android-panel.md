@@ -458,7 +458,9 @@ De los bocetos [Round2.html](../design/simulator-panel/Round2.html): eligió 1A,
     girar, y cuenta "1 birds");
   - al volver a vertical, la foto volvió a 630 × 1400.
 
-  El panel de la app con Android girado no se ha probado en real.
+  El panel, con un turno del modelo de pruebas en la app: tras `simulator_rotate` mostró la pantalla del emulador en
+  vivo y derecha en apaisado (screenrecord empezado de nuevo, girado), con "Tapped “ADD A BIRD” · 2 times" en la
+  conversación y "birds: 2" en el log; al volver a vertical se rehízo igual y el toque dio en el botón.
 
 ## 5. Preguntas abiertas
 
