@@ -95,6 +95,8 @@ menus, then checks the result before it answers. It asks before using each app, 
   takes the conversation to your cloud and back.
 - An event's card says the year when it isn't this one.
 - An answered permission card is a small box that says what you decided, with Change to revisit it.
+- Conversations have less blank space: steps and side conversations sit together like a list, and the buttons under
+  an answer or beside your message show where you point without taking room of their own.
 - Text in an app that looks like a key or a token is hidden before the model sees it.
 - Each message sends less: tools few answers need (most of the browser's, making apps and images, changing
   automations) load when a request needs them. Answers start sooner on local models and cost less.

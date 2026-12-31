@@ -99,7 +99,7 @@ public final class SubagentRowModel: @unchecked Sendable {
         self.discards = discards; self.merges = merges
     }
 
-    static let height: CGFloat = 28
+    static let height: CGFloat = 24
     static let threadHeight: CGFloat = 36
 }
 
