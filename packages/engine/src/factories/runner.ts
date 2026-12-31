@@ -121,6 +121,8 @@ export type RunnerHost = {
 	endWorktree(job: Job): Promise<void>;
 	/** Puts the job's worktree back from its branch, with Setup, when its folder went before the job ended; else nothing. */
 	restoreWorktree?(job: Job): Promise<void>;
+	/** The conversation a station started for the job and its folder, when its first turn never came back (Piopio quit). */
+	stationLeft?(job: Job, station: string): { conversation: string; cwd: string } | undefined;
 	/** Runs the project's Setup again in the job's worktree (what it builds may have changed with the base); its last lines when it failed. */
 	setUpAgain?(job: Job, signal: AbortSignal): Promise<string | undefined>;
 	/**
@@ -1755,11 +1757,22 @@ export class FactoryRunner {
 		if (!job.worktree) {
 			// An issue's number leads the branch's name, so the pull request and the issue find each other (SF34).
 			const branch = job.branch ?? `factory/${job.item.issue ? `${(job.item.issue.key ?? String(job.item.issue.number)).toLowerCase()}-` : ""}${slug(job.item.title)}-${job.id.slice(2)}`;
-			const baseCommit = await this.baseOf(job, project);
-			const started = await this.host.startStation({ job, station, title, text, cwd: project.path, worktree: { branch, baseBranch: project.branch, baseCommit }, signal });
-			conversation = started.conversation;
-			turn = started;
-			job = this.factories.saveJob({ ...this.factories.job(job.id), worktree: started.cwd, branch, base: { branch: project.branch, commit: baseCommit } });
+			// A first turn that a quit cut made its worktree and conversation, but never came back to say so: it goes on
+			// there. Making them again failed on the branch it had made (found in FA-0b's run, 2026-12-31).
+			const left = job.branch && job.base ? this.host.stationLeft?.(job, station.id) : undefined;
+			if (left) {
+				job = this.factories.saveJob({ ...this.factories.job(job.id), worktree: left.cwd });
+				conversation = left.conversation;
+				turn = await this.host.continueStation(conversation, pending ?? "Go on with the brief (job.md) where you left off.", signal);
+			} else {
+				const baseCommit = await this.baseOf(job, project);
+				// Kept before the turn, so a quit during it leaves what the next start needs to find its work.
+				job = this.factories.saveJob({ ...this.factories.job(job.id), branch, base: { branch: project.branch, commit: baseCommit } });
+				const started = await this.host.startStation({ job, station, title, text, cwd: project.path, worktree: { branch, baseBranch: project.branch, baseCommit }, signal });
+				conversation = started.conversation;
+				turn = started;
+				job = this.factories.saveJob({ ...this.factories.job(job.id), worktree: started.cwd });
+			}
 		} else if (!conversation) {
 			turn = await this.host.startStation({ job, station, title, text, cwd: job.worktree, signal });
 			conversation = turn.conversation;

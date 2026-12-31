@@ -300,6 +300,11 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			restoring.set(job.id, done);
 			return done;
 		},
+		stationLeft(job, station) {
+			const s = engine.sessions.list().find((x) => x.factory?.job === job.id && x.factory.station === station);
+			const cwd = s && engine.sessions.cwdOf(s.ref);
+			return s && cwd ? { conversation: s.ref.id, cwd } : undefined;
+		},
 		async setUpAgain(job, signal) {
 			if (!job.worktree) return undefined;
 			const repo = engine.projects.get(job.config.factory.project).path;

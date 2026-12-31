@@ -5,6 +5,7 @@ import { parseBrief, straightCommands } from "../src/factories/brief.js";
 import { decisionOf } from "../src/factories/decisions.js";
 import type { Station } from "../src/factories/model.js";
 import { parseTests } from "../src/factories/test-output.js";
+import { FactoryRunner } from "../src/factories/runner.js";
 import { NOBODY, unattendedAnswer } from "../src/factories/unattended.js";
 import { BRIEF, git, setup } from "./factory-line.js";
 
@@ -283,6 +284,35 @@ test("after a restart, a job that was working starts again at its station", () =
 	s.factories.saveJob({ ...job, status: "working", station: "implement", steps: [{ station: "implement", startedAt: new Date().toISOString(), status: "working" }] });
 	s.runner.recover();
 	expect(s.factories.job(job.id)).toMatchObject({ status: "queued", station: "implement", steps: [{ status: "stopped" }] });
+});
+
+// Found in FA-0b's run (2026-12-31): Piopio quit during Implement's first turn, and at the next start making its
+// worktree again failed on the branch the first try had made.
+test("after a quit during Implement's first turn, the next start goes on in its conversation and worktree", async () => {
+	const s = setup({ check: "test -f README.md" });
+	let job = await s.start();
+	const start = s.host.startStation.bind(s.host);
+	s.host.startStation = async (o) => (o.station.kind === "implement" ? (await start(o), new Promise<never>(() => {})) : start(o));
+	void s.runner.answer(job.id, { gate: job.gate!.id, answer: "approve" });
+	for (let i = 0; i < 100 && !s.calls.includes("start:implement"); i++) await new Promise((r) => setTimeout(r, 10));
+	job = s.factories.job(job.id);
+	expect(job).toMatchObject({ status: "working", station: "implement", branch: expect.stringMatching(/^factory\//), base: { branch: "main" } });
+	expect(job.worktree).toBeUndefined();
+
+	// The next start: a runner of its own, on the same factories.
+	s.host.startStation = start;
+	const after = new FactoryRunner(s.factories, s.host);
+	after.recover();
+	await after.kick(s.factory.id);
+	for (let i = 0; i < 400 && s.factories.job(job.id).status !== "waiting_you"; i++) {
+		if (s.factories.job(job.id).status === "waiting_ci") await after.watchPullRequests();
+		await new Promise((r) => setTimeout(r, 25));
+	}
+	job = s.factories.job(job.id);
+	expect(job.gate?.kind).toBe("ship");
+	expect(job.worktree).toBe(join(s.home, "worktrees", job.id));
+	expect(s.calls.filter((c) => c === "start:implement")).toHaveLength(1);
+	expect(s.calls).toContain("continue:c-implement:Go on with the brief (job.md) where you left off.");
 });
 
 test("two jobs work at once (SF17); with one at a time, the second waits for the first's place", async () => {

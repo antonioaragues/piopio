@@ -173,6 +173,10 @@ export function setup(script: Script = {}) {
 			if (!job.worktree || !job.branch) return;
 			if (await restoreWorktree({ repo, branch: job.branch, path: job.worktree }, { scripts: () => ({ trusted: true }), commandLine: (c) => c, shell: "/bin/sh" })) calls.push(`restored:${job.id}`);
 		},
+		stationLeft(job, station) {
+			const cwd = join(home, "worktrees", job.id);
+			return station === "implement" && existsSync(cwd) ? { conversation: `c-${station}`, cwd } : undefined;
+		},
 		async setUpAgain(job) {
 			calls.push(`setup-again:${job.id}`);
 			return undefined;
