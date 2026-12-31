@@ -763,6 +763,8 @@ export class Children {
 		const parentId = child.side!.parent.id;
 		const max = this.isThread(child) ? COORDINATOR_REPORT_CHARS : SIDE_REPORT_CHARS;
 		if (this.isThread(child)) await this.countFiles(child);
+		// What it has cost so far, for its coordinator's cost line (docs/spec/61 §6).
+		if (snap.state.usage?.costUsd) child.side!.costUsd = snap.state.usage.costUsd;
 		this.setChildState(child, state);
 		// Stopped while it waited for you: that note has nothing to ask any more.
 		const parent = this.host.get(parentId);
@@ -919,6 +921,62 @@ export class Children {
 		this.host.save();
 		for (const t of threads) if (!unstarted.includes(t)) this.host.changed(t);
 		return unstarted;
+	}
+
+	/**
+	 * A conversation of the project you moved into its coordinator (docs/spec/61 CO-2): a thread from now on, and your
+	 * first message there is its request, so it's in your words (CO6). It goes on as it was: one that works reports when
+	 * its turn ends. The coordinator isn't woken: its next turn's record has it.
+	 */
+	async adopt(parent: CatalogEntry, ref: ContainerRef): Promise<void> {
+		const child = this.host.entry(ref);
+		const folder = parent.projectPath ?? parent.cwd;
+		if (child === parent) throw new EngineError("INVALID", "That's the coordinator itself.");
+		if (child.ref.kind !== "build" || child.agent || (child.projectPath ?? child.cwd) !== folder) throw new EngineError("INVALID", "Only a Build conversation of this project can move into its coordinator.");
+		if (child.side) throw new EngineError("CONFLICT", child.side.parent.id === parent.ref.id ? "It's already one of the coordinator's threads." : "It's a side conversation of another conversation.");
+		if (child.parent || child.helper || child.factory) throw new EngineError("INVALID", "It belongs to another conversation or to a factory.");
+		if (child.remote) throw new EngineError("INVALID", "It runs in your cloud: a coordinator's threads run on this Mac.");
+		if (isCodingAgent(child.model?.provider)) throw new EngineError("INVALID", "It runs on another vendor's agent: a coordinator's threads run on Piopio's own.");
+		if (this.sidesOf(child.ref.id).length) throw new EngineError("INVALID", "It has side conversations of its own, and a thread starts none (CO13).");
+		const runtime = await this.host.runtime(child.ref);
+		const snap = runtime.snapshot();
+		const status = snap.state.status;
+		const asks = status === "waiting_approval" || (snap.state.prompts?.length ?? 0) > 0;
+		const state = asks ? "needs_you" : status === "running" ? "working" : status === "error" ? "failed" : child.interrupted ? "stopped" : "done";
+		const said = snap.items.find((i) => i.kind === "user")?.text.trim() || child.title;
+		child.side = { parent: { id: parent.ref.id, title: parent.title }, how: "coordinator", state };
+		// Its report goes to the coordinator, though you started the turn it's in.
+		child.sideBy = "parent";
+		if (snap.state.usage?.costUsd) child.side.costUsd = snap.state.usage.costUsd;
+		const coordinators = this.host.coordinators();
+		const request = coordinators.addRequest(parent, said, said);
+		coordinators.updateRequest(parent, request.id, { decision: `The user moved their conversation “${child.title}” in as a thread: it was theirs, so read it before you send it anything.` });
+		coordinators.link(parent, request.id, child.ref.id);
+		if (state !== "working" && state !== "needs_you") await this.countFiles(child);
+		this.host.save();
+		this.host.changed(child);
+		this.watchChild(child, runtime);
+	}
+
+	/** A thread you moved out (docs/spec/61 CO-2): an ordinary conversation again, and its request says so. */
+	letGo(parent: CatalogEntry, ref: ContainerRef): void {
+		const child = this.host.entry(ref);
+		if (child.side?.parent.id !== parent.ref.id) throw new EngineError("INVALID", "It isn't one of this coordinator's threads.");
+		if (child.side.state === "queued") throw new EngineError("INVALID", "It hasn't started: Leave It keeps it from starting.");
+		this.taskNotes.delete(child.ref.id);
+		parent.sidePending = parent.sidePending?.filter((note) => !note.includes(`(${child.ref.id})`));
+		if (!parent.sidePending?.length) delete parent.sidePending;
+		const coordinators = this.host.coordinators();
+		for (const request of coordinators.requests(parent.coordinator!.project).filter((r) => r.threads.includes(child.ref.id))) {
+			coordinators.unlink(parent, request.id, child.ref.id);
+			coordinators.updateRequest(parent, request.id, { decision: `The user moved thread “${child.title}” (${child.ref.id}) out: it's an ordinary conversation of theirs now, so don't follow it.` });
+		}
+		delete child.side;
+		delete child.sideBy;
+		delete child.sideBrief;
+		this.host.save();
+		this.host.changed(child);
+		this.host.changed(parent);
 	}
 
 	/**

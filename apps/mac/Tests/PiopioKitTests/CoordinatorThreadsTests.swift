@@ -58,4 +58,32 @@ struct CoordinatorThreadsTests {
     @Test func aBriefIsReadWithoutPiopiosNote() {
         #expect(threadBrief("Fix it.\n\nIn app.ts\n\n(You're a thread of this project's coordinator, “Coordinator” (b1), which reads your answer. End it.)\n\nAnd this") == "Fix it.\n\nIn app.ts\n\nAnd this")
     }
+
+    @Test func theThreadsCostIsAddedUpForItsLine() {
+        var a = thread("a", .done, files: 0), b = thread("b", .working)
+        a.side?.costUsd = 0.25
+        b.side?.costUsd = 1.5
+        let threads = CoordinatorThreads(threads: [a, b, thread("c", .queued)])
+        #expect(threads.costUsd == 1.75)
+        #expect(threads.count == 3)
+    }
+
+    @Test func onlyAnOrdinaryBuildConversationOfTheProjectMovesIntoItsCoordinator() {
+        var project = ProjectInfo(id: "p", path: "/app", name: "app", addedAt: "2026-12-01T09:00:00Z", piConfig: false, approvalMode: .autoEdit, rules: [], trust: .trusted, needsTrust: false, lenses: [.build])
+        let at = "2026-12-31T10:00:00.000Z"
+        func build(_ id: String, cwd: String = "/app", kind: ContainerKind = .build, provider: String = "openrouter") -> SessionSummary {
+            SessionSummary(ref: ContainerRef(kind: kind, id: id), title: id, createdAt: at, updatedAt: at, cwd: cwd, model: ModelRef(provider: provider, id: "m"))
+        }
+        #expect(!build("s").canMove(into: project))
+        project.coordinator = .init(ref: ContainerRef(kind: .build, id: "c"), askFirst: false)
+        #expect(build("s").canMove(into: project))
+        #expect(!build("c").canMove(into: project))
+        #expect(!build("s", cwd: "/other").canMove(into: project))
+        #expect(!build("s", kind: .thread).canMove(into: project))
+        #expect(!build("s", provider: "claude-code").canMove(into: project))
+        #expect(!thread("t", .done).canMove(into: project))
+        var cloud = build("s")
+        cloud.location = .cloud
+        #expect(!cloud.canMove(into: project))
+    }
 }

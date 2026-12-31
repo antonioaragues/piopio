@@ -26,6 +26,8 @@ struct MainSidebar: View {
     @State private var newTitle = ""
     /// Add Coordinator… (docs/spec/61 §4.4): the project its sheet is about.
     @State private var addingCoordinator: ProjectInfo?
+    /// Why Move to Coordinator didn't move it.
+    @State private var moveFailed: String?
     /// What the lists show (`SidebarFilter`, docs/design/sidebar-filter): kept, as the sections' folds are.
     @AppStorage("sidebarFilter") private var filterRaw = ""
     /// Filter by Name: its field is open, and what's typed in it. Not kept.
@@ -132,6 +134,9 @@ struct MainSidebar: View {
                 if let ref { item = .session(ref.id) }
             }
         }
+        .alert("Couldn't move it to the coordinator", isPresented: Binding(get: { moveFailed != nil }, set: { if !$0 { moveFailed = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(moveFailed ?? "") }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $newTitle)
             Button("Rename") {
@@ -669,6 +674,15 @@ struct MainSidebar: View {
             Button("Rename…") { newTitle = s.title; renaming = s }
             pinButton(.session(s.ref.id))
             Divider()
+            // Into its project's coordinator, as a thread (docs/spec/61 CO-2): it leaves the sidebar for the Threads panel.
+            if let project = engine.coordinatorToMove(into: s) {
+                Button("Move to Coordinator") {
+                    if selected, let coordinator = project.coordinator { item = .session(coordinator.ref.id) }
+                    Task { do { try await engine.moveIntoCoordinator(s, of: project) } catch { moveFailed = (error as? EngineError)?.message ?? error.localizedDescription } }
+                }
+                .help("Its coordinator follows it from now on, as one of its threads")
+                Divider()
+            }
             CloudMoveButton(engine: engine, summary: s)
             ExportMenuItems(engine: engine, ref: s.ref)
             Divider()

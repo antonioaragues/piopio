@@ -7,6 +7,7 @@ struct ConversationView: View {
     let ref: ContainerRef
     @Environment(PhoneStore.self) private var store
     @State private var step: StepsItem?
+    @State private var showsThreads = false
     @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
@@ -55,7 +56,18 @@ struct ConversationView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            // A coordinator's threads, in the Mac panel's groups (docs/spec/61 CO-2).
+            if let project = store.home.project(coordinatedBy: ref.id) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    let waiting = project.grouped.waiting
+                    Button { showsThreads = true } label: {
+                        Text(waiting > 0 ? "Threads \(waiting)" : "Threads")
+                    }
+                    .accessibilityValue(waiting > 0 ? "\(waiting) waiting on you" : "")
+                }
+            }
         }
+        .sheet(isPresented: $showsThreads) { ThreadsSheet(coordinator: ref) }
         .sheet(item: $step) { head in
             StepsSheet(steps: head, parts: store.transcripts[ref.key].flatMap { folds.of($0).fold.parts[head.id] }, root: summary?.cwd)
         }
@@ -192,5 +204,82 @@ final class TurnFolds {
         let running = transcript.state.status == .running || transcript.state.status == .waitingApproval
         value = (ToolWords.stepsLayout(in: transcript.items, activeTodos: transcript.state.todos ?? []), TurnFold.of(transcript.items, running: running))
         return value
+    }
+}
+
+/// A coordinator's threads (docs/spec/61 CO-2): what needs you, what's ready to review, what works and what's done.
+/// Each opens as its conversation, where you can read it, write to it and answer it; merging stays on the Mac.
+struct ThreadsSheet: View {
+    let coordinator: ContainerRef
+    @Environment(PhoneStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let threads = store.home.project(coordinatedBy: coordinator.id)?.grouped ?? CoordinatorThreads(threads: [])
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if threads.isEmpty {
+                        ContentUnavailableView("No threads yet", systemImage: "point.3.connected.trianglepath.dotted", description: Text("Ask the coordinator for something and the thread that does it shows here."))
+                            .padding(.top, 40)
+                    }
+                    if threads.waiting > 0 {
+                        group(.needsYou) {
+                            ForEach(threads[.needsYou]) { ThreadRow(thread: $0, note: $0.side?.state == .failed ? "Failed" : $0.side?.state == .stopped ? "Stopped" : "Asks") }
+                            ForEach(threads.proposals) { p in Row(title: p.title, subtitle: "Start or dismiss it on your Mac") { NeedsYouDot().frame(width: 28) }.allowsHitTesting(false) }
+                        }
+                    }
+                    if !threads[.ready].isEmpty {
+                        group(.ready) { ForEach(threads[.ready]) { ThreadRow(thread: $0, note: $0.side?.files.map { "\($0) file\($0 == 1 ? "" : "s")" } ?? "Not counted") } }
+                        Text("Review and merge on your Mac.").font(.footnote).foregroundStyle(Color.fg2).padding(.horizontal, 4)
+                    }
+                    if !threads[.working].isEmpty {
+                        group(.working) { ForEach(threads[.working]) { ThreadRow(thread: $0, note: $0.side?.state == .queued ? "Queued" : nil) } }
+                    }
+                    if !threads[.done].isEmpty {
+                        group(.done) { ForEach(threads[.done]) { ThreadRow(thread: $0, note: $0.worktree?.finished.map { $0 == .merged ? "Merged" : "Discarded" }) } }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+            .background(Color.ground).foregroundStyle(Color.fg)
+            .navigationTitle("Threads").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationDestination(for: Route.self) { route in
+                if case .conversation(let ref) = route { ConversationView(ref: ref) }
+            }
+        }
+    }
+
+    private func group(_ g: ThreadGroup, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(g.rawValue).font(.subheadline.weight(.semibold)).foregroundStyle(Color.fg2).padding(.horizontal, 4).padding(.top, 14)
+                .accessibilityAddTraits(.isHeader)
+            RowCard { rows() }
+        }
+    }
+}
+
+/// A thread in the sheet: its mark, its title and what its group needs said.
+private struct ThreadRow: View {
+    let thread: SessionSummary
+    var note: String?
+
+    var body: some View {
+        NavigationLink(value: Route.conversation(thread.ref)) {
+            Row(title: thread.title, subtitle: thread.side?.state == .working ? thread.side?.line : nil, trailing: note) {
+                Group {
+                    switch thread.threadGroup {
+                    case .needsYou?: NeedsYouDot()
+                    case .working? where thread.side?.state == .working: RunningRing()
+                    case .ready?: Image(systemName: "arrow.triangle.branch").font(.subheadline).foregroundStyle(Color.fg2)
+                    case .done? where thread.worktree?.finished == .discarded: Image(systemName: "minus.circle").font(.subheadline).foregroundStyle(Color.fg2)
+                    case .done?: Image(systemName: "checkmark.circle").font(.subheadline).foregroundStyle(Color.added)
+                    default: Image(systemName: "clock").font(.subheadline).foregroundStyle(Color.fg2)
+                    }
+                }
+                .frame(width: 28)
+            }
+        }
     }
 }
