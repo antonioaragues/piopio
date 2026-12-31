@@ -8,7 +8,8 @@ import type { WorkshopProjects } from "./workshop/projects.js";
 import { browserCaller, type BrowserCall, type BrowserSites } from "./tools/browser-tools.js";
 import { agentComputerCaller, computerCaller, type AgentComputerCall, type ComputerCall, type ComputerUse } from "./tools/computer-tools.js";
 import { gitKey, oneAtATime } from "./sessions/one-at-a-time.js";
-import { isIosProject, simulatorExtension } from "./tools/simulator-tools.js";
+import { releaseSimulators } from "./tools/simulator-holds.js";
+import { isIosProject, shutDownSimulator, simulatorExtension } from "./tools/simulator-tools.js";
 import type { ConnectorHub } from "./connectors/hub.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync, type FSWatcher, statSync, utimesSync } from "node:fs";
@@ -1578,6 +1579,8 @@ export class Sessions {
 		const runtime = this.open.get(ref.id);
 		this.open.delete(ref.id);
 		if (runtime) await (await runtime.catch(() => undefined))?.close();
+		// Its simulators are free for others, and what Piopio started for it shuts down (docs/spec/68 PN6, PN7).
+		if (process.platform === "darwin") await releaseSimulators(ref.id, shutDownSimulator).catch(() => undefined);
 		await this.dropWorktree(entry);
 		// A file another conversation still reads stays: branches made before 2026-11-22 share their earlier parts with
 		// the chat they came from.
@@ -3634,7 +3637,7 @@ export class Sessions {
 			...(this.appsFor(entry).apps ? [codingAppsExtension(this.apps!, this.appsFor(entry).apps!.where, (callId, signal) => (request) => decision(request, callId, signal, false))] : []),
 			...(this.imagesFor(entry).images ? [imagesExtension(this.imagesFor(entry).images!)] : []),
 			// The simulator without simulator_build: a coding agent builds with its own commands, in its own sandbox.
-			...(this.simulatorFor(entry) && entry.cwd ? [simulatorExtension({ cwd: entry.cwd })] : []),
+			...(this.simulatorFor(entry) && entry.cwd ? [simulatorExtension({ cwd: entry.cwd, owner: entry.ref.id })] : []),
 			...(history && !history.off() ? [historySdkExtension(history)] : []),
 			...(entry.segments?.length ? [earlierExtension(this.earlierOf(entry).earlier)] : []),
 			...(entry.ref.kind === "thread" && this.aboutMeReadOnly && !entry.temporary ? [this.aboutMeReadOnly] : []),

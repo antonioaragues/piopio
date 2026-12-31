@@ -1,8 +1,8 @@
 # 68 · Simuladores: tvOS, Android y el panel del simulador
 
 **Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
-([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2) y el panel S4 en iOS (§4.3), el 2026-12-31; el resto,
-sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3) y PN6–PN7 (§4.4), el
+2026-12-31; el resto, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
 `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
@@ -255,9 +255,29 @@ Opción **B** de los bocetos ([docs/design/simulator-panel](../design/simulator-
   - tocar y escribir con tu ratón y tu teclado en el panel, y la barra con un agente real: el modelo de pruebas no llama
     herramientas;
   - Girar, que no está en SimulatorKit por la misma vía;
-  - reservar el dispositivo por conversación (PN6) y apagar lo que encendió Piopio (PN7);
+  - ~~reservar el dispositivo por conversación (PN6) y apagar lo que encendió Piopio (PN7)~~, hecho (§4.4);
   - los pasos plegados con miniaturas en el transcript (PN5);
   - tvOS y su mando (con S2).
+
+### 4.4 PN6 y PN7, hechas el 2026-12-31
+
+- **Las reservas** ([simulator-holds.ts](../../packages/engine/src/tools/simulator-holds.ts)) van en
+  `~/Library/Caches/Piopio/simulator-holds.json`, para que sobrevivan a un reinicio del motor y el panel las lea. Cada
+  una guarda el dispositivo, la conversación, si Piopio lo encendió para ella y cuándo la usó por última vez.
+- **Reservar.** Una conversación reserva el dispositivo que arranca (`simulator_boot`) o sobre el que actúa
+  (`simulator_run`, `simulator_open_url`, tocar, deslizar, escribir y pulsar). Mirar (`simulator_screenshot`,
+  `simulator_logs`, `simulator_devices`) no reserva y se puede hacer con cualquiera.
+- **Elegir.** Sin nombrar un dispositivo, una conversación usa el suyo (el encendido primero) o uno libre. Si nombra
+  uno que tiene otra, o no queda ninguno libre, la herramienta lo rechaza y le dice que use otro o pregunte.
+  `simulator_devices` marca cada uno como "yours" o "in use by another conversation".
+- **Soltar.** La reserva se suelta al borrar la conversación (Piopio no archiva conversaciones) o tras 30 minutos sin
+  usarla. El motor lo revisa al abrir la primera sesión con el simulador y después cada minuto mientras corre.
+- **Apagar (PN7).** Al soltarla, Piopio apaga lo que `simulator_boot` encendió para esa conversación. Lo que ya estaba
+  encendido, o lo que encendiste tú desde el panel, se queda como estaba.
+- **En el panel:** el menú de dispositivos dice "in another conversation" en los que tiene otra, y sin elegir nada el
+  panel muestra el dispositivo que tiene su conversación.
+- **Probado en real:** la prueba encendió el iPhone 18 Pro con `simulator_boot` para una conversación, lo usó, lo soltó
+  y quedó apagado.
 
 ## 5. Preguntas abiertas
 

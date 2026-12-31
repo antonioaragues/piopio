@@ -10,8 +10,8 @@
  *   PIOPIO_REAL_SIMULATOR_PROJECT=<folder>               builds another iOS project; then only the tools that need no map of the app run
  *   PIOPIO_SIM=<piopio-sim>                              the helper; else it's compiled from apps/mac/App/SimulatorInput and PiopioSimulator
  *
- * It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md). The simulator is shut down at the end if
- * it wasn't running before.
+ * It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md). The tools act for one conversation that
+ * holds the simulator (spec 68 PN6); letting go of it at the end shuts it down when simulator_boot started it (PN7).
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -19,8 +19,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 import { projectCommandLine } from "../src/project-commands.js";
+import { SimulatorHolds } from "../src/tools/simulator-holds.js";
 import { helperInput } from "../src/tools/simulator-input.js";
-import { isIosProject, pngSize, simulatorTools } from "../src/tools/simulator-tools.js";
+import { isIosProject, pngSize, shutDownSimulator, simulatorTools } from "../src/tools/simulator-tools.js";
 
 const wanted = process.env.PIOPIO_REAL_SIMULATOR;
 const out = process.env.PIOPIO_REAL_SIMULATOR_OUT;
@@ -43,7 +44,10 @@ function helper(): string {
 test.skipIf(!wanted)("the simulator tools on a real simulator", { timeout: 30 * 60_000 }, async () => {
 	const shell = process.env.SHELL ?? "/bin/sh";
 	const developer = execFileSync("xcode-select", ["-p"], { encoding: "utf8" }).trim();
+	const holds = new SimulatorHolds({ file: join(mkdtempSync(join(tmpdir(), "piopio-holds-")), "holds.json"), shutDown: shutDownSimulator });
 	const tools = simulatorTools({
+		owner: "real-test",
+		holds,
 		cwd,
 		shell: () => shell,
 		wrap: (command, dir) => projectCommandLine(command, dir, { sandbox: true, mode: "auto_edit", network: "open", shell }),
@@ -104,7 +108,13 @@ test.skipIf(!wanted)("the simulator tools on a real simulator", { timeout: 30 * 
 		}
 		expect(keep("home", await tools.simulator_press({ key: "home", device: wanted })).isError).toBeFalsy();
 		expect(shots).toBeGreaterThanOrEqual(isSample ? 12 : 4);
+		// The conversation holds the device, marked as started by Piopio when simulator_boot turned it on.
+		expect(holds.held("real-test")[0]?.started).toBe(!wasRunning);
 	} finally {
-		if (!wasRunning) execFileSync("xcrun", ["simctl", "shutdown", wanted!], { stdio: "ignore" });
+		// The conversation lets go: what simulator_boot started shuts down, what was already on stays (PN7).
+		await holds.release("real-test");
+		const state = execFileSync("xcrun", ["simctl", "list", "devices"], { encoding: "utf8" }).split("\n").find((l) => l.includes(wanted!) || l.includes(`(${wanted})`));
+		console.log(`── after letting go\n${state?.trim()}`);
+		if (!wasRunning) expect(state).toContain("(Shutdown)");
 	}
 });

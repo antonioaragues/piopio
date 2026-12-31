@@ -30,6 +30,12 @@ At the top:
 
 While Piopio uses the simulator, a bar says **Piopio is using the simulator**. **Stop** ends its turn and leaves the app as it is, for you.
 
+## One simulator per conversation
+
+Each conversation keeps the simulator it started or used, so two conversations never tap on the same one. Another conversation gets a free one, or asks you which to use when none is free. The device menu says which simulators another conversation is using.
+
+When you delete the conversation, or it hasn't used its simulator for 30 minutes, Piopio lets go of it and turns off the simulators it turned on itself. One that was already on, or that you started, stays as it was.
+
 ## Take over
 
 Click to tap, drag to swipe, and type with the panel selected. As soon as you do, Piopio's turn stops and the bar says **You're using it**. **Hand back** lets Piopio use it again in your next message.

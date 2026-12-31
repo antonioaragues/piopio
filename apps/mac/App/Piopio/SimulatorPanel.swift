@@ -13,6 +13,8 @@ final class SimulatorCenter {
     static let shared = SimulatorCenter()
 
     private(set) var devices: [PSDevice] = []
+    /// Which conversation holds each device, by UDID (the engine's holds, docs/spec/68 PN6): an idle hold doesn't count.
+    private(set) var holders: [String: String] = [:]
     /// Why the simulators can't be shown here (no Xcode, a SimulatorKit Piopio doesn't understand).
     private(set) var failure: String?
     /// The device each conversation shows, by its ref id: followed from the agent's steps until you pick one.
@@ -35,13 +37,15 @@ final class SimulatorCenter {
 
     func refresh() {
         devices = simulator?.devices() ?? []
+        holders = Self.readHolds()
         for udid in screens.keys where devices.first(where: { $0.udid == udid })?.booted != true { screens[udid] = nil }
     }
 
-    /// The device a conversation shows: the one picked or followed, else the booted iPhone, else the first iPhone listed
-    /// (as the engine's `pickDevice`).
+    /// The device a conversation shows: the one picked or followed, else the one it holds, else the booted iPhone, else
+    /// the first iPhone listed (as the engine's `pickDevice`).
     func device(for ref: String) -> PSDevice? {
         if let udid = chosen[ref], let d = devices.first(where: { $0.udid == udid }) { return d }
+        if let udid = holders.first(where: { $0.value == ref })?.key, let d = devices.first(where: { $0.udid == udid }) { return d }
         let phones = devices.filter { $0.platform == "iOS" }
         return phones.first { $0.booted } ?? phones.first { $0.name.hasPrefix("iPhone") } ?? phones.first
     }
@@ -86,6 +90,15 @@ final class SimulatorCenter {
 
     func openInSimulator(_ device: PSDevice) {
         Task { _ = await Self.run("/usr/bin/open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", device.udid]) }
+    }
+
+    /// The engine's holds (packages/engine/src/tools/simulator-holds.ts): its file, next to the apps' output.
+    private static func readHolds() -> [String: String] {
+        let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/Piopio/simulator-holds.json")
+        struct Hold: Decodable { let owner: String; let usedAt: Double }
+        guard let data = try? Data(contentsOf: file), let holds = try? JSONDecoder().decode([String: Hold].self, from: data) else { return [:] }
+        let now = Date().timeIntervalSince1970 * 1000
+        return holds.filter { now - $0.value.usedAt < 30 * 60_000 }.mapValues(\.owner)
     }
 
     /// DEVELOPER_DIR, else xcode-select's, else /Applications/Xcode.app (as the engine and build-app.sh).
@@ -234,7 +247,7 @@ struct SimulatorPanel: View {
                 Section(group.0) {
                     ForEach(group.1, id: \.udid) { d in
                         Toggle(isOn: Binding(get: { d.udid == device?.udid }, set: { _ in center.pick(d.udid, for: refID) })) {
-                            Text("\(d.name) · \(d.runtime)\(d.booted ? " · on" : "")")
+                            Text("\(d.name) · \(d.runtime)\(d.booted ? " · on" : "")\(center.holders[d.udid].map { $0 == refID ? "" : " · in another conversation" } ?? "")")
                         }
                     }
                 }

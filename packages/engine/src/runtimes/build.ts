@@ -367,6 +367,7 @@ export class BuildRuntime implements Runtime {
 					? [
 							simulatorExtension({
 								cwd: o.cwd,
+								owner: o.ref.id,
 								shell: () => settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh",
 								wrap: projectCommand,
 							}),

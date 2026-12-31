@@ -18,6 +18,7 @@ import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-age
 import { runCheck } from "@piopio/pi-extensions";
 import { Type, type TSchema } from "typebox";
 import { promptSection, type PromptEvent } from "./prompt-sections.js";
+import { simulatorHolds, type SimulatorHolds } from "./simulator-holds.js";
 import { helperInput, keyFor, PRESS_KEYS, textRuns, type InputLink, type OpenInput } from "./simulator-input.js";
 
 export type ExecResult = { code: number; stdout: string; stderr: string };
@@ -52,6 +53,13 @@ export type SimulatorOptions = {
 	 * tap, swipe, type and press tools aren't there and the agent uses computer use on the Simulator app.
 	 */
 	input?: OpenInput;
+	/**
+	 * The conversation (its ref id) the tools act for (68 PN6): it holds the simulator it starts or acts on, and
+	 * another conversation's is refused. Without it nothing is held (tests, a host with one conversation).
+	 */
+	owner?: string;
+	/** The holds to use; default the engine's (simulator-holds.ts). */
+	holds?: SimulatorHolds;
 };
 
 /** The Xcode to touch the simulator with: DEVELOPER_DIR, else xcode-select's, else /Applications/Xcode.app (as build-app.sh). */
@@ -261,6 +269,9 @@ const defaultExec: Exec = (file, args, options = {}) =>
 		if (options.input !== undefined) child.stdin?.end(options.input);
 	});
 
+/** Shuts a simulator down, for a hold that ends (68 PN7). */
+export const shutDownSimulator = async (udid: string): Promise<void> => void (await defaultExec("xcrun", ["simctl", "shutdown", udid]));
+
 const lastLines = (text: string, n: number) => text.split("\n").filter((l) => l.trim()).slice(-n).join("\n");
 
 type Content = ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
@@ -285,18 +296,43 @@ export function simulatorTools(options: SimulatorOptions) {
 		}
 	};
 
-	/** The device for a call, or why there's none. */
-	const device = async (wanted: string | undefined, signal?: AbortSignal): Promise<Device | string> => {
+	const owner = options.owner;
+	const holds = owner ? (options.holds ?? simulatorHolds(async (udid) => void (await simctl(["shutdown", udid])))) : undefined;
+	/** Another conversation holds it (68 PN6). */
+	const heldElsewhere = (udid: string) => {
+		const h = holds?.holder(udid);
+		return h !== undefined && h.owner !== owner;
+	};
+
+	/**
+	 * The device for a call, or why there's none. Unnamed: the one this conversation holds, else a free one. A device
+	 * another conversation holds is refused for acting (`acts`), and can still be looked at.
+	 */
+	const device = async (wanted: string | undefined, signal?: AbortSignal, acts = false): Promise<Device | string> => {
 		const list = await devices(signal);
 		if (typeof list === "string") return list;
 		if (list.length === 0) return "There are no simulators on this Mac. Install an iOS simulator runtime in Xcode › Settings › Components, then try again.";
-		return pickDevice(list, wanted) ?? `No simulator called "${wanted}". simulator_devices lists them.`;
+		if (holds && owner && !wanted?.trim()) {
+			const mine = holds.held(owner).flatMap((h) => list.filter((d) => d.udid === h.udid));
+			const pick = mine.find((d) => d.state === "Booted") ?? mine[0] ?? pickDevice(list.filter((d) => !heldElsewhere(d.udid)));
+			if (pick) return pick;
+			if (acts) return "Every iPhone simulator is in use by another conversation. Ask the user which one to use, or add another in Xcode › Settings › Components.";
+		}
+		const d = pickDevice(list, wanted);
+		if (!d) return `No simulator called "${wanted}". simulator_devices lists them.`;
+		if (acts && heldElsewhere(d.udid)) return `${d.name} is in use by another conversation. Use another one (simulator_devices lists them), or ask the user.`;
+		return d;
 	};
 
-	const booted = async (wanted: string | undefined, signal?: AbortSignal): Promise<Device | string> => {
-		const d = await device(wanted, signal);
+	const booted = async (wanted: string | undefined, signal?: AbortSignal, acts = false): Promise<Device | string> => {
+		const d = await device(wanted, signal, acts);
 		if (typeof d === "string") return d;
 		return d.state === "Booted" ? d : `${d.name} isn't running. Start it with simulator_boot first.`;
+	};
+
+	/** This conversation holds the device now; `started`: Piopio started it for it, so it shuts it down after (PN7). */
+	const hold = (d: Device, started = false) => {
+		if (holds && owner) holds.take(d.udid, d.name, owner, started);
 	};
 
 	/** The screen as it is, at full size. */
@@ -391,7 +427,7 @@ export function simulatorTools(options: SimulatorOptions) {
 		firstMs = 300,
 	): Promise<Result> => {
 		if (!input) return fail("Piopio can't touch the simulator here: piopio-sim, which comes with Piopio.app, isn't available. With computer use on, act in the Simulator app.");
-		const d = await booted(wanted, signal);
+		const d = await booted(wanted, signal, true);
 		if (typeof d === "string") return fail(d);
 		const link = await input(d.udid, signal);
 		if (typeof link === "string") return fail(`${link} With computer use on, act in the Simulator app instead.`);
@@ -410,6 +446,7 @@ export function simulatorTools(options: SimulatorOptions) {
 		const said = await does(d, link, at);
 		// A refusal or a failure comes back as it is; what was done comes back with the screen after it.
 		if (!/^(Tapped|Swiped|Typed|Pressed) /.test(said)) return fail(said, { device: d.name });
+		hold(d);
 		return withPicture(d, said, signal, firstMs);
 	};
 
@@ -418,18 +455,24 @@ export function simulatorTools(options: SimulatorOptions) {
 			const list = await devices(signal);
 			if (typeof list === "string") return fail(list);
 			if (list.length === 0) return fail("There are no simulators on this Mac. Install an iOS simulator runtime in Xcode › Settings › Components.");
-			const lines = list.slice(0, 40).map((d) => `${d.state === "Booted" ? "● " : "  "}${d.name} · ${d.runtime} · ${d.udid}${d.state === "Booted" ? " (running)" : ""}`);
+			const whose = (d: Device) => {
+				const h = holds?.holder(d.udid);
+				return !h ? "" : h.owner === owner ? " · yours" : " · in use by another conversation";
+			};
+			const lines = list.slice(0, 40).map((d) => `${d.state === "Booted" ? "● " : "  "}${d.name} · ${d.runtime} · ${d.udid}${d.state === "Booted" ? " (running)" : ""}${whose(d)}`);
 			return text(`${lines.join("\n")}${list.length > 40 ? `\n… and ${list.length - 40} more` : ""}`, { count: list.length });
 		},
 
 		async simulator_boot(p: { device?: string }, signal?: AbortSignal): Promise<Result> {
-			const d = await device(p.device, signal);
+			const d = await device(p.device, signal, true);
 			if (typeof d === "string") return fail(d);
 			// bootstatus -b boots it if it's off and waits until it can run apps.
 			const r = await simctl(["bootstatus", d.udid, "-b"], signal, SIMCTL_MS);
 			if (r.code !== 0) return fail(`${d.name} didn't start: ${lastLines(r.stderr || r.stdout, 8) || `exit ${r.code}`}`, { device: d.name });
 			// Its window, so you can watch and computer use can act in it.
 			await exec("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", d.udid], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
+			// Off before: Piopio started it for this conversation, and shuts it down when the conversation lets go.
+			hold(d, d.state !== "Booted");
 			return withPicture(d, `${d.name} (${d.runtime}) is running.`, signal);
 		},
 
@@ -474,7 +517,7 @@ export function simulatorTools(options: SimulatorOptions) {
 
 		async simulator_run(p: { app?: string; bundle_id?: string; device?: string }, signal?: AbortSignal): Promise<Result> {
 			if (!p.app && !p.bundle_id) return fail("Give the .app to install (from simulator_build) or the bundle id of an app already installed.");
-			const d = await booted(p.device, signal);
+			const d = await booted(p.device, signal, true);
 			if (typeof d === "string") return fail(d);
 			let bundle = p.bundle_id?.trim();
 			if (p.app) {
@@ -495,14 +538,16 @@ export function simulatorTools(options: SimulatorOptions) {
 				env: { SIMCTL_CHILD_NSUnbufferedIO: "YES" },
 			});
 			if (launched.code !== 0) return fail(`${bundle} didn't launch on ${d.name}: ${lastLines(launched.stderr || launched.stdout, 8)}`);
+			hold(d);
 			return withPicture(d, `${bundle} is running on ${d.name}.`, signal);
 		},
 
 		async simulator_open_url(p: { url: string; device?: string }, signal?: AbortSignal): Promise<Result> {
-			const d = await booted(p.device, signal);
+			const d = await booted(p.device, signal, true);
 			if (typeof d === "string") return fail(d);
 			const r = await simctl(["openurl", d.udid, p.url], signal);
 			if (r.code !== 0) return fail(`Couldn't open it on ${d.name}: ${lastLines(r.stderr || r.stdout, 8)}`);
+			hold(d);
 			return withPicture(d, `Opened ${p.url} on ${d.name}.`, signal);
 		},
 

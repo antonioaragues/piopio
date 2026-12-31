@@ -131,6 +131,8 @@ menus, then checks the result before it answers. It asks before using each app, 
   computer use and without moving your pointer.
 - A Simulator view beside an iPhone project's conversation shows the simulator live while Piopio uses it, and you can
   tap and type in it yourself.
+- Each conversation keeps its own simulator, and Piopio turns off the simulators it started once the conversation is
+  deleted or hasn't used them for 30 minutes.
 
 ## 0.1.1 · 2026-12-12
 
