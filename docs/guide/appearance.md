@@ -1,6 +1,6 @@
 # Change how Piopio looks
 
-Piopio comes in grey, but you can give it other colours, make it light or dark, let your desktop show through the sidebar, pick the colour of what waits for your answer and make the conversation's text bigger. All of it is in **Settings › Appearance**, and the whole app changes as you choose, with a preview beside the choices.
+Piopio comes in grey, but you can give it other colours or make your own theme, make it light or dark, let your desktop show through the sidebar, pick the colour of what waits for your answer and make the conversation's text bigger. All of it is in **Settings › Appearance**, and the whole app changes as you choose, with a preview beside the choices.
 
 ## Pick a theme
 
@@ -15,6 +15,38 @@ A theme sets the colours of the whole app: the window, the text, the lines and t
 | **Nocturne** | Dark and purple. Always dark. |
 | **Midnight** | Pure black, for OLED screens. Always dark. |
 | **High contrast** | Darker text and stronger lines, so even the greyest text reads well. |
+
+## Make your own theme
+
+Your own themes sit under **Yours**, after Piopio's, and you pick them the same way. Each is a file in your Themes folder (**Open Themes Folder**, beside the title, opens it).
+
+The easiest start is **New theme…**: it copies the theme you're using into a new file, picks it, and opens it in your editor (the one in **Settings › General › Open files in**). Change a colour, save, and Piopio changes at once.
+
+A theme file names its colours for light, for dark, or both. With only one, the theme stays that way, as Nocturne stays dark. Only `window` and `text` are needed; Piopio works out the rest from them.
+
+```json
+{
+  "name": "Solarized",
+  "note": "Calm, low contrast",
+  "light": { "window": "#FDF6E3", "text": "#073642", "link": "#268BD2" },
+  "dark": { "window": "#002B36", "text": "#EEE8D5" }
+}
+```
+
+| Name | What it colours | Left out |
+|---|---|---|
+| `window` | The page: conversations, Home, every page | Needed |
+| `text` | Answers, titles and the main button | Needed |
+| `sidebar` | The sidebar and side panels | A step from `window` |
+| `card` | The message box and the cards that need you | A step from `window` |
+| `bubble` | Your messages and code blocks | A little `text` in `window` |
+| `secondary` | Subtitles and quiet text | `text`, half into `window` |
+| `faint` | What Piopio did, such as "Read 2 files", and hints | `text`, further into `window` |
+| `lines` | Hairlines, edges and hover fills | `text`, faint |
+| `link` | Links and the caret | Your Mac's accent colour |
+| `waiting` | What waits for you | Yolk |
+
+Write colours as `#RRGGBB` or `#RGB`. If a file has a mistake, it stays under Yours and says what's wrong, with a way to open it. If its text would be hard to read, its tile says so, and you can still use it.
 
 ## Light or dark
 

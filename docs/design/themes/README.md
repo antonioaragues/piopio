@@ -19,7 +19,13 @@ window).
   theme's name, and there's no Appearance row. One choice for every theme. Nocturne and Midnight say "Always dark"
   instead (the user, 2026-12-30: a separate Appearance row next to the themes didn't make sense).
 - **The iPhone doesn't follow the theme.**
-- A "Your own" tile for themes from a file was drawn, then left out until that exists.
+- **Your own themes** (canvas C and D, built 2026-12-31): one JSON file each in `Application Support/Piopio/themes`,
+  under "Yours" in the grid. Only `window` and `text` are needed per mode (`ThemeFile.palette` works out the rest:
+  Piopio's grey comes back within a step from its two colours). New theme… copies the chosen theme to "My theme.json",
+  picks it and opens it in the editor; Open Themes Folder sits beside the title. A file with a mistake stays as a tile
+  that says what's wrong; text that won't read gets a warning and still works. The folder is watched from launch
+  (FSEvents), so saving a file changes the app. Unknown names are mistakes, so a typo is named. Left for later:
+  importing pi's themes (terminal themes: one mode, 51 colours) and asking Piopio to write one.
 
 ## How it works
 

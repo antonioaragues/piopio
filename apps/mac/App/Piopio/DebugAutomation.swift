@@ -118,7 +118,7 @@ enum DebugAutomation {
             Task {
                 try? await Task.sleep(for: .seconds(Double(env["PIOPIO_DEMO_THEME_DELAY"] ?? "") ?? 8))
                 var choice = Look.shared.choice
-                choice.theme = Themes.named(parts.first)
+                choice.theme = Themes.named(parts.first, yours: Look.shared.yours)
                 if parts.count > 1, let w = WaitingColor(rawValue: parts[1]) { choice.waiting = w }
                 if parts.count > 2, let s = TextSize(rawValue: parts[2]) { choice.textSize = s }
                 Look.shared.set(choice, save: false)
