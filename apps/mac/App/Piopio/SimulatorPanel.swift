@@ -272,8 +272,12 @@ struct SimulatorPanel: View {
     /// for an Apple device and after each turn for Android; the screen is drawn that way.
     @State private var turn = 0
     @State private var turnedBy: String?
-    /// "Android" or "tvOS" when the project builds only for that, read from its folder.
-    @State private var prefer: String?
+    /// What the project builds for ("iOS", "tvOS", "Android"), read from its folder: empty when it can't be told.
+    @State private var platforms: Set<String> = []
+    /// "Android" or "tvOS" when the project builds only for that.
+    private var prefer: String? {
+        platforms.contains("iOS") ? nil : platforms.contains("Android") ? "Android" : platforms.contains("tvOS") ? "tvOS" : nil
+    }
 
     var body: some View {
         let device = center.device(for: refID, prefer: prefer)
@@ -331,8 +335,7 @@ struct SimulatorPanel: View {
         .onDisappear { log.stop() }
         .task(id: folder ?? "") {
             guard let folder else { return }
-            let platforms = await Task.detached { SimulatorCenter.appPlatforms(folder) }.value
-            prefer = platforms.contains("iOS") ? nil : platforms.contains("Android") ? "Android" : platforms.contains("tvOS") ? "tvOS" : nil
+            platforms = await Task.detached { SimulatorCenter.appPlatforms(folder) }.value
         }
     }
 
@@ -469,17 +472,15 @@ struct SimulatorPanel: View {
         return false
     }
 
-    /// The device as plain text, a menu of the Mac's simulators by kind (grey rule 6: no chevron).
+    /// The device as plain text, a menu of the Mac's simulators by kind (grey rule 6: no chevron). Those of the
+    /// project's platforms come first and the rest wait in Other simulators (68 §4.13).
     private func devicePicker(_ device: PanelDevice?) -> some View {
-        Menu {
-            ForEach(Self.groups(center.devices), id: \.0) { group in
-                Section(group.0) {
-                    ForEach(group.1) { d in
-                        Toggle(isOn: Binding(get: { d.id == device?.id }, set: { _ in center.pick(d.id, for: refID) })) {
-                            Text("\(d.name) · \(d.runtime)\(d.booted ? " · on" : "")\(center.holders[d.id].map { $0 == refID ? "" : " · in another conversation" } ?? "")")
-                        }
-                    }
-                }
+        let split = Self.split(center.devices, for: platforms)
+        return Menu {
+            deviceSections(split.ours, device)
+            if !split.others.isEmpty {
+                Divider()
+                Menu("Other simulators") { deviceSections(split.others, device) }
             }
         } label: {
             Text(device.map { Self.short($0.name) } ?? "Simulator").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
@@ -495,6 +496,19 @@ struct SimulatorPanel: View {
                 .offset(x: -12)
         }
         .padding(.leading, 12)
+    }
+
+    @ViewBuilder
+    private func deviceSections(_ devices: [PanelDevice], _ device: PanelDevice?) -> some View {
+        ForEach(Self.groups(devices), id: \.0) { group in
+            Section(group.0) {
+                ForEach(group.1) { d in
+                    Toggle(isOn: Binding(get: { d.id == device?.id }, set: { _ in center.pick(d.id, for: refID) })) {
+                        Text("\(d.name) · \(d.runtime)\(d.booted ? " · on" : "")\(center.holders[d.id].map { $0 == refID ? "" : " · in another conversation" } ?? "")")
+                    }
+                }
+            }
+        }
     }
 
     /// The Apple TV remote (docs/design/simulator-panel S3): the arrows and select, then Menu, Play/Pause and Home.
@@ -715,6 +729,14 @@ struct SimulatorPanel: View {
     }
 
     /// The menu's groups: iPhone, iPad, Apple TV, Android and the rest by platform, in the order they're listed.
+    /// The devices of the project's platforms (an iPad counts as iOS), then the rest. All of them come first when the
+    /// project's platforms aren't known or the Mac has none of them, so the menu is never empty at the top.
+    static func split(_ devices: [PanelDevice], for platforms: Set<String>) -> (ours: [PanelDevice], others: [PanelDevice]) {
+        let ours = devices.filter { platforms.contains($0.platform) }
+        guard !ours.isEmpty else { return (devices, []) }
+        return (ours, devices.filter { !platforms.contains($0.platform) })
+    }
+
     static func groups(_ devices: [PanelDevice]) -> [(String, [PanelDevice])] {
         func kind(_ d: PanelDevice) -> String {
             switch d.platform {

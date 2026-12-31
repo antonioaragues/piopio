@@ -526,6 +526,18 @@ en la cabecera, junto al nombre del dispositivo. De dos bocetos eligió la barra
   el móvil. La cabecera se queda con el dispositivo, Más y Cerrar. Un Apple TV conserva su mando, e Inicio y la foto
   van en la píldora.
 
+### 4.13 El menú de dispositivos, por la plataforma del proyecto (2027-01-01)
+
+En un proyecto Android el menú del dispositivo empezaba por los iPhone: listaba todos los simuladores del Mac, primero
+los de Xcode. 4.11 solo había cambiado el dispositivo de partida. De dos bocetos el usuario eligió el que no quita
+nada (B) frente a mostrar solo los de la plataforma (A).
+
+- Arriba van los dispositivos de las plataformas del proyecto (`appPlatforms`; un iPad cuenta como iOS), por tipo como
+  antes, y el resto en el submenú **Other simulators**. Un proyecto con iOS y Android tiene los dos arriba.
+- Si no se sabe para qué es el proyecto, o el Mac no tiene ninguno de sus dispositivos, el menú es una sola lista, como
+  antes (`SimulatorPanel.split`).
+- Elegir uno del submenú funciona igual: se queda para esa conversación.
+
 ## 5. Preguntas abiertas
 
 - **¿watchOS y visionOS?** Propuesta: fuera hasta que alguien lo pida. El reloj no tiene mando ni toques útiles por

@@ -26,7 +26,7 @@ If the project is made during the conversation, in a folder that was empty, the 
 
 At the top:
 
-- **The device:** the simulator Piopio used last, or before that one for the project: an Android emulator if the project only builds for Android. Click its name to pick another, and the view stays on it instead of following Piopio.
+- **The device:** the simulator Piopio used last, or before that one for the project: an Android emulator if the project only builds for Android. Click its name to pick another, and the view stays on it instead of following Piopio. The menu lists the devices of the project's platforms first, and the Mac's other simulators under **Other simulators**.
 - **More** switches the simulator between light and dark, shuts it down, or opens it in Xcode's Simulator app.
 
 Under the phone, the device's own buttons:
