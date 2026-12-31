@@ -283,6 +283,26 @@ static CGImagePropertyOrientation seen(int orientation) {
     return best;
 }
 
+- (NSArray<NSDictionary<NSString *, id> *> *)textBoxes {
+    IOSurface *surface = [self surface];
+    if (!surface) return @[];
+    CIImage *image = [CIImage imageWithIOSurface:(IOSurfaceRef)surface];
+    VNRecognizeTextRequest *request = [VNRecognizeTextRequest new];
+    request.recognitionLevel = VNRequestTextRecognitionLevelFast;
+    request.usesLanguageCorrection = NO;
+    VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCIImage:image orientation:seen(self.orientation) options:@{}];
+    if (![handler performRequests:@[request] error:nil]) return @[];
+    NSMutableArray *boxes = [NSMutableArray array];
+    for (VNRecognizedTextObservation *o in request.results) {
+        NSString *text = [o topCandidates:1].firstObject.string;
+        if (!text.length) continue;
+        // Vision's boxes start at the bottom left.
+        CGRect box = o.boundingBox;
+        [boxes addObject:@{@"text": text, @"x": @(CGRectGetMinX(box)), @"y": @(1 - CGRectGetMaxY(box)), @"width": @(box.size.width), @"height": @(box.size.height)}];
+    }
+    return boxes;
+}
+
 - (nullable IOSurface *)surface {
     return self.screen ? call0(self.screen, @"framebufferSurface") : nil;
 }

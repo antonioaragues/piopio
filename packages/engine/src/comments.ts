@@ -98,7 +98,9 @@ export class Comments {
 				? `To change it, call show_visual again with the title «${surface.title}».`
 				: surface.kind === "page"
 					? "To change it, change the app's code: the preview reloads with the dev server. Check the page with the browser if you need to."
-					: `To change it, edit ${surface.path ?? surface.key}.`;
+					: surface.kind === "screen"
+						? "To change it, change the app's code, then build and run it again in the simulator, and look at the screen."
+						: `To change it, edit ${surface.path ?? surface.key}.`;
 		const text = [
 			head,
 			"",
@@ -189,6 +191,7 @@ export class Comments {
 	ask(ref: ContainerRef, selector: string, question: string, at = new Date()): CommentInfo {
 		const surface = this.opened(ref);
 		if (!surface) throw new Error("The user has nothing open to comment on in Piopio now (a visual or page in the View tab, or the app in the Browser's preview). Ask in your answer instead.");
+		if (surface.kind === "screen") throw new Error("The user has the simulator's screen open, where there's no CSS selector to pin on: ask in your answer instead, naming what's on the screen.");
 		const css = selector.trim();
 		if (!css) throw new Error("Which element? Give a CSS selector of it in the page, like footer > button.save.");
 		const text = clip(question.trim(), TEXT_MAX);
@@ -270,11 +273,20 @@ export class Comments {
 function surfaceIs(surface: CommentSurface): string {
 	if (surface.kind === "file") return surface.path ?? surface.key;
 	if (surface.kind === "page") return `${surface.key}, a page of the app in the preview`;
+	if (surface.kind === "screen") return "the simulator's screen, the app as it shows there now";
 	return "a visual in this conversation";
 }
 
 /** Where a comment is, in words: "h1.title «Settings» (heading)", "an area 412×120 in section#accounts". */
 export function where(a: CommentAnchor): string {
+	// A simulator's screen (71 C5): the words under the pin and their box, in percent of the screen.
+	if (a.tag === "screen") {
+		const pct = (n: number) => `${Math.round(n * 100)}%`;
+		const range = (from: number, size: number) => `${Math.round(from * 100)}–${pct(from + size)}`;
+		const box = a.frame ? `, its words' box ${range(a.frame.x, a.frame.width)} across, ${range(a.frame.y, a.frame.height)} down` : "";
+		if (a.width && a.height) return `an area ${pct(a.width)} wide and ${pct(a.height)} high of the screen, from ${pct(a.x)} across and ${pct(a.y)} down${a.name ? `, starting at «${clip(a.name, 80)}»` : ""}`;
+		return a.name ? `«${clip(a.name, 80)}» on the screen, ${pct(a.x)} across and ${pct(a.y)} down${box}` : `the screen, ${pct(a.x)} across and ${pct(a.y)} down (no words there)`;
+	}
 	const el = a.selector || a.tag || "the page";
 	const label = a.name || a.text;
 	const said = `${el}${label ? ` «${clip(label, 80)}»` : ""}${a.role ? ` (${a.role})` : ""}`;
@@ -283,6 +295,7 @@ export function where(a: CommentAnchor): string {
 
 function tidyAnchor(a: CommentAnchor): CommentAnchor {
 	const out: CommentAnchor = { ...a, x: clamp01(a.x), y: clamp01(a.y) };
+	if (out.frame) out.frame = { x: clamp01(out.frame.x), y: clamp01(out.frame.y), width: clamp01(out.frame.width), height: clamp01(out.frame.height) };
 	if (out.html) out.html = clip(out.html, HTML_MAX);
 	if (out.text) out.text = clip(out.text, 200);
 	if (out.name) out.name = clip(out.name, 200);

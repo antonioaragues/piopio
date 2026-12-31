@@ -1,6 +1,6 @@
 # 71 · Comentar lo que ves: mocks y la app web, con el agente
 
-**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) C2 (la app web en la vista previa, y Añadir al mensaje, §12) C3 (cómo quedó: antes y después, Antes, la exportación y el teléfono, §13) y C4 (Piopio pregunta en una chincheta, §14) construidas el 2026-12-31.** Escrita el 2026-12-31, a partir de una petición del usuario
+**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) C2 (la app web en la vista previa, y Añadir al mensaje, §12) C3 (cómo quedó: antes y después, Antes, la exportación y el teléfono, §13) C4 (Piopio pregunta en una chincheta, §14) y C5 (la pantalla del simulador, §15) construidas el 2026-12-31: está toda la spec, salvo Android en el simulador.** Escrita el 2026-12-31, a partir de una petición del usuario
 ("que podamos ver un mock y hacer comentarios sobre el mock; entonces Piopio actúa sobre esos comentarios y responde.
 Y lo mismo con la app web"). Amplía 25 (visuales), 25 §7 (archivos HTML), 22 §6 (la vista previa) y absorbe la parte C
 de 52 (*Pick an element*, PE1–PE4, propuesta y sin construir). Mocks de la fase C0:
@@ -364,3 +364,39 @@ numerado tras el de Piopio) se envían juntos; al contestar Hecho al 2, la app t
 (`c2-after.jpg`) y el globo enseña Antes y Después; el reloj pone encima la vista tal como se envió. Arreglado al
 probar: un recorte muy ancho (un título que ocupa toda la fila) ensanchaba el globo, y en miniatura enseñaba solo su
 centro, vacío (ahora cabe entero en una caja fija); y la etiqueta de Antes tapaba el título (ahora va abajo).
+
+## 15. C5 tal como se construyó (2026-12-31)
+
+Chinchetas sobre la pantalla del simulador, en el panel Simulador (68), para iPhone (y iPad); el Apple TV no se toca y
+Android queda para después.
+
+- **Ancladas a las palabras, no al árbol de accesibilidad.** Se construyó de otra forma que lo propuesto: Piopio dibuja
+  la pantalla del simulador él mismo (SimulatorKit) y no hay una forma pública de leer su árbol de accesibilidad. Lo que
+  hay bajo una chincheta se lee de la pantalla con reconocimiento de texto (`PSScreen.textBoxes`, el mismo Vision con el
+  que `simulator_tap` dice qué tocó): la etiqueta es el texto bajo el punto, o el más cercano a menos del 8 % de la
+  pantalla, y el marco es su caja. Una superficie más, `screen` (clave `sim:<udid>`), y `CommentAnchor.frame` con esa
+  caja en fracciones de la pantalla.
+- **El mensaje** lo dice en porcentajes: "«3 birds» on the screen, 52% across and 61% down, its words' box 40–60%
+  across, 60–63% down", y pide cambiar el código de la app, compilarla y lanzarla otra vez en el simulador.
+- **Se reencuentran por sus palabras**: cada dos segundos, mientras hay chinchetas o comentas, se vuelve a leer la
+  pantalla, y cada chincheta va a sus mismas palabras (las más cercanas a donde estaban, en el mismo sitio sobre ellas);
+  si ya no están en la pantalla, Sin sitio (nunca salta a otras); una chincheta sin palabras se queda en su punto.
+- **La capa es otra, el lienzo el mismo**: `CommentCanvas` acepta cualquier `CommentPage` (la de una página web o
+  `ScreenCommentLayer`, en [SimulatorComments.swift](../../apps/mac/App/Piopio/SimulatorComments.swift)); las chinchetas
+  pasan a ser un `overlay` de la página, así que siguen a la pantalla, que guarda su forma dentro del panel. En modo
+  Comentar los clics y arrastres hacen chinchetas en vez de tocar el dispositivo; el recorte y la vista entera salen de
+  la superficie de la pantalla, girada con el dispositivo. El botón, junto a Rotar en la cabecera; la tecla C es del
+  dispositivo.
+- **`comments_ask`** sobre la pantalla del simulador contesta que pregunte con palabras: ahí no hay selector CSS.
+- **Recortes** (para todas las superficies): como mínimo 168 × 128 alrededor del punto, y la chincheta dibujada arriba a
+  la derecha del sitio, como en la app, para no tapar lo que señala.
+
+**Probado en la app real**, con un iPhone 18 Pro arrancado para la prueba y una sesión de Build en una carpeta con un
+`project.yml` de iOS: con el modo Comentar, un clic sobre "Fotos" en la pantalla de inicio no abre Fotos y deja el
+borrador 1; enviado, el motor lo recibe como "«Fotos» on the screen, 39% across and 44% down, its words' box 35–42%
+across, 41–42% down"; al abrir Ajustes la chincheta desaparece (sin sitio) y al volver al inicio vuelve a "Fotos".
+Arreglado al probar: el recorte de una palabra corta salía muy justo y la chincheta tapaba la etiqueta.
+
+**Pruebas:** en `comments.test.ts`, el mensaje de la pantalla y `comments_ask` sobre ella; en `CommentLayerTests.swift`,
+anclar a las palabras, la más cercana, sin palabras, seguirlas cuando se mueven, sin sitio cuando se van, y el tamaño
+mínimo del recorte.

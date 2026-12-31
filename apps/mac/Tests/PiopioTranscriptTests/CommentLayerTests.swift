@@ -40,8 +40,9 @@ To change it, edit /p/docs/design/settings/b.html. Then answer each one with com
     let size = CGSize(width: 500, height: 700)
     // A point gets 120 × 80 around it, then 24 more on each side.
     #expect(CommentLayer.cropRect(around: .zero, point: CGPoint(x: 200, y: 300), in: size) == CGRect(x: 116, y: 236, width: 168, height: 128))
-    // Near an edge it's cut at the view.
-    #expect(CommentLayer.cropRect(around: CGRect(x: 0, y: 0, width: 40, height: 20), point: .zero, in: size) == CGRect(x: 0, y: 0, width: 64, height: 44))
+    // A small element gets at least 168 × 128 around its point; near an edge it's cut at the view.
+    #expect(CommentLayer.cropRect(around: CGRect(x: 0, y: 0, width: 40, height: 20), point: .zero, in: size) == CGRect(x: 0, y: 0, width: 84, height: 64))
+    #expect(CommentLayer.cropRect(around: CGRect(x: 200, y: 300, width: 23, height: 3), point: CGPoint(x: 210, y: 301), in: size) == CGRect(x: 126, y: 237, width: 168, height: 128))
     // A tall element: at most 400 high, around the point.
     let tall = CommentLayer.cropRect(around: CGRect(x: 10, y: 0, width: 300, height: 1000), point: CGPoint(x: 100, y: 500), in: CGSize(width: 500, height: 2000))
     #expect(tall.height == 400 && tall.minY == 300)
@@ -156,4 +157,26 @@ To change it, edit /p/docs/design/settings/b.html. Then answer each one with com
     let surface = CommentSurface(kind: .page, key: "localhost:5173/invoices", title: "Invoices")
     #expect(ElementNote.name(anchor) == "button «Open the invoice- INV-04»")
     #expect(ElementNote.text(anchor, on: surface) == "An element the user pointed at, on «Invoices» (localhost:5173/invoices):\nselector: button.go\nrole: button\nname: Open the invoice: INV-0412\nstyles: font: 600 13px")
+}
+
+@Test func aPinOnADevicesScreenKeepsToItsWords() throws {
+    // A simulator's screen (71 C5): the words under the pin and their box, found again when the app moves them.
+    let boxes = [ScreenAnchors.Box(text: "3 birds", rect: CGRect(x: 0.40, y: 0.60, width: 0.20, height: 0.03)), ScreenAnchors.Box(text: "Add a bird", rect: CGRect(x: 0.30, y: 0.20, width: 0.40, height: 0.05))]
+    let a = ScreenAnchors.anchor(at: CGPoint(x: 0.45, y: 0.61), boxes: boxes)
+    #expect(a.tag == "screen" && a.name == "3 birds" && a.role == "text")
+    #expect(a.frame == .init(x: 0.40, y: 0.60, width: 0.20, height: 0.03))
+    // Near words count; far from any, the pin has none and stays where it is.
+    #expect(ScreenAnchors.anchor(at: CGPoint(x: 0.45, y: 0.67), boxes: boxes).name == "3 birds")
+    let blank = ScreenAnchors.anchor(at: CGPoint(x: 0.9, y: 0.95), boxes: boxes)
+    #expect(blank.name == nil && blank.frame == nil)
+    #expect(ScreenAnchors.place(blank, boxes: []) == CGPoint(x: 0.9, y: 0.95))
+    // The app moved its counter down: the pin goes with its words, at the same spot on them.
+    let moved = [ScreenAnchors.Box(text: "3 birds", rect: CGRect(x: 0.40, y: 0.80, width: 0.20, height: 0.03))]
+    let p = try #require(ScreenAnchors.place(a, boxes: moved))
+    #expect(abs(p.x - 0.45) < 1e-9 && abs(p.y - 0.81) < 1e-9)
+    // Gone from the screen: Unplaced, never moved to other words.
+    #expect(ScreenAnchors.place(a, boxes: [ScreenAnchors.Box(text: "4 birds", rect: CGRect(x: 0.4, y: 0.6, width: 0.2, height: 0.03))]) == nil)
+    // An area keeps its size, in fractions.
+    let area = ScreenAnchors.anchor(at: CGPoint(x: 0.1, y: 0.2), size: CGSize(width: 0.8, height: 0.15), boxes: boxes)
+    #expect(area.width == 0.8 && area.height == 0.15)
 }

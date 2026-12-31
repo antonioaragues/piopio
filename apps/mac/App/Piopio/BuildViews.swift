@@ -225,7 +225,8 @@ struct BuildSessionView: View {
                                      engine: engine, thread: session)
                     case .simulator:
                         SimulatorPanel(session: session, refID: summary.ref.id, onStop: { Task { await session.stop() } },
-                                       onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } })
+                                       onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } },
+                                       engine: engine)
                     case .view:
                         // A visual or an HTML file to comment on (docs/spec/71).
                         ViewPanel(engine: engine, thread: session, cwd: summary.cwd,

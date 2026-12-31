@@ -201,7 +201,11 @@ struct SimulatorPanel: View {
     let refID: String
     var onStop: (() -> Void)?
     var onClose: (() -> Void)?
+    /// For comments on the screen (docs/spec/71 C5, SimulatorComments.swift): the engine they go through.
+    var engine: EngineController?
     @State private var center = SimulatorCenter.shared
+    @State private var screenComments = ScreenCommentLayer()
+    @State private var commentList = false
     @State private var youDriving = false
     @State private var booting = false
     @State private var note: String?
@@ -277,10 +281,12 @@ struct SimulatorPanel: View {
             switch center.screen(device) {
             case .success(let screen):
                 let size = Self.turned(screen.size.width > 0 ? screen.size : CGSize(width: 1206, height: 2622), turn)
-                SimulatorScreen(screen: screen, turn: turn) { tookOver() }
-                    .aspectRatio(size.width / size.height, contentMode: .fit)
-                    .frame(maxWidth: size.width / 2)
-                    .overlay { marks(size: size) }
+                CommentableScreen(engine: engine, thread: session, device: device, screen: screen, layer: screenComments, showList: $commentList) {
+                    SimulatorScreen(screen: screen, turn: turn) { tookOver() }
+                        .aspectRatio(size.width / size.height, contentMode: .fit)
+                        .frame(maxWidth: size.width / 2)
+                        .overlay { marks(size: size) }
+                }
                     .layoutPriority(1)
                     .padding([.horizontal, .bottom], 8)
                 // An Apple TV isn't touched: its remote, as the arrow keys, Return, Esc and Space also are here.
@@ -340,6 +346,11 @@ struct SimulatorPanel: View {
                 Button { send { $0.button("home") } } label: { Image(systemName: "house") }
                     .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
                 if device.platform != "tvOS" { rotateButton(device) }
+                // Comments on the screen (71 C5): pins on what you see, as on a page.
+                if engine != nil, device.platform != "tvOS" {
+                    CommentButton(layer: screenComments, compact: true) { if screenComments.on { commentList = false } }
+                    BeforeButton(refID: refID, surface: CommentableScreen<EmptyView>.surface(device))
+                }
                 Button { picture(device) } label: { Image(systemName: "camera") }
                     .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
             }

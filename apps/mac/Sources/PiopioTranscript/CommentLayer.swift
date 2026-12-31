@@ -40,6 +40,11 @@ import WebKit
         public var point: CGPoint
         public var size: CGSize
         public var isArea: Bool { size.width > 0 && size.height > 0 }
+
+        public init(point: CGPoint, size: CGSize) {
+            self.point = point
+            self.size = size
+        }
     }
 
     public private(set) var on = false
@@ -167,17 +172,21 @@ import WebKit
         return Self.jpeg(image, maxWidth: 1280, pin: nil)
     }
 
-    /// The rectangle to crop: the picked rectangle (a point gets 120 × 80 around it) with 24 pt around, inside the view,
-    /// at most 600 × 400 centred on the point.
+    /// The rectangle to crop: the picked rectangle (a point gets 120 × 80 around it) with 24 pt around, at least
+    /// 168 × 128 around the point (a short word or a small icon gets some of what's near it), at most 600 × 400 centred
+    /// on the point, inside the view.
     nonisolated public static func cropRect(around rect: CGRect, point: CGPoint, in size: CGSize) -> CGRect {
         var r = rect.width < 1 || rect.height < 1 ? CGRect(x: point.x - 60, y: point.y - 40, width: 120, height: 80) : rect
         r = r.insetBy(dx: -24, dy: -24)
+        if r.width < 168 { r = CGRect(x: point.x - 84, y: r.minY, width: 168, height: r.height) }
+        if r.height < 128 { r = CGRect(x: r.minX, y: point.y - 64, width: r.width, height: 128) }
         if r.width > 600 { r = CGRect(x: min(max(r.minX, point.x - 300), r.maxX - 600), y: r.minY, width: 600, height: r.height) }
         if r.height > 400 { r = CGRect(x: r.minX, y: min(max(r.minY, point.y - 200), r.maxY - 400), width: r.width, height: 400) }
         return r.intersection(CGRect(origin: .zero, size: size)).integral
     }
 
-    static func jpeg(_ image: NSImage, maxWidth: CGFloat, pin: (point: CGPoint, number: Int, size: CGSize)?) -> Data? {
+    /// A picture as JPEG, no wider than `maxWidth` pixels, with a pin drawn at `point` (in points of a picture `size` big).
+    public static func jpeg(_ image: NSImage, maxWidth: CGFloat, pin: (point: CGPoint, number: Int, size: CGSize)?) -> Data? {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let scale = min(1, maxWidth / CGFloat(cg.width))
         let w = max(1, Int(CGFloat(cg.width) * scale)), h = max(1, Int(CGFloat(cg.height) * scale))
@@ -192,7 +201,8 @@ import WebKit
             // The picture's points to pixels, and AppKit's origin at the bottom.
             let k = CGFloat(w) / max(1, pin.size.width)
             let d: CGFloat = 22 * k
-            let c = CGPoint(x: pin.point.x * k, y: CGFloat(h) - pin.point.y * k)
+            // Above and to the right of the spot, as the pin sits in the app: what it points at stays in sight.
+            let c = CGPoint(x: (pin.point.x + 7) * k, y: CGFloat(h) - (pin.point.y - 11) * k)
             let circle = NSBezierPath(ovalIn: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d))
             NSColor.white.setFill(); NSBezierPath(ovalIn: CGRect(x: c.x - d / 2 - 2 * k, y: c.y - d / 2 - 2 * k, width: d + 4 * k, height: d + 4 * k)).fill()
             NSColor(calibratedWhite: 0.12, alpha: 1).setFill(); circle.fill()
@@ -469,4 +479,60 @@ public enum ElementNote {
         if let h = a.html { lines.append("html: \(h)") }
         return lines.joined(separator: "\n")
     }
+}
+
+// MARK: A simulator's screen
+
+/// Pins on a simulator's screen (docs/spec/71 C5). The screen is pixels, not a page: what's under a pin is read with
+/// text recognition (`PSScreen.textBoxes`, as `simulator_tap` says what it touched), and a pin finds its words again
+/// after the app changes. Points and boxes are fractions of the screen as it's seen.
+public enum ScreenAnchors {
+    public struct Box: Equatable, Sendable {
+        public var text: String
+        public var rect: CGRect
+
+        public init(text: String, rect: CGRect) {
+            self.text = text
+            self.rect = rect
+        }
+    }
+
+    /// A pin at `point` (or an area of `size` from it): the words under it, or the nearest ones close by, and their box.
+    public static func anchor(at point: CGPoint, size: CGSize? = nil, boxes: [Box]) -> CommentAnchor {
+        var a = CommentAnchor(tag: "screen", x: Double(clamp(point.x)), y: Double(clamp(point.y)))
+        if let size, size.width > 0, size.height > 0 { a.width = Double(size.width); a.height = Double(size.height) }
+        if let box = under(point, boxes) {
+            a.role = "text"
+            a.name = box.text
+            a.frame = .init(x: Double(box.rect.minX), y: Double(box.rect.minY), width: Double(box.rect.width), height: Double(box.rect.height))
+        }
+        return a
+    }
+
+    /// The words under a point, or the nearest within 8% of the screen (as `textAtX` does).
+    public static func under(_ point: CGPoint, _ boxes: [Box]) -> Box? {
+        if let hit = boxes.first(where: { $0.rect.insetBy(dx: -0.01, dy: -0.01).contains(point) }) { return hit }
+        var best: (Box, CGFloat)?
+        for b in boxes {
+            let dx = max(0, b.rect.minX - point.x, point.x - b.rect.maxX), dy = max(0, b.rect.minY - point.y, point.y - b.rect.maxY)
+            let d = (dx * dx + dy * dy).squareRoot()
+            if d < 0.08, d < (best?.1 ?? .infinity) { best = (b, d) }
+        }
+        return best?.0
+    }
+
+    /// Where a pin is now: by its words, the same ones nearest where they were, keeping the pin where it was on them;
+    /// a pin with no words stays at its point. Nil when its words aren't on the screen any more (Unplaced).
+    public static func place(_ a: CommentAnchor, boxes: [Box]) -> CGPoint? {
+        let point = CGPoint(x: a.x, y: a.y)
+        guard let name = a.name, !name.isEmpty else { return point }
+        let same = boxes.filter { $0.text == name }
+        let matches = same.isEmpty ? boxes.filter { $0.text.localizedCaseInsensitiveCompare(name) == .orderedSame } : same
+        let was = a.frame.map { CGPoint(x: $0.x, y: $0.y) } ?? point
+        guard let box = matches.min(by: { distance($0.rect.origin, was) < distance($1.rect.origin, was) }) else { return nil }
+        return CGPoint(x: box.rect.minX + (point.x - was.x), y: box.rect.minY + (point.y - was.y))
+    }
+
+    private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+    private static func clamp(_ v: CGFloat) -> CGFloat { min(1, max(0, v)) }
 }

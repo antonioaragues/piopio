@@ -58,6 +58,24 @@ describe("the store", () => {
 		expect(m.text).toContain("change the app's code: the preview reloads with the dev server");
 	});
 
+	test("a simulator's screen: the words under each pin and their box, in percent; changed in the app's code", () => {
+		const screen: CommentSurface = { kind: "screen", key: "sim:ABC", title: "iPhone 18 Pro" };
+		const c = new Comments(home());
+		const m = c.compose(ref, screen, [
+			{ text: "this should count from one", anchor: { tag: "screen", role: "text", name: "3 birds", x: 0.52, y: 0.61, frame: { x: 0.4, y: 0.6, width: 0.2, height: 0.03 } } },
+			{ text: "too much space here", anchor: { tag: "screen", x: 0.1, y: 0.2, width: 0.8, height: 0.15 } },
+			{ text: "a logo here", anchor: { tag: "screen", x: 0.5, y: 0.05 } },
+		]);
+		expect(m.text).toContain("3 comments on «iPhone 18 Pro» (the simulator's screen, the app as it shows there now):");
+		expect(m.text).toContain("[c1] on «3 birds» on the screen, 52% across and 61% down, its words' box 40–60% across, 60–63% down: «this should count from one»");
+		expect(m.text).toContain("[c2] on an area 80% wide and 15% high of the screen, from 10% across and 20% down: «too much space here»");
+		expect(m.text).toContain("[c3] on the screen, 50% across and 5% down (no words there): «a logo here»");
+		expect(m.text).toContain("then build and run it again in the simulator");
+		// No CSS selector on a device's screen: Piopio asks in words there.
+		c.viewing(ref, screen, true);
+		expect(() => c.ask(ref, "button", "Which?")).toThrow("ask in your answer instead, naming what's on the screen");
+	});
+
 	test("a visual is changed by drawing it again with its title", () => {
 		const m = new Comments(home()).compose(ref, visual, [{ text: "bars, not lines", anchor: title }]);
 		expect(m.text).toContain("1 comment on «Usage card» (a visual in this conversation):");

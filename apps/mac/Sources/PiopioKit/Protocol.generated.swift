@@ -2286,6 +2286,13 @@ public struct CommandsResult: Codable, Sendable, Hashable {
 /// it. Piopio finds the element again by `selector`, then by `role`, `name` and `text`; `x` and `y` are where in it, from
 /// 0 to 1. An area is `width` × `height` page pixels from that point.
 public struct CommentAnchor: Codable, Sendable, Hashable {
+    public struct Frame: Codable, Sendable, Hashable {
+        public var x: Double
+        public var y: Double
+        public var width: Double
+        public var height: Double
+        public init(x: Double, y: Double, width: Double, height: Double) { self.x = x; self.y = y; self.width = width; self.height = height }
+    }
     public var selector: String?
     public var tag: String?
     public var role: String?
@@ -2299,7 +2306,11 @@ public struct CommentAnchor: Codable, Sendable, Hashable {
     public var html: String?
     /// The computed styles that decide how it looks ("font: 600 22px; margin: 0 0 16px"), for the model.
     public var styles: String?
-    public init(selector: String? = nil, tag: String? = nil, role: String? = nil, name: String? = nil, text: String? = nil, x: Double, y: Double, width: Double? = nil, height: Double? = nil, html: String? = nil, styles: String? = nil) { self.selector = selector; self.tag = tag; self.role = role; self.name = name; self.text = text; self.x = x; self.y = y; self.width = width; self.height = height; self.html = html; self.styles = styles }
+    /// On a simulator's screen (71 C5): the box of the words under the pin (`name`), as fractions of the screen, read from
+    /// the screen with text recognition. There `x` and `y` are fractions of the screen too, and an area's `width` and
+    /// `height`.
+    public var frame: Frame?
+    public init(selector: String? = nil, tag: String? = nil, role: String? = nil, name: String? = nil, text: String? = nil, x: Double, y: Double, width: Double? = nil, height: Double? = nil, html: String? = nil, styles: String? = nil, frame: Frame? = nil) { self.selector = selector; self.tag = tag; self.role = role; self.name = name; self.text = text; self.x = x; self.y = y; self.width = width; self.height = height; self.html = html; self.styles = styles; self.frame = frame }
 }
 
 /// One send: the message it became, word for word, so the transcript can draw the user message that starts with it as comments (71 §3, step 5).
@@ -2368,9 +2379,10 @@ public enum CommentStatus: String, Codable, Sendable, Hashable, CaseIterable, Cu
 /// of your app in the Browser's project preview (71 DS4).
 public struct CommentSurface: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case visual, file, page
+        case visual, file, page, screen
         public var description: String { rawValue }
     }
+    /// `screen`: a simulator's screen in the Simulator panel (71 C5), the app as it shows there.
     public var kind: Kind
     /// A visual's title, trimmed and lowercased; a file's absolute path; a page's local address and path, without the
     /// query ("localhost:5173/invoices"). Comments on the same key are one surface.

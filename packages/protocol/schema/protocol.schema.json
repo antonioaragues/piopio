@@ -97444,6 +97444,10 @@
 											{
 												"type": "string",
 												"const": "page"
+											},
+											{
+												"type": "string",
+												"const": "screen"
 											}
 										]
 									},
@@ -97498,6 +97502,29 @@
 									},
 									"styles": {
 										"type": "string"
+									},
+									"frame": {
+										"type": "object",
+										"required": [
+											"x",
+											"y",
+											"width",
+											"height"
+										],
+										"properties": {
+											"x": {
+												"type": "number"
+											},
+											"y": {
+												"type": "number"
+											},
+											"width": {
+												"type": "number"
+											},
+											"height": {
+												"type": "number"
+											}
+										}
 									}
 								},
 								"title": "CommentAnchor"
@@ -97639,6 +97666,10 @@
 											{
 												"type": "string",
 												"const": "page"
+											},
+											{
+												"type": "string",
+												"const": "screen"
 											}
 										]
 									},
@@ -97734,6 +97765,10 @@
 								{
 									"type": "string",
 									"const": "page"
+								},
+								{
+									"type": "string",
+									"const": "screen"
 								}
 							]
 						},
@@ -97803,6 +97838,29 @@
 									},
 									"styles": {
 										"type": "string"
+									},
+									"frame": {
+										"type": "object",
+										"required": [
+											"x",
+											"y",
+											"width",
+											"height"
+										],
+										"properties": {
+											"x": {
+												"type": "number"
+											},
+											"y": {
+												"type": "number"
+											},
+											"width": {
+												"type": "number"
+											},
+											"height": {
+												"type": "number"
+											}
+										}
 									}
 								},
 								"title": "CommentAnchor"
@@ -97969,6 +98027,10 @@
 								{
 									"type": "string",
 									"const": "page"
+								},
+								{
+									"type": "string",
+									"const": "screen"
 								}
 							]
 						},

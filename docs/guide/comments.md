@@ -1,6 +1,6 @@
 # Comment on a visual or a page
 
-When Piopio shows you a visual (a chart, a few designs to pick from) or makes an HTML page, such as a mock of a screen, you can open it beside the conversation, put pins on what should change and write on each one. The same works on your own web app, in the Browser's preview of a project. Piopio gets all your comments together, with where each one is, makes the changes and answers on every pin. You see the result in the same place, close what's right and keep commenting on what isn't.
+When Piopio shows you a visual (a chart, a few designs to pick from) or makes an HTML page, such as a mock of a screen, you can open it beside the conversation, put pins on what should change and write on each one. The same works on your own web app, in the Browser's preview of a project, and on your iPhone app in the Simulator view. Piopio gets all your comments together, with where each one is, makes the changes and answers on every pin. You see the result in the same place, close what's right and keep commenting on what isn't.
 
 ## Open it beside the conversation
 
@@ -45,6 +45,14 @@ Piopio can ask too. While you have a visual, a page or your app open to comment 
 
 Only you close a comment: **Resolve** in its pin, or **Resolve done** in the bar for every done one at once. Resolved pins leave the page. The list icon at the top shows every comment on what you're viewing, resolved ones too; right-click one to reopen or delete it. A comment whose spot is no longer on the page says so there, and its pin doesn't move to something else.
 
+## Comment on your iPhone app
+
+In the [Simulator view](simulator.md) of a project conversation, the comment button sits in its header, next to Rotate. Click it, then click or drag on the device's screen: your clicks make pins instead of tapping the app, and the bar under the screen sends them as on a page.
+
+The device's screen is a picture, not a page, so a pin holds on to the words under it (a button's title, a label) instead of an element: Piopio reads them from the screen, and gets them with where they are. When the app changes and those words move, the pin moves with them; when they're no longer on the screen (another screen of the app is showing), the pin hides until they come back. A pin away from any words stays where you put it. Piopio changes your app's code and runs it again to answer.
+
+An Apple TV has no comment button, as it isn't touched, and neither does an Android device yet.
+
 ## See what changed
 
 When Piopio marks a comment done, Piopio takes a picture of that spot a moment later, once the page shows the change. The pin's thread then has two small pictures side by side: **Before**, the spot as you sent your comment, and **After**. Click one to see both larger. If the page isn't open when the answer arrives, the after picture is taken the next time you open it.
@@ -55,5 +63,5 @@ The comments belong to the conversation: they're there when you come back to it,
 
 ## Not yet
 
-- Comments on other websites and in the Simulator view.
+- Comments on other websites, and on an Android device in the Simulator view.
 - Commenting from your phone.

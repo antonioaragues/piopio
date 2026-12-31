@@ -61,6 +61,10 @@ typedef NS_ENUM(NSInteger, PSTouchPhase) {
 /// Vision's text recognition from the screen as it is: nil when there are none near it.
 - (nullable NSString *)textAtX:(double)x y:(double)y;
 
+/// Every run of words on the screen as it's seen, with its box as fractions from the top left: @{@"text", @"x", @"y",
+/// @"width", @"height"}. Comments on the screen are pinned to these (docs/spec/71 C5).
+- (NSArray<NSDictionary<NSString *, id> *> *)textBoxes;
+
 /// The screen as it is now, or nil when this Xcode doesn't share it.
 - (nullable IOSurface *)surface;
 /// Calls `onFrame` on `queue` each time the screen changes, until `stopWatching`. NO when this Xcode offers no way.

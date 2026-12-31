@@ -7,12 +7,32 @@ import SwiftUI
 // tray over any page Piopio shows with a CommentLayer: a visual or an HTML file in the View tab (C1), a page of your
 // app in the Browser's project preview (C2).
 
+/// What the canvas needs from what it draws on: a web page's CommentLayer, or a simulator's screen (C5).
+@MainActor protocol CommentPage: AnyObject {
+    var on: Bool { get }
+    var hover: CommentLayer.Hover? { get }
+    var dragging: CGRect? { get }
+    var places: [String: CommentLayer.Place?] { get }
+    var ready: Bool { get }
+    /// C on the page turns comment mode on and off (not on your own app or a device).
+    var takesC: Bool { get }
+    var onPick: ((CommentLayer.Pick) -> Void)? { get set }
+    var onEscape: (() -> Void)? { get set }
+    var onToggle: (() -> Void)? { get set }
+    func setOn(_ value: Bool)
+    func track(_ anchors: [String: CommentAnchor])
+    func crop(_ pick: CommentLayer.Pick, number: Int) async -> Data?
+    func picture() async -> Data?
+}
+
+extension CommentLayer: CommentPage {}
+
 /// A page with comments: the page, the pins drawn over it, the selected pin's bubble, the list, and the tray under it.
 struct CommentCanvas<Page: View>: View {
     let engine: EngineController
     let thread: ThreadModel
     let surface: CommentSurface
-    let layer: CommentLayer
+    let layer: any CommentPage
     @Binding var showList: Bool
     /// The tray shows with nothing to count or send (the View tab); the Browser keeps it for when you comment.
     var trayWhenIdle = true
@@ -32,13 +52,16 @@ struct CommentCanvas<Page: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                page()
-                if before == nil { pins }
-                if let before { beforeOverlay(before) }
-                if showList { list }
-            }
-            .clipped()
+            // Over the page itself, at its own frame: a device's screen keeps its shape inside the space it's given.
+            page()
+                .overlay(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        if before == nil { pins }
+                        if let before { beforeOverlay(before) }
+                        if showList { list }
+                    }
+                }
+                .clipped()
             if showsTray { tray }
         }
         .task(id: refID) { await center.load(thread.ref, engine: engine) }
@@ -493,7 +516,7 @@ struct BeforeButton: View {
 
 /// The Comment button of a page's header: black while comment mode is on.
 struct CommentButton: View {
-    let layer: CommentLayer
+    let layer: any CommentPage
     /// Only the icon, where the bar is full (the Browser's, beside the address).
     var compact = false
     var onToggle: () -> Void = {}

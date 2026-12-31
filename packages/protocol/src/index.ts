@@ -1545,7 +1545,8 @@ export type LibraryItem = Static<typeof LibraryItem>;
  * of your app in the Browser's project preview (71 DS4).
  */
 export const CommentSurface = named("CommentSurface", Type.Object({
-	kind: literals("visual", "file", "page"),
+	/** `screen`: a simulator's screen in the Simulator panel (71 C5), the app as it shows there. */
+	kind: literals("visual", "file", "page", "screen"),
 	/**
 	 * A visual's title, trimmed and lowercased; a file's absolute path; a page's local address and path, without the
 	 * query ("localhost:5173/invoices"). Comments on the same key are one surface.
@@ -1576,6 +1577,12 @@ export const CommentAnchor = named("CommentAnchor", Type.Object({
 	html: Type.Optional(Type.String()),
 	/** The computed styles that decide how it looks ("font: 600 22px; margin: 0 0 16px"), for the model. */
 	styles: Type.Optional(Type.String()),
+	/**
+	 * On a simulator's screen (71 C5): the box of the words under the pin (`name`), as fractions of the screen, read from
+	 * the screen with text recognition. There `x` and `y` are fractions of the screen too, and an area's `width` and
+	 * `height`.
+	 */
+	frame: Type.Optional(Type.Object({ x: Type.Number(), y: Type.Number(), width: Type.Number(), height: Type.Number() })),
 }));
 export type CommentAnchor = Static<typeof CommentAnchor>;
 
