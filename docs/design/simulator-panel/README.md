@@ -16,3 +16,4 @@ not understood), and the steps opened in the transcript.
 §4.3). As built: the driving bar takes the Browser's tint rather than yolk (yolk is only for what waits for you); the
 device's state dot and version sit beside its menu, since a menu draws only its label's text; Rotate isn't there yet.
 The Apple TV's remote (state S3) is built under the screen: arrows round Select, then Menu, Play/Pause and Home.
+Android (spec 68 S6) takes the same layout with Back before Home in the header; the device menu groups it as Android.

@@ -2,7 +2,7 @@
 
 **Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
 ([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3), PN6–PN7 (§4.4),
-tvOS, S2 (§4.5) y Android en el motor, S5 (§4.6), el 2026-12-31; Android en el panel (S6), sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+tvOS, S2 (§4.5), Android en el motor, S5 (§4.6), y Android en el panel, S6 (§4.7), el 2026-12-31.** Escrita el 2026-12-30. Amplía PAR9 (09), el
 `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
@@ -171,7 +171,7 @@ rectángulo redondeado propio.
 | S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado. **iOS hecho el 2026-12-31** (§4.2); tvOS con S2 |
 | S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control. **iOS hecho el 2026-12-31** con la opción B (§4.3) |
 | S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca. **Hecho el 2026-12-31** (§4.6) |
-| S6 | Android en el panel, con gRPC | Igual que S4 con un Pixel |
+| S6 | Android en el panel, con gRPC | Igual que S4 con un Pixel. **Hecho el 2026-12-31** (§4.7), con screenrecord en vez de gRPC |
 | S7 | Artículo de la guía (`docs/guide/`) sobre probar apps en simuladores | Listado en `docs/guide/README.md` y `corepack pnpm web` pasa |
 
 Cada fase actualiza 05 §4 y la fila PAR9 de 09.
@@ -342,8 +342,38 @@ command-line tools de Google y, con `sdkmanager`, `platform-tools`, `emulator` 3
   AndroidX ni Kotlin): arranca el emulador, compila en 10 s dentro del sandbox, instala y lanza. Tres toques dan
   "birds: 3"; escribe "Ana Nu" y Retorno da "name: Ana Nu"; "ñ" se rechaza; el enlace `birds://nest` llega como "link:
   birds://nest"; Atrás funciona. Al soltar la reserva, el emulador que encendió se apagó.
-- **Falta, en S6:** Android en el panel. La biblioteca del panel es de SimulatorKit; para Android haría falta el gRPC
-  del emulador.
+- ~~**Falta, en S6:** Android en el panel~~, hecho (§4.7).
+
+### 4.7 S6, Android en el panel, hecha el 2026-12-31
+
+Dentro del diseño B ya elegido (PN2 ya preveía Atrás solo en Android), sin bocetos nuevos.
+
+- **Por qué no gRPC.** Medido en el emulador: `screencap -p` tarda de 1,3 a 1,7 s por foto, y en crudo pesa 10 MB
+  (de 0,2 a 0,8 s). El gRPC del emulador va en HTTP/2 sin cifrar, que URLSession no habla, y traería una dependencia de
+  gRPC. `adb exec-out screenrecord --output-format=h264 --time-limit 0 -` da un flujo H.264 continuo que solo manda
+  fotogramas cuando la pantalla cambia (unos 500 KB en 4 s moviéndose). Sale a mitad de píxeles, y en un Android
+  antiguo, que lo corta a los 3 minutos, se vuelve a lanzar.
+- **La pantalla** ([AndroidPanel.swift](../../apps/mac/App/Piopio/AndroidPanel.swift)): `H264Stream` corta el flujo
+  Annex B en unidades (SPS y PPS dan el formato; cada slice es una muestra con prefijo de longitud). `FrameDecoder` lo
+  descodifica con VideoToolbox en IOSurfaces que una capa muestra, como la pantalla del simulador. Con
+  `AVSampleBufferDisplayLayer` no se veía nada en las fotos de la ventana.
+  - **El último fotograma:** una unidad solo acaba donde empieza la siguiente, y screenrecord no manda más mientras la
+    pantalla no cambia. Si en 50 ms no llega nada, la unidad pendiente se da por completa y se muestra.
+- **Tus manos:** clic y arrastre con `input motionevent` DOWN, MOVE y UP, así que arrastrar va en vivo (de cada tanda de
+  movimientos solo espera el último). Las teclas: Retorno, borrar, tabulador, espacio y flechas como `keyevent`, Esc como
+  Atrás, y el ASCII como `input text`. Tocar o escribir para el turno del agente, como en el simulador.
+- **La cabecera** de un Android: Atrás, Inicio, Foto al mensaje (`screencap -p`) y Más (claro u oscuro con `cmd uimode
+  night`, y apagar con `adb emu kill`).
+- **Un tipo de dispositivo común** (`PanelDevice`): el menú agrupa iPhone, iPad, Apple TV y Android, con el mismo id que
+  el motor (`android:<AVD>`), para que seguir al agente y las reservas valgan igual. Los dispositivos Android llegan un
+  momento después que los de Xcode, cuando contesta adb. Los proyectos de Android también tienen la vista Simulador.
+- **Un tropiezo de Swift:** `adb emu` acaba las líneas en `\r\n`, que en Swift es un solo carácter, así que partir por
+  `"\n"` no las partía y el emulador encendido salía apagado. Se parte por saltos de línea de cualquier tipo.
+- **Probado en real:** con el emulador encendido y la app de ejemplo abierta, el panel la mostró en vivo; tres toques
+  por adb con la app abierta pasaron a "3 birds" en el panel. Se compiló en una copia limpia del último commit más estos
+  archivos, porque el árbol de trabajo tenía a medias un archivo de otra sesión (`CommentLayer.swift`, spec 71) que no
+  compilaba.
+- **Sin probar:** tocar y escribir con tu ratón y tu teclado en el panel (los mismos comandos de adb sí se probaron).
 
 ## 5. Preguntas abiertas
 

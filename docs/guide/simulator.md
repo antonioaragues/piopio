@@ -44,7 +44,7 @@ If the project builds for both iPhone and Apple TV, ask for the one you mean:
 Piopio builds the app with the project's own `gradlew`, starts the emulator, installs the app and uses it as on an iPhone: it taps, swipes, types and presses keys, Back among them, and reads what the app printed. Two things are different:
 
 - It types plain letters, digits, spaces and a few signs. For an ñ, an accent or an emoji it tells you instead of typing something else.
-- The Simulator view doesn't show Android yet; the emulator shows in its own window.
+- In the Simulator view, an Android device has **Back** beside **Home**, and Esc on your keyboard is Back too.
 
 The emulator needs a lot of free space: with Android 35 it won't start with less than about 7 GB free on the disk.
 

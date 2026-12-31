@@ -12,7 +12,10 @@ import SwiftUI
 final class SimulatorCenter {
     static let shared = SimulatorCenter()
 
-    private(set) var devices: [PSDevice] = []
+    /// Xcode's simulators, then Android's virtual devices (68 S6).
+    private(set) var devices: [PanelDevice] = []
+    @ObservationIgnored private var apple: [PSDevice] = []
+    private var android: [AndroidTools.Device] = []
     /// Which conversation holds each device, by UDID (the engine's holds, docs/spec/68 PN6): an idle hold doesn't count.
     private(set) var holders: [String: String] = [:]
     /// Why the simulators can't be shown here (no Xcode, a SimulatorKit Piopio doesn't understand).
@@ -36,16 +39,29 @@ final class SimulatorCenter {
     }
 
     func refresh() {
-        devices = simulator?.devices() ?? []
+        apple = simulator?.devices() ?? []
         holders = Self.readHolds()
-        for udid in screens.keys where devices.first(where: { $0.udid == udid })?.booted != true { screens[udid] = nil }
+        for udid in screens.keys where apple.first(where: { $0.udid == udid })?.booted != true { screens[udid] = nil }
+        merge()
+        // adb answers in a moment: the list catches up when it does.
+        if AndroidTools.sdk != nil {
+            Task {
+                let found = await AndroidTools.devices()
+                if found != android { android = found; merge() }
+            }
+        }
+    }
+
+    private func merge() {
+        devices = apple.map { PanelDevice(id: $0.udid, name: $0.name, runtime: $0.runtime, platform: $0.platform, booted: $0.booted) }
+            + android.map { PanelDevice(id: "android:\($0.avd)", name: $0.name, runtime: "Android\($0.api.map { " \($0)" } ?? "")", platform: "Android", booted: $0.serial != nil, serial: $0.serial) }
     }
 
     /// The device a conversation shows: the one picked or followed, else the one it holds, else the booted iPhone or
     /// Apple TV, else the first iPhone listed (as the engine's `pickDevice`).
-    func device(for ref: String) -> PSDevice? {
-        if let udid = chosen[ref], let d = devices.first(where: { $0.udid == udid }) { return d }
-        if let udid = holders.first(where: { $0.value == ref })?.key, let d = devices.first(where: { $0.udid == udid }) { return d }
+    func device(for ref: String) -> PanelDevice? {
+        if let id = chosen[ref], let d = devices.first(where: { $0.id == id }) { return d }
+        if let id = holders.first(where: { $0.value == ref })?.key, let d = devices.first(where: { $0.id == id }) { return d }
         let phones = devices.filter { $0.platform == "iOS" }
         return phones.first { $0.booted } ?? devices.first { $0.booted } ?? phones.first { $0.name.hasPrefix("iPhone") } ?? phones.first
     }
@@ -63,33 +79,34 @@ final class SimulatorCenter {
     }
 
     /// A running device's screen, or why there's none.
-    func screen(_ device: PSDevice) -> Result<PSScreen, SimulatorError> {
-        if let s = screens[device.udid] { return .success(s) }
+    func screen(_ device: PanelDevice) -> Result<PSScreen, SimulatorError> {
+        if let s = screens[device.id] { return .success(s) }
         guard let simulator else { return .failure(SimulatorError(failure ?? "Xcode's simulators can't be reached.")) }
         var why: NSString?
-        guard let s = simulator.screen(for: device.udid, error: &why) else { return .failure(SimulatorError((why as String?) ?? "The simulator can't be reached.")) }
-        screens[device.udid] = s
+        guard let s = simulator.screen(for: device.id, error: &why) else { return .failure(SimulatorError((why as String?) ?? "The simulator can't be reached.")) }
+        screens[device.id] = s
         return .success(s)
     }
 
     /// Starts a device and waits until it can run apps.
-    func boot(_ device: PSDevice) async {
-        _ = await Self.run("/usr/bin/xcrun", ["simctl", "bootstatus", device.udid, "-b"])
+    func boot(_ device: PanelDevice) async {
+        if device.isAndroid { await AndroidTools.boot(String(device.id.dropFirst("android:".count))) } else { _ = await Self.run("/usr/bin/xcrun", ["simctl", "bootstatus", device.id, "-b"]) }
         refresh()
     }
 
-    func shutDown(_ device: PSDevice) async {
-        screens[device.udid] = nil
-        _ = await Self.run("/usr/bin/xcrun", ["simctl", "shutdown", device.udid])
+    func shutDown(_ device: PanelDevice) async {
+        screens[device.id] = nil
+        if device.isAndroid { if let serial = device.serial { await AndroidTools.shutDown(serial) } } else { _ = await Self.run("/usr/bin/xcrun", ["simctl", "shutdown", device.id]) }
+        try? await Task.sleep(for: .seconds(1))
         refresh()
     }
 
-    func appearance(_ dark: Bool, on device: PSDevice) async {
-        _ = await Self.run("/usr/bin/xcrun", ["simctl", "ui", device.udid, "appearance", dark ? "dark" : "light"])
+    func appearance(_ dark: Bool, on device: PanelDevice) async {
+        if device.isAndroid { if let serial = device.serial { await AndroidTools.appearance(dark, serial) } } else { _ = await Self.run("/usr/bin/xcrun", ["simctl", "ui", device.id, "appearance", dark ? "dark" : "light"]) }
     }
 
-    func openInSimulator(_ device: PSDevice) {
-        Task { _ = await Self.run("/usr/bin/open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", device.udid]) }
+    func openInSimulator(_ device: PanelDevice) {
+        Task { _ = await Self.run("/usr/bin/open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", device.id]) }
     }
 
     /// The engine's holds (packages/engine/src/tools/simulator-holds.ts): its file, next to the apps' output.
@@ -129,7 +146,7 @@ final class SimulatorCenter {
         }
     }
 
-    /// A project that builds for iOS or tvOS, here or one folder down: the engine gives such a Build session the
+    /// A project that builds for iOS, tvOS or Android, here or one folder down: the engine gives such a Build session the
     /// simulator tools (packages/engine/src/tools/simulator-tools.ts `projectPlatforms`), so the panel shows there.
     nonisolated static func isAppleProject(_ folder: String) -> Bool {
         let fm = FileManager.default
@@ -145,9 +162,31 @@ final class SimulatorCenter {
                 if name == "project.yml" || name == "project.yaml", read(url).range(of: #"\b(iOS|tvOS)\b"#, options: .regularExpression) != nil { return true }
                 if name == "Package.swift", let p = Optional(read(url)), p.contains(".iOS(") || p.contains(".tvOS(") { return true }
             }
+            // An Android app's Gradle build (68 S5): settings.gradle with a module applying com.android.application.
+            let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+            if names.contains("settings.gradle") || names.contains("settings.gradle.kts") {
+                let modules = [dir] + names.filter { !$0.hasPrefix(".") && !$0.contains(".") }.map { dir.appending(path: $0) }
+                for m in modules {
+                    for f in ["build.gradle", "build.gradle.kts"] where ((try? String(contentsOf: m.appending(path: f), encoding: .utf8)) ?? "").contains("com.android.application") { return true }
+                }
+            }
         }
         return false
     }
+}
+
+/// A device the panel shows: one of Xcode's simulators or an Android virtual device (68 S6), with the id the engine
+/// gives it (a UDID, or android:<AVD>), so the agent's steps and holds name the same one.
+struct PanelDevice: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let runtime: String
+    /// iOS, tvOS, watchOS, visionOS or Android.
+    let platform: String
+    let booted: Bool
+    /// An Android device's adb serial while it runs.
+    var serial: String?
+    var isAndroid: Bool { platform == "Android" }
 }
 
 struct SimulatorError: Error {
@@ -175,12 +214,16 @@ struct SimulatorPanel: View {
                 drivingBar(agentUsing: agentUsing(at: context.date))
                     .onChange(of: context.date) { _, _ in followAgent() }
             }
-            if let failure = center.failure {
+            if let failure = center.failure, device?.isAndroid != true {
                 message(symbol: "iphone.slash", title: "The simulator can't be shown here", detail: "\(failure.prefix(1).uppercased())\(failure.dropFirst()). Pictures in the chat still work.") {
                     if let device { Button("Open in Simulator") { center.openInSimulator(device) }.buttonStyle(PillStyle(kind: .primary)) }
                 }
             } else if let device {
-                if device.booted {
+                if device.booted, device.isAndroid, let serial = device.serial {
+                    // Android (68 S6): screenrecord's stream, and adb for your hands.
+                    AndroidScreen(serial: serial) { tookOver() }
+                        .padding([.horizontal, .bottom], 8)
+                } else if device.booted {
                     switch center.screen(device) {
                     case .success(let screen):
                         SimulatorScreen(screen: screen) { tookOver() }
@@ -193,7 +236,7 @@ struct SimulatorPanel: View {
                         }
                     }
                 } else {
-                    message(symbol: "iphone", title: "\(device.name) is off", detail: "Start it to see your app here, or ask in the chat.") {
+                    message(symbol: device.isAndroid ? "candybarphone" : "iphone", title: "\(device.name) is off", detail: "Start it to see your app here, or ask in the chat.") {
                         Button(booting ? "Starting…" : "Start") {
                             booting = true
                             Task { await center.boot(device); booting = false }
@@ -211,12 +254,19 @@ struct SimulatorPanel: View {
         .onAppear { center.load() }
     }
 
-    private func header(_ device: PSDevice?) -> some View {
+    private func header(_ device: PanelDevice?) -> some View {
         HStack(spacing: 4) {
             devicePicker(device)
             if let device { Text(device.runtime).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
             Spacer(minLength: 4)
-            if let device, device.booted {
+            if let device, device.booted, device.isAndroid, let serial = device.serial {
+                Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.back)]) } label: { Image(systemName: "chevron.backward") }
+                    .buttonStyle(IconButtonStyle()).help("Back").accessibilityLabel("Back")
+                Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.home)]) } label: { Image(systemName: "house") }
+                    .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
+                Button { picture(device) } label: { Image(systemName: "camera") }
+                    .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
+            } else if let device, device.booted {
                 Button { send { $0.button("home") } } label: { Image(systemName: "house") }
                     .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
                 Button { picture(device) } label: { Image(systemName: "camera") }
@@ -229,7 +279,7 @@ struct SimulatorPanel: View {
                     Divider()
                     Button("Shut Down \(device.name)") { Task { await center.shutDown(device) } }
                 }
-                if let device { Button("Open in Simulator") { center.openInSimulator(device) } }
+                if let device, !device.isAndroid { Button("Open in Simulator") { center.openInSimulator(device) } }
             } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
                 .help("More")
@@ -243,13 +293,13 @@ struct SimulatorPanel: View {
     }
 
     /// The device as plain text, a menu of the Mac's simulators by kind (grey rule 6: no chevron).
-    private func devicePicker(_ device: PSDevice?) -> some View {
+    private func devicePicker(_ device: PanelDevice?) -> some View {
         Menu {
             ForEach(Self.groups(center.devices), id: \.0) { group in
                 Section(group.0) {
-                    ForEach(group.1, id: \.udid) { d in
-                        Toggle(isOn: Binding(get: { d.udid == device?.udid }, set: { _ in center.pick(d.udid, for: refID) })) {
-                            Text("\(d.name) · \(d.runtime)\(d.booted ? " · on" : "")\(center.holders[d.udid].map { $0 == refID ? "" : " · in another conversation" } ?? "")")
+                    ForEach(group.1) { d in
+                        Toggle(isOn: Binding(get: { d.id == device?.id }, set: { _ in center.pick(d.id, for: refID) })) {
+                            Text("\(d.name) · \(d.runtime)\(d.booted ? " · on" : "")\(center.holders[d.id].map { $0 == refID ? "" : " · in another conversation" } ?? "")")
                         }
                     }
                 }
@@ -371,8 +421,8 @@ struct SimulatorPanel: View {
     private func followAgent() {
         guard let last = simulatorTools.last else { return }
         let said = [last.output ?? "", last.args["device"]?.stringValue ?? ""].joined(separator: " ")
-        if let d = center.devices.filter({ said.contains($0.udid) || said.contains($0.name) }).max(by: { $0.name.count < $1.name.count }) {
-            center.follow(d.udid, for: refID)
+        if let d = center.devices.filter({ said.contains($0.id) || said.contains($0.name) }).max(by: { $0.name.count < $1.name.count }) {
+            center.follow(d.id, for: refID)
         } else if last.tool == "simulator_boot" || last.tool == "simulator_run" {
             center.refresh()
         }
@@ -385,12 +435,19 @@ struct SimulatorPanel: View {
     }
 
     private func send(_ action: @escaping @Sendable (PSScreen) -> String?) {
-        guard let device = center.device(for: refID), case .success(let screen) = center.screen(device) else { return }
+        guard let device = center.device(for: refID), !device.isAndroid, case .success(let screen) = center.screen(device) else { return }
         SimulatorInput.shared.run(screen, action)
     }
 
     /// The screen as a picture in the composer, as if you'd pasted it.
-    private func picture(_ device: PSDevice) {
+    private func picture(_ device: PanelDevice) {
+        if device.isAndroid, let serial = device.serial {
+            Task {
+                guard let png = await AndroidTools.picture(serial) else { return }
+                do { session.composerAttachments.append(try AttachmentLoader.load(imageData: png, name: "\(device.name).png")); note = nil } catch { note = error.localizedDescription }
+            }
+            return
+        }
         guard case .success(let screen) = center.screen(device), let surface = screen.surface() else { return }
         let image = CIImage(ioSurface: surface)
         guard let png = CIContext().pngRepresentation(of: image, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return }
@@ -402,10 +459,11 @@ struct SimulatorPanel: View {
         }
     }
 
-    /// The menu's groups: iPhone, iPad, Apple TV and the rest by platform, in the order CoreSimulator lists them.
-    static func groups(_ devices: [PSDevice]) -> [(String, [PSDevice])] {
-        func kind(_ d: PSDevice) -> String {
+    /// The menu's groups: iPhone, iPad, Apple TV, Android and the rest by platform, in the order they're listed.
+    static func groups(_ devices: [PanelDevice]) -> [(String, [PanelDevice])] {
+        func kind(_ d: PanelDevice) -> String {
             switch d.platform {
+            case "Android": "Android"
             case "iOS": d.name.hasPrefix("iPad") ? "iPad" : "iPhone"
             case "tvOS": "Apple TV"
             case "watchOS": "Apple Watch"
@@ -414,7 +472,7 @@ struct SimulatorPanel: View {
             }
         }
         var order: [String] = []
-        var byKind: [String: [PSDevice]] = [:]
+        var byKind: [String: [PanelDevice]] = [:]
         for d in devices {
             let k = kind(d)
             if byKind[k] == nil { order.append(k) }
