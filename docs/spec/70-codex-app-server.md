@@ -1,6 +1,6 @@
 # 70 · Codex por `codex app-server`
 
-**En construcción: de la P0 a la P4 se hicieron el 2026-12-31 (§6); queda la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
+**En construcción: de la P0 a la P4 se hicieron el 2026-12-31 (§6). La P5 no se hace: codex-acp se queda como vuelta atrás (decidido por el usuario el 2026-12-31). La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer) que dio lugar a la [spec 67](67-claude-code-plan-and-steering.md), y
 cierra lo que esta dejó fuera para Codex (QP8, MT8). T3 Code y upcomputer hablan con Codex así desde el principio.
 
@@ -127,7 +127,7 @@ antes de la P5.
 | **P2** ✓ | El plan (CX8), sobre lo de la spec 67 | Settings › Models enseña las ventanas del Codex real, y con el falso al 100 % el mensaje salta al siguiente de la lista |
 | **P3** ✓ | ⌥↩ (CX9); las preguntas (CX10) esperan a que app-server pueda cambiar al modo "plan" | Con el Codex real, un mensaje enviado con ⌥↩ entra en el turno en marcha y Codex lo lee en su siguiente paso |
 | **P4** ✓ | Títulos y sugerencias de Codex en un Mac sin otro proveedor (CX11), con sus servidores MCP apagados, e instalar solo Codex (CX14). Las conversaciones de antes siguen sin hacer nada (CX15) | Un Mac con solo Codex pone títulos sin otro proveedor y sin arrancar servidores MCP |
-| **P5** | Se quitan codex-acp y el interruptor; la guía (`coding-agents.md`) dice lo que cambia para Codex | `corepack pnpm web` pasa |
+| **P5** ✗ | No se hace (decidido por el usuario el 2026-12-31): codex-acp y el interruptor `PIOPIO_CODEX=acp` se quedan como vuelta atrás por si app-server fallara | — |
 
 ## 5. Preguntas abiertas
 
