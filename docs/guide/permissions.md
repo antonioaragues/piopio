@@ -22,6 +22,8 @@ The menu in the message box sets how independently it works:
 
 In **Ask** and **Auto-edit**, commands run in a sandbox: they write only in the project, temporary folders and download caches, and they can't use the passwords Git saved in your Keychain. A command that needs more, such as pushing to GitHub over HTTPS, asks again to run outside it.
 
+In **Auto-edit**, Piopio doesn’t ask you about a command that only edits files, such as `sed -i` or writing a file with `cat` or `tee`. It makes those changes with its own editing instead, which doesn’t need your OK, and asks only to run what’s left. A command you allowed with **Always allow** still runs as it is.
+
 In **Full auto**, nothing keeps its commands inside the project, so use it only where a mistake would be easy to fix.
 
 In every mode it asks before the most dangerous things, such as using administrator rights, reading files with passwords or deleting folders outside the project.

@@ -11,6 +11,9 @@
  * | ask       | auto              | ask                   | ask                   | ask           | ask             |
  * | auto_edit | auto              | auto                  | ask unless a rule     | auto          | ask             |
  * | full_auto | auto              | auto                  | auto                  | auto          | ask             |
+ *
+ * In Auto-edit a command that only edits files the plain way (`editByCommand`: `sed -i`, a heredoc into a file) goes back
+ * to the model, to make with edit or write, which don't ask there: you're asked only for what runs (2026-12-31, Faro).
  */
 import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -20,7 +23,8 @@ import { credentialAt, credentialBelow, credentials, openedPaths, physical, proj
 export type ApprovalMode = "read_only" | "ask" | "auto_edit" | "full_auto";
 export type RuleKind = "command" | "tool" | "path";
 export type Rule = { kind: RuleKind; pattern: string };
-export type Decision = { action: "allow" } | { action: "ask"; reason?: string; rule?: Rule };
+/** `refuse`: back to the model with `reason`, never to the user (an edit by command in Auto-edit, `editByCommand`). */
+export type Decision = { action: "allow" } | { action: "ask"; reason?: string; rule?: Rule } | { action: "refuse"; reason: string };
 
 /** Reading the user's other conversations (engine tools/history.ts) is a read too. */
 const READ_TOOLS = new Set(["read", "grep", "find", "ls", "search_conversations", "read_conversation"]);
@@ -118,6 +122,8 @@ export function decide(mode: ApprovalMode, tool: string, input: Record<string, u
 		}))) {
 			return { action: "allow" };
 		}
+		const edit = mode === "auto_edit" ? editByCommand(command) : undefined;
+		if (edit) return { action: "refuse", reason: `Auto-edit: this command changes files with ${edit}, which would wait for the user. Make those changes with edit or write, which run without asking here, then run what's left of the command on its own.` };
 		const rule = suggestCommandRule(command);
 		return rule ? { action: "ask", rule } : { action: "ask" };
 	}
@@ -125,6 +131,23 @@ export function decide(mode: ApprovalMode, tool: string, input: Record<string, u
 	// Network tools (web_fetch, web_search), extension and MCP tools.
 	if (mode !== "ask" || rules.some((r) => r.kind === "tool" && r.pattern === tool)) return { action: "allow" };
 	return { action: "ask", rule: { kind: "tool", pattern: tool } };
+}
+
+/**
+ * How `command` edits files the plain way, when it does: `sed -i` or `perl -i` (in place), a heredoc into a file with
+ * `cat`, or text written with `tee` from `echo`, `printf` or a heredoc. Read from the text, so only the clear forms:
+ * a redirection on its own (`npm test > out.log`) or a script that writes files isn't one, and still asks.
+ */
+export function editByCommand(command: string): string | undefined {
+	const at = String.raw`(?:^|[\s;&|(])`;
+	const flagI = String.raw`\s+(?:[^;&|\n]*\s)?(?:-[a-zA-Z]*i(?=[\s.'"]|$)|--in-place\b)`;
+	if (new RegExp(`${at}sed${flagI}`).test(command)) return "`sed -i`";
+	if (new RegExp(`${at}perl${flagI}`).test(command)) return "`perl -i`";
+	const target = String.raw`[^\s;&|<>]+`;
+	const heredoc = String.raw`<<-?\s*['"]?\w+['"]?`;
+	if (new RegExp(`${at}cat\\s*(?:>>?\\s*${target}\\s*${heredoc}|${heredoc}\\s*>>?\\s*${target})`).test(command)) return "a heredoc";
+	if (new RegExp(`${at}(?:(?:echo|printf)\\b[^;&|\\n]*|cat\\s*${heredoc}[^|]*)\\|\\s*tee\\s`).test(command)) return "`tee`";
+	return undefined;
 }
 
 /**

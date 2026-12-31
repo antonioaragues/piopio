@@ -179,6 +179,14 @@ Three modes, set per session (default per project; global default = **Auto-edit*
   asks, as `read` does. Anything else asks as before: the network (`curl`), runners (`npm run`), `xargs`, programs not
   on the list, redirects to files. Read only still refuses every command. Found in the real-use pass: every task
   opened with two or three approvals for `ls`, `cat package.json`, `git status` (`readsOnly` in `policy.ts`).
+- **AP3c** **An edit by command goes back to the model in Auto-edit** (decided and built 2026-12-31): a command that
+  changes files the plain way (`sed -i`, `perl -i`, `cat` with a heredoc into a file, or `tee` fed by `echo`, `printf` or
+  a heredoc) isn't asked: the model is told to make those changes with edit or write, which don't ask there, and to run
+  the rest on its own. Only those clear forms, read from the text (`editByCommand` in `policy.ts`): a redirection
+  (`npm test > out.log`, `echo x > f`) or a script that writes files still asks, as does a command allowed by a rule.
+  Ask, Read only and Full auto are as before; Auto review (AP6) never sees these. Found in the coordinator's Faro trial:
+  after threads stopped asking to commit, the one approval left was a thread's `sed -i`, a heredoc and `node` in one
+  command.
 - **AP4** Approvals time out? **No** by default. The session waits ("waiting for you").
 - **AP5** **Sandbox** (built 2026-11-08, Settings › Approvals, default on): in Ask and Auto-edit, `bash` runs through `sandbox-exec` with a Seatbelt profile that allows everything except writes outside the project (or worktree, plus the repository's git folder, except the main checkout's branch and index, 2026-12-28), temporary folders, `/dev` and package/build caches (`~/.npm`, `~/.cargo/registry`, DerivedData, …; in `~/Library/Caches` only the tools' own folders, pip, SwiftPM and the like, since 2026-12-28: apps keep what they run there too). Reads and the network are not restricted. A blocked write tells the model it can run the command again with `outside_project: true`, which always asks (deny-list rules and Always allow don't skip it). If the sandbox can't start, nothing runs. macOS refuses a sandbox inside a sandbox, so confined commands find `swift` and `xcodebuild` through wrappers that turn their own manifest, plugin and script sandboxes off (`SHIMS` in `sandbox.ts`); another tool that tries gets a hint to look for its flag, not the `outside_project` one. Full auto runs commands unconfined, as before. `edit`/`write` write through the same profile where commands may write, and ask first elsewhere (PAR12, 2026-11-29, 39 §8). Not covered: MCP servers and the terminal tab.
   **Since 47 (2026-12-12):** the profile also refuses LaunchServices, Apple Events, the clipboard and container runtimes' sockets, its home caches are data folders only, and `edit`/`write` keep the confinement decided at approval; the full list is 47 G1.

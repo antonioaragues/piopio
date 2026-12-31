@@ -788,6 +788,19 @@ describe("approvals and questions (docs/spec/05-build §6)", () => {
 		expect((await tools(a, t.ref))[0]?.status).toBe("done");
 	});
 
+	test("auto-edit sends an edit by command back to the agent, without asking; the file is as it was", async () => {
+		const a = await start();
+		const { folder } = await newProject(a);
+		writeFileSync(join(folder, "envio.mjs"), "export const envio = (t) => (t > 50 ? 0 : 5);\n");
+		const s = await buildSession(a, folder);
+		await a.client.call("sessions.submit", { ref: s.ref, input: { text: "$ sed -i '' 's/> 50/>= 50/' envio.mjs" } });
+		const end = await stateWhere(a, s.sub, (st) => st.status === "idle" || st.status === "waiting_approval");
+		expect(end.status).toBe("idle");
+		const [tool] = await tools(a, s.ref);
+		expect(tool).toMatchObject({ status: "error", output: expect.stringContaining("Make those changes with edit or write") });
+		expect(readFileSync(join(folder, "envio.mjs"), "utf8")).toContain("t > 50");
+	});
+
 	test("the deny-list asks even in full auto; Deny sends the note to the agent", async () => {
 		const a = await start();
 		const { folder, project } = await newProject(a);

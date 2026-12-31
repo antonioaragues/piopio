@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as group, expect, test } from "vitest";
 import { physical } from "../src/paths.js";
-import { commandSites, decide, deniedCommand, readOnlyCommand, readsOnly, suggestCommandRule, type Rule } from "../src/policy.js";
+import { commandSites, decide, deniedCommand, editByCommand, readOnlyCommand, readsOnly, suggestCommandRule, type Rule } from "../src/policy.js";
 
 const cwd = "/work/app";
 const home = "/Users/me";
@@ -361,4 +361,34 @@ group("the sites a command names (docs/spec/39 §4)", () => {
 	test("what can't be told from the text is left to the filter", () => {
 		for (const command of ["curl $URL", "curl https://$HOST/x", "curl https://good.example@evil.example/", "curl https://{a,b}.example/", "curl https://a.example:8443/", "curl 'https://a.example", "curl a.example"]) expect(commandSites(command), command).toEqual([]);
 	});
+});
+
+test("Auto-edit sends an edit by command back to the model, to make with edit or write; what only runs still asks (2026-12-31)", () => {
+	const edits = [
+		["sed -i '' 's/> 50/>= 50/' envio.mjs", "`sed -i`"],
+		["sed -i.bak -e 's/a/b/' a.txt", "`sed -i`"],
+		["sed -Ei 's/a/b/' a.txt && node prueba.mjs", "`sed -i`"],
+		["sed --in-place 's/a/b/' a.txt", "`sed -i`"],
+		["perl -pi -e 's/a/b/' a.txt", "`perl -i`"],
+		["cat > prueba.mjs <<'EOF'\nimport assert from 'node:assert';\nEOF\nnode prueba.mjs", "a heredoc"],
+		["cat <<EOF >> notes.md\nmore\nEOF", "a heredoc"],
+		["echo 'Dispones de 21 días.' | tee ayuda.md", "`tee`"],
+		["cat <<'EOF' | tee a.txt\nx\nEOF", "`tee`"],
+	] as const;
+	for (const [command, how] of edits) {
+		expect(editByCommand(command), command).toBe(how);
+		const d = decide("auto_edit", "bash", { command }, cwd, [], home);
+		expect(d.action, command).toBe("refuse");
+		expect(d.action === "refuse" && d.reason).toContain("edit or write");
+		// Elsewhere as before: Ask asks, Full access runs.
+		expect(run("ask", "bash", { command }), command).toBe("ask");
+		expect(run("full_auto", "bash", { command }), command).toBe("allow");
+	}
+	// Only the clear forms: a redirection, a script that writes, or a flag that isn't -i still asks.
+	for (const command of ["npm test > out.log", "npm test | tee out.log", "node gen.js", "sed -n '1,5p' a.txt > b.txt", "perl -Ilib t.pl", "echo hi > a.txt", "cat <<EOF | node\nconsole.log(1)\nEOF", "sed 's/a/b/' a.txt | grep -i x", "node prueba.mjs"]) {
+		expect(editByCommand(command), command).toBeUndefined();
+		expect(run("auto_edit", "bash", { command }), command).toBe("ask");
+	}
+	// Your rule for it wins: it runs.
+	expect(run("auto_edit", "bash", { command: "sed -i '' 's/a/b/' a.txt" }, [{ kind: "command", pattern: "sed" }])).toBe("allow");
 });

@@ -38,6 +38,8 @@ export function approvalsExtension(bridge?: ApprovalBridge): ExtensionFactory {
 			const mode = bridge?.mode() ?? cliMode();
 			const decision = decide(mode, event.toolName, input, ctx.cwd, bridge?.rules() ?? sessionRules, undefined, (tool) => bridge?.readOnlyTool?.(tool) ?? false);
 			if (decision.action === "allow") return undefined;
+			// Not the user's to answer: the model does it another way (an edit by command in Auto-edit).
+			if (decision.action === "refuse") return { block: true, reason: decision.reason };
 			const request: ApprovalRequest = {
 				callId: event.toolCallId,
 				tool: event.toolName,
