@@ -81,6 +81,8 @@ struct ViewPanel: View {
     @FocusState private var typing: Bool
 
     private var center: ViewCenter { .shared }
+    /// The number the next new comment gets: after every comment of the conversation (numbered per conversation).
+    private var nextNumber: Int { (center.lists[refID]?.comments.map(\.n).max() ?? 0) + 1 }
     private var refID: String { thread.ref.id }
 
     var body: some View {
@@ -188,9 +190,9 @@ struct ViewPanel: View {
                         pinMark(place: place, n: c.n, status: c.status, draft: false, key: c.id)
                     }
                 }
-                ForEach(drafts) { d in
+                ForEach(Array(drafts.enumerated()), id: \.element.id) { i, d in
                     if case .some(.some(let place)) = layer.places[d.id] {
-                        pinMark(place: place, n: d.n, status: nil, draft: true, key: d.id)
+                        pinMark(place: place, n: nextNumber + i, status: nil, draft: true, key: d.id)
                     }
                 }
                 if let selected, let place = layer.places[selected] ?? nil {
@@ -374,9 +376,7 @@ struct ViewPanel: View {
         let key = ViewCenter.draftKey(refID, surface)
         // A draft with nothing written yet is replaced by the new spot.
         center.drafts[key]?.removeAll { $0.parent == nil && $0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-        let numbers = center.comments(refID, on: surface).map(\.n) + (center.drafts[key] ?? []).map(\.n)
-        let used = max(numbers.max() ?? 0, (center.lists[refID]?.comments.map(\.n).max() ?? 0))
-        let n = used + 1
+        let n = nextNumber + (center.drafts[key] ?? []).filter { $0.parent == nil }.count
         let crop = await layer.crop(pick, number: n)
         let draft = DraftComment(id: "draft-\(UUID().uuidString.prefix(8))", text: "", anchor: pick.anchor, crop: crop, n: n)
         center.drafts[key, default: []].append(draft)

@@ -16,6 +16,7 @@ How to set Piopio up and work with it.
 - [Ask for everything in one place](coordinator.md): a project's coordinator starts a thread for each piece of work and tells you what needs you.
 - [Agents and automations](agents.md): hand over work that repeats, and let it run without you.
 - [Find what Piopio made](library.md): your documents, apps and charts in one list, with where each came from.
+- [Comment on a visual or a page](comments.md): put pins on a mock beside the conversation, and Piopio changes it and answers on each one.
 - [Turn issues into pull requests](factories.md): a factory takes changes to a pull request, and you approve and merge.
 - [Try your app in the simulator](simulator.md): Piopio runs and uses your iPhone, Apple TV or Android app, and you watch it live or take over.
 

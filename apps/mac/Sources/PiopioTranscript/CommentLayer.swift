@@ -133,7 +133,7 @@ import WebKit
         let frame = Self.cropRect(around: pick.rect, point: pick.point, in: view.bounds.size)
         guard frame.width >= 4, frame.height >= 4 else { return nil }
         let config = WKSnapshotConfiguration()
-        config.rect = frame
+        config.rect = view.isFlipped ? frame : CGRect(x: frame.minX, y: view.bounds.height - frame.maxY, width: frame.width, height: frame.height)
         guard let image = try? await view.takeSnapshot(configuration: config) else { return nil }
         let pin = CGPoint(x: pick.point.x - frame.minX, y: pick.point.y - frame.minY)
         return Self.jpeg(image, maxWidth: 640, pin: (pin, number, frame.size))
@@ -334,7 +334,9 @@ import WebKit
         for (const k of Object.keys(anchors)) places[k] = place(anchors[k]);
         post({ type: "places", places });
       };
-      const soon = () => { if (!frame) frame = requestAnimationFrame(report); };
+      // A timer, not requestAnimationFrame: WebKit stops frames while the window is behind others, and the places
+      // must be right when it comes back.
+      const soon = () => { if (!frame) frame = setTimeout(report, 30); };
       addEventListener("scroll", soon, true);
       addEventListener("resize", soon);
       addEventListener("load", soon);

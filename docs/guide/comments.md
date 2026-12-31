@@ -29,7 +29,7 @@ Your comments go to the conversation as one message: "3 comments on Settings · 
 Piopio answers on each pin, and the dot on its corner says how:
 
 - **Green:** done. Click the pin to read what it did.
-- **Yellow:** a question for you. Write your answer in the pin and press Return; it goes with your next send.
+- **Yellow** (the colour of what waits for you): a question for you. Write your answer in the pin and press Return; it goes with your next send.
 - **Grey:** not done, with the reason.
 - **A ring:** sent, and Piopio hasn't answered yet.
 

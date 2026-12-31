@@ -86,7 +86,8 @@ To change it, edit /p/docs/design/settings/b.html. Then answer each one with com
     </body></html>
     """, baseURL: nil)
     for _ in 0..<100 {
-        if (try? await view.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+        // The blank page before the load is "complete" too: wait for this page's own footer.
+        if (try? await view.evaluateJavaScript("document.readyState === 'complete' && !!document.querySelector('footer')")) as? Bool == true { break }
         try await Task.sleep(for: .milliseconds(50))
     }
     // The page's own scripts don't see it (71 SG1).

@@ -1,6 +1,6 @@
 # 71 · Comentar lo que ves: mocks y la app web, con el agente
 
-**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. Nada construido.** Escrita el 2026-12-31, a partir de una petición del usuario
+**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML) construida el 2026-12-31 (§11).** Escrita el 2026-12-31, a partir de una petición del usuario
 ("que podamos ver un mock y hacer comentarios sobre el mock; entonces Piopio actúa sobre esos comentarios y responde.
 Y lo mismo con la app web"). Amplía 25 (visuales), 25 §7 (archivos HTML), 22 §6 (la vista previa) y absorbe la parte C
 de 52 (*Pick an element*, PE1–PE4, propuesta y sin construir). Mocks de la fase C0:
@@ -227,8 +227,8 @@ Dirección A de los mocks, en visuales y archivos HTML.
   diferida (`exposure: "deferred"`): no entra en ninguna petición hasta que la conversación tiene comentarios, y desde
   ese turno se queda (el presupuesto de `deferred-tools.test.ts` no cambia). Los agentes de código la reciben con las
   herramientas de Piopio.
-- `comments.list`, `comments.resolve`, `comments.delete` y el aviso `comments.changed`. El teléfono puede listar (QU2);
-  ni enviar ni resolver.
+- `comments.list`, `comments.resolve`, `comments.delete` y el aviso `comments.changed`. El teléfono no llama a ninguno:
+  ve el mensaje de comentarios como texto (QU2).
 
 **App** ([ViewPanel.swift](../../apps/mac/App/Piopio/ViewPanel.swift),
 [CommentLayer.swift](../../apps/mac/Sources/PiopioTranscript/CommentLayer.swift)):
@@ -257,6 +257,17 @@ Dirección A de los mocks, en visuales y archivos HTML.
 camino entero con el modelo falso, borrar la conversación) y `apps/mac/Tests/PiopioTranscriptTests/CommentLayerTests.swift`
 (el mensaje leído de vuelta, recortes, la bandeja, los mensajes del script, y en un `WKWebView` real: la página no ve la
 capa, un clic da un selector que la encuentra, y se reencuentra tras un cambio o por rol y nombre).
+
+**Probado en la app real** (una copia con su propio identificador y datos, con el modelo de guion): Open lleva el
+visual a la Vista; un clic en modo Comentar crea el borrador con su recorte; ↩ y Send lo convierten en un mensaje que el
+motor recibe con selector, estilos y HTML de verdad; las respuestas de `comments_reply` cambian el punto de cada
+chincheta y la bandeja ("3 comments · 1 done · 1 waiting for you"); el globo enseña el hilo; los comentarios siguen tras
+reiniciar. Lo que encontró y se arregló: las posiciones se pedían con `requestAnimationFrame`, que WebKit para con la
+ventana tapada (ahora un temporizador); el recorte salía en blanco porque la web view no está volteada; el número de un
+borrador podía repetir el de uno enviado (ahora se calcula al dibujarlo).
+
+**Límites de C1:** qué enseña la pestaña Vista no se guarda al reiniciar (los comentarios sí); el primer clic en una
+ventana de Piopio que no está delante no llega a la página, como en cualquier web view.
 
 **Queda para después:** Antes y el recorte de después (C3), `comments_ask` (C4), la vista previa del navegador (C2), el
 simulador (C5).
