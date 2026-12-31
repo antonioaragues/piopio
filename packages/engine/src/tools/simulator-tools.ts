@@ -18,6 +18,7 @@ import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-age
 import { runCheck } from "@piopio/pi-extensions";
 import { Type, type TSchema } from "typebox";
 import { promptSection, type PromptEvent } from "./prompt-sections.js";
+import { Android, ANDROID_KEYS, ANDROID_PREFIX, androidAppModule, androidSdk, isAndroidFolder, typable } from "./android.js";
 import { simulatorHolds, type SimulatorHolds } from "./simulator-holds.js";
 import { helperInput, keyFor, PRESS_KEYS, textRuns, type InputLink, type OpenInput } from "./simulator-input.js";
 
@@ -60,7 +61,18 @@ export type SimulatorOptions = {
 	owner?: string;
 	/** The holds to use; default the engine's (simulator-holds.ts). */
 	holds?: SimulatorHolds;
+	/** Android's emulators (68 S5). Default: the user's SDK, when there is one and `exec` isn't replaced; null: none. */
+	android?: Android | null;
 };
+
+/** A JDK for Gradle: JAVA_HOME, else macOS's java_home, else Android Studio's or Homebrew's (68 AN3). */
+async function javaHome(exec: Exec): Promise<string | undefined> {
+	if (process.env.JAVA_HOME && existsSync(process.env.JAVA_HOME)) return process.env.JAVA_HOME;
+	const r = await exec("/usr/libexec/java_home", [], { timeoutMs: 10_000 });
+	if (r.code === 0 && r.stdout.trim()) return r.stdout.trim();
+	const candidates = ["/Applications/Android Studio.app/Contents/jbr/Contents/Home", ...["openjdk@21", "openjdk@17", "openjdk"].map((k) => `/opt/homebrew/opt/${k}/libexec/openjdk.jdk/Contents/Home`)];
+	return candidates.find((c) => existsSync(join(c, "bin", "java")));
+}
 
 /** The Xcode to touch the simulator with: DEVELOPER_DIR, else xcode-select's, else /Applications/Xcode.app (as build-app.sh). */
 async function developerDir(exec: Exec): Promise<string | undefined> {
@@ -107,6 +119,12 @@ const SECTION_TV_NO_INPUT = `
 - It also builds for Apple TV: simulator_build and simulator_boot take platform "tvOS", and simulator_run puts a tvOS
   app on an Apple TV. Its remote is the Simulator app's arrow keys, Return (select) and Esc (menu).`;
 
+/** For a project that builds for Android (68 S5). */
+const SECTION_ANDROID = `
+- It builds for Android too: simulator_build with platform "Android" runs the project's ./gradlew and gives the APK;
+  simulator_boot with platform "Android" starts an emulator (simulator_devices lists the virtual devices), and
+  simulator_run installs and launches the APK. simulator_press also has back; simulator_type types plain ASCII only.`;
+
 /** The section when Piopio can touch the device itself (68 S3). */
 const SECTION_INPUT = `This project builds an app for the simulator, and you have it:
 - simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
@@ -124,15 +142,17 @@ export function isIosProject(cwd: string): boolean {
 }
 
 /** A simulator platform the tools build for and run on (68 PL1, PL2). */
-export type Platform = "iOS" | "tvOS";
+export type Platform = "iOS" | "tvOS" | "Android";
 
 /**
  * The simulator platforms a project builds for: iOS and tvOS, from an Xcode project's SDKROOT, an XcodeGen spec or a
- * package naming them, here or one folder down (68 PL2).
+ * package naming them, and Android, from a Gradle build with an app module, here or one folder down (68 PL2).
  */
 export function projectPlatforms(cwd: string): Set<Platform> {
 	const found = new Set<Platform>();
 	for (const dir of [cwd, ...subfolders(cwd)]) {
+		// A Gradle build with an app module: the app's own folder, or android/ in Flutter and React Native (68 PL2).
+		if (isAndroidFolder(dir)) found.add("Android");
 		for (const name of safeList(dir)) {
 			const path = join(dir, name);
 			const text = name.endsWith(".xcodeproj") ? readSmall(join(path, "project.pbxproj"), 4_000_000) : name === "project.yml" || name === "project.yaml" || name === "Package.swift" ? readSmall(path, 200_000) : "";
@@ -259,7 +279,7 @@ const NO_TOUCH = "An Apple TV isn't touched: move the focus with simulator_press
 /** A platform the model named: "tvOS", "tvos", "Apple TV"… */
 function asPlatform(value: string | undefined): Platform | undefined {
 	if (!value?.trim()) return undefined;
-	return /tv/i.test(value) ? "tvOS" : /ios|iphone|ipad/i.test(value) ? "iOS" : undefined;
+	return /android/i.test(value) ? "Android" : /tv/i.test(value) ? "tvOS" : /ios|iphone|ipad/i.test(value) ? "iOS" : undefined;
 }
 
 /** Single quotes for a shell. */
@@ -309,8 +329,15 @@ const defaultExec: Exec = (file, args, options = {}) =>
 		if (options.input !== undefined) child.stdin?.end(options.input);
 	});
 
-/** Shuts a simulator down, for a hold that ends (68 PN7). */
-export const shutDownSimulator = async (udid: string): Promise<void> => void (await defaultExec("xcrun", ["simctl", "shutdown", udid]));
+/** Shuts a simulator or an Android emulator down, for a hold that ends (68 PN7). */
+export const shutDownSimulator = async (udid: string): Promise<void> => {
+	if (udid.startsWith(ANDROID_PREFIX)) {
+		const sdk = androidSdk();
+		if (sdk) await new Android(sdk, defaultExec).shutDown(udid.slice(ANDROID_PREFIX.length));
+		return;
+	}
+	await defaultExec("xcrun", ["simctl", "shutdown", udid]);
+};
 
 const lastLines = (text: string, n: number) => text.split("\n").filter((l) => l.trim()).slice(-n).join("\n");
 
@@ -326,18 +353,35 @@ export function simulatorTools(options: SimulatorOptions) {
 	const settle = options.settleMs ?? 1_500;
 	const simctl = (args: string[], signal?: AbortSignal, timeoutMs?: number) => exec("xcrun", ["simctl", ...args], { ...(signal ? { signal } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
 
+	const android = options.android === undefined ? (options.exec ? undefined : (() => {
+		const sdk = androidSdk();
+		return sdk ? new Android(sdk, exec) : undefined;
+	})()) : options.android ?? undefined;
+
+	/** Xcode's simulators and Android's virtual devices, in one list (68 PL1). */
 	const devices = async (signal?: AbortSignal): Promise<Device[] | string> => {
 		const r = await simctl(["list", "-j", "devices", "available"], signal);
-		if (r.code !== 0) return `Couldn't list the simulators (${lastLines(r.stderr || r.stdout, 5) || `exit ${r.code}`}). Is Xcode installed, with an iOS simulator runtime (Xcode › Settings › Components)?`;
-		try {
-			return parseDevices(r.stdout);
-		} catch {
-			return "simctl's list of simulators couldn't be read.";
+		let apple: Device[] | string;
+		if (r.code !== 0) apple = `Couldn't list the simulators (${lastLines(r.stderr || r.stdout, 5) || `exit ${r.code}`}). Is Xcode installed, with an iOS simulator runtime (Xcode › Settings › Components)?`;
+		else {
+			try {
+				apple = parseDevices(r.stdout);
+			} catch {
+				apple = "simctl's list of simulators couldn't be read.";
+			}
 		}
+		const droids: Device[] = android
+			? (await android.devices(signal).catch(() => [])).map((a) => ({ udid: ANDROID_PREFIX + a.avd, name: a.name, state: a.serial ? "Booted" : "Shutdown", runtime: `Android${a.api ? ` ${a.api}` : ""}`, platform: "Android", version: [a.api ?? 0] }))
+			: [];
+		if (typeof apple === "string") return droids.length ? droids : apple;
+		return [...apple, ...droids];
 	};
+	const avd = (d: Device) => d.udid.slice(ANDROID_PREFIX.length);
+	/** A running Android device's serial (emulator-5554), or why there's none. */
+	const serial = (d: Device): string => android?.serial(avd(d)) ?? "";
 
 	const owner = options.owner;
-	const holds = owner ? (options.holds ?? simulatorHolds(async (udid) => void (await simctl(["shutdown", udid])))) : undefined;
+	const holds = owner ? (options.holds ?? simulatorHolds(async (udid) => (udid.startsWith(ANDROID_PREFIX) ? android?.shutDown(udid.slice(ANDROID_PREFIX.length)) : void (await simctl(["shutdown", udid]))))) : undefined;
 	/** Another conversation holds it (68 PN6). */
 	const heldElsewhere = (udid: string) => {
 		const h = holds?.holder(udid);
@@ -348,9 +392,9 @@ export function simulatorTools(options: SimulatorOptions) {
 	let platforms: Set<Platform> | undefined;
 	const defaultPlatform = (): Platform => {
 		platforms ??= projectPlatforms(options.cwd);
-		return platforms.has("iOS") || platforms.size === 0 ? "iOS" : "tvOS";
+		return platforms.has("iOS") || platforms.size === 0 ? "iOS" : platforms.has("tvOS") ? "tvOS" : "Android";
 	};
-	const kind = (platform: Platform) => (platform === "tvOS" ? "Apple TV" : "iPhone");
+	const kind = (platform: Platform) => (platform === "tvOS" ? "Apple TV" : platform === "Android" ? "Android" : "iPhone");
 
 	/**
 	 * The device for a call, or why there's none. Unnamed: the one this conversation holds (of `platform`, when the call
@@ -369,7 +413,10 @@ export function simulatorTools(options: SimulatorOptions) {
 			if (acts && list.some((d) => d.platform === want)) return `Every ${kind(want)} simulator is in use by another conversation. Ask the user which one to use, or add another in Xcode › Settings › Components.`;
 		}
 		const d = pickDevice(list, wanted, want);
-		if (!d && !wanted?.trim()) return `There's no ${kind(want)} simulator on this Mac. Add a ${want} simulator runtime in Xcode › Settings › Components.`;
+		if (!d && !wanted?.trim()) {
+			if (want === "Android") return android ? "There's no Android virtual device yet. Create one in Android Studio › Device Manager, then try again." : "There's no Android SDK on this Mac. Install Android Studio, then create a virtual device in its Device Manager.";
+			return `There's no ${kind(want)} simulator on this Mac. Add a ${want} simulator runtime in Xcode › Settings › Components.`;
+		}
 		if (!d) return `No simulator called "${wanted}". simulator_devices lists them.`;
 		if (acts && heldElsewhere(d.udid)) return `${d.name} is in use by another conversation. Use another one (simulator_devices lists them), or ask the user.`;
 		return d;
@@ -391,6 +438,11 @@ export function simulatorTools(options: SimulatorOptions) {
 		const dir = mkdtempSync(join(tmpdir(), "piopio-sim-"));
 		const file = join(dir, "screen.png");
 		try {
+			if (d.platform === "Android") {
+				const failed = android ? await android.screenshot(serial(d), file, signal) : "no Android SDK";
+				if (failed || !existsSync(file)) return `Couldn't take a picture of ${d.name}: ${failed ?? "no picture"}`;
+				return readFileSync(file);
+			}
 			const r = await simctl(["io", d.udid, "screenshot", "--type=png", file], signal);
 			if (r.code !== 0 || !existsSync(file)) return `Couldn't take a picture of ${d.name}: ${lastLines(r.stderr || r.stdout, 5) || `exit ${r.code}`}`;
 			return readFileSync(file);
@@ -476,11 +528,12 @@ export function simulatorTools(options: SimulatorOptions) {
 		signal: AbortSignal | undefined,
 		does: (d: Device, link: InputLink, at: (x: number, y: number) => Promise<{ x: string; y: string } | string>) => Promise<string>,
 		firstMs = 300,
+		droid?: (d: Device, serial: string, at: (x: number, y: number) => Promise<{ x: string; y: string } | string>) => Promise<string>,
 	): Promise<Result> => {
-		if (!input) return fail("Piopio can't touch the simulator here: piopio-sim, which comes with Piopio.app, isn't available. With computer use on, act in the Simulator app.");
 		const d = await booted(wanted, signal, true);
 		if (typeof d === "string") return fail(d);
-		const link = await input(d.udid, signal);
+		// Android touches through adb's input, with no helper (68 AN5).
+		const link: InputLink | string = d.platform === "Android" ? { size: { width: 0, height: 0 }, mode: "adb", send: async () => "not used" } : !input ? "Piopio can't touch the simulator here: piopio-sim, which comes with Piopio.app, isn't available." : await input(d.udid, signal);
 		if (typeof link === "string") return fail(`${link} With computer use on, act in the Simulator app instead.`);
 		const at = async (x: number, y: number): Promise<{ x: string; y: string } | string> => {
 			if (!Number.isFinite(x) || !Number.isFinite(y)) return "Give the point as numbers: pixels of the last picture.";
@@ -494,11 +547,66 @@ export function simulatorTools(options: SimulatorOptions) {
 			if (x < 0 || y < 0 || x > size.width || y > size.height) return `${Math.round(x)}, ${Math.round(y)} is outside the last picture, which is ${size.width} × ${size.height}.`;
 			return { x: (x / size.width).toFixed(5), y: (y / size.height).toFixed(5) };
 		};
-		const said = await does(d, link, at);
+		const said = d.platform === "Android" ? (droid ? await droid(d, serial(d), at) : "That isn't something an Android emulator can do here.") : await does(d, link, at);
 		// A refusal or a failure comes back as it is; what was done comes back with the screen after it.
 		if (!/^(Tapped|Swiped|Typed|Pressed) /.test(said)) return fail(said, { device: d.name });
 		hold(d);
 		return withPicture(d, said, signal, firstMs);
+	};
+
+	/** The Gradle build of the app module, confined like the session's commands (68 AN3): the APK and its package. */
+	const buildAndroid = async (configuration: string | undefined, signal?: AbortSignal): Promise<Result> => {
+		if (!android) return fail("There's no Android SDK on this Mac. Install Android Studio, or set ANDROID_HOME.");
+		const dir = [options.cwd, ...subfolders(options.cwd)].find(isAndroidFolder);
+		if (!dir) return fail("No Gradle build with an Android app module here or one folder down.");
+		if (!existsSync(join(dir, "gradlew"))) return fail(`${dir} has no Gradle wrapper (gradlew). Add one (gradle wrapper) so the build uses the project's own Gradle.`);
+		const module = androidAppModule(dir);
+		if (!module) return fail("No module applies com.android.application.");
+		const jdk = await javaHome(exec);
+		if (!jdk) return fail("Gradle needs a JDK, and there's none on this Mac. Android Studio brings one, or set JAVA_HOME.");
+		const variant = /release/i.test(configuration ?? "") ? "Release" : "Debug";
+		const started = Date.now();
+		// Gradle's and Android's own homes in the sandbox's cache, not ~/.gradle and ~/.android: Gradle keeps native
+		// libraries there that any later Gradle loads unconfined, so the sandbox doesn't let a command write them (sandbox.ts
+		// HOME_CACHES, audit H-7). Confined builds share this one; your own Gradle keeps yours (68 S5).
+		const homes = join(homedir(), "Library", "Caches", "Piopio", "sandbox");
+		const built = await run(projectLine(["env", `JAVA_HOME=${jdk}`, `ANDROID_HOME=${android.sdk.root}`, `GRADLE_USER_HOME=${join(homes, "gradle")}`, `ANDROID_USER_HOME=${join(homes, "android")}`, "./gradlew", "--no-daemon", "--console=plain", `:${module}:assemble${variant}`]), dir, signal);
+		const seconds = Math.round((Date.now() - started) / 1000);
+		if (built.timedOut) return fail(`The build ran over ${BUILD_MS / 60_000} minutes and was stopped.\n${lastLines(built.output, BUILD_LINES)}`);
+		if (built.code !== 0) {
+			// Gradle's own explanation (between "What went wrong" and "Try"), and the compiler's errors.
+			const lines = built.output.split("\n");
+			const from = lines.findIndex((l) => l.includes("What went wrong"));
+			const to = lines.findIndex((l, i) => i > from && l.startsWith("* Try"));
+			const wrong = from >= 0 ? lines.slice(from, to > from ? to : from + 20).filter((l) => l.trim()) : [];
+			const errors = [...lines.filter((l) => /^e: |error:/.test(l)).slice(0, 20), ...wrong].slice(0, 40);
+			return fail(`The build failed (${seconds} s, :${module}:assemble${variant}).\n${errors.length ? errors.join("\n") : lastLines(built.output, BUILD_LINES)}`);
+		}
+		const out = join(dir, module, "build", "outputs", "apk", variant.toLowerCase());
+		const apk = safeList(out).filter((n) => n.endsWith(".apk")).map((n) => join(out, n)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+		if (!apk) return text(`Built :${module} in ${seconds} s, but found no APK in ${out}.`);
+		const pkg = await android.packageOf(apk, signal);
+		return text(`Built :${module} in ${seconds} s.\nApp: ${apk}${pkg ? `\nPackage: ${pkg}` : ""}\nRun it with simulator_run.`, { app: apk, ...(pkg ? { bundleId: pkg } : {}) });
+	};
+
+	/** Installs an APK (when given) on the running Android device and launches it (68 AN5). */
+	const runAndroid = async (p: { app?: string; bundle_id?: string; device?: string }, signal?: AbortSignal): Promise<Result> => {
+		if (!android) return fail("There's no Android SDK on this Mac.");
+		const d = await booted(p.device, signal, true, "Android");
+		if (typeof d === "string") return fail(d);
+		let pkg = p.bundle_id?.trim();
+		if (p.app) {
+			const apk = isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app);
+			if (!existsSync(apk)) return fail(`${apk} isn't there.`);
+			const failed = await android.install(serial(d), apk, signal);
+			if (failed) return fail(`Couldn't install it on ${d.name}: ${failed}`);
+			pkg ??= await android.packageOf(apk, signal);
+			if (!pkg) return fail("Installed, but its package couldn't be read; launch it with bundle_id.");
+		}
+		const failed = await android.launchApp(serial(d), pkg!, signal);
+		if (failed) return fail(`${pkg} didn't launch on ${d.name}: ${failed}`);
+		hold(d);
+		return withPicture(d, `${pkg} is running on ${d.name}.`, signal);
 	};
 
 	const tools = {
@@ -517,6 +625,13 @@ export function simulatorTools(options: SimulatorOptions) {
 		async simulator_boot(p: { device?: string; platform?: string }, signal?: AbortSignal): Promise<Result> {
 			const d = await device(p.device, signal, true, asPlatform(p.platform));
 			if (typeof d === "string") return fail(d);
+			if (d.platform === "Android") {
+				if (!android) return fail("There's no Android SDK on this Mac.");
+				const booted = await android.boot(avd(d), signal);
+				if (typeof booted !== "string") return fail(booted.error, { device: d.name });
+				hold(d, d.state !== "Booted");
+				return withPicture(d, `${d.name} (${d.runtime}) is running.`, signal);
+			}
 			// bootstatus -b boots it if it's off and waits until it can run apps.
 			const r = await simctl(["bootstatus", d.udid, "-b"], signal, SIMCTL_MS);
 			if (r.code !== 0) return fail(`${d.name} didn't start: ${lastLines(r.stderr || r.stdout, 8) || `exit ${r.code}`}`, { device: d.name });
@@ -528,7 +643,9 @@ export function simulatorTools(options: SimulatorOptions) {
 		},
 
 		async simulator_build(p: { scheme?: string; configuration?: string; device?: string; platform?: string }, signal?: AbortSignal): Promise<Result> {
-			if (!options.wrap) return fail("Build with your own commands here, then pass the .app to simulator_run.");
+			if (!options.wrap) return fail("Build with your own commands here, then pass the .app or .apk to simulator_run.");
+			const asked = asPlatform(p.platform) ?? (p.device?.trim() ? await device(p.device, signal).then((d) => (typeof d === "string" ? undefined : (d.platform as Platform))) : undefined);
+			if ((asked ?? defaultPlatform()) === "Android") return buildAndroid(p.configuration, signal);
 			const buildable = findBuildable(options.cwd);
 			if (!buildable) return fail("No Xcode project, workspace or Package.swift here or one folder down.");
 			const dir = buildable.kind === "package" ? buildable.path : dirname(buildable.path);
@@ -569,12 +686,14 @@ export function simulatorTools(options: SimulatorOptions) {
 		},
 
 		async simulator_run(p: { app?: string; bundle_id?: string; device?: string }, signal?: AbortSignal): Promise<Result> {
-			if (!p.app && !p.bundle_id) return fail("Give the .app to install (from simulator_build) or the bundle id of an app already installed.");
+			if (!p.app && !p.bundle_id) return fail("Give the .app or .apk to install (from simulator_build) or the bundle id or package of an app already installed.");
+			if (p.app?.endsWith(".apk") || (!p.app && p.device && /android|pixel|emulator/i.test(p.device))) return runAndroid(p, signal);
 			// An Apple TV for a tvOS app, an iPhone for an iOS one (its Info.plist's DTPlatformName, 68 TV2).
 			const given = p.app ? (isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app)) : undefined;
 			const built = given && existsSync(join(given, "Info.plist")) ? await plist(join(given, "Info.plist"), "DTPlatformName", signal) : undefined;
 			const d = await booted(p.device, signal, true, built ? (/appletv/i.test(built) ? "tvOS" : "iOS") : undefined);
 			if (typeof d === "string") return fail(d);
+			if (d.platform === "Android") return runAndroid(p, signal);
 			let bundle = p.bundle_id?.trim();
 			if (p.app) {
 				const app = isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app);
@@ -601,6 +720,12 @@ export function simulatorTools(options: SimulatorOptions) {
 		async simulator_open_url(p: { url: string; device?: string }, signal?: AbortSignal): Promise<Result> {
 			const d = await booted(p.device, signal, true);
 			if (typeof d === "string") return fail(d);
+			if (d.platform === "Android") {
+				const failed = await android!.openUrl(serial(d), p.url, signal);
+				if (failed) return fail(`Couldn't open it on ${d.name}: ${failed}`);
+				hold(d);
+				return withPicture(d, `Opened ${p.url} on ${d.name}.`, signal);
+			}
 			const r = await simctl(["openurl", d.udid, p.url], signal);
 			if (r.code !== 0) return fail(`Couldn't open it on ${d.name}: ${lastLines(r.stderr || r.stdout, 8)}`);
 			hold(d);
@@ -613,6 +738,10 @@ export function simulatorTools(options: SimulatorOptions) {
 				const point = await at(p.x, p.y);
 				if (typeof point === "string") return point;
 				return (await link.send(`tap ${point.x} ${point.y}`, signal)) ?? `Tapped at ${Math.round(p.x)}, ${Math.round(p.y)} on ${d.name}.`;
+			}, 300, async (d, serial, at) => {
+				const point = await at(p.x, p.y);
+				if (typeof point === "string") return point;
+				return (await android!.tap(serial, Number(point.x), Number(point.y), signal)) ?? `Tapped at ${Math.round(p.x)}, ${Math.round(p.y)} on ${d.name}.`;
 			});
 		},
 
@@ -625,6 +754,13 @@ export function simulatorTools(options: SimulatorOptions) {
 				if (typeof to === "string") return to;
 				const ms = Math.min(5_000, Math.max(100, Math.round(p.duration_ms ?? 300)));
 				return (await link.send(`swipe ${from.x} ${from.y} ${to.x} ${to.y} ${ms}`, signal)) ?? `Swiped on ${d.name}.`;
+			}, 300, async (d, serial, at) => {
+				const from = await at(p.from_x, p.from_y);
+				if (typeof from === "string") return from;
+				const to = await at(p.to_x, p.to_y);
+				if (typeof to === "string") return to;
+				const ms = Math.min(5_000, Math.max(100, Math.round(p.duration_ms ?? 300)));
+				return (await android!.swipe(serial, Number(from.x), Number(from.y), Number(to.x), Number(to.y), ms, signal)) ?? `Swiped on ${d.name}.`;
 			});
 		},
 
@@ -651,15 +787,25 @@ export function simulatorTools(options: SimulatorOptions) {
 					await sleep(400);
 				}
 				return `Typed ${p.text.length} character${p.text.length === 1 ? "" : "s"} on ${d.name}.`;
-			}, 500);
+			}, 500, async (d, serial) => {
+				// adb's input types plain ASCII only (68 AN5): anything else is said, not mangled.
+				if (!p.text.split("\n").every(typable)) return "Android's input can type only ASCII letters, digits, spaces and . , @ _ + - : / ? = !. Type the rest some other way, or ask the user.";
+				return (await android!.type(serial, p.text, signal)) ?? `Typed ${p.text.length} character${p.text.length === 1 ? "" : "s"} on ${d.name}.`;
+			});
 		},
 
 		async simulator_press(p: { key: string; device?: string }, signal?: AbortSignal): Promise<Result> {
-			const key = PRESS_KEYS[p.key?.trim().toLowerCase()];
-			if (!key) return fail(`No key called "${p.key}". simulator_press knows ${Object.keys(PRESS_KEYS).join(", ")}.`);
+			const name = p.key?.trim().toLowerCase() ?? "";
+			const key = PRESS_KEYS[name];
+			if (!key && ANDROID_KEYS[name] === undefined) return fail(`No key called "${p.key}". simulator_press knows ${[...new Set([...Object.keys(PRESS_KEYS), ...Object.keys(ANDROID_KEYS)])].join(", ")}.`);
 			return act(p.device, signal, async (d, link) => {
+				if (!key) return `No key called "${p.key}" on ${d.name}. It knows ${Object.keys(PRESS_KEYS).join(", ")}.`;
 				const failed = await link.send("button" in key ? `button ${key.button}` : `key ${key.usage}`, signal);
 				return failed ?? `Pressed ${p.key} on ${d.name}.`;
+			}, 300, async (d, serial) => {
+				const code = ANDROID_KEYS[name];
+				if (code === undefined) return `No key called "${p.key}" on ${d.name}. It knows ${Object.keys(ANDROID_KEYS).join(", ")}.`;
+				return (await android!.key(serial, code, signal)) ?? `Pressed ${p.key} on ${d.name}.`;
 			});
 		},
 
@@ -675,6 +821,12 @@ export function simulatorTools(options: SimulatorOptions) {
 			const d = await booted(p.device, signal);
 			if (typeof d === "string") return fail(d);
 			const minutes = Math.min(30, Math.max(1, Math.round(p.minutes ?? 2)));
+			if (d.platform === "Android") {
+				const lines = await android!.logs(serial(d), p.bundle_id?.trim() || undefined, minutes, signal);
+				if (typeof lines === "string") return fail(lines);
+				if (!lines.length) return text(`Nothing in the last ${minutes} minutes${p.bundle_id ? ` from ${p.bundle_id}` : ""}.`);
+				return text(`${p.bundle_id ? "Its log" : "The log"} for the last ${minutes} minutes${lines.length > LOG_LINES ? `, the last ${LOG_LINES} of ${lines.length} lines` : ""}:\n${lines.slice(-LOG_LINES).join("\n")}`, { lines: lines.length });
+			}
 			let predicate: string | undefined;
 			const parts: string[] = [];
 			if (p.bundle_id) {
@@ -720,7 +872,7 @@ export const SIMULATOR_TOOLS: Def[] = [
 		name: "simulator_boot",
 		label: "Start a simulator",
 		description: "Starts a simulator and opens its window, then shows its screen.",
-		parameters: Type.Object({ device, platform: Type.Optional(Type.String({ description: "iOS or tvOS, when no device is named. Default: the project's (iOS if it builds for both)." })) }),
+		parameters: Type.Object({ device, platform: Type.Optional(Type.String({ description: "iOS, tvOS or Android, when no device is named. Default: the project's (iOS first)." })) }),
 	},
 	{
 		name: "simulator_build",
@@ -729,7 +881,7 @@ export const SIMULATOR_TOOLS: Def[] = [
 		parameters: Type.Object({
 			scheme: Type.Optional(Type.String({ description: "The scheme. Default: the only one, or the one named like the project." })),
 			configuration: Type.Optional(Type.String({ description: "Debug (default) or Release." })),
-			platform: Type.Optional(Type.String({ description: "iOS or tvOS. Default: the device's, else the project's (iOS if it builds for both)." })),
+			platform: Type.Optional(Type.String({ description: "iOS, tvOS or Android. Default: the device's, else the project's (iOS first)." })),
 			device,
 		}),
 	},
@@ -796,14 +948,16 @@ export function simulatorExtension(options: SimulatorOptions): ExtensionFactory 
 	return (pi) => {
 		const tools = simulatorTools(options);
 		const touches = Boolean(simulatorInput(options));
-		const tv = projectPlatforms(options.cwd).has("tvOS");
+		const platforms = projectPlatforms(options.cwd);
+		const tv = platforms.has("tvOS");
+		const droid = platforms.has("Android");
 		pi.on("before_agent_start", (event) => {
-			promptSection(event as unknown as PromptEvent, "simulator", (touches ? SECTION_INPUT : SECTION) + (tv ? (touches ? SECTION_TV : SECTION_TV_NO_INPUT) : ""));
+			promptSection(event as unknown as PromptEvent, "simulator", (touches || droid ? SECTION_INPUT : SECTION) + (tv ? (touches ? SECTION_TV : SECTION_TV_NO_INPUT) : "") + (droid ? SECTION_ANDROID : ""));
 			return undefined;
 		});
 		for (const def of SIMULATOR_TOOLS) {
 			if (def.name === "simulator_build" && !options.wrap) continue;
-			if (INPUT_TOOLS.has(def.name) && !touches) continue;
+			if (INPUT_TOOLS.has(def.name) && !touches && !droid) continue;
 			pi.registerTool(
 				defineTool({
 					name: def.name,

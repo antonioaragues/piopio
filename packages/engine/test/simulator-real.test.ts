@@ -11,6 +11,8 @@
  *   PIOPIO_SIM=<piopio-sim>                              the helper; else it's compiled from apps/mac/App/SimulatorInput and PiopioSimulator
  *   PIOPIO_REAL_TV=<an Apple TV simulator's name>        also the Apple TV case (68 S2): the tvOS sample app (fixtures/simulator-tv),
  *                                                        moved through with the remote; its log shows the focus and the presses
+ *   PIOPIO_REAL_ANDROID=<an Android virtual device>       also the Android case (68 S5): the Android sample app (fixtures/simulator-android),
+ *                                                        built with its ./gradlew in the sandbox, tapped and typed in through adb
  *
  * It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md). The tools act for one conversation that
  * holds the simulator (spec 68 PN6); letting go of it at the end shuts it down when simulator_boot started it (PN7).
@@ -159,5 +161,64 @@ test.skipIf(!process.env.PIOPIO_REAL_TV)("the simulator tools on a real Apple TV
 		const state = execFileSync("xcrun", ["simctl", "list", "devices"], { encoding: "utf8" }).split("\n").find((l) => l.includes(`${tv} (`));
 		console.log(`── tv after letting go\n${state?.trim()}`);
 		if (!wasRunning) expect(state).toContain("(Shutdown)");
+	}
+});
+
+test.skipIf(!process.env.PIOPIO_REAL_ANDROID)("the simulator tools on a real Android emulator", { timeout: 30 * 60_000 }, async () => {
+	const avd = process.env.PIOPIO_REAL_ANDROID!;
+	const shell = process.env.SHELL ?? "/bin/sh";
+	const project = resolve(import.meta.dirname, "fixtures/simulator-android");
+	const holds = new SimulatorHolds({ file: join(mkdtempSync(join(tmpdir(), "piopio-holds-")), "holds.json"), shutDown: shutDownSimulator });
+	const tools = simulatorTools({
+		owner: "real-android-test",
+		holds,
+		cwd: project,
+		shell: () => shell,
+		// The project's network is filtered in a real session; open here, so the first build can fetch Gradle and the plugin.
+		wrap: (command, dir) => projectCommandLine(command, dir, { sandbox: true, mode: "auto_edit", network: "open", shell }),
+	});
+	const said = (r: Result) => r.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
+	let picture = { width: 0, height: 0 };
+	const step = (name: string, r: Result, ok = true) => {
+		console.log(`── android ${name}${r.isError ? " (error)" : ""}\n${said(r)}`);
+		for (const c of r.content) {
+			if (c.type !== "image") continue;
+			const png = Buffer.from(c.data, "base64");
+			picture = pngSize(png) ?? picture;
+			if (out) writeFileSync(join(out, `android-${name}.png`), png);
+		}
+		if (ok) expect(r.isError).toBeFalsy();
+		return r;
+	};
+	const at = (x: number, y: number) => ({ x: Math.round(picture.width * x), y: Math.round(picture.height * y) });
+	if (out) mkdirSync(out, { recursive: true });
+	const listed = said(await tools.simulator_devices({}));
+	expect(listed).toContain(avd.replace(/_/g, " "));
+	const wasRunning = listed.includes(`● ${avd.replace(/_/g, " ")}`);
+	try {
+		step("boot", await tools.simulator_boot({ platform: "Android" }));
+		const built = step("build", await tools.simulator_build({ platform: "Android" }));
+		const pkg = String(built.details.bundleId);
+		expect(pkg).toBe("dev.piopio.sample.birds");
+		step("run", await tools.simulator_run({ app: String(built.details.app) }));
+		// The top half is the button; the text field starts the bottom half (fixtures/simulator-android).
+		for (let i = 0; i < 3; i++) step(`tap-${i + 1}`, await tools.simulator_tap({ ...at(0.5, 0.25) }));
+		step("tap-field", await tools.simulator_tap({ ...at(0.5, 0.56) }));
+		step("type", await tools.simulator_type({ text: "Ana Nu" }));
+		step("return", await tools.simulator_press({ key: "return" }));
+		// adb's input types ASCII only: anything else is refused, with why.
+		expect((await tools.simulator_type({ text: "ñ" })).content[0]).toMatchObject({ text: expect.stringContaining("only ASCII") });
+		step("open_url", await tools.simulator_open_url({ url: "birds://nest" }));
+		const logs = step("logs", await tools.simulator_logs({ bundle_id: pkg, minutes: 10 }));
+		for (const line of ["Birds started", "birds: 3", "name: Ana Nu", "link: birds://nest"]) expect(said(logs)).toContain(line);
+		expect(said(logs)).not.toContain("birds: 4");
+		step("back", await tools.simulator_press({ key: "back" }));
+	} finally {
+		// The conversation lets go: the emulator simulator_boot started shuts down (PN7).
+		await holds.release("real-android-test");
+		await new Promise((r) => setTimeout(r, 5_000));
+		const running = execFileSync(join(process.env.HOME!, "Library/Android/sdk/platform-tools/adb"), ["devices"], { encoding: "utf8" });
+		console.log(`── android after letting go\n${running.trim()}`);
+		if (!wasRunning) expect(running).not.toMatch(/emulator-\d+\s+device/);
 	}
 });

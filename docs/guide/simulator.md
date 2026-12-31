@@ -1,11 +1,12 @@
-# Try your iPhone or Apple TV app in the simulator
+# Try your app in the simulator
 
-In a project that builds an iPhone or Apple TV app, Piopio can build it, run it in Xcode's simulator and use it as a person would: it looks at the screen, taps, swipes and types, and reads what the app printed. The **Simulator** view beside the conversation shows the simulator live while Piopio works, and you can take over at any moment.
+In a project that builds an iPhone, Apple TV or Android app, Piopio can build it, run it in Xcode's simulator and use it as a person would: it looks at the screen, taps, swipes and types, and reads what the app printed. The **Simulator** view beside the conversation shows the simulator live while Piopio works, and you can take over at any moment.
 
 ## What you need
 
 - Xcode on your Mac, with an iOS simulator, and a tvOS one for Apple TV apps (Xcode › Settings › Components adds them).
 - A project whose app builds for iPhone or Apple TV: an Xcode project, an XcodeGen `project.yml` or a `Package.swift` that names iOS or tvOS, in the project's folder or one folder down.
+- For Android: Android Studio (or its SDK, with `ANDROID_HOME` pointing to it) with a virtual device made in its Device Manager, and a project with a Gradle wrapper (`gradlew`) and an app module, in the project's folder or one folder down (as `android/` in Flutter and React Native).
 
 ## Ask Piopio to try it
 
@@ -37,6 +38,15 @@ An Apple TV isn't touched: Piopio moves through your app with the remote, as you
 If the project builds for both iPhone and Apple TV, ask for the one you mean:
 
 > Run it on the Apple TV and check that Select on Two opens it.
+
+## Android
+
+Piopio builds the app with the project's own `gradlew`, starts the emulator, installs the app and uses it as on an iPhone: it taps, swipes, types and presses keys, Back among them, and reads what the app printed. Two things are different:
+
+- It types plain letters, digits, spaces and a few signs. For an ñ, an accent or an emoji it tells you instead of typing something else.
+- The Simulator view doesn't show Android yet; the emulator shows in its own window.
+
+The emulator needs a lot of free space: with Android 35 it won't start with less than about 7 GB free on the disk.
 
 ## One simulator per conversation
 

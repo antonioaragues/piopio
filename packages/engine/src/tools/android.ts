@@ -1,0 +1,284 @@
+/**
+ * Android emulators for the simulator tools (docs/spec/68 S5, AN1–AN7): the same `simulator_*` tools, with the device
+ * deciding what runs underneath (PL1). This is that underneath for Android: the user's own SDK (never downloaded by
+ * Piopio, AN1), `emulator` for the virtual devices, `adb` for everything on them, and `./gradlew` for the build, which
+ * runs confined like the session's commands (simulator-tools.ts). `adb` and `emulator` are the SDK's tools on the SDK's
+ * devices and go straight from the engine, as `simctl` does (AN7).
+ */
+import { spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export type ExecResult = { code: number; stdout: string; stderr: string };
+export type Exec = (file: string, args: readonly string[], options?: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string>; input?: string }) => Promise<ExecResult>;
+/** Starts a program that keeps running on its own (the emulator). Replaceable in tests. */
+export type Launch = (file: string, args: readonly string[]) => void;
+
+/** The SDK's tools, or undefined when there's no SDK with platform-tools. */
+export type AndroidSdk = { root: string; adb: string; emulator: string; aapt2?: string };
+
+/** ANDROID_HOME, else ANDROID_SDK_ROOT, else ~/Library/Android/sdk (Android Studio's place), if it has adb. */
+export function androidSdk(env: NodeJS.ProcessEnv = process.env, home = homedir()): AndroidSdk | undefined {
+	for (const root of [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, join(home, "Library", "Android", "sdk")]) {
+		if (!root || !existsSync(join(root, "platform-tools", "adb"))) continue;
+		const tools = join(root, "build-tools");
+		const versions = existsSync(tools) ? readdirSync(tools).filter((v) => existsSync(join(tools, v, "aapt2"))).sort(compareVersionNames) : [];
+		const newest = versions.at(-1);
+		return { root, adb: join(root, "platform-tools", "adb"), emulator: join(root, "emulator", "emulator"), ...(newest ? { aapt2: join(tools, newest, "aapt2") } : {}) };
+	}
+	return undefined;
+}
+
+function compareVersionNames(a: string, b: string): number {
+	const pa = a.split(/[.-]/).map(Number), pb = b.split(/[.-]/).map(Number);
+	for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+	return 0;
+}
+
+/** The prefix of an Android device's id among the simulators: its virtual device's name follows. */
+export const ANDROID_PREFIX = "android:";
+
+export type AndroidDevice = { avd: string; name: string; api?: number; serial?: string };
+
+/** The project builds an Android app: a Gradle settings file with a module applying com.android.application (AN2). */
+export function isAndroidFolder(dir: string): boolean {
+	const has = (name: string) => existsSync(join(dir, name));
+	if (!has("settings.gradle") && !has("settings.gradle.kts")) return false;
+	const read = (path: string) => {
+		try {
+			return statSync(path).size < 400_000 ? readFileSync(path, "utf8") : "";
+		} catch {
+			return "";
+		}
+	};
+	const files = ["build.gradle", "build.gradle.kts"].map((f) => join(dir, f));
+	for (const sub of safeList(dir)) for (const f of ["build.gradle", "build.gradle.kts"]) files.push(join(dir, sub, f));
+	return files.some((f) => /com\.android\.application|id\s*\(?\s*["']com\.android\.application/.test(read(f)));
+}
+
+/** The module that applies com.android.application, with its folder: app, usually. */
+export function androidAppModule(dir: string): string | undefined {
+	for (const sub of safeList(dir)) {
+		for (const f of ["build.gradle", "build.gradle.kts"]) {
+			const path = join(dir, sub, f);
+			try {
+				if (statSync(path).size < 400_000 && /com\.android\.application/.test(readFileSync(path, "utf8"))) return sub;
+			} catch {
+				/* the next */
+			}
+		}
+	}
+	return undefined;
+}
+
+function safeList(dir: string): string[] {
+	try {
+		return readdirSync(dir).filter((n) => !n.startsWith(".") && n !== "build" && n !== "node_modules");
+	} catch {
+		return [];
+	}
+}
+
+/** Text for a remote shell (adb shell runs one): single quotes. */
+const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+/** Android's key codes for what simulator_press knows (KeyEvent.KEYCODE_*). */
+export const ANDROID_KEYS: Record<string, number> = {
+	home: 3,
+	back: 4,
+	escape: 111,
+	return: 66,
+	delete: 67,
+	tab: 61,
+	space: 62,
+	up: 19,
+	down: 20,
+	left: 21,
+	right: 22,
+	select: 23,
+	menu: 82,
+	play_pause: 85,
+	lock: 26,
+};
+
+/** What `input text` can type: ASCII letters, digits, space and a few safe signs (AN5). */
+export function typable(text: string): boolean {
+	return /^[A-Za-z0-9 .,@_+\-:/?=!]*$/.test(text);
+}
+
+export class Android {
+	private serials = new Map<string, string>();
+	private sizes = new Map<string, { width: number; height: number }>();
+
+	constructor(
+		readonly sdk: AndroidSdk,
+		private readonly exec: Exec,
+		private readonly launch: Launch = (file, args) => spawn(file, [...args], { detached: true, stdio: "ignore" }).unref(),
+		private readonly home = homedir(),
+	) {}
+
+	private adb(serial: string | undefined, args: string[], signal?: AbortSignal, timeoutMs?: number) {
+		return this.exec(this.sdk.adb, [...(serial ? ["-s", serial] : []), ...args], { ...(signal ? { signal } : {}), ...(timeoutMs ? { timeoutMs } : {}) });
+	}
+
+	/** The virtual devices, with the serial of those running (`adb emu avd name` says which is which). */
+	async devices(signal?: AbortSignal): Promise<AndroidDevice[]> {
+		const listed = existsSync(this.sdk.emulator) ? await this.exec(this.sdk.emulator, ["-list-avds"], { ...(signal ? { signal } : {}), timeoutMs: 30_000 }) : undefined;
+		const avds = (listed?.stdout ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("INFO") && !/\s/.test(l));
+		const running = await this.adb(undefined, ["devices"], signal, 15_000);
+		const serials = running.stdout.split("\n").map((l) => l.trim().split(/\s+/)).filter((p) => p.length >= 2 && p[1] === "device" && p[0]!.startsWith("emulator-")).map((p) => p[0]!);
+		this.serials.clear();
+		for (const serial of serials) {
+			const named = await this.adb(serial, ["emu", "avd", "name"], signal, 10_000);
+			const avd = named.stdout.split("\n")[0]?.trim();
+			if (avd) this.serials.set(avd, serial);
+		}
+		return avds.map((avd) => {
+			const api = this.api(avd);
+			return { avd, name: avd.replace(/_/g, " "), ...(api ? { api } : {}), ...(this.serials.has(avd) ? { serial: this.serials.get(avd)! } : {}) };
+		});
+	}
+
+	/** The API level the virtual device's image is for, from its config.ini. */
+	private api(avd: string): number | undefined {
+		try {
+			const config = readFileSync(join(this.home, ".android", "avd", `${avd}.avd`, "config.ini"), "utf8");
+			const m = /image\.sysdir\.1\s*=\s*system-images[/\\]android-(\d+)/.exec(config);
+			return m ? Number(m[1]) : undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	serial(avd: string): string | undefined {
+		return this.serials.get(avd);
+	}
+
+	/** Starts the virtual device and waits until Android has booted: its serial, or why not. */
+	async boot(avd: string, signal?: AbortSignal, timeoutMs = 240_000): Promise<string | { error: string }> {
+		await this.devices(signal);
+		const known = this.serials.get(avd);
+		if (!known) {
+			if (!existsSync(this.sdk.emulator)) return { error: "The SDK has no emulator: add it in Android Studio › SDK Manager › SDK Tools." };
+			this.launch(this.sdk.emulator, ["-avd", avd, "-no-snapshot-save", "-no-boot-anim"]);
+		}
+		const until = Date.now() + timeoutMs;
+		while (Date.now() < until && !signal?.aborted) {
+			if (!this.serials.get(avd)) await this.devices(signal);
+			const serial = this.serials.get(avd);
+			if (serial) {
+				const done = await this.adb(serial, ["shell", "getprop", "sys.boot_completed"], signal, 10_000);
+				if (done.stdout.trim() === "1") return serial;
+			}
+			await new Promise((r) => setTimeout(r, 2_000));
+		}
+		return { error: `${avd} didn't finish starting in ${Math.round(timeoutMs / 1000)} s.` };
+	}
+
+	/** Shuts the virtual device down. */
+	async shutDown(avd: string): Promise<void> {
+		if (!this.serials.get(avd)) await this.devices();
+		const serial = this.serials.get(avd);
+		if (serial) await this.adb(serial, ["emu", "kill"], undefined, 30_000);
+	}
+
+	/** The screen in pixels (`wm size`), kept per device. */
+	async size(serial: string, signal?: AbortSignal): Promise<{ width: number; height: number } | undefined> {
+		const known = this.sizes.get(serial);
+		if (known) return known;
+		const r = await this.adb(serial, ["shell", "wm", "size"], signal, 15_000);
+		const m = /(?:Override|Physical) size:\s*(\d+)x(\d+)/.exec(r.stdout.split("\n").reverse().join("\n"));
+		if (!m) return undefined;
+		const size = { width: Number(m[1]), height: Number(m[2]) };
+		this.sizes.set(serial, size);
+		return size;
+	}
+
+	/** A picture of the screen, pulled to `file`. */
+	async screenshot(serial: string, file: string, signal?: AbortSignal): Promise<string | undefined> {
+		const remote = "/data/local/tmp/piopio-screen.png";
+		const taken = await this.adb(serial, ["shell", "screencap", "-p", remote], signal, 30_000);
+		if (taken.code !== 0) return taken.stderr.trim() || `screencap exited ${taken.code}`;
+		const pulled = await this.adb(serial, ["pull", remote, file], signal, 30_000);
+		return pulled.code === 0 ? undefined : pulled.stderr.trim() || `adb pull exited ${pulled.code}`;
+	}
+
+	/** The package an APK installs (aapt2 from the SDK's build-tools). */
+	async packageOf(apk: string, signal?: AbortSignal): Promise<string | undefined> {
+		if (!this.sdk.aapt2) return undefined;
+		const r = await this.exec(this.sdk.aapt2, ["dump", "packagename", apk], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
+		return r.code === 0 ? r.stdout.trim().split("\n")[0]?.trim() || undefined : undefined;
+	}
+
+	async install(serial: string, apk: string, signal?: AbortSignal): Promise<string | undefined> {
+		const r = await this.adb(serial, ["install", "-r", apk], signal, 180_000);
+		return r.code === 0 && !/Failure/.test(r.stdout) ? undefined : (r.stdout + r.stderr).trim().split("\n").slice(-3).join("\n");
+	}
+
+	/** Quits the app and starts its launcher activity again. */
+	async launchApp(serial: string, pkg: string, signal?: AbortSignal): Promise<string | undefined> {
+		await this.adb(serial, ["shell", "am", "force-stop", pkg], signal, 15_000);
+		const resolved = await this.adb(serial, ["shell", "cmd", "package", "resolve-activity", "--brief", pkg], signal, 15_000);
+		const activity = resolved.stdout.split("\n").map((l) => l.trim()).filter((l) => l.includes("/")).at(-1);
+		if (!activity) return `${pkg} has no activity to launch (is it installed?).`;
+		const started = await this.adb(serial, ["shell", "am", "start", "-W", "-n", activity], signal, 60_000);
+		return started.code === 0 && !/Error/.test(started.stdout) ? undefined : (started.stdout + started.stderr).trim().split("\n").slice(-3).join("\n");
+	}
+
+	async openUrl(serial: string, url: string, signal?: AbortSignal): Promise<string | undefined> {
+		const r = await this.adb(serial, ["shell", `am start -W -a android.intent.action.VIEW -d ${q(url)}`], signal, 60_000);
+		return r.code === 0 && !/Error/.test(r.stdout) ? undefined : (r.stdout + r.stderr).trim().split("\n").slice(-3).join("\n");
+	}
+
+	/** A touch at a point given as fractions of the screen. */
+	async tap(serial: string, x: number, y: number, signal?: AbortSignal): Promise<string | undefined> {
+		const size = await this.size(serial, signal);
+		if (!size) return "Couldn't tell the screen's size.";
+		const r = await this.adb(serial, ["shell", "input", "tap", String(Math.round(x * size.width)), String(Math.round(y * size.height))], signal, 15_000);
+		return r.code === 0 ? undefined : r.stderr.trim() || `input exited ${r.code}`;
+	}
+
+	async swipe(serial: string, x1: number, y1: number, x2: number, y2: number, ms: number, signal?: AbortSignal): Promise<string | undefined> {
+		const size = await this.size(serial, signal);
+		if (!size) return "Couldn't tell the screen's size.";
+		const px = (f: number, side: number) => String(Math.round(f * side));
+		const r = await this.adb(serial, ["shell", "input", "swipe", px(x1, size.width), px(y1, size.height), px(x2, size.width), px(y2, size.height), String(ms)], signal, 30_000);
+		return r.code === 0 ? undefined : r.stderr.trim() || `input exited ${r.code}`;
+	}
+
+	/** Types ASCII text (`input text`, spaces as %s) and line breaks as Enter. */
+	async type(serial: string, text: string, signal?: AbortSignal): Promise<string | undefined> {
+		for (const [i, line] of text.split("\n").entries()) {
+			if (i > 0) {
+				const failed = await this.key(serial, ANDROID_KEYS.return!, signal);
+				if (failed) return failed;
+			}
+			if (!line) continue;
+			const r = await this.adb(serial, ["shell", `input text ${q(line.replace(/ /g, "%s"))}`], signal, 30_000);
+			if (r.code !== 0) return r.stderr.trim() || `input exited ${r.code}`;
+		}
+		return undefined;
+	}
+
+	async key(serial: string, code: number, signal?: AbortSignal): Promise<string | undefined> {
+		const r = await this.adb(serial, ["shell", "input", "keyevent", String(code)], signal, 15_000);
+		return r.code === 0 ? undefined : r.stderr.trim() || `input exited ${r.code}`;
+	}
+
+	/** The app's own lines from the log for the last minutes: its process's, while it runs (println is System.out). */
+	async logs(serial: string, pkg: string | undefined, minutes: number, signal?: AbortSignal): Promise<string[] | string> {
+		let pid: string | undefined;
+		if (pkg) {
+			const r = await this.adb(serial, ["shell", "pidof", pkg], signal, 10_000);
+			pid = r.stdout.trim().split(/\s+/)[0] || undefined;
+		}
+		const since = new Date(Date.now() - minutes * 60_000);
+		const pad = (n: number) => String(n).padStart(2, "0");
+		const stamp = `${pad(since.getMonth() + 1)}-${pad(since.getDate())} ${pad(since.getHours())}:${pad(since.getMinutes())}:${pad(since.getSeconds())}.000`;
+		const r = await this.adb(serial, ["logcat", "-d", "-v", "time", "-T", stamp, ...(pid ? [`--pid=${pid}`] : [])], signal, 60_000);
+		if (r.code !== 0) return r.stderr.trim() || `logcat exited ${r.code}`;
+		if (pkg && !pid) return `${pkg} isn't running, so its log can't be told apart. Run it again with simulator_run.`;
+		return r.stdout.split("\n").filter((l) => l.trim() && !l.startsWith("---------"));
+	}
+}

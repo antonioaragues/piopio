@@ -1,8 +1,8 @@
 # 68 · Simuladores: tvOS, Android y el panel del simulador
 
 **Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
-([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3), PN6–PN7 (§4.4) y
-tvOS, S2 (§4.5), el 2026-12-31; Android, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3), PN6–PN7 (§4.4),
+tvOS, S2 (§4.5) y Android en el motor, S5 (§4.6), el 2026-12-31; Android en el panel (S6), sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
 `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
@@ -170,7 +170,7 @@ rectángulo redondeado propio.
 | S2 | tvOS: PL2, TV1–TV3 (`simulator_press` con teclas) | Un proyecto solo de tvOS compila, se lanza y se navega con el mando. **Hecho el 2026-12-31** (§4.5) |
 | S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado. **iOS hecho el 2026-12-31** (§4.2); tvOS con S2 |
 | S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control. **iOS hecho el 2026-12-31** con la opción B (§4.3) |
-| S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca |
+| S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca. **Hecho el 2026-12-31** (§4.6) |
 | S6 | Android en el panel, con gRPC | Igual que S4 con un Pixel |
 | S7 | Artículo de la guía (`docs/guide/`) sobre probar apps en simuladores | Listado en `docs/guide/README.md` y `corepack pnpm web` pasa |
 
@@ -304,6 +304,46 @@ Con el runtime tvOS 27.3 (arm64, 3,89 GB) bajado con `xcodebuild -downloadPlatfo
   Play/Pause y Menu, y el log de la app muestra "focus: Three", "pressed: Two", "play/pause" y "phase: background". El
   toque se rechaza, y al soltar la reserva el Apple TV que encendió quedó apagado. El panel se vio en vivo con el Apple
   TV y su mando.
+
+### 4.6 S5, Android en el motor, hecha el 2026-12-31
+
+Con el SDK que se instaló ese día (con tu aceptación de la licencia en el chat): OpenJDK 21 y Gradle de Homebrew, las
+command-line tools de Google y, con `sdkmanager`, `platform-tools`, `emulator` 37, `platforms;android-35`,
+`build-tools;35.0.0` y la imagen AOSP arm64 de Android 35, en `~/Library/Android/sdk`.
+
+- **El backend** ([android.ts](../../packages/engine/src/tools/android.ts)): `androidSdk()` busca `ANDROID_HOME`,
+  `ANDROID_SDK_ROOT` o `~/Library/Android/sdk`, y nunca descarga nada (AN1).
+  - **Los dispositivos virtuales** salen de `emulator -list-avds`. Los encendidos se reconocen con `adb devices` y `adb emu
+    avd name` (AN2).
+  - **Arrancar** lanza `emulator -avd … -no-snapshot-save -no-boot-anim` aparte y espera a `sys.boot_completed`.
+  - **Lo demás va por `adb`:** instalar (`install -r`), lanzar (`resolve-activity` y `am start`), enlaces (`am start -a
+    VIEW`), capturas (`screencap` y `pull`), log (`logcat --pid` del proceso de la app; un `println` es `System.out`),
+    tocar (`input tap` en píxeles, sacados de `wm size`), deslizar, escribir (`input text`, solo ASCII: lo demás se
+    rechaza y se explica) y teclas (`keyevent`, con `back` además de las de iOS) (AN5, AN6).
+- **En las herramientas** (PL1): los dispositivos de Android salen en `simulator_devices` como `android:<AVD>`, junto a
+  los de Xcode. `simulator_boot`, `simulator_build` y `simulator_run` aceptan `platform: "Android"` o un `.apk`; el
+  resto elige por dispositivo. Las reservas de PN6 y PN7 valen igual (apagar es `adb emu kill`). El prompt añade una
+  línea para Android cuando el proyecto compila para Android, y tocar y escribir están ahí aunque no haya `piopio-sim`.
+- **Compilar** (AN3): `./gradlew --no-daemon :<módulo>:assembleDebug` del módulo que aplica `com.android.application`,
+  confinado como los comandos de la sesión, con `JAVA_HOME` (el de la variable, el de `java_home`, el de Android Studio
+  o el de Homebrew) y `ANDROID_HOME`. Sin wrapper, falla y lo dice.
+  - **Gradle en el sandbox:** "Could not initialize native services", porque Gradle escribe bibliotecas nativas en
+    `~/.gradle/native` y cualquier Gradle las carga después sin confinar (por eso no están en `HOME_CACHES`, auditoría
+    H-7). Las compilaciones confinadas usan su propio `GRADLE_USER_HOME` y `ANDROID_USER_HOME` en
+    `~/Library/Caches/Piopio/sandbox`, que el sandbox ya deja escribir, y tu Gradle sigue con el tuyo.
+  - **AGP quiere instalar sus `build-tools`** por defecto si no están, y desde el sandbox no puede. El fallo se le
+    devuelve entero al agente (el bloque "What went wrong"), para que fije `buildToolsVersion` a una instalada o te lo
+    pida.
+- **El filtro de red** (AN4) deja pasar `dl.google.com` y `maven.google.com`.
+- **El emulador necesita espacio:** con la imagen de Android 35, el emulador 37 exige una partición de datos de 6 GB y
+  7,2 GB libres antes de arrancar, aunque el AVD pida menos. En este Mac hubo que borrar el iPhone 18 Pro, con tu OK,
+  para conseguirlos.
+- **Probado en real** (`PIOPIO_REAL_ANDROID`, con la app de ejemplo `test/fixtures/simulator-android`, en Java, sin
+  AndroidX ni Kotlin): arranca el emulador, compila en 10 s dentro del sandbox, instala y lanza. Tres toques dan
+  "birds: 3"; escribe "Ana Nu" y Retorno da "name: Ana Nu"; "ñ" se rechaza; el enlace `birds://nest` llega como "link:
+  birds://nest"; Atrás funciona. Al soltar la reserva, el emulador que encendió se apagó.
+- **Falta, en S6:** Android en el panel. La biblioteca del panel es de SimulatorKit; para Android haría falta el gRPC
+  del emulador.
 
 ## 5. Preguntas abiertas
 

@@ -51,6 +51,9 @@ export const BUILT_IN_HOSTS = [
 	"plugins.gradle.org",
 	"services.gradle.org",
 	"downloads.gradle.org",
+	// Android: the Android Gradle Plugin and AndroidX come from Google's Maven (docs/spec/68 AN4).
+	"dl.google.com",
+	"maven.google.com",
 	// GitHub: clones, releases, raw files, the API
 	"github.com",
 	"api.github.com",

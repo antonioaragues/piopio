@@ -137,6 +137,8 @@ menus, then checks the result before it answers. It asks before using each app, 
   deleted or hasn't used them for 30 minutes.
 - Apple TV apps too: Piopio builds them for the tvOS simulator and moves through them with the remote, and the
   Simulator view shows a remote under the screen.
+- Android apps too: with Android Studio's SDK, Piopio builds the app with its gradlew, starts the emulator, and taps,
+  types and reads the app's log there.
 
 ## 0.1.1 · 2026-12-12
 
