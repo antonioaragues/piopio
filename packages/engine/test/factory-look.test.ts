@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { decisionOf } from "../src/factories/decisions.js";
-import { closerLook, DEFAULT_LOOK, dependencies, lookLine, parseNumstat, type Changed } from "../src/factories/look.js";
+import { closerLook, DEFAULT_LOOK, delicate, dependencies, lookLine, parseNumstat, type Changed } from "../src/factories/look.js";
 import { git, setup } from "./factory-line.js";
 
 /** What's worth a closer look in a finished job (docs/spec/56 SF44). */
@@ -24,6 +24,21 @@ test("a path says what it touches; the rest of the diff says nothing", async () 
 	// A key taken away holds nothing now; a binary one counts though git counts no lines.
 	expect(await what([file("certs/old.pem", 0, 12)])).toEqual([]);
 	expect(await what([{ ...file("certs/new.p12", 0), binary: true }])).toEqual(["key"]);
+});
+
+test("a brief that says it will change may hold a key: a .pfx too, in any capitalisation, but not its example or a copy", () => {
+	const touches = (path: string) => delicate([path], DEFAULT_LOOK).map((r) => r.what);
+	for (const path of ["certs/server.pfx", "certs/server.PFX", "certs/server.Pfx", "certs/server.p12", "deploy/id.p8", "config/.env"]) expect(touches(path), path).toEqual(["key"]);
+	for (const path of ["certs/server.pfx.example", "certs/server.pfx.sample", "certs/server.pfx.bak", "certs/server.pfx.old", "config/.env.example", "src/a.ts"]) expect(touches(path), path).toEqual([]);
+	expect(delicate(["certs/server.pfx", ".github/workflows/ci.yml"], DEFAULT_LOOK).map((r) => r.what)).toEqual(["ci", "key"]);
+});
+
+test("a finished diff may hold a key: a .pfx too, text or binary and in any capitalisation", async () => {
+	expect(await what([file("certs/server.pfx")])).toEqual(["key"]);
+	expect(await what([file("certs/server.PFX", 2, 1)])).toEqual(["key"]);
+	expect(await what([{ ...file("certs/new.pfx", 0), binary: true }])).toEqual(["key"]);
+	expect(await what([{ ...file("certs/moved.pfx", 0), from: "old/moved.pfx" }])).toEqual(["key"]);
+	expect(await what([file("certs/server.pfx.example"), file("certs/server.pfx.bak")])).toEqual([]);
 });
 
 test("your paths are whole folders and files, and a file that moved counts where it was", async () => {
