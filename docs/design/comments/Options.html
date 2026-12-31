@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comentar lo que ves: opciones</title>
+<meta name="claude:search" content="Mock-ups for commenting on a design mock or a local web app beside a chat app's conversation: pins anchored to elements, comments sent together, the agent answering in each comment (done, question, not done), resolving. Two directions: the thread in a bubble on the view, or the comments in the conversation. Also comment mode, drafting, the agent asking on a pin, an unplaced pin, the web preview, before and after, the list. Light and dark.">
+<style>
+/* Piopio's grey ink tokens (docs/design/grey), as in docs/design/simulator-panel/Options.html. */
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --link:#2f6fde; --page:#e9e9e6;
+  --bubble:#f0f0ed; --card:#ffffff; --yolk:#e0a100; --yolks:#fbf1d2; --track:rgba(0,0,0,.06); --seg:#ffffff;
+  --stage:#efefec; --ok:#2f9e57; --shadow:0 12px 36px rgba(0,0,0,.14); --pop:0 8px 24px rgba(0,0,0,.16);
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --yolk:#e8b23a; --yolks:rgba(232,178,58,.14); --track:rgba(255,255,255,.08); --seg:#3a3a38;
+  --stage:#161615; --ok:#4cc27a; --shadow:0 12px 36px rgba(0,0,0,.5); --pop:0 8px 24px rgba(0,0,0,.55); color-scheme:dark;
+} }
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --yolk:#e8b23a; --yolks:rgba(232,178,58,.14); --track:rgba(255,255,255,.08); --seg:#3a3a38;
+  --stage:#161615; --ok:#4cc27a; --shadow:0 12px 36px rgba(0,0,0,.5); --pop:0 8px 24px rgba(0,0,0,.55); color-scheme:dark;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 var(--font); -webkit-font-smoothing:antialiased; overflow-x:clip; }
+main { max-width:1180px; margin:0 auto; padding:36px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px)); }
+header h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header p { color:var(--fg2); margin:0 0 4px; max-width:860px; font-size:14px; }
+header .small { font-size:12px; color:var(--fg3); }
+.theme { margin-top:10px; }
+h3 { font-size:15px; margin:48px 0 4px; font-weight:600; }
+.sub { color:var(--fg2); margin:0 0 14px; font-size:13px; max-width:860px; }
+section.opt { margin-top:36px; }
+.grid3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px; }
+@media (max-width:1100px) { .grid3 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:680px) { .grid3 { grid-template-columns:minmax(0, 1fr); } }
+.label { display:flex; gap:10px; align-items:baseline; margin:0 0 10px; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; }
+.label h2 { font-size:15px; margin:0; font-weight:600; }
+.note { color:var(--fg2); margin:12px 0 0; padding-left:18px; font-size:13px; max-width:900px; }
+.note li { margin:4px 0; }
+.note b { color:var(--fg); font-weight:600; }
+code { font:12px ui-monospace, "SF Mono", Menlo, monospace; background:var(--chip); padding:0 4px; border-radius:4px; }
+
+/* The window: conversation on the left, the View tab on the right. */
+.window { background:var(--win); border-radius:12px; box-shadow:var(--shadow); overflow:hidden; display:grid; grid-template-columns:minmax(0, 1fr) 560px; height:700px; border:.5px solid var(--line); }
+@media (max-width:980px) { .window { grid-template-columns:minmax(0, 1fr); height:auto; } .window .chat { display:none; } }
+.chat { display:flex; flex-direction:column; border-right:.5px solid var(--line); }
+.bar { height:46px; display:flex; align-items:center; gap:6px; padding:0 12px; border-bottom:.5px solid var(--line); flex:none; }
+.bar .t { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bar .s { color:var(--fg3); font-size:12px; white-space:nowrap; }
+.sp { flex:1; }
+.ico { width:26px; height:26px; border-radius:6px; display:grid; place-items:center; color:var(--fg2); flex:none; }
+.ico.on { background:var(--chip); color:var(--fg); }
+.ico svg { width:16px; height:16px; }
+.tx { flex:1; padding:16px 18px; display:flex; flex-direction:column; gap:12px; overflow:hidden; }
+.me { align-self:flex-end; background:var(--bubble); border-radius:12px; padding:8px 12px; max-width:88%; font-size:13px; }
+.fold { color:var(--fg3); font-size:12.5px; }
+.ans { font-size:13.5px; line-height:1.55; }
+.files { display:flex; gap:6px; flex-wrap:wrap; }
+.file { border:.5px solid var(--line); background:var(--card); border-radius:8px; padding:4px 9px; font-size:12px; color:var(--fg2); }
+.file b { color:var(--fg); font-weight:600; }
+.composer { margin:0 14px 14px; border:.5px solid var(--line); border-radius:16px; padding:10px 12px; color:var(--fg3); background:var(--card); display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12.5px; flex:none; }
+.composer .chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.send { width:24px; height:24px; border-radius:50%; background:var(--inv); flex:none; }
+
+/* The comment message in the transcript. */
+.cmsg { align-self:flex-end; background:var(--bubble); border-radius:12px; padding:8px 10px; width:88%; font-size:12.5px; display:grid; gap:6px; }
+.cmsg .h { font-weight:600; font-size:12.5px; }
+.cmsg .h span { color:var(--fg3); font-weight:400; }
+.crow { display:grid; grid-template-columns:18px 38px minmax(0, 1fr); gap:8px; align-items:center; }
+.crop { height:24px; border-radius:4px; background:#fff; box-shadow:0 0 0 .5px var(--line); position:relative; overflow:hidden; }
+.crop::before { content:""; position:absolute; inset:7px 5px auto 5px; height:4px; border-radius:2px; background:#d9d9d4; }
+.crop::after { content:""; position:absolute; inset:14px 12px auto 5px; height:3px; border-radius:2px; background:#ececea; }
+.crop.big { height:54px; }
+
+/* Number marks used in lists (not on the view). */
+.n { width:18px; height:18px; border-radius:50%; background:var(--inv); color:var(--invfg); font:600 10.5px/18px var(--font); text-align:center; flex:none; position:relative; }
+.n.ai { background:var(--link); color:#fff; }
+.n.draft { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1.2px var(--fg); }
+
+/* The panel: the View tab. */
+.panel { display:flex; flex-direction:column; background:var(--win); }
+.title { display:flex; flex-direction:column; line-height:1.2; }
+.title b { font-weight:600; font-size:12.5px; }
+.title span { color:var(--fg3); font-size:11px; }
+.cbtn { display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 9px; border-radius:7px; font-size:12px; color:var(--fg2); flex:none; }
+.cbtn svg { width:15px; height:15px; }
+.cbtn.on { background:var(--inv); color:var(--invfg); }
+.cbtn kbd { font:11px var(--font); opacity:.6; }
+.stage { flex:1; background:var(--stage); padding:14px; overflow:hidden; position:relative; }
+.tray { flex:none; border-top:.5px solid var(--line); display:flex; align-items:center; gap:10px; padding:8px 12px; font-size:12px; color:var(--fg2); min-height:44px; }
+.tray b { color:var(--fg); font-weight:600; }
+.tray a { color:var(--fg); font-weight:600; text-decoration:none; }
+.tray .field { flex:1; background:var(--field); border-radius:7px; padding:5px 9px; color:var(--fg3); }
+.btn { background:var(--inv); color:var(--invfg); border-radius:8px; padding:5px 12px; font-weight:600; font-size:12px; white-space:nowrap; }
+.btn.q { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 .5px var(--line); font-weight:500; }
+.addr { flex:1; height:26px; border-radius:7px; background:var(--field); display:flex; align-items:center; padding:0 9px; font-size:12px; color:var(--fg2); }
+
+/* The mock being commented on: the user's own design, so its own (light) colours. */
+.mk { position:relative; background:#fff; color:#1b1b1a; border-radius:7px; box-shadow:0 0 0 .5px var(--line); padding:22px 26px 18px; font:13px/1.4 var(--font); height:100%; overflow:hidden; }
+.mk.dim > *:not(.pin):not(.pop):not(.area):not(.hl):not(.hint) { opacity:.55; }
+.mk h4 { font-size:22px; font-weight:700; margin:0 0 16px; letter-spacing:-.01em; display:inline-block; }
+.mk .sec { font-size:11px; font-weight:600; color:#8a8a85; text-transform:uppercase; letter-spacing:.04em; margin:0 0 6px; }
+.mk .box { border:1px solid #e6e6e2; border-radius:9px; margin-bottom:16px; position:relative; }
+.mk h4, .mk .row, .mk .foot { position:relative; }
+.mk .area { inset:-6px; }
+.mk .row { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-top:1px solid #efefec; }
+.mk .row:first-child { border-top:0; }
+.mk .row small { color:#8a8a85; font-size:12px; }
+.mk .tog { width:30px; height:18px; border-radius:9px; background:#34c759; position:relative; }
+.mk .tog::after { content:""; position:absolute; top:2px; right:2px; width:14px; height:14px; border-radius:50%; background:#fff; }
+.mk .tog.off { background:#dcdcd8; }
+.mk .tog.off::after { right:auto; left:2px; }
+.mk .foot { display:flex; justify-content:center; gap:8px; padding-top:4px; }
+.mk .foot.right { justify-content:flex-end; }
+.mk .b1 { background:#1b1b1a; color:#fff; border-radius:8px; padding:7px 18px; font-weight:600; font-size:12.5px; display:inline-block; }
+.mk .b2 { border:1px solid #dcdcd8; border-radius:8px; padding:6px 14px; font-size:12.5px; display:inline-block; }
+.mk.small { padding:14px 16px; font-size:12px; }
+.mk.small h4 { font-size:17px; margin-bottom:10px; }
+.mk.small .row { padding:7px 10px; }
+
+/* Pins: drawn by Piopio over the page (spec 71 SG1), the same on any page. */
+.pin { position:absolute; width:22px; height:22px; border-radius:50% 50% 50% 3px; background:#1f1f1e; color:#fff; font:600 11px/22px var(--font); text-align:center; box-shadow:0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.25); z-index:3; }
+.pin.draft { background:#fff; color:#1f1f1e; box-shadow:inset 0 0 0 1.5px #1f1f1e, 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.2); }
+.pin.ai { background:#2f6fde; }
+.pin.gone { opacity:.45; }
+.pin.sel { box-shadow:0 0 0 2px #fff, 0 0 0 4px #1f1f1e, 0 2px 6px rgba(0,0,0,.25); }
+.pin i, .n i { position:absolute; right:-5px; top:-5px; width:12px; height:12px; border-radius:50%; box-shadow:0 0 0 1.5px #fff; display:grid; place-items:center; }
+.pin i svg, .n i svg { width:8px; height:8px; }
+i.done { background:#2f9e57; color:#fff; }
+i.q { background:#e0a100; color:#fff; }
+i.no { background:#9b9b96; color:#fff; }
+i.wait { background:#fff; box-shadow:0 0 0 1.5px #9b9b96 !important; }
+.area { position:absolute; border:1.5px solid #1f1f1e; border-radius:6px; background:rgba(31,31,30,.04); z-index:2; }
+.area.draft { border-style:dashed; }
+.hl { position:absolute; border:1.5px solid #2f6fde; border-radius:4px; background:rgba(47,111,222,.07); z-index:2; }
+.hl span { position:absolute; left:-1.5px; top:-20px; background:#2f6fde; color:#fff; font:500 10.5px/18px var(--font); padding:0 6px; border-radius:4px; white-space:nowrap; }
+.hint { position:absolute; left:50%; bottom:12px; translate:-50% 0; background:rgba(31,31,30,.86); color:#fff; font-size:11.5px; padding:4px 10px; border-radius:7px; white-space:nowrap; z-index:4; }
+.cursor { position:absolute; width:14px; height:14px; z-index:5; }
+.cursor::before, .cursor::after { content:""; position:absolute; background:#1f1f1e; }
+.cursor::before { left:6px; top:0; width:1.5px; height:14px; }
+.cursor::after { top:6px; left:0; height:1.5px; width:14px; }
+
+/* The bubble: a comment's thread, in the app's colours. */
+.pop { position:absolute; width:262px; background:var(--card); color:var(--fg); border:.5px solid var(--line); border-radius:11px; box-shadow:var(--pop); padding:10px; font-size:12.5px; z-index:6; display:grid; gap:9px; }
+.msg { display:grid; gap:3px; }
+.who { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--fg3); }
+.who b { color:var(--fg); font-weight:600; }
+.tag { font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:5px; }
+.tag.done { background:rgba(47,158,87,.13); color:var(--ok); }
+.tag.q { background:var(--yolks); color:#9a6c00; }
+:root[data-theme="dark"] .tag.q { color:var(--yolk); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tag.q { color:var(--yolk); } }
+.tag.no { background:var(--chip); color:var(--fg2); }
+.tag.wait { background:var(--chip); color:var(--fg2); }
+.ba { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.ba div { display:grid; gap:2px; font-size:10.5px; color:var(--fg3); }
+.reply { display:flex; gap:6px; align-items:center; }
+.reply .field { flex:1; background:var(--field); border-radius:7px; padding:5px 8px; color:var(--fg3); font-size:12px; }
+.reply .field.typed { color:var(--fg); }
+.keys { font-size:11px; color:var(--fg3); display:flex; justify-content:space-between; }
+
+/* B: the comments block at the end of Piopio's answer. */
+.cblock { border:.5px solid var(--line); border-radius:10px; background:var(--card); display:grid; }
+.cblock .r { display:grid; grid-template-columns:18px minmax(0, 1fr) auto; gap:8px; padding:8px 10px; border-top:.5px solid var(--line); align-items:start; font-size:12.5px; }
+.cblock .r:first-child { border-top:0; }
+.cblock .r .q { color:var(--fg3); font-size:11.5px; }
+.cblock .r .acts { display:flex; gap:8px; font-size:11.5px; color:var(--fg2); white-space:nowrap; }
+.cblock .r .acts b { color:var(--fg); font-weight:600; }
+.cblock .r.wait { background:var(--yolks); }
+.cchip { display:inline-flex; align-items:center; gap:6px; background:var(--chip); border-radius:7px; padding:3px 8px 3px 4px; font-size:12px; color:var(--fg); }
+
+/* State cards. */
+.card { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); overflow:hidden; display:flex; flex-direction:column; height:400px; }
+.card .stage { padding:10px; }
+.list { padding:6px 0; display:grid; font-size:12.5px; }
+.list .h { color:var(--fg3); font-size:11px; padding:8px 12px 4px; }
+.list .r { display:grid; grid-template-columns:18px minmax(0, 1fr) auto; gap:9px; padding:6px 12px; align-items:start; }
+.list .r.on { background:var(--chip); }
+.list .r small { color:var(--fg3); display:block; font-size:11.5px; }
+.list .r em { font-style:normal; font-size:11.5px; color:var(--fg3); white-space:nowrap; }
+.list .r.res { color:var(--fg3); }
+.list .r.res .n { background:var(--chip); color:var(--fg3); }
+.seg { display:inline-flex; background:var(--track); border-radius:7px; padding:2px; font-size:11.5px; }
+.seg span { padding:2px 8px; border-radius:5px; color:var(--fg2); }
+.seg span.on { background:var(--seg); color:var(--fg); box-shadow:0 0 0 .5px var(--line); }
+.web { position:relative; background:#f6f7fb; color:#1b1b1a; border-radius:7px; box-shadow:0 0 0 .5px var(--line); height:100%; overflow:hidden; font:12px/1.4 var(--font); }
+.web .nav { height:34px; background:#fff; border-bottom:1px solid #e7e8ee; display:flex; align-items:center; padding:0 12px; gap:12px; font-weight:600; }
+.web .nav span { font-weight:400; color:#70727c; }
+.web .body { padding:14px; display:grid; gap:10px; }
+.web .inv { background:#fff; border:1px solid #e7e8ee; border-radius:8px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; }
+.web .inv small { color:#70727c; display:block; }
+.web .go { background:#4a5cf0; color:#fff; border-radius:7px; padding:5px 11px; font-weight:600; display:inline-block; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Comentar lo que ves</h1>
+  <p>Dos direcciones para la spec 71 (fase C0): comentar sobre un mock o sobre tu app web en la pestaña <b>Vista</b> de la columna derecha, enviar los comentarios juntos, que Piopio cambie lo que pides y conteste en cada uno, y resolver tú. Las dos comparten las chinchetas: ancladas al elemento, dibujadas por Piopio encima de la página.</p>
+  <p class="small">El mock de ejemplo es una pantalla de Ajustes en <code>docs/design/settings/b.html</code>. Los textos de la app van en inglés, como la app. Usa el selector para ver el tema claro y el oscuro.</p>
+  <div class="theme"><span class="seg" id="theme"><span data-t="auto" class="on">Auto</span><span data-t="light">Claro</span><span data-t="dark">Oscuro</span></span></div>
+</header>
+
+<!-- ============ A ============ -->
+<section class="opt">
+  <div class="label"><b>A</b><h2>El hilo en la vista: un globo en cada chincheta</h2></div>
+  <div class="window">
+    <div class="chat">
+      <div class="bar"><span class="t">Settings screen, three takes</span><span class="s">piopio</span><span class="sp"></span><span class="ico" data-i="summary"></span><span class="ico" data-i="files"></span><span class="ico" data-i="globe"></span><span class="ico on" data-i="view"></span></div>
+      <div class="tx">
+        <div class="me">Three versions of the Settings screen as mocks, in docs/design/settings.</div>
+        <div class="fold">Wrote 3 files · docs/design/settings ›</div>
+        <div class="files"><span class="file"><b>a.html</b> · Settings · A</span><span class="file"><b>b.html</b> · Settings · B</span><span class="file"><b>c.html</b> · Settings · C</span></div>
+        <div class="cmsg">
+          <div class="h">3 comments on Settings · B <span>· b.html</span></div>
+          <div class="crow"><span class="n">1</span><span class="crop"></span><span>smaller, and not bold</span></div>
+          <div class="crow"><span class="n">2</span><span class="crop"></span><span>this is too much, one row per provider</span></div>
+          <div class="crow"><span class="n">3</span><span class="crop"></span><span>should sit on the right, not centered</span></div>
+        </div>
+        <div class="fold">Edited b.html · 3 changes · 24 s ›</div>
+        <div class="ans">Did 1 and 3; for 2 I've a question on the pin. The view shows the new version.</div>
+      </div>
+      <div class="composer">Reply… <span class="send"></span></div>
+    </div>
+    <div class="panel">
+      <div class="bar"><span class="title"><b>Settings · B</b><span>docs/design/settings/b.html</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico" data-i="before"></span><span class="ico" data-i="list"></span><span class="ico" data-i="more"></span><span class="ico" data-i="close"></span></div>
+      <div class="stage">
+        <div class="mk">
+          <h4 style="font-size:17px;font-weight:500">Settings<span class="pin" style="right:-30px;top:-10px">1<i class="done" data-c="check"></i></span></h4>
+          <div class="sec">Accounts</div>
+          <div class="box">
+            <div class="row"><span>Claude <small>· Pro plan</small></span><small>Signed in</small></div>
+            <div class="row"><span>OpenAI <small>· API key</small></span><small>sk-…4f2a</small></div>
+            <div class="row"><span>GitHub</span><small>Connected</small></div>
+            <span class="area"></span><span class="pin sel" style="right:-14px;top:-18px">2<i class="q"></i></span>
+          </div>
+          <div class="sec">When a turn ends</div>
+          <div class="box">
+            <div class="row"><span>Play a sound</span><span class="tog"></span></div>
+            <div class="row"><span>Show what it cost</span><span class="tog off"></span></div>
+          </div>
+          <div class="foot right"><span class="b2">Cancel</span><span class="b1">Save</span><span class="pin" style="right:-14px;top:-14px">3<i class="done" data-c="check"></i></span></div>
+          <div class="pop" style="right:30px;top:96px">
+            <div class="msg"><div class="who"><b>You</b>· 2 min</div>this is too much, one row per provider</div>
+            <div class="msg"><div class="who"><b>Piopio</b><span class="tag q">Question</span></div>Merge the three into one row with icons, or keep a row each and drop the second line?</div>
+            <div class="reply"><span class="field typed">a row each, drop the second line</span></div>
+            <div class="keys"><span>↩ adds to the next send</span><span>Resolve</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tray"><span><b>3</b> comments · 2 done · <b>1 waiting for you</b></span><span class="sp"></span><a href="#a">Resolve done</a><span class="btn">Send 1</span></div>
+    </div>
+  </div>
+  <ul class="note">
+    <li><b>Todo pasa sobre el mock.</b> Escribes en un globo junto a la chincheta, y la respuesta de Piopio llega al mismo globo, con su estado: <b>Hecho</b> (verde), <b>Pregunta</b> (yema: espera por ti), <b>No hecho</b> (gris).</li>
+    <li>La conversación solo lleva un resumen: tu mensaje "3 comments on…" con un recorte de cada sitio, y una frase de Piopio. El detalle está en las chinchetas.</li>
+    <li>Abajo, una bandeja cuenta lo abierto y lo que espera por ti, con <b>Resolve done</b> y <b>Send</b>. Contestar en un globo no envía nada todavía: se suma al siguiente envío (spec 71 CV4, RS3).</li>
+    <li>Se parece a Figma: rápido para ir y volver sobre el diseño. Pero la conversación queda pobre, y en el teléfono o en una exportación solo se ve el resumen.</li>
+  </ul>
+</section>
+
+<!-- ============ B ============ -->
+<section class="opt">
+  <div class="label"><b>B</b><h2>Los comentarios en la conversación: chips al escribir, respuestas en el turno</h2></div>
+  <div class="window">
+    <div class="chat">
+      <div class="bar"><span class="t">Settings screen, three takes</span><span class="s">piopio</span><span class="sp"></span><span class="ico" data-i="summary"></span><span class="ico" data-i="files"></span><span class="ico" data-i="globe"></span><span class="ico on" data-i="view"></span></div>
+      <div class="tx">
+        <div class="cmsg">
+          <div class="h">3 comments on Settings · B <span>· b.html</span></div>
+          <div class="crow"><span class="n">1</span><span class="crop"></span><span>smaller, and not bold</span></div>
+          <div class="crow"><span class="n">2</span><span class="crop"></span><span>this is too much, one row per provider</span></div>
+          <div class="crow"><span class="n">3</span><span class="crop"></span><span>should sit on the right, not centered</span></div>
+        </div>
+        <div class="fold">Edited b.html · 3 changes · 24 s ›</div>
+        <div class="ans">Did 1 and 3; I've a question on 2.</div>
+        <div class="cblock">
+          <div class="r"><span class="n">1<i class="done" data-c="check"></i></span><div>Down to 17 pt, regular weight.<div class="q">“smaller, and not bold”</div></div><span class="acts"><span>Before</span><b>Resolve</b></span></div>
+          <div class="r wait"><span class="n">2<i class="q"></i></span><div>Merge the three into one row with icons, or keep a row each and drop the second line?<div class="q">“this is too much, one row per provider”</div></div><span class="acts"><b>Reply</b></span></div>
+          <div class="r"><span class="n">3<i class="done" data-c="check"></i></span><div>Save and Cancel now sit on the right, Save last.<div class="q">“should sit on the right, not centered”</div></div><span class="acts"><span>Before</span><b>Resolve</b></span></div>
+        </div>
+      </div>
+      <div class="composer"><span class="chips"><span class="cchip"><span class="n draft">4</span>Play a sound · off by default</span><span>Reply…</span></span><span class="send"></span></div>
+    </div>
+    <div class="panel">
+      <div class="bar"><span class="title"><b>Settings · B</b><span>docs/design/settings/b.html</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico" data-i="before"></span><span class="ico" data-i="more"></span><span class="ico" data-i="close"></span></div>
+      <div class="stage">
+        <div class="mk">
+          <h4 style="font-size:17px;font-weight:500">Settings<span class="pin" style="right:-30px;top:-10px">1<i class="done" data-c="check"></i></span></h4>
+          <div class="sec">Accounts</div>
+          <div class="box">
+            <div class="row"><span>Claude <small>· Pro plan</small></span><small>Signed in</small></div>
+            <div class="row"><span>OpenAI <small>· API key</small></span><small>sk-…4f2a</small></div>
+            <div class="row"><span>GitHub</span><small>Connected</small></div>
+            <span class="area"></span><span class="pin" style="right:-14px;top:-18px">2<i class="q"></i></span>
+          </div>
+          <div class="sec">When a turn ends</div>
+          <div class="box">
+            <div class="row"><span>Play a sound</span><span class="tog"></span><span class="pin draft" style="left:96px;top:-4px">4</span></div>
+            <div class="row"><span>Show what it cost</span><span class="tog off"></span></div>
+          </div>
+          <div class="foot right"><span class="b2">Cancel</span><span class="b1">Save</span><span class="pin" style="right:-14px;top:-14px">3<i class="done" data-c="check"></i></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="note">
+    <li><b>La vista solo enseña dónde.</b> Cada chincheta lleva su número y su estado. Al pulsar una, la conversación salta a ese comentario. No hay globos en el mock.</li>
+    <li>Comentar en la vista añade un chip numerado al <b>compositor</b> ("4 · Play a sound · off by default"). Se envía con ↩, como cualquier mensaje, y se puede mezclar con texto. No hay bandeja ni botón Send aparte.</li>
+    <li>Piopio contesta al final de su turno en un bloque <b>Comments</b>, una fila por comentario con lo que pediste citado, su estado y <b>Before</b> / <b>Resolve</b> / <b>Reply</b>. La fila que espera por ti va en yema.</li>
+    <li>Todo queda en la conversación: se lee igual en el teléfono, en una exportación y al volver días después. A cambio, la respuesta queda lejos del sitio, y con muchos comentarios el bloque crece.</li>
+  </ul>
+</section>
+
+<!-- ============ States ============ -->
+<h3>Estados, para las dos direcciones</h3>
+<p class="sub">Dibujados con la vista de A. En B, lo que aquí sale en un globo va al compositor o al bloque Comments de la conversación.</p>
+<div class="grid3">
+  <section>
+    <div class="label"><b>S1</b><h2>Modo Comentar</h2></div>
+    <div class="card">
+      <div class="bar"><span class="title"><b>Settings · B</b><span>b.html</span></span><span class="sp"></span><span class="cbtn on">Comment <kbd>C</kbd></span></div>
+      <div class="stage">
+        <div class="mk small">
+          <h4>Settings</h4>
+          <div class="sec">Accounts</div>
+          <div class="box"><div class="row"><span>Claude</span><small>Signed in</small></div><div class="row"><span>OpenAI</span><small>sk-…4f2a</small></div></div>
+          <div class="foot"><span class="b2">Cancel</span><span class="b1" style="position:relative">Save<span class="hl" style="inset:-4px"><span>button · Save</span></span><span class="cursor" style="left:34px;top:8px"></span></span></div>
+          <span class="hint">Click a spot or drag an area · Esc to leave</span>
+        </div>
+      </div>
+    </div>
+    <ul class="note"><li>C o el botón entra; Esc sale. Lo que hay debajo se resalta con su rol y nombre. En este modo los clics no llegan a la página (SG3).</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S2</b><h2>Escribiendo, en borrador</h2></div>
+    <div class="card">
+      <div class="bar"><span class="title"><b>Settings · B</b><span>b.html</span></span><span class="sp"></span><span class="cbtn on">Comment <kbd>C</kbd></span></div>
+      <div class="stage">
+        <div class="mk small">
+          <h4>Settings<span class="pin draft" style="right:-28px;top:-8px">1</span></h4>
+          <div class="sec">Accounts</div>
+          <div class="box"><div class="row"><span>Claude</span><small>Signed in</small></div><div class="row"><span>OpenAI</span><small>sk-…4f2a</small></div></div>
+          <div class="foot"><span class="b2">Cancel</span><span class="b1" style="position:relative">Save<span class="pin draft" style="right:-14px;top:-16px">2</span></span></div>
+          <div class="pop" style="left:calc(50% - 130px);top:196px;width:260px">
+            <div class="reply"><span class="field typed">should sit on the right, not centered</span></div>
+            <div class="keys"><span>↩ Comment · ⌘↩ Send all</span><span>⌥ To message</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tray"><span><b>2</b> drafts</span><span class="field">A note for all…</span><span class="btn">Send 2</span></div>
+    </div>
+    <ul class="note"><li>Chinchetas huecas mientras son borrador. ↩ guarda, ⌘↩ envía todo, ⌥ lo manda al compositor como chip suelto (CV4, CV5).</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S3</b><h2>Piopio pregunta</h2></div>
+    <div class="card">
+      <div class="bar"><span class="title"><b>Settings · B</b><span>b.html</span></span><span class="sp"></span><span class="cbtn">Comment <kbd>C</kbd></span></div>
+      <div class="stage">
+        <div class="mk small">
+          <h4>Settings</h4>
+          <div class="sec">Accounts</div>
+          <div class="box"><div class="row"><span>Claude</span><small>Signed in</small></div><div class="row"><span>OpenAI</span><small>sk-…4f2a</small></div></div>
+          <div class="foot right"><span class="b2">Cancel</span><span class="b1">Save</span><span class="pin ai sel" style="right:-14px;top:-14px">P</span></div>
+          <div class="pop" style="right:6px;top:182px;width:236px">
+            <div class="msg"><div class="who"><b>Piopio</b>asks</div>Should Save be the only black button on the page, or keep Sign out black too?</div>
+            <div class="reply"><span class="field">Answer…</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="note"><li>Una chincheta azul es de Piopio (<code>comments_ask</code>, RS4). Solo si ya tienes la vista abierta en esa conversación. Tu respuesta viaja en el siguiente envío.</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S4</b><h2>La app web, en la vista previa</h2></div>
+    <div class="card">
+      <div class="bar"><span class="ico" data-i="back"></span><span class="ico" data-i="reload"></span><span class="addr">localhost:5173/invoices</span><span class="cbtn on">Comment</span></div>
+      <div class="stage">
+        <div class="web">
+          <div class="nav">Ledgerly <span>Invoices</span><span>Clients</span></div>
+          <div class="body">
+            <div class="inv"><div>INV-0412 <small>Acme · 1 240 €</small></div><span class="go">Open</span></div>
+            <div class="inv"><div>INV-0411 <small>Nordia · 380 €</small></div><span class="go">Open</span></div>
+          </div>
+          <span class="pin sel" style="right:6px;top:40px">1<i class="wait"></i></span>
+          <div class="pop" style="left:14px;top:150px;width:240px">
+            <div class="msg"><div class="who"><b>You</b>· just now</div>this should open the invoice, not the list</div>
+            <div class="msg"><div class="who"><b>Piopio</b><span class="tag wait">Working…</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="note"><li>Lo mismo sobre tu app en <code>localhost</code> (DS4). El elemento es el botón real: tras la recarga del servidor de desarrollo, la chincheta lo vuelve a buscar.</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S5</b><h2>Hecho, con antes y después</h2></div>
+    <div class="card">
+      <div class="bar"><span class="title"><b>Settings · B</b><span>b.html</span></span><span class="sp"></span><span class="ico" data-i="before"></span></div>
+      <div class="stage">
+        <div class="mk small">
+          <h4>Settings</h4>
+          <div class="sec">Accounts</div>
+          <div class="box"><div class="row"><span>Claude</span><small>Signed in</small></div></div>
+          <div class="foot right"><span class="b2">Cancel</span><span class="b1">Save</span><span class="pin sel" style="right:-14px;top:-14px">3<i class="done" data-c="check"></i></span></div>
+          <div class="pop" style="left:10px;top:8px;width:244px">
+            <div class="msg"><div class="who"><b>You</b>· 3 min</div>should sit on the right, not centered</div>
+            <div class="msg"><div class="who"><b>Piopio</b><span class="tag done">Done</span></div>Save and Cancel on the right, Save last.</div>
+            <div class="ba"><div><span class="crop big"></span>Before</div><div><span class="crop big"></span>After</div></div>
+            <div class="keys"><span>Reply…</span><span><b style="color:var(--fg)">Resolve</b></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="note"><li>Tras un Hecho, Piopio toma el recorte de después (RS5). <b>Before</b> en la barra enseña la versión anterior entera mientras lo pulsas.</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S6</b><h2>La lista, y una sin sitio</h2></div>
+    <div class="card">
+      <div class="bar"><span class="title"><b>Comments</b><span>Settings · B</span></span><span class="sp"></span><span class="seg"><span class="on">Open</span><span>Resolved</span></span></div>
+      <div class="list">
+        <div class="h">Waiting for you</div>
+        <div class="r on"><span class="n">2<i class="q"></i></span><span>this is too much, one row per provider<small>Piopio: merge into one row, or a row each?</small></span><em>Question</em></div>
+        <div class="h">Done, to resolve</div>
+        <div class="r"><span class="n">1<i class="done" data-c="check"></i></span><span>smaller, and not bold<small>Down to 17 pt, regular weight.</small></span><em>Done</em></div>
+        <div class="r"><span class="n">3<i class="done" data-c="check"></i></span><span>should sit on the right<small>Save and Cancel on the right.</small></span><em>Done</em></div>
+        <div class="h">Unplaced</div>
+        <div class="r"><span class="n" style="opacity:.5">5</span><span>the GitHub row needs a status dot<small>That row is gone from the page. Shown where it was.</small></span><em>Delete</em></div>
+      </div>
+    </div>
+    <ul class="note"><li>En A, el botón de lista de la vista la abre en un panel que cubre la vista. En B, la lista es el propio bloque Comments, y esta queda solo para las resueltas. Una chincheta cuyo elemento ya no existe sale atenuada y aquí, nunca sobre otro elemento (CV2).</li></ul>
+  </section>
+</div>
+</main>
+<script>
+{
+  const paths = {
+    summary: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6 8h8M6 11h5"/>',
+    files: '<path d="M5 3h6l4 4v10H5z"/><path d="M11 3v4h4"/>',
+    globe: '<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.5 2.5 2.5 11.5 0 14M10 3c-2.5 2.5-2.5 11.5 0 14"/>',
+    view: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 7.5h14"/>',
+    before: '<path d="M4 10a6 6 0 1 0 2-4.5"/><path d="M4 3.5V6h2.5"/><path d="M10 7v3l2 1.5"/>',
+    list: '<path d="M7 6h9M7 10h9M7 14h9"/><circle cx="4" cy="6" r=".8" fill="currentColor"/><circle cx="4" cy="10" r=".8" fill="currentColor"/><circle cx="4" cy="14" r=".8" fill="currentColor"/>',
+    close: '<path d="M5 5l10 10M15 5L5 15"/>',
+    back: '<path d="M12 4l-6 6 6 6"/>',
+    reload: '<path d="M15 7a6 6 0 1 0 1 5"/><path d="M15 3v4h-4"/>',
+    more: '<circle cx="5" cy="10" r="1.2" fill="currentColor"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/>'
+  };
+  for (const el of document.querySelectorAll('[data-i]')) {
+    el.innerHTML = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths[el.dataset.i] || ''}</svg>`;
+  }
+  for (const el of document.querySelectorAll('[data-c="check"]')) {
+    el.innerHTML = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.2l1.7 1.7 3.4-3.6"/></svg>';
+  }
+  for (const s of document.querySelectorAll('#theme span')) {
+    s.addEventListener('click', () => {
+      document.querySelectorAll('#theme span').forEach(x => x.classList.toggle('on', x === s));
+      if (s.dataset.t === 'auto') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.dataset.theme = s.dataset.t;
+    });
+  }
+}
+</script>
+</body>
+</html>

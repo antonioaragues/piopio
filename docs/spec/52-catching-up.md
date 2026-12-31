@@ -142,6 +142,9 @@ removes it; an automation retries once and only within 6 hours; no code path cha
 
 ## C. Pick an element
 
+> **Since 71 (proposed 2026-12-31):** picking is part of commenting on what you see. PE1–PE4 become 71's CV2, CV3,
+> CV5, SG1 and DS4; a pick without a pin is 71's **Add to message**.
+
 ### C.1 Why
 Orca's Design Mode, Paradev's design mode, T3 Code's element picker and Vibe Kanban's inspect mode all do this: you
 point at the thing on the page instead of describing it. 22 §6 already lists it as "Later". The browser has
