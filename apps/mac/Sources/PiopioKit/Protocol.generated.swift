@@ -2282,6 +2282,155 @@ public struct CommandsResult: Codable, Sendable, Hashable {
     public init(commands: [SessionCommand]) { self.commands = commands }
 }
 
+/// Where a comment is (71 CV2, CV3): the element under it, as the page's isolated script read it, and the point within
+/// it. Piopio finds the element again by `selector`, then by `role`, `name` and `text`; `x` and `y` are where in it, from
+/// 0 to 1. An area is `width` × `height` page pixels from that point.
+public struct CommentAnchor: Codable, Sendable, Hashable {
+    public var selector: String?
+    public var tag: String?
+    public var role: String?
+    public var name: String?
+    public var text: String?
+    public var x: Double
+    public var y: Double
+    public var width: Double?
+    public var height: Double?
+    /// The element's outer HTML, at most 2 KB, for the model.
+    public var html: String?
+    /// The computed styles that decide how it looks ("font: 600 22px; margin: 0 0 16px"), for the model.
+    public var styles: String?
+    public init(selector: String? = nil, tag: String? = nil, role: String? = nil, name: String? = nil, text: String? = nil, x: Double, y: Double, width: Double? = nil, height: Double? = nil, html: String? = nil, styles: String? = nil) { self.selector = selector; self.tag = tag; self.role = role; self.name = name; self.text = text; self.x = x; self.y = y; self.width = width; self.height = height; self.html = html; self.styles = styles }
+}
+
+/// One send: the message it became, word for word, so the transcript can draw the user message that starts with it as comments (71 §3, step 5).
+public struct CommentBatch: Codable, Sendable, Hashable {
+    public var text: String
+    public var surface: CommentSurface
+    public var ids: [String]
+    public var at: String
+    public init(text: String, surface: CommentSurface, ids: [String], at: String) { self.text = text; self.surface = surface; self.ids = ids; self.at = at }
+}
+
+/// A comment to send: new (with `anchor`), or your reply in the thread of `id`. `crop` is a JPEG of its spot, base64.
+public struct CommentDraft: Codable, Sendable, Hashable, Identifiable {
+    public var id: String?
+    public var text: String
+    public var anchor: CommentAnchor?
+    public var crop: String?
+    public init(id: String? = nil, text: String, anchor: CommentAnchor? = nil, crop: String? = nil) { self.id = id; self.text = text; self.anchor = anchor; self.crop = crop }
+}
+
+/// A comment that was sent (drafts stay in the app). `id` is what the model answers to: "c3", numbered per conversation.
+public struct CommentInfo: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var n: Int
+    public var surface: CommentSurface
+    public var anchor: CommentAnchor
+    public var thread: [CommentNote]
+    /// sent until Piopio answers; then the status of its last answer (71 RS1).
+    public var status: CommentStatus
+    /// Only you resolve (71 RS3).
+    public var resolved: Bool
+    public var at: String
+    public init(id: String, n: Int, surface: CommentSurface, anchor: CommentAnchor, thread: [CommentNote], status: CommentStatus, resolved: Bool, at: String) { self.id = id; self.n = n; self.surface = surface; self.anchor = anchor; self.thread = thread; self.status = status; self.resolved = resolved; self.at = at }
+}
+
+/// One line of a comment's thread: yours, or Piopio's answer with the status it gave.
+public struct CommentNote: Codable, Sendable, Hashable {
+    public enum By: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case you, piopio
+        public var description: String { rawValue }
+    }
+    public var by: By
+    public var text: String
+    public var at: String
+    public var status: CommentStatus?
+    public init(by: By, text: String, at: String, status: CommentStatus? = nil) { self.by = by; self.text = text; self.at = at; self.status = status }
+}
+
+public enum CommentStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+    case sent, done, question, notDone = "not_done"
+    public var description: String { rawValue }
+}
+
+/// What a comment is on: a visual of the conversation (by its title, as 25 §3.4 replaces them) or an HTML file.
+public struct CommentSurface: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case visual, file
+        public var description: String { rawValue }
+    }
+    public var kind: Kind
+    /// A visual's title, trimmed and lowercased; a file's absolute path. Comments on the same key are one surface.
+    public var key: String
+    /// What the message and the View tab call it: the visual's title or the file's name.
+    public var title: String
+    public var path: String?
+    public init(kind: Kind, key: String, title: String, path: String? = nil) { self.kind = kind; self.key = key; self.title = title; self.path = path }
+}
+
+/// The notification of `comments.changed`.
+/// A conversation's comments changed (sent, answered, resolved; docs/spec/71): `comments.list` again.
+public struct CommentsChangedNotification: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The params of `comments.delete`.
+public struct CommentsDeleteParams: Codable, Sendable, Hashable, Identifiable {
+    public var ref: ContainerRef
+    public var id: String
+    public init(ref: ContainerRef, id: String) { self.ref = ref; self.id = id }
+}
+
+/// The params of `comments.list`.
+/// The conversation's comments on what you see (docs/spec/71), with each send as its message.
+public struct CommentsListParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public init(ref: ContainerRef) { self.ref = ref }
+}
+
+/// The result of `comments.list`.
+/// The conversation's comments on what you see (docs/spec/71), with each send as its message.
+public struct CommentsListResult: Codable, Sendable, Hashable {
+    public var comments: [CommentInfo]
+    public var batches: [CommentBatch]
+    public init(comments: [CommentInfo], batches: [CommentBatch]) { self.comments = comments; self.batches = batches }
+}
+
+/// The params of `comments.resolve`.
+/// Resolve or reopen comments: only you do (71 RS3).
+public struct CommentsResolveParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public var ids: [String]
+    public var resolved: Bool
+    public init(ref: ContainerRef, ids: [String], resolved: Bool) { self.ref = ref; self.ids = ids; self.resolved = resolved }
+}
+
+/// The params of `comments.send`.
+/// Sends comments on one surface together (71 CV4): they're kept, and become one message with a crop of each spot,
+/// and `page`, a JPEG of the whole view. Queued like a message while a turn runs.
+public struct CommentsSendParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public var surface: CommentSurface
+    public var comments: [CommentDraft]
+    public var note: String?
+    public var page: String?
+    public init(ref: ContainerRef, surface: CommentSurface, comments: [CommentDraft], note: String? = nil, page: String? = nil) { self.ref = ref; self.surface = surface; self.comments = comments; self.note = note; self.page = page }
+}
+
+/// The result of `comments.send`.
+/// Sends comments on one surface together (71 CV4): they're kept, and become one message with a crop of each spot,
+/// and `page`, a JPEG of the whole view. Queued like a message while a turn runs.
+public struct CommentsSendResult: Codable, Sendable, Hashable {
+    public enum Disposition: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case started, queued
+        public var description: String { rawValue }
+    }
+    public var ids: [String]
+    public var disposition: Disposition
+    public init(ids: [String], disposition: Disposition) { self.ids = ids; self.disposition = disposition }
+}
+
 public struct CompactionItem: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var at: String
@@ -9869,6 +10018,10 @@ public enum ProtocolTypes {
         "cloud.sshInstall": CloudSshInstallParams.self,
         "cloud.status": Empty.self,
         "cloud.update": Empty.self,
+        "comments.delete": CommentsDeleteParams.self,
+        "comments.list": CommentsListParams.self,
+        "comments.resolve": CommentsResolveParams.self,
+        "comments.send": CommentsSendParams.self,
         "computer.get": Empty.self,
         "computer.set": ComputerSetParams.self,
         "computer.setApp": ComputerSetAppParams.self,
@@ -10232,6 +10385,10 @@ public enum ProtocolTypes {
         "cloud.sshInstall": CloudStatus.self,
         "cloud.status": CloudStatus.self,
         "cloud.update": CloudStatus.self,
+        "comments.delete": Empty.self,
+        "comments.list": CommentsListResult.self,
+        "comments.resolve": Empty.self,
+        "comments.send": CommentsSendResult.self,
         "computer.get": ComputerSettings.self,
         "computer.set": ComputerSettings.self,
         "computer.setApp": ComputerSettings.self,
@@ -10513,6 +10670,7 @@ public enum ProtocolTypes {
         "channels.changed": ChannelsChangedNotification.self,
         "cloud.auth": CloudAuthNotification.self,
         "cloud.operation": CloudOperationNotification.self,
+        "comments.changed": CommentsChangedNotification.self,
         "connectors.auth": ConnectorAuthNotification.self,
         "connectors.changed": Empty.self,
         "decisions.changed": DecisionsChangedNotification.self,

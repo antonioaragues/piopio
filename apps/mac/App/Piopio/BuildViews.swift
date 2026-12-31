@@ -99,17 +99,19 @@ struct BuildSessionView: View {
     @AppStorage("filesWidth") private var filesPreferred = 280.0
     @AppStorage("browserWidth") private var browserPreferred = 440.0
     @AppStorage("simulatorWidth") private var simulatorPreferred = 340.0
+    /// The View tab's (docs/spec/71), shared with chats.
+    @AppStorage("viewWidth") private var viewPreferred = 560.0
     /// A project that builds for iOS: the session has the simulator tools, and the toolbar the Simulator view (spec 68 S4).
     @State private var appleProject = false
     /// The simulator step that last opened the Simulator view, so only a new one opens it again.
     @State private var simulatorSeen: String?
     @AppStorage("inspectorWidth") private var inspectorPreferred = 300.0
     /// The narrowest each panel goes; below that line the window hides it instead.
-    private var panelMin: Double { subagentOpen != nil ? 340 : threadsUp ? (threadOpen != nil ? 340 : 280) : inspectorTab == .browser ? 320 : inspectorTab == .simulator ? 260 : inspectorTab == .files ? 240 : 280 }
+    private var panelMin: Double { subagentOpen != nil ? 340 : threadsUp ? (threadOpen != nil ? 340 : 280) : inspectorTab == .browser ? 320 : inspectorTab == .view ? 360 : inspectorTab == .simulator ? 260 : inspectorTab == .files ? 240 : 280 }
     /// The widest the panel may be: the conversation keeps at least `minConversation`.
     private var panelMax: Double { max(panelMin, sessionWidth - CardLayout.margin - Self.minConversation) }
     private var panelPreferred: Double {
-        get { subagentOpen != nil ? subagentPreferred : threadsUp ? (threadOpen != nil ? threadPreferred : threadsPreferred) : inspectorTab == .browser ? browserPreferred : inspectorTab == .simulator ? simulatorPreferred : inspectorTab == .files ? filesPreferred : inspectorPreferred }
+        get { subagentOpen != nil ? subagentPreferred : threadsUp ? (threadOpen != nil ? threadPreferred : threadsPreferred) : inspectorTab == .browser ? browserPreferred : inspectorTab == .view ? viewPreferred : inspectorTab == .simulator ? simulatorPreferred : inspectorTab == .files ? filesPreferred : inspectorPreferred }
         nonmutating set {
             if subagentOpen != nil { subagentPreferred = newValue; return }
             if threadsUp {
@@ -119,6 +121,7 @@ struct BuildSessionView: View {
             switch inspectorTab {
             case .browser: browserPreferred = newValue
             case .simulator: simulatorPreferred = newValue
+            case .view: viewPreferred = newValue
             case .files: filesPreferred = newValue
             case .inspector: inspectorPreferred = newValue
             }
@@ -222,6 +225,10 @@ struct BuildSessionView: View {
                     case .simulator:
                         SimulatorPanel(session: session, refID: summary.ref.id, onStop: { Task { await session.stop() } },
                                        onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } })
+                    case .view:
+                        // A visual or an HTML file to comment on (docs/spec/71).
+                        ViewPanel(engine: engine, thread: session, cwd: summary.cwd,
+                                  onClose: { withAnimation(.easeOut(duration: 0.2)) { inspectorTab = .inspector; showInspector = false } })
                     case .inspector:
                         InspectorPanel(engine: engine, session: session, summary: summary, project: project, git: git, chatLens: chatLens,
                                        committing: $committing, onReview: review, onOpenFile: openFile, onShowInFiles: {
@@ -507,7 +514,7 @@ struct BuildSessionView: View {
 
     /// The Browser and the Simulator show their page as a card in the column, as an open subagent or thread does.
     private var panelCarded: Bool {
-        subagentOpen != nil || (threadsUp ? threadOpen != nil : inspectorTab == .browser || inspectorTab == .simulator)
+        subagentOpen != nil || (threadsUp ? threadOpen != nil : inspectorTab == .browser || inspectorTab == .simulator || inspectorTab == .view)
     }
 
     /// Whether this session has the simulator, and the Simulator view opened when a new step starts, runs or opens a link.
@@ -659,6 +666,12 @@ struct BuildSessionView: View {
             // An iOS project's Build session has the simulator (spec 68 S4): its view in the toolbar, opened by itself
             // when the agent starts, runs or opens a link in a simulator, as the Browser opens for a page.
             .task(id: summary.cwd ?? summary.projectPath ?? "") { await watchSimulator() }
+            // A visual or a page opened to comment on comes forward in the View tab (docs/spec/71 DS2); a session with
+            // nothing to show there (the tab is remembered for every session) shows its Summary.
+            .onChange(of: ViewCenter.shared.shownAt[summary.ref.id]) { _, at in
+                if at != nil { withAnimation(.easeOut(duration: 0.15)) { reveal(.view) } }
+            }
+            .onAppear { if inspectorTab == .view, ViewCenter.shared.opened[summary.ref.id] == nil { inspectorTab = .inspector } }
     }
 
     private var headerBar: some View {
@@ -675,6 +688,7 @@ struct BuildSessionView: View {
                 viewButton(.files)
                 viewButton(.browser)
                 if appleProject { viewButton(.simulator) }
+                if ViewCenter.shared.opened[summary.ref.id] != nil { viewButton(.view) }
                 if !chatLens {
                     Button { showTerminal.toggle() } label: { Image(systemName: "apple.terminal") }
                         .buttonStyle(IconButtonStyle(on: showTerminal))
@@ -763,7 +777,7 @@ struct BuildSessionView: View {
 /// The right column's panels, each an icon in the session toolbar (docs/design/inspector, option 5a). The raw value
 /// is what's saved; the Inspector is called Summary, as in chats (2026-11-15).
 enum SessionPanel: String, CaseIterable {
-    case inspector = "Inspector", files = "Files", browser = "Browser", simulator = "Simulator"
+    case inspector = "Inspector", files = "Files", browser = "Browser", simulator = "Simulator", view = "View"
 
     var title: String { self == .inspector ? "Summary" : rawValue }
 
@@ -774,6 +788,7 @@ enum SessionPanel: String, CaseIterable {
         case .files: "folder"
         case .browser: "globe"
         case .simulator: "iphone"
+        case .view: "macwindow"
         }
     }
 
@@ -783,6 +798,7 @@ enum SessionPanel: String, CaseIterable {
         case .files: "Files: the project, with what it touched (⌘P)"
         case .browser: "Browser: the pages this session opened, and yours"
         case .simulator: "Simulator: the device this session tries the app on, live, and yours to use"
+        case .view: "View: the visual or page you comment on, beside the conversation"
         }
     }
 }

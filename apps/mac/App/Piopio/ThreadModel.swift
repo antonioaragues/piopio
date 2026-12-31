@@ -414,6 +414,10 @@ final class ThreadModel {
             Task { await send("Continue") }
         case .reply(let text):
             Task { await send(text) }
+        case .openVisual(let id) where ref.kind != .agent:
+            // Beside the conversation, to comment on (docs/spec/71 DS2): the View tab, following its newest version.
+            guard case .tool(let t)? = document.item(id), let title = t.args["title"]?.stringValue else { return }
+            ViewCenter.shared.open(ref.id, .visual(title: title))
         case .openVisual(let id):
             guard case .tool(let t)? = document.item(id), let html = t.args["html"]?.stringValue else { return }
             let visual = ShownVisual(title: t.args["title"]?.stringValue ?? "Visual", html: html,
@@ -471,6 +475,9 @@ final class ThreadModel {
         case .openConversation(let id):
             // An earlier conversation a turn found (docs/spec/14 M4): a chat or a Build session, wherever it lives.
             NotificationCenter.default.post(name: .selectThread, object: id)
+        case .openFile(let path, nil) where ref.kind != .agent && Viewed.isHTML(path):
+            // A page, rendered beside the conversation to comment on (docs/spec/71 DS1); at a line it's code, as before.
+            ViewCenter.shared.open(ref.id, .file(path: path))
         case .openFile(let path, _) where ref.kind == .thread:
             // A chat has no files panel: the files it made open in the viewer sheet, as the files you sent do.
             NotificationCenter.default.post(name: .viewFile, object: URL(fileURLWithPath: path))

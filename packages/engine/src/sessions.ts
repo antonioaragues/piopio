@@ -41,6 +41,8 @@ import { codingConnectorsExtension } from "./connectors/extension.js";
 import type { Revised } from "./connectors/revised.js";
 import type { Decisions, Outcome } from "./decisions.js";
 import { codingVisualsExtension } from "./tools/visuals.js";
+import { commentsExtension, type CommentsBridge } from "./tools/comments.js";
+import { Comments } from "./comments.js";
 import { appConversationExtension, codingAppsExtension } from "./tools/apps-tool.js";
 import { imagesExtension, type ImagesBridge } from "./tools/images-tool.js";
 import { imageModel, makeImages } from "./images.js";
@@ -314,6 +316,8 @@ export class Sessions {
 	readonly checkpoints: CheckpointStore;
 	/** Turns running now, so the next start knows which a stop cut (docs/spec/58 PU1). */
 	readonly marks: TurnMarks;
+	/** Comments on what you see (docs/spec/71), kept per conversation. */
+	readonly comments: Comments;
 	/** Conversations whose turn the network cut after pi's retries, waiting for it to come back (docs/spec/58 PU10). */
 	readonly networkWait: NetworkWait;
 	/** What goes on when a plan or credits run out (docs/spec/62). */
@@ -484,6 +488,7 @@ export class Sessions {
 		});
 		this.checkpoints = new CheckpointStore(join(paths.home, "checkpoints"));
 		this.marks = new TurnMarks(paths.home);
+		this.comments = new Comments(paths.home);
 		this.networkWait = new NetworkWait({
 			offlineSince: (id) => {
 				const cut = this.entries.get(id)?.interrupted;
@@ -1627,6 +1632,7 @@ export class Sessions {
 		this.search.deleteContainer(ref.id);
 		this.search.deleteSession(ref.id);
 		this.marks.forget(ref.id);
+		this.comments.forget(ref.id);
 		this.entries.delete(ref.id);
 		this.save();
 		for (const l of this.listeners) l({ upserted: [], removed: [entry.ref] });
@@ -2200,6 +2206,11 @@ export class Sessions {
 		};
 	}
 
+	/** comments_reply for a conversation (docs/spec/71 RS1): its answers go on its own comments only. */
+	private commentsFor(ref: ContainerRef): CommentsBridge {
+		return { reply: (id, status, text) => this.comments.reply(ref, id, status, text), any: () => this.comments.has(ref) };
+	}
+
 	/** The check of visuals for a conversation or Build session, by the Mac app (docs/spec/25 §3.2). */
 	private visualsFor(ref: ContainerRef): { visuals?: VisualCheck } {
 		const app = this.agentHost?.app;
@@ -2749,6 +2760,7 @@ export class Sessions {
 			...this.computerFor(entry.ref),
 			...(this.simulatorFor(entry) ? { simulator: true } : {}),
 			...this.visualsFor(entry.ref),
+			comments: this.commentsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
 			...(inWorkshop(entry.cwd!) && this.workshop ? { workshop: this.workshop } : {}),
@@ -3497,6 +3509,7 @@ export class Sessions {
 			...this.browserFor(entry.ref),
 			...this.computerFor(entry.ref),
 			...this.visualsFor(entry.ref),
+			comments: this.commentsFor(entry.ref),
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
 			...(this.historyBridge(entry) ? { history: this.historyBridge(entry)! } : {}),
@@ -3634,6 +3647,7 @@ export class Sessions {
 			...(browser ? [codingBrowserExtension(browser, (callId, signal) => (request) => decision(request, callId, signal), browserPreview)] : []),
 			...(this.connectors ? [codingConnectorsExtension(this.connectors, (callId, signal) => (request) => decision(request, callId, signal, request.canAllowAlways), (id) => off().includes(`connector:${id}`))] : []),
 			codingVisualsExtension(visuals),
+			commentsExtension(this.commentsFor(entry.ref)),
 			...(this.appsFor(entry).apps ? [codingAppsExtension(this.apps!, this.appsFor(entry).apps!.where, (callId, signal) => (request) => decision(request, callId, signal, false))] : []),
 			...(this.imagesFor(entry).images ? [imagesExtension(this.imagesFor(entry).images!)] : []),
 			// The simulator without simulator_build: a coding agent builds with its own commands, in its own sandbox.

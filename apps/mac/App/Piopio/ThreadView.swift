@@ -24,8 +24,13 @@ struct ThreadView: View {
     }
 
     private var browserOpen: Bool { BrowserCenter.shared.openPanels.contains(summary.ref.id) }
+    /// A visual or an HTML file in the View tab, to comment on (docs/spec/71): it covers the Browser and the Summary.
+    private var viewOpen: Bool { ViewCenter.shared.opened[summary.ref.id] != nil }
     /// One panel on the right: the Browser covers the Summary while it's open, and the Summary comes back when it closes.
-    private var summaryShown: Bool { (showSummary || Self.demoSummary) && !browserOpen && !summaryAutoHidden }
+    private var summaryShown: Bool { (showSummary || Self.demoSummary) && !browserOpen && !viewOpen && !summaryAutoHidden }
+    /// The View's width as you last dragged it (every conversation shares it).
+    @AppStorage("viewWidth") private var viewPreferred = 560.0
+    private var viewWidth: Double { min(max(360, viewPreferred), max(360, conversationWidth - 380)) }
     /// The Summary stepped aside because the window got too narrow: back when it widens, or when you open it.
     @State private var summaryAutoHidden = false
     /// The chat keeps at least this much beside the Summary.
@@ -44,8 +49,14 @@ struct ThreadView: View {
     private var conversation: some View {
         HStack(spacing: CardLayout.margin) {
             chatColumn.contentCard()
+            if viewOpen {
+                ViewPanel(engine: engine, thread: thread, onClose: { withAnimation(.easeOut(duration: 0.2)) {} })
+                    .frame(width: viewWidth)
+                    .contentCard()
+                    .overlay(alignment: .leading) { ColumnResizeHandle(name: "View", width: viewWidth, range: 360...max(360, conversationWidth - 380), preferred: $viewPreferred) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             // The Browser panel (docs/spec/22 §5): opens by itself when the model browses here.
-            if browserOpen {
+            } else if browserOpen {
                 BrowserPanel(refID: summary.ref.id, onStop: { Task { await thread.stop() } },
                              onClose: { withAnimation(.easeOut(duration: 0.2)) { _ = BrowserCenter.shared.openPanels.remove(summary.ref.id) } })
                     .frame(width: browserWidth)

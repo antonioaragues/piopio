@@ -1,0 +1,201 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fauxAssistantMessage, fauxToolCall, resolveTranscript, type FauxResponseStep, type Tool } from "@earendil-works/pi-ai";
+import type { CommentAnchor, CommentSurface, ContainerRef } from "@piopio/protocol";
+import { afterEach, describe, expect, test } from "vitest";
+import { Comments } from "../src/comments.js";
+import { enginePaths } from "../src/paths.js";
+import { collectTools } from "../src/runtimes/claude-code-tools.js";
+import { Engine } from "../src/server.js";
+import { COMMENTS_REPLY, commentsExtension, commentsReply } from "../src/tools/comments.js";
+import { TestClient } from "./client.js";
+
+// Comments on what you see (docs/spec/71 C1): sent together as one message, answered one by one, resolved by you.
+
+const ref: ContainerRef = { kind: "thread", id: "thr_1" };
+const file: CommentSurface = { kind: "file", key: "/p/docs/design/settings/b.html", title: "Settings · B", path: "/p/docs/design/settings/b.html" };
+const visual: CommentSurface = { kind: "visual", key: "usage card", title: "Usage card" };
+const title: CommentAnchor = { selector: "h1.title", tag: "h1", role: "heading", name: "Settings", x: 0.9, y: 0.2, html: '<h1 class="title">Settings</h1>', styles: "font: 600 22px; margin: 0 0 16px" };
+const area: CommentAnchor = { selector: "section#accounts", tag: "section", x: 0, y: 0, width: 412, height: 120 };
+const home = () => mkdtempSync(join(tmpdir(), "piopio-comments-"));
+
+describe("the store", () => {
+	test("a send becomes one message with an id, the place and a crop for each comment", () => {
+		const c = new Comments(home());
+		const m = c.compose(ref, file, [
+			{ text: "smaller, and not bold", anchor: title, crop: "AAA" },
+			{ text: "  this is too much  ", anchor: area },
+		], "and keep it under 800 px", "PAGE");
+		expect(m.text).toBe(
+			[
+				"2 comments on «Settings · B» (/p/docs/design/settings/b.html):",
+				"",
+				"[c1] on h1.title «Settings» (heading): «smaller, and not bold»",
+				"     font: 600 22px; margin: 0 0 16px",
+				'     <h1 class="title">Settings</h1>',
+				"     crop: c1.jpg",
+				"[c2] on an area 412×120 px, starting in section#accounts: «this is too much»",
+				"",
+				"Also: «and keep it under 800 px»",
+				"",
+				"The whole view: view.jpg",
+				"",
+				"To change it, edit /p/docs/design/settings/b.html. Then answer each one with comments_reply (its id, done, question or not_done, and a sentence).",
+			].join("\n"),
+		);
+		expect(m.attachments.map((a) => a.name)).toEqual(["c1.jpg", "view.jpg"]);
+		expect(m.batch.ids).toEqual(["c1", "c2"]);
+		// Nothing is kept until the conversation takes the message.
+		expect(c.list(ref).comments).toEqual([]);
+	});
+
+	test("a visual is changed by drawing it again with its title", () => {
+		const m = new Comments(home()).compose(ref, visual, [{ text: "bars, not lines", anchor: title }]);
+		expect(m.text).toContain("1 comment on «Usage card» (a visual in this conversation):");
+		expect(m.text).toContain("call show_visual again with the title «Usage card»");
+	});
+
+	test("kept, answered, replied to, resolved; it outlives a restart", () => {
+		const dir = home();
+		const changed: string[] = [];
+		const c = new Comments(dir);
+		c.changed = (r) => changed.push(r.id);
+		c.keep(ref, c.compose(ref, file, [{ text: "smaller", anchor: title }, { text: "too much", anchor: area }]));
+		expect(c.unanswered(ref)).toEqual(["c1", "c2"]);
+		c.reply(ref, "c1", "done", "Down to 17 pt, regular weight.");
+		c.reply(ref, "c2", "question", "One row with icons, or a row each?");
+		expect(c.unanswered(ref)).toEqual([]);
+
+		// Your answer goes in the thread, opens it again and waits for Piopio.
+		const again = c.compose(ref, file, [{ id: "c2", text: "a row each" }]);
+		expect(again.text).toContain("[c2] your reply, in the thread of c2 (an area 412×120 px, starting in section#accounts; you answered «One row with icons, or a row each?»): «a row each»");
+		c.keep(ref, again);
+		c.resolve(ref, ["c1"], true);
+
+		const read = new Comments(dir).list(ref);
+		expect(read.comments.map((x) => [x.id, x.status, x.resolved, x.thread.map((n) => n.by)])).toEqual([
+			["c1", "done", true, ["you", "piopio"]],
+			["c2", "sent", false, ["you", "piopio", "you"]],
+		]);
+		expect(read.batches.map((b) => b.ids)).toEqual([["c1", "c2"], ["c2"]]);
+		// New comments keep counting after a restart.
+		expect(new Comments(dir).compose(ref, file, [{ text: "x", anchor: title }]).batch.ids).toEqual(["c3"]);
+		expect(changed.length).toBe(5);
+	});
+
+	test("comments are the conversation's own", () => {
+		const c = new Comments(home());
+		c.keep(ref, c.compose(ref, file, [{ text: "smaller", anchor: title }]));
+		expect(() => c.reply({ kind: "thread", id: "thr_2" }, "c1", "done", "Done.")).toThrow("There's no comment c1 in this conversation.");
+		expect(() => c.reply(ref, "c9", "done", "Done.")).toThrow("There's no comment c9 in this conversation. Waiting for an answer: c1.");
+		expect(() => c.reply(ref, "c1", "done", "  ")).toThrow("Say in a sentence");
+		expect(() => c.compose(ref, file, [{ id: "c7", text: "hm" }])).toThrow("There's no comment c7");
+		expect(() => c.compose(ref, file, [{ text: "no place" }])).toThrow("needs where it is");
+		// A message the conversation refused leaves nothing behind.
+		const undo = c.keep(ref, c.compose(ref, file, [{ text: "second", anchor: title }]));
+		expect(c.list(ref).comments.length).toBe(2);
+		undo();
+		expect(c.list(ref).comments.map((x) => x.id)).toEqual(["c1"]);
+		c.forget(ref.id);
+		expect(c.list(ref).comments).toEqual([]);
+	});
+
+	test("what the page gave is trimmed: HTML to 2 KB, the point inside the element", () => {
+		const c = new Comments(home());
+		const m = c.compose(ref, file, [{ text: "x", anchor: { ...title, html: `<div>${"a".repeat(5000)}</div>`, x: 3, y: -1 } }]);
+		expect(m.comments[0]!.anchor.html!.length).toBe(2048);
+		expect([m.comments[0]!.anchor.x, m.comments[0]!.anchor.y]).toEqual([1, 0]);
+	});
+});
+
+describe("comments_reply", () => {
+	test("answers by id, with the status the model gave", () => {
+		const c = new Comments(home());
+		c.keep(ref, c.compose(ref, file, [{ text: "smaller", anchor: title }]));
+		const bridge = { reply: (id: string, status: "done" | "question" | "not_done", text: string) => c.reply(ref, id, status, text), any: () => c.has(ref) };
+		expect(commentsReply(bridge, { id: "[c1]", status: "not_done", text: "It's the system font's size." })).toEqual({ text: "Answered c1 (pin 1) as not done." });
+		expect(commentsReply(bridge, { id: "c1", status: "maybe", text: "x" })).toEqual({ text: "status is done, question or not_done.", isError: true });
+		expect(commentsReply(bridge, { status: "done", text: "x" }).isError).toBe(true);
+		expect(c.list(ref).comments[0]!.thread.at(-1)).toMatchObject({ by: "piopio", status: "not_done", text: "It's the system font's size." });
+	});
+
+	test("coding agents get it with Piopio's tools", () => {
+		const { tools } = collectTools([commentsExtension({ reply: () => ({ n: 1 }), any: () => true })]);
+		expect(tools.map((t) => t.name)).toEqual([COMMENTS_REPLY]);
+	});
+});
+
+describe("through the engine", () => {
+	type Ctx = { engine: Engine; client: TestClient; tools: Set<string>[]; asked: string[] };
+	const open: Ctx[] = [];
+	afterEach(async () => {
+		for (const c of open.splice(0)) {
+			c.client.close();
+			await c.engine.stop();
+		}
+	});
+	const text = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x: { text?: string }) => x.text ?? "").join("") : "");
+
+	/** The model answers every comment of the message it was sent: done for the first, a question for the rest. */
+	const answer = (ctx: Pick<Ctx, "tools" | "asked">): FauxResponseStep => (context) => {
+		const messages = resolveTranscript(context, false).messages as { role: string; content?: unknown; toolsAdded?: Tool[] }[];
+		const tools = new Set<string>();
+		for (const m of messages) for (const t of m.toolsAdded ?? []) tools.add(t.name);
+		ctx.tools.push(tools);
+		const last = messages.filter((m) => m.role !== "system").at(-1)!;
+		if (last.role !== "user") return fauxAssistantMessage("Done.");
+		const body = text(last.content);
+		ctx.asked.push(body);
+		const ids = [...body.matchAll(/^\[(c\d+)\]/gm)].map((m) => m[1]!);
+		if (!ids.length) return fauxAssistantMessage("Done.");
+		return fauxAssistantMessage(ids.map((id, i) => fauxToolCall(COMMENTS_REPLY, i === 0 ? { id, status: "done", text: `Did ${id}.` } : { id, status: "question", text: `Which way for ${id}?` })), { stopReason: "toolUse" });
+	};
+
+	async function start(): Promise<Ctx> {
+		const dir = home();
+		const paths = enginePaths(dir);
+		const engine = new Engine({ paths, faux: true, piSessionDir: join(dir, "pi-sessions"), piAgentDir: join(dir, "pi-agent"), trashDir: join(dir, "trash"), agentsDir: join(dir, "Agents"), hooksPort: 0, log: () => {} });
+		await engine.listen();
+		const client = await TestClient.connect(paths.socket);
+		await client.call("engine.hello", { token: readFileSync(paths.tokenFile, "utf8").trim(), client: "test", protocolVersion: "1.0" });
+		const ctx: Ctx = { engine, client, tools: [], asked: [] };
+		engine.hub.faux!.setResponses(Array.from({ length: 50 }, () => answer(ctx)));
+		open.push(ctx);
+		return ctx;
+	}
+
+	test("a send is your message, with its crops; each comment comes back answered on its pin", async () => {
+		const c = await start();
+		const thread = (await c.client.call("sessions.create", { kind: "thread" })).ref;
+		const sent = await c.client.call("comments.send", { ref: thread, surface: file, comments: [{ text: "smaller", anchor: title, crop: Buffer.from("crop").toString("base64") }, { text: "too much", anchor: area }] });
+		expect(sent).toEqual({ ids: ["c1", "c2"], disposition: "started" });
+		await expect.poll(async () => (await c.client.call("comments.list", { ref: thread })).comments.map((x: { status: string }) => x.status), { timeout: 10_000 }).toEqual(["done", "question"]);
+
+		const listed = await c.client.call("comments.list", { ref: thread });
+		expect(listed.comments[1].thread.at(-1)).toMatchObject({ by: "piopio", status: "question", text: "Which way for c2?" });
+		expect(listed.batches[0].ids).toEqual(["c1", "c2"]);
+		// The message the transcript has starts with the batch's text, word for word, with the crop as its image.
+		const snap = await c.client.call("sessions.open", { ref: thread });
+		const user = snap.items.find((i: { kind: string }) => i.kind === "user");
+		expect(user.text.startsWith(listed.batches[0].text)).toBe(true);
+		expect(user.attachments.map((a: { name: string }) => a.name)).toEqual(["c1.jpg"]);
+		expect(c.tools[0]!.has(COMMENTS_REPLY)).toBe(true);
+		expect(c.client.notifications.filter((n) => n.method === "comments.changed").length).toBeGreaterThanOrEqual(3);
+
+		// Resolving is yours; a send that refers to someone else's comment is refused and keeps nothing.
+		await c.client.call("comments.resolve", { ref: thread, ids: ["c1"], resolved: true });
+		await expect(c.client.call("comments.send", { ref: thread, surface: file, comments: [{ id: "c9", text: "hm" }] })).rejects.toThrow("There's no comment c9");
+		expect((await c.client.call("comments.list", { ref: thread })).comments.map((x: { resolved: boolean }) => x.resolved)).toEqual([true, false]);
+	});
+
+	test("deleting the conversation deletes its comments", async () => {
+		const c = await start();
+		const thread = (await c.client.call("sessions.create", { kind: "thread" })).ref;
+		await c.client.call("comments.send", { ref: thread, surface: visual, comments: [{ text: "bars", anchor: title }] });
+		await expect.poll(async () => (await c.client.call("comments.list", { ref: thread })).comments.length, { timeout: 10_000 }).toBe(1);
+		await expect.poll(async () => (await c.client.call("sessions.open", { ref: thread })).state.status, { timeout: 10_000 }).toBe("idle");
+		await c.client.call("sessions.delete", { ref: thread });
+		expect(c.engine.sessions.comments.list(thread).comments).toEqual([]);
+	});
+});

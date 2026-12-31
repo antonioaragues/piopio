@@ -158,7 +158,8 @@ nonisolated struct ItemRenderer: Sendable {
             if !chips.isEmpty { out.append(fileChips(chips)) }
             if let via = u.via { out.append(sentFrom(via, Self.date(u.at))) }
             // Its actions show beside the bubble on hover, drawn by the document: no row of their own under it.
-            let said = NSMutableAttributedString(attributedString: bubble(u.text))
+            // Comments on a visual or a file (docs/spec/71) read as what you wrote on each pin, not as the model's copy.
+            let said = NSMutableAttributedString(attributedString: bubble(CommentMessage.summary(u.text) ?? u.text))
             said.addAttribute(.piopioUserActions, value: userActions(u), range: NSRange(location: 0, length: said.length))
             out.append(said)
             return out

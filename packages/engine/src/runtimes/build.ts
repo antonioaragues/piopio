@@ -7,6 +7,7 @@ import { codingBrowserExtension, type BrowserCall } from "../tools/browser-tools
 import { codingComputerExtension, DEFAULT_STEPS, type ComputerCall } from "../tools/computer-tools.js";
 import { simulatorExtension } from "../tools/simulator-tools.js";
 import { codingVisualsExtension, type VisualCheck } from "../tools/visuals.js";
+import { commentsExtension, type CommentsBridge } from "../tools/comments.js";
 import { codingAppsExtension } from "../tools/apps-tool.js";
 import { imagesExtension, type ImagesBridge } from "../tools/images-tool.js";
 import type { Apps, MakeContext } from "../apps.js";
@@ -111,6 +112,8 @@ export type BuildOpenOptions = {
 	browserPreview?: boolean;
 	/** Visuals drawn and checked by the Mac app (docs/spec/25 §3.2). */
 	visuals?: VisualCheck;
+	/** Comments on what the user sees (docs/spec/71): comments_reply answers them. */
+	comments?: CommentsBridge;
 	/** make_app (docs/spec/35 §14): the apps service, and where this conversation is. */
 	apps?: { service: Apps; where: () => MakeContext };
 	/** make_image (docs/spec/44): pictures saved where this conversation is, priced in the ledger. */
@@ -446,6 +449,7 @@ export class BuildRuntime implements Runtime {
 				todosExtension(),
 				presentExtension(),
 				codingVisualsExtension(o.visuals),
+				...(o.comments ? [commentsExtension(o.comments)] : []),
 				...(o.apps
 					? [
 							codingAppsExtension(o.apps.service, o.apps.where, (callId, signal) => async (request) => {
@@ -1700,6 +1704,7 @@ function chatFactories(o: BuildOpenOptions, broker: PromptBroker, runtime: () =>
 		guardsExtension(),
 		chatProfileExtension(o.hub, { ...o.webOptions, scope: o.ref.id }, () => false),
 		codingVisualsExtension(o.visuals),
+		...(o.comments ? [commentsExtension(o.comments)] : []),
 		...(o.apps ? [codingAppsExtension(o.apps.service, o.apps.where, (callId, signal) => (request) => card(callId, signal)({ ...request, always: "", ask: makeAppAsk(request.args) }))] : []),
 		...(o.images ? [imagesExtension(o.images)] : []),
 		// Questions for the user get the question card, as in Build, not a form drawn with show_visual.

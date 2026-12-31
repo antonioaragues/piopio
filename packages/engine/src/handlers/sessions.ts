@@ -92,30 +92,7 @@ export function sessionsHandlers(engine: Engine): Handlers<"sessions"> {
 		},
 		"sessions.submit": async (params, _call) => {
 			const p = params as Params<"sessions.submit">;
-			// A subagent still queued: your words join its brief; it starts in its turn (docs/spec/37).
-			if (engine.sessions.children.addToQueuedBrief(p.ref, p.input.text)) return { accepted: true, disposition: "queued" } satisfies Result<"sessions.submit">;
-			engine.sessions.notMoving(p.ref);
-			// Back to the model you picked if its plan has room again (docs/spec/62 UO6).
-			await engine.sessions.beforeSending(p.ref);
-			const runtime = await engine.sessions.runtime(p.ref);
-			const isFirst = runtime.snapshot().items.length === 0;
-			// An app's conversation: the page's changes from now on are this request's, for Undo (docs/spec/35 §15).
-			const appPath = engine.apps.appOf(p.ref.id);
-			if (appPath) engine.apps.noteRequest(appPath, p.input.text);
-			// Your own words (docs/spec/24 §5): side conversations may wake this one again; one you drive doesn't wake its parent.
-			engine.sessions.youWrote(p.ref);
-			// What waits on Home that it's about goes first, as its files do (docs/spec/59 §4.5).
-			const attachments = [...(p.input.about?.length ? await engine.sessions.attachWaiting(p.ref, p.input.about) : []), ...(p.input.attachments ?? [])];
-			// Only here: a report, a pull request's comment or another program saying "@codex" isn't you.
-			const note = engine.sessions.mentionNote(p.ref, p.input.text);
-			const { disposition } = await runtime.submit(p.input.text, {
-				whenBusy: p.whenBusy ?? "followUp",
-				...(note ? { note } : {}),
-				...(p.clientRequestId ? { requestId: p.clientRequestId } : {}),
-				...(attachments.length ? { attachments: keepAttachments(engine.options.paths.home, p.ref.id, attachments) } : {}),
-			});
-			engine.sessions.touch(p.ref, isFirst ? p.input.text : undefined);
-			return { accepted: true, disposition } satisfies Result<"sessions.submit">;
+			return (await submitInput(engine, p.ref, p.input, p.whenBusy, p.clientRequestId)) satisfies Result<"sessions.submit">;
 		},
 		"sessions.abort": async (params, _call) => {
 			const p = params as Params<"sessions.abort">;
@@ -376,4 +353,35 @@ async function findOrClone(engine: Engine, repo: string): Promise<string> {
 	const project = engine.projects.add(dest);
 	await engine.sessions.syncFolder(project.path);
 	return project.path;
+}
+
+/**
+ * A message of yours to a conversation, as `sessions.submit` sends it: comments on what you see (docs/spec/71) go the
+ * same way, so they queue, wake and count as you exactly as a typed message does.
+ */
+export async function submitInput(engine: Engine, ref: Params<"sessions.submit">["ref"], input: Params<"sessions.submit">["input"], whenBusy?: Params<"sessions.submit">["whenBusy"], clientRequestId?: string): Promise<Result<"sessions.submit">> {
+	// A subagent still queued: your words join its brief; it starts in its turn (docs/spec/37).
+	if (engine.sessions.children.addToQueuedBrief(ref, input.text)) return { accepted: true, disposition: "queued" };
+	engine.sessions.notMoving(ref);
+	// Back to the model you picked if its plan has room again (docs/spec/62 UO6).
+	await engine.sessions.beforeSending(ref);
+	const runtime = await engine.sessions.runtime(ref);
+	const isFirst = runtime.snapshot().items.length === 0;
+	// An app's conversation: the page's changes from now on are this request's, for Undo (docs/spec/35 §15).
+	const appPath = engine.apps.appOf(ref.id);
+	if (appPath) engine.apps.noteRequest(appPath, input.text);
+	// Your own words (docs/spec/24 §5): side conversations may wake this one again; one you drive doesn't wake its parent.
+	engine.sessions.youWrote(ref);
+	// What waits on Home that it's about goes first, as its files do (docs/spec/59 §4.5).
+	const attachments = [...(input.about?.length ? await engine.sessions.attachWaiting(ref, input.about) : []), ...(input.attachments ?? [])];
+	// Only here: a report, a pull request's comment or another program saying "@codex" isn't you.
+	const note = engine.sessions.mentionNote(ref, input.text);
+	const { disposition } = await runtime.submit(input.text, {
+		whenBusy: whenBusy ?? "followUp",
+		...(note ? { note } : {}),
+		...(clientRequestId ? { requestId: clientRequestId } : {}),
+		...(attachments.length ? { attachments: keepAttachments(engine.options.paths.home, ref.id, attachments) } : {}),
+	});
+	engine.sessions.touch(ref, isFirst ? input.text : undefined);
+	return { accepted: true, disposition };
 }

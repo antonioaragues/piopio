@@ -660,6 +660,10 @@ export class Engine {
 		queueMicrotask(() => this.sessions.watchServer());
 		// The Library (docs/spec/35 §4): it fills from what search reads, so it's set before the backfill below.
 		let libraryNote: NodeJS.Timeout | undefined;
+		// Comments on what you see (docs/spec/71): every client lists a conversation's again when they change.
+		this.sessions.comments.changed = (ref) => {
+			for (const conn of this.authed) conn.notify("comments.changed", { ref });
+		};
 		this.sessions.library = new Library(join(options.paths.home, "library.json"), () => {
 			clearTimeout(libraryNote);
 			libraryNote = setTimeout(() => {

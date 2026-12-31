@@ -28,6 +28,7 @@ import { factoriesHandlers } from "./factories.js";
 import { decisionsHandlers } from "./decisions.js";
 import { appsHandlers } from "./apps.js";
 import { libraryHandlers } from "./library.js";
+import { commentsHandlers } from "./comments.js";
 import { usageHandlers } from "./usage.js";
 import { statsHandlers } from "./stats.js";
 import { inboxHandlers } from "./inbox.js";
@@ -71,6 +72,7 @@ export function handlersFor(engine: Engine): AllHandlers {
 		...decisionsHandlers(engine),
 		...appsHandlers(engine),
 		...libraryHandlers(engine),
+		...commentsHandlers(engine),
 		...usageHandlers(engine),
 		...statsHandlers(engine),
 		...inboxHandlers(engine),

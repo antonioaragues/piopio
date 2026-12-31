@@ -97354,6 +97354,574 @@
 			"type": "object",
 			"properties": {}
 		},
+		"comments.list.params": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"comments.list.result": {
+			"type": "object",
+			"required": [
+				"comments",
+				"batches"
+			],
+			"properties": {
+				"comments": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"id",
+							"n",
+							"surface",
+							"anchor",
+							"thread",
+							"status",
+							"resolved",
+							"at"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"n": {
+								"type": "integer"
+							},
+							"surface": {
+								"type": "object",
+								"required": [
+									"kind",
+									"key",
+									"title"
+								],
+								"properties": {
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "visual"
+											},
+											{
+												"type": "string",
+												"const": "file"
+											}
+										]
+									},
+									"key": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"path": {
+										"type": "string"
+									}
+								},
+								"title": "CommentSurface"
+							},
+							"anchor": {
+								"type": "object",
+								"required": [
+									"x",
+									"y"
+								],
+								"properties": {
+									"selector": {
+										"type": "string"
+									},
+									"tag": {
+										"type": "string"
+									},
+									"role": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"x": {
+										"type": "number"
+									},
+									"y": {
+										"type": "number"
+									},
+									"width": {
+										"type": "number"
+									},
+									"height": {
+										"type": "number"
+									},
+									"html": {
+										"type": "string"
+									},
+									"styles": {
+										"type": "string"
+									}
+								},
+								"title": "CommentAnchor"
+							},
+							"thread": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"required": [
+										"by",
+										"text",
+										"at"
+									],
+									"properties": {
+										"by": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "you"
+												},
+												{
+													"type": "string",
+													"const": "piopio"
+												}
+											]
+										},
+										"text": {
+											"type": "string"
+										},
+										"at": {
+											"type": "string"
+										},
+										"status": {
+											"anyOf": [
+												{
+													"type": "string",
+													"const": "sent"
+												},
+												{
+													"type": "string",
+													"const": "done"
+												},
+												{
+													"type": "string",
+													"const": "question"
+												},
+												{
+													"type": "string",
+													"const": "not_done"
+												}
+											],
+											"title": "CommentStatus"
+										}
+									},
+									"title": "CommentNote"
+								}
+							},
+							"status": {
+								"anyOf": [
+									{
+										"type": "string",
+										"const": "sent"
+									},
+									{
+										"type": "string",
+										"const": "done"
+									},
+									{
+										"type": "string",
+										"const": "question"
+									},
+									{
+										"type": "string",
+										"const": "not_done"
+									}
+								],
+								"title": "CommentStatus"
+							},
+							"resolved": {
+								"type": "boolean"
+							},
+							"at": {
+								"type": "string"
+							}
+						},
+						"title": "CommentInfo"
+					}
+				},
+				"batches": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"text",
+							"surface",
+							"ids",
+							"at"
+						],
+						"properties": {
+							"text": {
+								"type": "string"
+							},
+							"surface": {
+								"type": "object",
+								"required": [
+									"kind",
+									"key",
+									"title"
+								],
+								"properties": {
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "visual"
+											},
+											{
+												"type": "string",
+												"const": "file"
+											}
+										]
+									},
+									"key": {
+										"type": "string"
+									},
+									"title": {
+										"type": "string"
+									},
+									"path": {
+										"type": "string"
+									}
+								},
+								"title": "CommentSurface"
+							},
+							"ids": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"at": {
+								"type": "string"
+							}
+						},
+						"title": "CommentBatch"
+					}
+				}
+			}
+		},
+		"comments.send.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"surface",
+				"comments"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"surface": {
+					"type": "object",
+					"required": [
+						"kind",
+						"key",
+						"title"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "visual"
+								},
+								{
+									"type": "string",
+									"const": "file"
+								}
+							]
+						},
+						"key": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"path": {
+							"type": "string"
+						}
+					},
+					"title": "CommentSurface"
+				},
+				"comments": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": [
+							"text"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1
+							},
+							"anchor": {
+								"type": "object",
+								"required": [
+									"x",
+									"y"
+								],
+								"properties": {
+									"selector": {
+										"type": "string"
+									},
+									"tag": {
+										"type": "string"
+									},
+									"role": {
+										"type": "string"
+									},
+									"name": {
+										"type": "string"
+									},
+									"text": {
+										"type": "string"
+									},
+									"x": {
+										"type": "number"
+									},
+									"y": {
+										"type": "number"
+									},
+									"width": {
+										"type": "number"
+									},
+									"height": {
+										"type": "number"
+									},
+									"html": {
+										"type": "string"
+									},
+									"styles": {
+										"type": "string"
+									}
+								},
+								"title": "CommentAnchor"
+							},
+							"crop": {
+								"type": "string"
+							}
+						},
+						"title": "CommentDraft"
+					},
+					"minItems": 1
+				},
+				"note": {
+					"type": "string"
+				},
+				"page": {
+					"type": "string"
+				}
+			}
+		},
+		"comments.send.result": {
+			"type": "object",
+			"required": [
+				"ids",
+				"disposition"
+			],
+			"properties": {
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"disposition": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "started"
+						},
+						{
+							"type": "string",
+							"const": "queued"
+						}
+					]
+				}
+			}
+		},
+		"comments.resolve.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"ids",
+				"resolved"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"ids": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"resolved": {
+					"type": "boolean"
+				}
+			}
+		},
+		"comments.resolve.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"comments.delete.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"id"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"id": {
+					"type": "string"
+				}
+			}
+		},
+		"comments.delete.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"library.list.params": {
 			"type": "object",
 			"properties": {}
@@ -121395,6 +121963,47 @@
 		"library.changed.notification": {
 			"type": "object",
 			"properties": {}
+		},
+		"comments.changed.notification": {
+			"type": "object",
+			"required": [
+				"ref"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
 		},
 		"apps.data.notification": {
 			"type": "object",

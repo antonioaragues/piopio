@@ -1,0 +1,112 @@
+import AppKit
+import Testing
+import WebKit
+@testable import PiopioKit
+@testable import PiopioTranscript
+
+// Comments on what you see (docs/spec/71 C1): the layer in the page, the message read back, what the tray counts.
+
+/// As the engine writes it (packages/engine/test/comments.test.ts).
+private let sent = """
+3 comments on «Settings · B» (/p/docs/design/settings/b.html):
+
+[c1] on h1.title «Settings» (heading): «smaller, and not bold»
+     font: 600 22px; margin: 0 0 16px
+     <h1 class="title">Settings</h1>
+     crop: c1.jpg
+[c2] on an area 412×120 px, starting in section#accounts: «this is too much: one row (each)»
+[c3] your reply, in the thread of c3 (button.primary «Save» (button); you answered «Left or right?»): «right»
+
+Also: «and keep it under 800 px»
+
+To change it, edit /p/docs/design/settings/b.html. Then answer each one with comments_reply (its id, done, question or not_done, and a sentence).
+"""
+
+@Test func aCommentMessageReadsAsWhatYouWroteOnEachPin() throws {
+    let (title, rows) = try #require(CommentMessage.parse(sent))
+    #expect(title == "Settings · B")
+    #expect(rows == [
+        .init(n: 1, text: "smaller, and not bold", reply: false),
+        .init(n: 2, text: "this is too much: one row (each)", reply: false),
+        .init(n: 3, text: "right", reply: true),
+    ])
+    #expect(CommentMessage.summary(sent) == "3 comments on Settings · B\n1 · smaller, and not bold\n2 · this is too much: one row (each)\n3 · reply: right")
+    // Anything else stays as written.
+    #expect(CommentMessage.parse("3 comments on the plan, please") == nil)
+    #expect(CommentMessage.parse("2 comments on «X» (y):\n\n[c1] on a: «b»") == nil)
+}
+
+@Test func aCropHasRoomAroundItsSpotAndStaysInTheView() {
+    let size = CGSize(width: 500, height: 700)
+    // A point gets 120 × 80 around it, then 24 more on each side.
+    #expect(CommentLayer.cropRect(around: .zero, point: CGPoint(x: 200, y: 300), in: size) == CGRect(x: 116, y: 236, width: 168, height: 128))
+    // Near an edge it's cut at the view.
+    #expect(CommentLayer.cropRect(around: CGRect(x: 0, y: 0, width: 40, height: 20), point: .zero, in: size) == CGRect(x: 0, y: 0, width: 64, height: 44))
+    // A tall element: at most 400 high, around the point.
+    let tall = CommentLayer.cropRect(around: CGRect(x: 10, y: 0, width: 300, height: 1000), point: CGPoint(x: 100, y: 500), in: CGSize(width: 500, height: 2000))
+    #expect(tall.height == 400 && tall.minY == 300)
+}
+
+@Test func theTrayCountsWhatsOpenDoneAndWaitingForYou() {
+    let surface = CommentSurface(kind: .file, key: "/a.html", title: "a.html", path: "/a.html")
+    func c(_ id: String, _ status: CommentStatus, resolved: Bool = false) -> CommentInfo {
+        CommentInfo(id: id, n: 1, surface: surface, anchor: CommentAnchor(x: 0, y: 0), thread: [], status: status, resolved: resolved, at: "")
+    }
+    let counts = CommentCounts.line([c("c1", .done), c("c2", .question), c("c3", .sent), c("c4", .done, resolved: true)])
+    #expect(counts.open == 3 && counts.done == 1 && counts.waiting == 1)
+    let batch = CommentBatch(text: "1 comment on «a.html» (/a.html):", surface: surface, ids: ["c1"], at: "")
+    #expect(CommentCounts.batch(for: "1 comment on «a.html» (/a.html):\n\n[Image omitted]", in: [batch]) == batch)
+    #expect(CommentCounts.batch(for: "something else", in: [batch]) == nil)
+}
+
+@Test @MainActor func theScriptsMessagesBecomePicksAndPlaces() {
+    let layer = CommentLayer()
+    var picked: CommentLayer.Pick?
+    layer.onPick = { picked = $0 }
+    layer.track(["c1": CommentAnchor(x: 0.5, y: 0.5), "c2": CommentAnchor(x: 0, y: 0)])
+    layer.receive(["type": "places", "places": ["c1": [10.0, 20.0, 0.0, 0.0], "c2": NSNull()]])
+    #expect(layer.places["c1"] == .some(CommentLayer.Place(point: CGPoint(x: 10, y: 20), size: .zero)))
+    // Its element is gone: Unplaced, never moved to another.
+    #expect(layer.places["c2"] == .some(nil))
+    layer.receive(["type": "pick", "anchor": ["selector": "button.save", "tag": "button", "role": "button", "name": "Save", "x": 0.4, "y": 0.5], "rect": [100.0, 200.0, 60.0, 30.0], "point": [124.0, 215.0]])
+    #expect(picked?.anchor.selector == "button.save" && picked?.anchor.role == "button" && picked?.rect == CGRect(x: 100, y: 200, width: 60, height: 30))
+    layer.receive(["type": "hover", "rect": [1.0, 2.0, 3.0, 4.0], "label": "button · Save"])
+    #expect(layer.hover == CommentLayer.Hover(rect: CGRect(x: 1, y: 2, width: 3, height: 4), label: "button · Save"))
+}
+
+@Test @MainActor func thePageCantSeeTheLayerAndAPickFindsItsElementAgain() async throws {
+    let layer = CommentLayer()
+    let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), configuration: WKWebViewConfiguration())
+    layer.attach(to: view)
+    view.loadHTMLString("""
+    <html><body style="margin:0">
+      <h1 class="title" style="margin:0;height:40px">Settings</h1>
+      <section id="accounts"><div class="row">Claude</div><div class="row">OpenAI</div></section>
+      <footer><button class="b2">Cancel</button><button class="b1 btn-x7f3k2a">Save</button></footer>
+    </body></html>
+    """, baseURL: nil)
+    for _ in 0..<100 {
+        if (try? await view.evaluateJavaScript("document.readyState")) as? String == "complete" { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    // The page's own scripts don't see it (71 SG1).
+    #expect((try? await view.evaluateJavaScript("typeof window.__piopioComments")) as? String == "undefined")
+    let seen = try await view.callAsyncJavaScript("return typeof window.__piopioComments", arguments: [:], in: nil, contentWorld: CommentLayer.world) as? String
+    #expect(seen == "object")
+
+    // A pick on Save: a selector that finds it alone (the made-up class left out), its role and name.
+    let rect = try #require(try await view.callAsyncJavaScript("const r = [...document.querySelectorAll('button')][1].getBoundingClientRect(); return [r.left + 5, r.top + 5]", arguments: [:], in: nil, contentWorld: CommentLayer.world) as? [Double])
+    let anchor = try #require(try await view.callAsyncJavaScript("return window.__piopioComments.describeAt(x, y)", arguments: ["x": rect[0], "y": rect[1]], in: nil, contentWorld: CommentLayer.world) as? [String: Any])
+    #expect(anchor["selector"] as? String == "button.b1")
+    #expect(anchor["role"] as? String == "button" && anchor["name"] as? String == "Save")
+    #expect((anchor["styles"] as? String)?.contains("font: ") == true)
+
+    // The page changes (the agent's edit): found by its selector; renamed and moved, by its role and name.
+    _ = try await view.evaluateJavaScript("document.querySelector('footer').prepend(document.createElement('span'))")
+    let again = try await view.callAsyncJavaScript("return window.__piopioComments.placeOf({ selector: 'footer > button.b1', tag: 'button', role: 'button', name: 'Save', x: 0.5, y: 0.5 })", arguments: [:], in: nil, contentWorld: CommentLayer.world) as? [Double]
+    #expect(again?.count == 4)
+    let byName = try await view.callAsyncJavaScript("return window.__piopioComments.placeOf({ selector: 'nav > a.gone', tag: 'button', role: 'button', name: 'Save', x: 0, y: 0 })", arguments: [:], in: nil, contentWorld: CommentLayer.world) as? [Double]
+    #expect(byName?.count == 4)
+    let gone = try await view.callAsyncJavaScript("return window.__piopioComments.placeOf({ selector: 'nav > a.gone', tag: 'a', name: 'Pricing', x: 0, y: 0 })", arguments: [:], in: nil, contentWorld: CommentLayer.world)
+    #expect(gone == nil || gone is NSNull)
+}

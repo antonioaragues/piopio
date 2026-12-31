@@ -553,6 +553,8 @@ final class EngineController {
                     self.finish(end.id, end.progress)
                 case .libraryChanged:
                     await self.loadLibrary()
+                case .commentsChanged(let ref):
+                    await ViewCenter.shared.load(ref, engine: self)
                 case .appData(let app):
                     self.appUpdates[app.path] = app
                     NotificationCenter.default.post(name: AppCardSource.changed, object: AppCardContent(path: app.path, html: app.html, title: app.title, payload: AppPage.payload(app), subtitle: AppPage.updated(app)))
@@ -1536,6 +1538,28 @@ final class EngineController {
     }
 
     @discardableResult
+    // MARK: Comments on what you see (docs/spec/71)
+
+    func commentsList(_ ref: ContainerRef) async throws -> CommentsListResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("comments.list", CommentsListParams(ref: ref), as: CommentsListResult.self)
+    }
+
+    func commentsSend(_ params: CommentsSendParams) async throws -> CommentsSendResult {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        return try await client.call("comments.send", params, as: CommentsSendResult.self)
+    }
+
+    func commentsResolve(_ ref: ContainerRef, ids: [String], resolved: Bool) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("comments.resolve", CommentsResolveParams(ref: ref, ids: ids, resolved: resolved), as: Empty.self)
+    }
+
+    func commentsDelete(_ ref: ContainerRef, id: String) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
+        _ = try await client.call("comments.delete", CommentsDeleteParams(ref: ref, id: id), as: Empty.self)
+    }
+
     func addToLibrary(_ path: String) async throws -> LibraryEntry {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         let item = try await client.call("library.add", LibraryPathParams(path: path), as: LibraryEntryResult.self).item

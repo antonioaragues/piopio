@@ -205,3 +205,58 @@ Contesta cada uno con comments_reply cuando acabes.
 - Que los selectores generados aguanten los nombres de clase con hash de CSS Modules y Tailwind; quizá haya que preferir
   rol, nombre y texto.
 - El coste en tokens de un recorte por comentario con diez comentarios en un envío.
+
+## 11. C1 tal como se construyó (2026-12-31)
+
+Dirección A de los mocks, en visuales y archivos HTML.
+
+**Motor** ([comments.ts](../../packages/engine/src/comments.ts), [tools/comments.ts](../../packages/engine/src/tools/comments.ts),
+[handlers/comments.ts](../../packages/engine/src/handlers/comments.ts)):
+
+- Los comentarios enviados se guardan por conversación en `<home>/comments/<id>.json` (DV1, DV2) y se borran con ella.
+  Los borradores viven solo en la app.
+- `comments.send` convierte un envío en un mensaje normal con el texto de §5 (en inglés, para el modelo) y los recortes
+  como imágenes (`c1.jpg`…, y `view.jpg` con la vista entera). Va por el mismo camino que `sessions.submit`
+  (`submitInput`), así que se encola, despierta y cuenta como tuyo igual, en pi, Claude Code o Codex. Se guarda antes
+  de enviarlo, para que el turno que arranca ya lo vea, y se deshace si la conversación lo rechaza.
+- Los ids son `c1`, `c2`… por conversación, y el número de la chincheta es el mismo. Una respuesta tuya en un hilo
+  viaja como `[c2] your reply, in the thread of c2 (…; you answered «…»): «…»` y lo vuelve a dejar en espera.
+- Para un visual, el mensaje dice que se cambia llamando a `show_visual` con el mismo título; para un archivo, que se
+  edita en su ruta.
+- `comments_reply` (id, `done` | `question` | `not_done`, una frase) solo contesta comentarios de su conversación. Es
+  diferida (`exposure: "deferred"`): no entra en ninguna petición hasta que la conversación tiene comentarios, y desde
+  ese turno se queda (el presupuesto de `deferred-tools.test.ts` no cambia). Los agentes de código la reciben con las
+  herramientas de Piopio.
+- `comments.list`, `comments.resolve`, `comments.delete` y el aviso `comments.changed`. El teléfono puede listar (QU2);
+  ni enviar ni resolver.
+
+**App** ([ViewPanel.swift](../../apps/mac/App/Piopio/ViewPanel.swift),
+[CommentLayer.swift](../../apps/mac/Sources/PiopioTranscript/CommentLayer.swift)):
+
+- **La pestaña Vista** (DS2): Open de un visual, en un chat o en Build, abre la pestaña Vista de la columna derecha en
+  vez de la hoja; un archivo `.html` abierto sin línea también. En la conversación de un agente sigue la hoja. La Vista
+  tapa el Navegador y el Resumen; en Build es una pestaña más (`SessionPanel.view`), que solo aparece cuando hay algo
+  que ver. Mira cada segundo si hay una versión nueva del visual con el mismo título (DS3); un archivo se recarga solo
+  cuando cambia (ya lo hacía `HTMLFile`).
+- **La capa** es un script en un `WKContentWorld` propio, inyectado al empezar el documento (SG1): sus escuchas van antes
+  que las de la página, y en modo Comentar se traga los clics (SG3). Resalta lo que hay debajo con su rol y nombre,
+  distingue clic de arrastre (8 px), y describe el elemento: selector (sin clases que parecen generadas), etiqueta, rol,
+  nombre accesible, texto, `outerHTML` hasta 2 KB y estilos calculados. Vuelve a encontrar cada comentario tras scroll,
+  cambio de tamaño, recarga o mutación: por selector, luego por rol y nombre, luego por texto; si no, Sin sitio (CV2).
+- **Las chinchetas, el globo y la bandeja** los dibuja la app encima de la web view, con los rectángulos que manda el
+  script. C en la página (fuera de un campo) o el botón Comment activan el modo; Esc lo apaga. ↩ guarda el borrador,
+  ⌘↩ envía todos. El punto de la chincheta: verde Hecho, el color de lo que espera por ti para Pregunta, gris No hecho,
+  un aro mientras espera respuesta; hueca si es borrador.
+- **El recorte** de cada comentario se toma al hacer clic (la página puede cambiar después): el elemento o la zona con
+  24 pt alrededor, como mucho 600 × 400, con la chincheta dibujada.
+- **En la conversación**, el mensaje se lee como "3 comments on Settings · B" y una línea por comentario
+  (`CommentMessage.summary`), leído del propio texto, con los recortes como sus imágenes.
+- **La lista** (el icono de lista) enseña todos, resueltos también, con Reabrir y Borrar en el menú contextual.
+
+**Pruebas:** `packages/engine/test/comments.test.ts` (el mensaje, guardar y deshacer, respuestas, resolver, reinicio, el
+camino entero con el modelo falso, borrar la conversación) y `apps/mac/Tests/PiopioTranscriptTests/CommentLayerTests.swift`
+(el mensaje leído de vuelta, recortes, la bandeja, los mensajes del script, y en un `WKWebView` real: la página no ve la
+capa, un clic da un selector que la encuentra, y se reencuentra tras un cambio o por rol y nombre).
+
+**Queda para después:** Antes y el recorte de después (C3), `comments_ask` (C4), la vista previa del navegador (C2), el
+simulador (C5).

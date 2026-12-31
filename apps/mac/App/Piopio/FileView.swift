@@ -191,6 +191,8 @@ struct MarkdownDocument: NSViewRepresentable {
 /// storage there's nowhere for them to send anything.
 struct HTMLFile: NSViewRepresentable {
     let url: URL
+    /// In the View tab, comments on the page (docs/spec/71): the layer goes in before the first load.
+    var layer: CommentLayer? = nil
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -202,6 +204,8 @@ struct HTMLFile: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = false
         view.setAccessibilityLabel("Preview of \(url.lastPathComponent)")
+        layer?.attach(to: view)
+        context.coordinator.layer = layer
         context.coordinator.load(url, in: view)
         return view
     }
@@ -216,6 +220,7 @@ struct HTMLFile: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
         var loaded: URL?
+        weak var layer: CommentLayer?
         private var offline = false
         /// The files the page was drawn from (itself, its CSS, scripts and images) and when each last changed: when
         /// the agent edits one, the page loads again (Build's preview follows the work without a Reload button).
@@ -243,6 +248,8 @@ struct HTMLFile: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // Comments find their elements again in the page as it is now.
+            layer?.pageLoaded()
             Task { [weak self, weak webView] in
                 guard let webView, let page = self?.loaded?.resolvingSymlinksInPath() else { return }
                 // In a world of Piopio's own: the page's scripts can't change what `querySelectorAll` or `map` answer

@@ -218,6 +218,10 @@ public actor EngineClient {
                     }
                 } else if method == "library.changed" {
                     providersContinuation.yield(.libraryChanged)
+                } else if method == "comments.changed" {
+                    if let n = try? decoder.decode(NotificationEnvelope<CommentsChangedNotification>.self, from: line) {
+                        providersContinuation.yield(.commentsChanged(n.params.ref))
+                    }
                 } else if method == "apps.data" {
                     if let n = try? decoder.decode(NotificationEnvelope<AppResult>.self, from: line) {
                         providersContinuation.yield(.appData(n.params.app))

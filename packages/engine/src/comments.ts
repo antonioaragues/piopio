@@ -1,0 +1,221 @@
+/**
+ * Comments on what you see (docs/spec/71): pins you put on a visual or an HTML file, sent together as one message,
+ * answered one by one by the model with `comments_reply`, resolved only by you. Drafts stay in the app; what's here was
+ * sent. Each conversation keeps its own, in `<home>/comments/<container id>.json` (DV1, DV2).
+ *
+ * A send becomes an ordinary message (text and the crops as images) so every runtime takes it as it takes yours: pi,
+ * Claude Code, Codex. The message's text is kept with the batch, word for word, so the app can draw that message as
+ * comments instead of as text.
+ */
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import type { Attachment, CommentAnchor, CommentBatch, CommentDraft, CommentInfo, CommentStatus, CommentSurface, ContainerRef } from "@piopio/protocol";
+import { readJsonFile, writeFileAtomic } from "./atomic.js";
+
+type Stored = { next: number; comments: CommentInfo[]; batches: CommentBatch[] };
+
+/** What a send becomes before it goes: the message, its images, and what to keep once it's accepted. */
+export type ComposedComments = { text: string; attachments: Attachment[]; comments: CommentInfo[]; replies: { id: string; text: string }[]; batch: CommentBatch; next: number };
+
+/** The statuses the model may give (71 RS1). */
+export const REPLY_STATUSES = ["done", "question", "not_done"] as const;
+export type ReplyStatus = (typeof REPLY_STATUSES)[number];
+
+const HTML_MAX = 2048;
+const TEXT_MAX = 2000;
+
+export class Comments {
+	private readonly cache = new Map<string, Stored>();
+	/** Set by the engine: tells the clients to list a conversation's comments again. */
+	changed: (ref: ContainerRef) => void = () => {};
+
+	constructor(private readonly home: string) {}
+
+	list(ref: ContainerRef): { comments: CommentInfo[]; batches: CommentBatch[] } {
+		const s = this.load(ref.id);
+		return { comments: structuredClone(s.comments), batches: structuredClone(s.batches) };
+	}
+
+	/** Whether the conversation has any comment, or one with this id. */
+	has(ref: ContainerRef, id?: string): boolean {
+		const all = this.load(ref.id).comments;
+		return id === undefined ? all.length > 0 : all.some((c) => c.id === id);
+	}
+
+	/**
+	 * The message a send becomes. Nothing is kept until `keep`: a send the conversation refuses leaves no comment behind.
+	 * A draft with `id` is your reply in that comment's thread; one without is new and needs an anchor.
+	 */
+	compose(ref: ContainerRef, surface: CommentSurface, drafts: CommentDraft[], note?: string, page?: string, at = new Date()): ComposedComments {
+		const s = this.load(ref.id);
+		const when = at.toISOString();
+		let next = s.next;
+		const comments: CommentInfo[] = [];
+		const replies: { id: string; text: string }[] = [];
+		const lines: string[] = [];
+		const attachments: Attachment[] = [];
+		const ids: string[] = [];
+		for (const draft of drafts) {
+			const text = clip(draft.text.trim(), TEXT_MAX);
+			if (!text) continue;
+			let line: string;
+			if (draft.id) {
+				const earlier = s.comments.find((c) => c.id === draft.id);
+				if (!earlier) throw new Error(`There's no comment ${draft.id} in this conversation.`);
+				replies.push({ id: earlier.id, text });
+				ids.push(earlier.id);
+				const last = [...earlier.thread].reverse().find((n) => n.by === "piopio");
+				line = `[${earlier.id}] your reply, in the thread of ${earlier.id} (${where(earlier.anchor)}${last ? `; you answered «${clip(last.text, 300)}»` : ""}): «${text}»`;
+			} else {
+				if (!draft.anchor) throw new Error("A new comment needs where it is (anchor).");
+				const n = next++;
+				const id = `c${n}`;
+				const anchor = tidyAnchor(draft.anchor);
+				comments.push({ id, n, surface: structuredClone(surface), anchor, thread: [{ by: "you", text, at: when }], status: "sent", resolved: false, at: when });
+				ids.push(id);
+				line = `[${id}] on ${where(anchor)}: «${text}»`;
+				if (anchor.styles) line += `\n     ${anchor.styles}`;
+				if (anchor.html) line += `\n     ${anchor.html.replace(/\s+/g, " ")}`;
+			}
+			if (draft.crop) {
+				const name = `${ids[ids.length - 1]}.jpg`;
+				attachments.push({ kind: "image", name, mimeType: "image/jpeg", data: draft.crop });
+				line += `\n     crop: ${name}`;
+			}
+			lines.push(line);
+		}
+		if (!ids.length) throw new Error("Nothing to send: every comment is empty.");
+		if (page) attachments.push({ kind: "image", name: "view.jpg", mimeType: "image/jpeg", data: page });
+		const count = ids.length === 1 ? "1 comment" : `${ids.length} comments`;
+		const head = `${count} on «${surface.title}» (${surface.kind === "file" ? surface.path ?? surface.key : "a visual in this conversation"}):`;
+		const how =
+			surface.kind === "visual"
+				? `To change it, call show_visual again with the title «${surface.title}».`
+				: `To change it, edit ${surface.path ?? surface.key}.`;
+		const text = [
+			head,
+			"",
+			...lines,
+			...(note?.trim() ? ["", `Also: «${clip(note.trim(), TEXT_MAX)}»`] : []),
+			...(page ? ["", "The whole view: view.jpg"] : []),
+			"",
+			`${how} Then answer each one with comments_reply (its id, done, question or not_done, and a sentence).`,
+		].join("\n");
+		return { text, attachments, comments, replies, batch: { text, surface: structuredClone(surface), ids, at: when }, next };
+	}
+
+	/**
+	 * Keeps what `compose` made. It's kept before the message goes, so the turn it starts already has the comments
+	 * (comments_reply switches on then); the function it returns puts things back if the message was refused.
+	 */
+	keep(ref: ContainerRef, composed: ComposedComments): () => void {
+		const s = this.load(ref.id);
+		const before = structuredClone(s);
+		s.next = Math.max(s.next, composed.next);
+		s.comments.push(...composed.comments);
+		for (const r of composed.replies) {
+			const c = s.comments.find((x) => x.id === r.id);
+			if (!c) continue;
+			c.thread.push({ by: "you", text: r.text, at: composed.batch.at });
+			// Your reply opens it again, and it waits for Piopio's answer.
+			c.status = "sent";
+			c.resolved = false;
+		}
+		s.batches.push(composed.batch);
+		this.save(ref);
+		return () => {
+			this.cache.set(ref.id, before);
+			this.save(ref);
+		};
+	}
+
+	/** Piopio's answer to one comment (71 RS1). Throws with a sentence the model can act on. */
+	reply(ref: ContainerRef, id: string, status: ReplyStatus, text: string, at = new Date()): CommentInfo {
+		const s = this.load(ref.id);
+		const c = s.comments.find((x) => x.id === id.trim());
+		if (!c) {
+			const open = s.comments.filter((x) => !x.resolved && x.status === "sent").map((x) => x.id);
+			throw new Error(`There's no comment ${id} in this conversation.${open.length ? ` Waiting for an answer: ${open.join(", ")}.` : ""}`);
+		}
+		const words = clip(text.trim(), TEXT_MAX);
+		if (!words) throw new Error("Say in a sentence what you did, what you're asking, or why not.");
+		c.thread.push({ by: "piopio", text: words, at: at.toISOString(), status });
+		c.status = status;
+		this.save(ref);
+		return structuredClone(c);
+	}
+
+	/** Only you resolve (71 RS3). */
+	resolve(ref: ContainerRef, ids: string[], resolved: boolean): void {
+		const s = this.load(ref.id);
+		let touched = false;
+		for (const c of s.comments) if (ids.includes(c.id) && c.resolved !== resolved) ((c.resolved = resolved), (touched = true));
+		if (touched) this.save(ref);
+	}
+
+	delete(ref: ContainerRef, id: string): void {
+		const s = this.load(ref.id);
+		const before = s.comments.length;
+		s.comments = s.comments.filter((c) => c.id !== id);
+		if (s.comments.length !== before) this.save(ref);
+	}
+
+	/** The conversation was deleted. */
+	forget(containerId: string): void {
+		this.cache.delete(containerId);
+		rmSync(this.file(containerId), { force: true });
+	}
+
+	/** Comments the model was sent and hasn't answered since (71 RS2). */
+	unanswered(ref: ContainerRef): string[] {
+		return this.load(ref.id).comments.filter((c) => !c.resolved && c.status === "sent").map((c) => c.id);
+	}
+
+	private file(containerId: string): string {
+		return join(this.home, "comments", `${containerId.replace(/[^\w.-]/g, "_")}.json`);
+	}
+
+	private load(containerId: string): Stored {
+		let s = this.cache.get(containerId);
+		if (!s) {
+			const read = readJsonFile<Partial<Stored>>(this.file(containerId), () => ({}));
+			s = { next: typeof read.next === "number" ? read.next : 1, comments: Array.isArray(read.comments) ? read.comments : [], batches: Array.isArray(read.batches) ? read.batches : [] };
+			this.cache.set(containerId, s);
+		}
+		return s;
+	}
+
+	private save(ref: ContainerRef): void {
+		const s = this.load(ref.id);
+		const dir = join(this.home, "comments");
+		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+		writeFileAtomic(this.file(ref.id), JSON.stringify(s, null, "\t"));
+		this.changed(ref);
+	}
+}
+
+/** Where a comment is, in words: "h1.title «Settings» (heading)", "an area 412×120 in section#accounts". */
+export function where(a: CommentAnchor): string {
+	const el = a.selector || a.tag || "the page";
+	const label = a.name || a.text;
+	const said = `${el}${label ? ` «${clip(label, 80)}»` : ""}${a.role ? ` (${a.role})` : ""}`;
+	return a.width && a.height ? `an area ${Math.round(a.width)}×${Math.round(a.height)} px, starting in ${said}` : said;
+}
+
+function tidyAnchor(a: CommentAnchor): CommentAnchor {
+	const out: CommentAnchor = { ...a, x: clamp01(a.x), y: clamp01(a.y) };
+	if (out.html) out.html = clip(out.html, HTML_MAX);
+	if (out.text) out.text = clip(out.text, 200);
+	if (out.name) out.name = clip(out.name, 200);
+	return out;
+}
+
+function clamp01(n: number): number {
+	return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+}
+
+function clip(s: string, max: number): string {
+	return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+export type { CommentStatus };

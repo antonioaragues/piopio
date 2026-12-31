@@ -1537,6 +1537,82 @@ export const LibraryItem = named("LibraryItem", Type.Object({
 	pinned: Type.Optional(Type.Boolean()),
 }));
 export type LibraryItem = Static<typeof LibraryItem>;
+
+// ── Comments on what you see (docs/spec/71) ─────────────────────────────────
+
+/** What a comment is on: a visual of the conversation (by its title, as 25 §3.4 replaces them) or an HTML file. */
+export const CommentSurface = named("CommentSurface", Type.Object({
+	kind: literals("visual", "file"),
+	/** A visual's title, trimmed and lowercased; a file's absolute path. Comments on the same key are one surface. */
+	key: Type.String(),
+	/** What the message and the View tab call it: the visual's title or the file's name. */
+	title: Type.String(),
+	path: Type.Optional(Type.String()),
+}));
+export type CommentSurface = Static<typeof CommentSurface>;
+
+/**
+ * Where a comment is (71 CV2, CV3): the element under it, as the page's isolated script read it, and the point within
+ * it. Piopio finds the element again by `selector`, then by `role`, `name` and `text`; `x` and `y` are where in it, from
+ * 0 to 1. An area is `width` × `height` page pixels from that point.
+ */
+export const CommentAnchor = named("CommentAnchor", Type.Object({
+	selector: Type.Optional(Type.String()),
+	tag: Type.Optional(Type.String()),
+	role: Type.Optional(Type.String()),
+	name: Type.Optional(Type.String()),
+	text: Type.Optional(Type.String()),
+	x: Type.Number(),
+	y: Type.Number(),
+	width: Type.Optional(Type.Number()),
+	height: Type.Optional(Type.Number()),
+	/** The element's outer HTML, at most 2 KB, for the model. */
+	html: Type.Optional(Type.String()),
+	/** The computed styles that decide how it looks ("font: 600 22px; margin: 0 0 16px"), for the model. */
+	styles: Type.Optional(Type.String()),
+}));
+export type CommentAnchor = Static<typeof CommentAnchor>;
+
+export const CommentStatus = named("CommentStatus", literals("sent", "done", "question", "not_done"));
+export type CommentStatus = Static<typeof CommentStatus>;
+
+/** One line of a comment's thread: yours, or Piopio's answer with the status it gave. */
+export const CommentNote = named("CommentNote", Type.Object({
+	by: literals("you", "piopio"),
+	text: Type.String(),
+	at: Type.String(),
+	status: Type.Optional(CommentStatus),
+}));
+export type CommentNote = Static<typeof CommentNote>;
+
+/** A comment that was sent (drafts stay in the app). `id` is what the model answers to: "c3", numbered per conversation. */
+export const CommentInfo = named("CommentInfo", Type.Object({
+	id: Type.String(),
+	n: Type.Integer(),
+	surface: CommentSurface,
+	anchor: CommentAnchor,
+	thread: Type.Array(CommentNote),
+	/** sent until Piopio answers; then the status of its last answer (71 RS1). */
+	status: CommentStatus,
+	/** Only you resolve (71 RS3). */
+	resolved: Type.Boolean(),
+	at: Type.String(),
+}));
+export type CommentInfo = Static<typeof CommentInfo>;
+
+/** One send: the message it became, word for word, so the transcript can draw the user message that starts with it as comments (71 §3, step 5). */
+export const CommentBatch = named("CommentBatch", Type.Object({ text: Type.String(), surface: CommentSurface, ids: Type.Array(Type.String()), at: Type.String() }));
+export type CommentBatch = Static<typeof CommentBatch>;
+
+/** A comment to send: new (with `anchor`), or your reply in the thread of `id`. `crop` is a JPEG of its spot, base64. */
+export const CommentDraft = named("CommentDraft", Type.Object({
+	id: Type.Optional(Type.String()),
+	text: Type.String({ minLength: 1 }),
+	anchor: Type.Optional(CommentAnchor),
+	crop: Type.Optional(Type.String()),
+}));
+export type CommentDraft = Static<typeof CommentDraft>;
+
 /** One source of an app (docs/spec/35 §14): a file, its last read, and why it failed. */
 export const AppSourceStatus = named("AppSourceStatus", Type.Object({
 	name: Type.String(),
@@ -2944,6 +3020,19 @@ export const methods = {
 	/** What changed when schedules, watches and routines became automations (docs/spec/27 §6): shown until dismissed. */
 	"automations.migrationReport": { params: Type.Object({}), result: Type.Object({ report: Type.Optional(Type.String({ description: "Markdown" })) }) },
 	"automations.dismissMigrationReport": { params: Type.Object({}), result: Type.Object({}) },
+	/** The conversation's comments on what you see (docs/spec/71), with each send as its message. */
+	"comments.list": { params: Type.Object({ ref: ContainerRef }), result: Type.Object({ comments: Type.Array(CommentInfo), batches: Type.Array(CommentBatch) }) },
+	/**
+	 * Sends comments on one surface together (71 CV4): they're kept, and become one message with a crop of each spot,
+	 * and `page`, a JPEG of the whole view. Queued like a message while a turn runs.
+	 */
+	"comments.send": {
+		params: Type.Object({ ref: ContainerRef, surface: CommentSurface, comments: Type.Array(CommentDraft, { minItems: 1 }), note: Type.Optional(Type.String()), page: Type.Optional(Type.String()) }),
+		result: Type.Object({ ids: Type.Array(Type.String()), disposition: Type.Union([Type.Literal("started"), Type.Literal("queued")]) }),
+	},
+	/** Resolve or reopen comments: only you do (71 RS3). */
+	"comments.resolve": { params: Type.Object({ ref: ContainerRef, ids: Type.Array(Type.String()), resolved: Type.Boolean() }), result: Type.Object({}) },
+	"comments.delete": { params: Type.Object({ ref: ContainerRef, id: Type.String() }), result: Type.Object({}) },
 	/** The Library (docs/spec/35 §4): everything not removed, newest first, and the pins in their order. */
 	"library.list": { params: Type.Object({}), result: Type.Object({ items: Type.Array(LibraryItem), pins: Type.Array(Type.String()), removed: Type.Array(LibraryItem, { description: "What you removed, to put back" }) }) },
 	/** Put back an item you removed. */
@@ -3584,6 +3673,8 @@ export const notifications = {
 	"automations.changed": Type.Object({}),
 	/** The Library changed (docs/spec/35): list it again. */
 	"library.changed": Type.Object({}),
+	/** A conversation's comments changed (sent, answered, resolved; docs/spec/71): `comments.list` again. */
+	"comments.changed": Type.Object({ ref: ContainerRef }),
 	/** An open app's new data, after one of its files changed. */
 	"apps.data": Type.Object({ app: AppView }),
 	"inbox.changed": Type.Object({ count: Type.Integer(), approval: Type.Optional(Type.Object({ agent: ContainerRef, agentName: Type.String(), approvalId: Type.String(), title: Type.String() })) }),
