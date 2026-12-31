@@ -1,9 +1,12 @@
 # 68 · Simuladores: tvOS, Android y el panel del simulador
 
-**Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
-([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3), PN6–PN7 (§4.4),
-tvOS, S2 (§4.5), Android en el motor, S5 (§4.6), y Android en el panel, S6 (§4.7), el 2026-12-31.** Escrita el 2026-12-30. Amplía PAR9 (09), el
-`piopio-simulator` de 05 §4 y SM7 (52).
+**Construida, del 2026-12-31 al 2027-01-01.** Hechas todas las fases: S0 (§4.1), la prueba S1 de iOS
+([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3), PN6–PN7 (§4.4), tvOS, S2
+(§4.5), Android en el motor, S5 (§4.6), Android en el panel, S6 (§4.7), y la guía S7
+([simulator.md](../guide/simulator.md)). Después, la segunda ronda del panel (§4.8–4.9), Solo lectura (§4.10), los
+errores al arrancar (§4.11), el marco del móvil (§4.12) y el menú de dispositivos (§4.13). Queda sin probar con un
+agente real tocar desde el panel con tu ratón y tu teclado (§4.3), y siguen abiertas las preguntas de §5. Escrita el
+2026-12-30. Amplía PAR9 (09), el `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
 se ve en vivo en un panel **Simulador** a la derecha de la conversación, donde tú también puedes tocar, como en el panel
@@ -166,13 +169,13 @@ rectángulo redondeado propio.
 | Fase | Qué | Hecho cuando |
 |---|---|---|
 | S0 | Probar PAR9 de verdad en iOS 27.3 (el runtime ya está) y arreglar lo que falle | Un agente compila, lanza y mira una app de ejemplo de iPhone |
-| S1 | Prueba SP0: los dos caminos de iOS y el gRPC de Android | Un informe con latencia, fiabilidad de los toques y permisos, y el camino elegido. **iOS hecho el 2026-12-31** ([nota](../research/simulator-s1-2026-12-31.md)); Android espera al SDK |
+| S1 | Prueba SP0: los dos caminos de iOS y el gRPC de Android | Un informe con latencia, fiabilidad de los toques y permisos, y el camino elegido. **iOS hecho el 2026-12-31** ([nota](../research/simulator-s1-2026-12-31.md)); en Android no hizo falta: S6 usa screenrecord y `input` (§4.7) |
 | S2 | tvOS: PL2, TV1–TV3 (`simulator_press` con teclas) | Un proyecto solo de tvOS compila, se lanza y se navega con el mando. **Hecho el 2026-12-31** (§4.5) |
 | S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado. **iOS hecho el 2026-12-31** (§4.2); tvOS con S2 |
 | S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control. **iOS hecho el 2026-12-31** con la opción B (§4.3) |
 | S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca. **Hecho el 2026-12-31** (§4.6) |
 | S6 | Android en el panel, con gRPC | Igual que S4 con un Pixel. **Hecho el 2026-12-31** (§4.7), con screenrecord en vez de gRPC |
-| S7 | Artículo de la guía (`docs/guide/`) sobre probar apps en simuladores | Listado en `docs/guide/README.md` y `corepack pnpm web` pasa |
+| S7 | Artículo de la guía (`docs/guide/`) sobre probar apps en simuladores | Listado en `docs/guide/README.md` y `corepack pnpm web` pasa. **Hecho el 2026-12-31** ([simulator.md](../guide/simulator.md)) |
 
 Cada fase actualiza 05 §4 y la fila PAR9 de 09.
 
@@ -254,7 +257,7 @@ Opción **B** de los bocetos ([docs/design/simulator-panel](../design/simulator-
 - **Falta:**
   - tocar y escribir con tu ratón y tu teclado en el panel, y la barra con un agente real: el modelo de pruebas no llama
     herramientas;
-  - Girar, que no está en SimulatorKit por la misma vía;
+  - ~~Girar, que no está en SimulatorKit por la misma vía~~, hecho (§4.9);
   - ~~reservar el dispositivo por conversación (PN6) y apagar lo que encendió Piopio (PN7)~~, hecho (§4.4);
   - los pasos plegados con miniaturas en el transcript (PN5);
   - ~~tvOS y su mando (con S2)~~, hecho (§4.5).
