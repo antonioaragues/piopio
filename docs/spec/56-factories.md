@@ -797,6 +797,33 @@ FA-0b doesn't wait for it.
   macOS's curly quotes, which broke the command. Now Specify is told when and where its commands run, and the commit it's
   reading; a return that changes nothing waits for you with what Implement said (`said`, on Home; not yet on the job's
   page); and quotes and dashes typed into a brief's commands are saved as a shell reads them (`straightCommands`).
+- **Five real items, to merged** (2026-12-31, the `factory-pilot` label on this repository, issues #9–#13, Supervised,
+  driven by Claude through the app and, while the Mac was locked, the same `factories.gate` calls). FA-0b's test passes:
+  #14, #17, #15, #20 and #21 merged, each at the commit Check and CI verified, after Update and merge. Each took under a
+  minute of your time at its gates and a few cents. What it found, each fixed the same day with a test:
+  - **A worktree that went** while its job waited at Ship (four of them, cause not found): reading the pull request
+    failed every two minutes with "no origin on GitHub", and Update and merge said git wasn't there. A job's worktree is
+    now put back from its branch, with Setup, before its git or GitHub calls; a folder that isn't there is said as that.
+  - **Setup after Update and merge:** 65 commits of main changed the protocol's types, Setup's build was from the old
+    base, so typecheck failed and Implement only rebuilt, using up the job's turns. Check now sets up again first.
+  - **A base worktree that failed halfway** (git couldn't write its index while the disk was busy) stayed behind. It's
+    removed now.
+  - **A quit during Implement's first turn** failed both jobs at the next start: the job learnt its worktree only when
+    that turn came back, and making it again hit the branch. The branch and base are kept before the turn, and the
+    conversation the station started is where it goes on.
+  
+  Seen and not changed yet:
+  - **Jobs start from the branch as this Mac has it**, commits not yet pushed included, so a pull request can carry
+    other work until it's pushed (one showed 18 files for a 2-file change). On the Mac too it should be origin's.
+  - **A transient git error at Check fails the job** (a checkout cut at 2 minutes, an index that couldn't be written);
+    only Re-queue goes on, from Specify. Check costs no model: it could wait and try again.
+  - **A busy main**: other sessions pushed about every 12 minutes, and Update and merge, Check and CI take 12 to 15, so
+    two jobs ready together merge one at a time, each update racing the next push. One race was lost twice.
+  - **Re-queue and Cancel leave the draft pull request open**; only Close PR closes it.
+  - **"Base moved · N commits" isn't counted again** once the gate offers Update and merge (it said 14 for 65); remaking
+    the gate would change its id under a click, so the count should change in place.
+  - **A job at its turn limit after its work is done** (Check passed, only Ship left) can only be cancelled or re-queued.
+  - **All factories says "All quiet"** with two jobs that just failed; they show only under Done on the factory's page.
 
 ### FA-5, as it's built (from 2026-12-24)
 
