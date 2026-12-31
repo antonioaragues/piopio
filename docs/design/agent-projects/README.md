@@ -22,3 +22,17 @@ here is how you give it projects and say who can ask.
 - **Levels aren't shown.** PA-0 has only Questions, so there's no level to choose; Changes adds one (PA1) with PA-1.
 - **The month's limit** sits in the sheet (B), not on the row, where it would crowd the line.
 - **The Started by bar** saying for whom and that it's confined is PA-2; the app says "Started by Rita · Read only" now.
+
+## Round 2: changes (PA-1), 2026-12-31
+
+[Changes.html](Changes.html), proposed, not approved. The engine for changes is built; this is what you'd see.
+
+1. **The sheet, with levels.** What Piopio may do in the project (Questions or Changes), which is yours and the most
+   anyone else can get. For each person and channel, **Off**, **Questions** or **Changes** instead of a switch. And
+   **Open draft pull requests without asking**, off by default.
+2. **The line in Setup** says the project's level and who can ask for what.
+3. **The card on Home**: “Open a draft pull request for …?”, with **Not Now** and **Open Draft PR**. It's drawn as Home
+   draws what waits for you today (a decision), so there's nothing new to build for it.
+4. **In Slack**: Rita says what Piopio did and that it waits for you, then the pull request's link.
+
+Not drawn: lifting the confinement of a conversation you took over (§4.3) isn't built.

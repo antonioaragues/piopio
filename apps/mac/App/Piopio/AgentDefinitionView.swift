@@ -325,7 +325,7 @@ struct AgentDefinitionView: View {
         let names = (p.others ?? []).compactMap { o in projectPeople.first { $0.id == o.who }?.name }
         let who = names.isEmpty ? "Only you can ask" : "You, " + ListFormatter.localizedString(byJoining: names).replacingOccurrences(of: ", and ", with: " and ") + " can ask"
         let spent = loaded?.projectSpend?[p.project] ?? 0
-        return "Questions. \(who) · \(MainSidebar.money(spent)) of $\(Int(p.budgetUsd ?? 20)) this month"
+        return "\(p.level == "changes" ? "Changes" : "Questions"). \(who) · \(MainSidebar.money(spent)) of $\(Int(p.budgetUsd ?? 20)) this month"
     }
 
     private func addProject(_ id: String) {

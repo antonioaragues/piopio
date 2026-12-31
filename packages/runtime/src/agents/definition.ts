@@ -41,23 +41,25 @@ export const Place = Type.Object({ id: Type.String({ pattern: "^[A-Za-z0-9_-]+$"
 export type Place = Static<typeof Place>;
 
 /**
- * What Piopio may do in a project for those who ask through the agent (docs/spec/65 PA1). Only `questions` so far
- * (PA-0): Piopio answers in Read only. `changes` comes with PA-1.
+ * What Piopio may do in a project for those who ask through the agent (docs/spec/65 PA1): `questions`, it answers in
+ * Read only; `changes`, it also changes files in a worktree of its own, in Auto-edit, and the change ends in a draft pull
+ * request you open (PA18).
  */
-export const ProjectLevel = Type.Literal("questions");
+export const ProjectLevel = Type.Union([Type.Literal("questions"), Type.Literal("changes")]);
 export type ProjectLevel = Static<typeof ProjectLevel>;
 
 /**
- * A project the agent may ask Piopio for work in (docs/spec/65 PA1, PA5, PA13): the engine's project id and its level,
- * which is the owner's. `others`: the contacts (by id) and channels (`place:slack_<id>`) that may ask there too, each at
- * a level never above the project's; none by default. `budgetUsd`: what its conversations may spend in a month (default
- * 20).
+ * A project the agent may ask Piopio for work in (docs/spec/65 PA1, PA5, PA13, PA18): the engine's project id and its
+ * level, which is the owner's. `others`: the contacts (by id) and channels (`place:slack_<id>`) that may ask there too,
+ * each at a level never above the project's; none by default. `budgetUsd`: what its conversations may spend in a month
+ * (default 20). `draftPrs`: a finished change opens its draft pull request without asking you first (off by default).
  */
 export const AgentProject = Type.Object({
 	project: Type.String({ minLength: 1 }),
 	level: ProjectLevel,
 	others: Type.Optional(Type.Array(Type.Object({ who: Type.String({ minLength: 1 }), level: ProjectLevel }))),
 	budgetUsd: Type.Optional(Type.Number({ minimum: 0 })),
+	draftPrs: Type.Optional(Type.Boolean()),
 });
 export type AgentProject = Static<typeof AgentProject>;
 

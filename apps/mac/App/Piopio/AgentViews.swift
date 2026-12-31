@@ -54,13 +54,15 @@ struct AgentDef: Codable, Equatable {
     var acceptFrom: [String]?
     var shareMemory: [String: [String]]?
     /// Projects it may ask Piopio about (docs/spec/65): who besides you may ask there, each at a level, and the month's
-    /// limit (unset: $20). Only "questions" so far.
+    /// limit (unset: $20). Levels: "questions" or "changes".
     struct Project: Codable, Equatable, Identifiable {
         struct Other: Codable, Equatable { var who: String; var level: String }
         var project: String
         var level: String
         var others: [Other]?
         var budgetUsd: Double?
+        /// A finished change opens its draft pull request without asking you (PA18).
+        var draftPrs: Bool?
         var id: String { project }
     }
     var projects: [Project]?

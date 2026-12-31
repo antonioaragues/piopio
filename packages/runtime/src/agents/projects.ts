@@ -59,7 +59,7 @@ export interface ProjectsBridge {
 
 export class ProjectRefusal extends Error {}
 
-const ORDER: readonly ProjectLevel[] = ["questions"];
+const ORDER: readonly ProjectLevel[] = ["questions", "changes"];
 const higher = (a: ProjectLevel | undefined, b: ProjectLevel | undefined) => (!a ? b : !b ? a : ORDER.indexOf(a) >= ORDER.indexOf(b) ? a : b);
 const lower = (a: ProjectLevel, b: ProjectLevel) => (ORDER.indexOf(a) <= ORDER.indexOf(b) ? a : b);
 
@@ -122,11 +122,12 @@ export function projectTools(host: ProjectToolsHost) {
 	const ask = defineTool({
 		name: "project_ask",
 		description:
-			"Ask Piopio for work in one of the projects you were given: it starts a conversation with Piopio there, which reads the project's files and answers. The person's message goes with your brief as they wrote it. It returns at once; Piopio's answer comes back later as a [Project] note, and you answer the person then. Questions only: Piopio reads, it doesn't change files.",
+			"Ask Piopio for work in one of the projects you were given: it starts a conversation with Piopio there, which reads the project's files and answers, or, for a change, makes it on a branch of its own. The person's message goes with your brief as they wrote it. It returns at once; Piopio's answer comes back later as a [Project] note, and you answer the person then.",
 		parameters: Type.Object({
 			project: Type.String({ description: "The project's name or id" }),
 			title: Type.String({ description: "A few words for the conversation's title" }),
-			brief: Type.String({ description: "What Piopio needs to know to answer: the question, and what was said before that matters. Piopio doesn't see your conversation" }),
+			brief: Type.String({ description: "What Piopio needs to know: the question or the change, and what was said before that matters. Piopio doesn't see your conversation" }),
+			change: Type.Optional(Type.Boolean({ description: "True when they ask for a change to the project's files (a fix, a new feature), not only a question" })),
 		}),
 		execute: async (args, api) =>
 			run(async () => {
@@ -142,9 +143,11 @@ export function projectTools(host: ProjectToolsHost) {
 				const level = levelFor(def, project.id, asked.asker);
 				const owner = def.contacts.find((c) => c.role === "owner")?.name ?? "your owner";
 				if (!level) return text(`${askerName(asked.asker)} can't ask Piopio in ${project.name}. Say so in a line: ${owner} can allow it in your Details › Projects.`, true);
+				if (args.change && level !== "changes") return text(`${askerName(asked.asker)} can only ask questions in ${project.name}, not for changes. Say so in a line, and offer to ask Piopio what's wrong instead.`, true);
 				const brief = args.brief.trim();
 				if (!brief) return text("Give the brief.", true);
-				const { id } = await bridge.ask({ agent, project: project.id, title: args.title.trim().slice(0, 80) || brief.slice(0, 60), brief, level, ...(asked.said ? { said: asked.said } : {}), from });
+				const wanted: ProjectLevel = args.change ? "changes" : "questions";
+				const { id } = await bridge.ask({ agent, project: project.id, title: args.title.trim().slice(0, 80) || brief.slice(0, 60), brief, level: wanted, ...(asked.said ? { said: asked.said } : {}), from });
 				const here = from.reply ? "here" : "in this chat";
 				return text(`Asked Piopio in ${project.name} (conversation ${id}). Say now, in a line, that you've asked Piopio in ${project.name} and will answer ${here}. Its answer comes back as a [Project] note.`);
 			}),
@@ -199,8 +202,9 @@ export function projectsPrompt(def: AgentDefinition, bridge: ProjectsBridge | un
 	const names = new Map(bridge.projects().map((p) => [p.id, p.name]));
 	const mine = offeredIn(def, who).filter((id) => names.has(id));
 	if (!mine.length) return "";
+	const changes = mine.filter((id) => def.projects?.find((p) => p.project === id)?.level === "changes");
 	const where = who.place
 		? " Not everyone here may ask: project_ask says when someone can't, and then you say so. Everyone here reads what you answer, so say so before your first answer about a project."
 		: "";
-	return `\n\nYou can ask Piopio about these projects${who.role === "owner" && !who.place ? " for your owner" : ""}: ${mine.map((id) => names.get(id)).join(", ")}. When someone asks about one (how something works, where something is, why something fails), call project_ask with a brief, say in a line that you've asked, and stop: Piopio's answer comes back as a [Project] note. Then tell them what it found, in your words, for someone who's waiting, without leaving out what went wrong. Piopio only reads there: if they ask for a change, say Piopio can only answer questions there for now, and offer to ask what's wrong. A later message about the same request goes with project_send to the same conversation (project_list shows them).${where}`;
+	return `\n\nYou can ask Piopio about these projects${who.role === "owner" && !who.place ? " for your owner" : ""}: ${mine.map((id) => names.get(id)).join(", ")}. When someone asks about one (how something works, where something is, why something fails), call project_ask with a brief, say in a line that you've asked, and stop: Piopio's answer comes back as a [Project] note. Then tell them what it found, in your words, for someone who's waiting, without leaving out what went wrong. ${changes.length ? `When they ask for a change in ${changes.map((id) => names.get(id)).join(", ")}, call project_ask with change: true; Piopio makes it on a branch of its own, and when it's done ${who.role === "owner" && !who.place ? "you" : "your owner"} open${who.role === "owner" && !who.place ? "" : "s"} its draft pull request. project_ask says when whoever asks can only ask questions. ` : ""}${changes.length === mine.length ? "" : `In ${mine.filter((id) => !changes.includes(id)).map((id) => names.get(id)).join(", ")} Piopio only reads: if they ask for a change there, say Piopio can only answer questions, and offer to ask what's wrong. `}A later message about the same request goes with project_send to the same conversation (project_list shows them).${where}`;
 }

@@ -56,7 +56,7 @@ import { FINISHED } from "./factories/model.js";
 import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost, modelOf } from "./factories/engine-host.js";
-import { AgentProjects } from "./agent-projects.js";
+import { AgentProjects, CHANGE_DECISIONS, changeDecisions } from "./agent-projects.js";
 import { ModelsOut } from "./factories/models-out.js";
 import { FactoryIntake } from "./factories/intake.js";
 import { JiraIssues } from "./factories/jira.js";
@@ -468,8 +468,12 @@ export class Engine {
 				return own ? { provider: own.provider, id: own.id } : undefined;
 			},
 			report: async (agentId, input) => (await this.sessions.agent({ kind: "agent", id: agentId })).core.projectReport(input),
+			decisionsChanged: () => void this.decisions.refresh(CHANGE_DECISIONS),
 			log: (line) => this.log(line),
 		}));
+		this.sessions.askedThroughTaken = (entry) => void agentProjects.takenOver(entry).catch((error: unknown) => this.log(`Asked through ${entry.askedThrough?.agent.name}: ${(error as Error).message}`));
+		// A finished change waits for your yes to open its draft pull request (PA18), with the rest of what waits for you.
+		this.decisions.add(changeDecisions(agentProjects));
 		this.sessions.agentProjects = (agentId) => agentProjects.bridge(agentId);
 		this.sessions.askedThroughEvents = (entry, events, snapshot) => agentProjects.observe(entry, events, snapshot);
 		const gates = factoryDecisions(this.factories, this.factoryRunner);
@@ -999,7 +1003,16 @@ export class Engine {
 		// What the last stop cut goes on by itself, or waits for you (docs/spec/58 PU4, PU5).
 		void this.sessions.continueCut().catch((error: unknown) => this.log(`Picking up after the stop: ${(error as Error).message}`));
 		// Open pull requests: what happens on them goes to the conversation that owns them (docs/spec/17 §5).
-		this.prTimer = setInterval(() => void this.sessions.prs.poll().catch((error: unknown) => this.log(`Pull requests: ${(error as Error).message}`)), this.options.github?.pollMs ?? 120_000);
+		this.prTimer = setInterval(
+			() =>
+				void this.sessions.prs
+					.poll()
+					.catch((error: unknown) => this.log(`Pull requests: ${(error as Error).message}`))
+					// What your agents asked for (docs/spec/65 PA20, PA21): a merged change's worktree goes; a pull request you opened is told.
+					.then(() => this.agentProjects?.tidy())
+					.catch((error: unknown) => this.log(`Asked through your agents: ${(error as Error).message}`)),
+			this.options.github?.pollMs ?? 120_000,
+		);
 		this.prTimer.unref?.();
 	}
 

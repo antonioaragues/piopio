@@ -19,7 +19,7 @@ export class PromptBroker {
 	 * A session nobody watches (a factory's station, docs/spec/56): its answer, given at once, so nothing waits for a
 	 * person and no card or notification appears. Unset in every other session.
 	 */
-	answerUnattended?: (request: PromptRequest) => PromptResponse;
+	answerUnattended?: (request: PromptRequest) => PromptResponse | undefined;
 
 	list(): PendingPrompt[] {
 		return [...this.pending.values()].map((p) => p.prompt);
@@ -28,7 +28,9 @@ export class PromptBroker {
 	/** Waits for the user. Resolves undefined when `signal` aborts (the run was stopped). */
 	ask(request: PromptRequest, signal?: AbortSignal): Promise<PromptResponse | undefined> {
 		if (signal?.aborted) return Promise.resolve(undefined);
-		if (this.answerUnattended) return Promise.resolve(this.answerUnattended(request));
+		// Answered at once; nothing for it to say (a change for someone else's, docs/spec/65 PA8): it waits for a person.
+		const answered = this.answerUnattended?.(request);
+		if (answered) return Promise.resolve(answered);
 		const prompt: PendingPrompt = { ...request, id: `prm_${randomUUID().replaceAll("-", "").slice(0, 16)}`, at: new Date().toISOString() };
 		return new Promise((resolve) => {
 			const onAbort = () => finish(undefined);

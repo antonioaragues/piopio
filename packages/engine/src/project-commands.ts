@@ -18,6 +18,8 @@ export type ProjectCommandPolicy = {
 	filterPort?: number;
 	/** None of your sign-ins (a factory's trial, docs/spec/56 SF21): then it runs confined, whatever the settings say, or not at all. */
 	signedOut?: boolean;
+	/** For someone else (docs/spec/65 PA16): no reading or writing files that hold secrets; only where Seatbelt can (macOS). */
+	hideSecrets?: boolean;
 	shell: string;
 };
 
@@ -30,10 +32,11 @@ export type ProjectCommandPolicy = {
 export function projectCommandLine(command: string, cwd: string, policy: ProjectCommandPolicy): string {
 	const filtered = policy.network !== "open";
 	const env = { ...sandboxCacheEnv(), ...(filtered && policy.filterPort ? proxyEnv(policy.filterPort) : {}) };
+	if (policy.hideSecrets && process.platform !== "darwin") throw new Error("This conversation was started for someone else, and here Piopio can't keep files that hold secrets out of its commands.");
 	if (policy.signedOut) {
 		const unavailable = sandboxUnavailable();
 		if (unavailable) throw new Error(`A trial runs only in Piopio's sandbox, which can't start here (${unavailable}).`);
-		return confine(signedOut(command), sandboxProfile(cwd, { filtered, signedOut: true }), policy.shell, sandboxShims(), env);
+		return confine(signedOut(command), sandboxProfile(cwd, { filtered, signedOut: true, ...(policy.hideSecrets ? { secrets: true } : {}) }), policy.shell, sandboxShims(), env);
 	}
 	const confined = policy.sandbox && policy.mode !== "full_auto" && !sandboxUnavailable();
 	if (!confined) return command;

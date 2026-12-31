@@ -165,11 +165,13 @@ export type BuildOpenOptions = {
 	sandbox?: () => boolean;
 	/** A factory's trial (docs/spec/56 SF21): its commands have none of your sign-ins, and these are the only tools it has. */
 	signedOut?: boolean;
+	/** For someone else (docs/spec/65 PA16): its commands neither read nor write files that hold secrets. */
+	hideSecrets?: boolean;
 	onlyTools?: readonly string[];
 	/** A factory's station (docs/spec/56 SF17): caps and reserves each model request (factories/request-guard.ts). */
 	requestGuard?: ExtensionFactory;
 	/** A factory's station (docs/spec/56): what it asks is answered at once, by factories/unattended.ts, never by a person. */
-	unattended?: (request: PromptRequest) => PromptResponse;
+	unattended?: (request: PromptRequest) => PromptResponse | undefined;
 	/** Claude Code / Codex, when installed: a task can go to one, as a task conversation on its runtime (31 CA14). */
 	externalAgents?: readonly string[];
 	/** Custom subagents a task can go to (roadmap PAR12), read when the session loads. */
@@ -307,7 +309,7 @@ export class BuildRuntime implements Runtime {
 		/** A command of the project's (its check, Setup, a simulator build), confined as the session's own are. */
 		const projectCommand = (command: string, cwd: string) =>
 			// The workshop confines it, and it runs only there (`processes` starts it).
-			o.workshop ? command : projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), ...(o.signedOut ? { signedOut: true } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
+			o.workshop ? command : projectCommandLine(command, cwd, { sandbox: o.sandbox?.() ?? true, mode: o.approvals.mode(), network: networkMode(), ...(filterPort ? { filterPort } : {}), ...(o.signedOut ? { signedOut: true } : {}), ...(o.hideSecrets ? { hideSecrets: true } : {}), shell: settingsManager.getShellPath() ?? process.env.SHELL ?? "/bin/sh" });
 		// Started now when it's filtered or off, so the check after edits (which can't wait) finds it running.
 		if (networkMode() !== "open" && !o.workshop) await network().catch(() => undefined);
 		if (o.workshop) filter = makeFilter();
@@ -382,6 +384,7 @@ export class BuildRuntime implements Runtime {
 						extraRoots: () => (o.folders?.() ?? []).filter((f) => f.edit).map((f) => f.path),
 						network,
 						...(o.signedOut ? { signedOut: true } : {}),
+						...(o.hideSecrets ? { secrets: true } : {}),
 					},
 					{ shellPath: () => settingsManager.getShellPath(), processes: () => processes },
 				)]),

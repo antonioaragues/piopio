@@ -47,6 +47,18 @@ describe("who may ask (PA5)", () => {
 		expect(levelFor(open, SHOP, inShop())).toBe("questions");
 	});
 
+	test("changes: never above the project's, and a channel's or a contact's own level counts there", () => {
+		const both = definition([{ project: SHOP, level: "changes", others: [{ who: "marta", level: "changes" }, { who: "place:slack_C1", level: "questions" }] }]);
+		expect(levelFor(both, SHOP, owner)).toBe("changes");
+		expect(levelFor(both, SHOP, marta)).toBe("changes");
+		expect(levelFor(both, SHOP, inShop({ by: "Pedro" }))).toBe("questions");
+		expect(levelFor(both, SHOP, inShop({ by: "Marta", contactId: "marta" }))).toBe("changes");
+		// Questions in the project caps what others were given.
+		const capped = definition([{ project: SHOP, level: "questions", others: [{ who: "marta", level: "changes" }] }]);
+		expect(levelFor(capped, SHOP, marta)).toBe("questions");
+		expect(levelFor(capped, SHOP, owner)).toBe("questions");
+	});
+
 	test("the tools are offered where someone may ask", () => {
 		expect(offeredIn(def, { id: "owner", role: "owner", place: false })).toEqual([SHOP]);
 		expect(offeredIn(def, { id: "marta", role: "contact", place: false })).toEqual([SHOP]);
@@ -60,7 +72,8 @@ describe("who may ask (PA5)", () => {
 			{ project: SHOP, level: "questions", others: [{ who: "owner", level: "questions" }, { who: "nobody", level: "questions" }, { who: "place:slack_C9", level: "questions" }] },
 		]);
 		expect(validate(twice).map((e) => e.path)).toEqual(["/projects/1/project", "/projects/1/others/0/who", "/projects/1/others/1/who", "/projects/1/others/2/who"]);
-		expect(validate(definition([{ project: SHOP, level: "changes" as never }])).length).toBeGreaterThan(0);
+		expect(validate(definition([{ project: SHOP, level: "changes", draftPrs: true }]))).toEqual([]);
+		expect(validate(definition([{ project: SHOP, level: "anything" as never }])).length).toBeGreaterThan(0);
 		expect(validate(def)).toEqual([]);
 	});
 });
@@ -145,6 +158,21 @@ describe("asking from Slack", () => {
 		const thread = slack.sent.filter((s) => s.to === "C1/1.5").map((s) => s.text);
 		expect(thread).toHaveLength(2);
 		expect(thread[1]).toBe("Echo: [Project] Piopio answered: the handler is missing.");
+	});
+
+	test("a change from someone who may only ask questions is refused, and nothing is asked", async () => {
+		const { core, slack, asks } = await start(definition([{ project: SHOP, level: "changes", others: [{ who: "marta", level: "questions" }] }]));
+		await core.channels.receive("slack", mention("U7", `call: project_ask | {"project":"Shop","title":"Fix export","brief":"Fix it","change":true}`, "4.5"));
+		await until(() => slack.sent.some((s) => s.to === "C1/4.5"));
+		expect(asks).toEqual([]);
+		expect(slack.sent.find((s) => s.to === "C1/4.5")!.text).toContain("can only ask questions in Shop");
+	});
+
+	test("a change from someone allowed asks for it at the changes level", async () => {
+		const { core, asks } = await start(definition([{ project: SHOP, level: "changes", others: [{ who: "marta", level: "changes" }] }]));
+		await core.channels.receive("slack", mention("U7", `call: project_ask | {"project":"Shop","title":"Fix export","brief":"Fix it","change":true}`, "5.5"));
+		await until(() => asks.length === 1);
+		expect(asks[0]).toMatchObject({ level: "changes", from: { asker: { contactId: "marta" } } });
 	});
 
 	test("someone the project doesn't name is told why, and nothing is asked", async () => {

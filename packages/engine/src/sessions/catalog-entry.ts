@@ -22,8 +22,10 @@ export type KeptSlack = { entry: NonNullable<NonNullable<AgentDefinition["channe
  * conversation it came from (`from`, with where to answer), the level it was asked at, and its reports: `since`, when
  * the latest message went in (what it stands for is read from then); `reported`, the state last reported for it;
  * `wakes`, reports in a row since a person's message (PA10, at most 5); `quiet`, the wakes stopped.
+ * A change's end (PA18): `pr` is `waiting` for your yes, `opened`, or `declined`. `takenOver`: you wrote in it (PA21),
+ * so only its end goes back.
  */
-export type AskedThrough = { agent: { id: string; name: string }; project: string; from: AskedFrom; level: ProjectLevel; since: string; reported?: string; wakes?: number; quiet?: true };
+export type AskedThrough = { agent: { id: string; name: string }; project: string; from: AskedFrom; level: ProjectLevel; since: string; reported?: string; wakes?: number; quiet?: true; pr?: "waiting" | "opened" | "declined"; takenOver?: true };
 
 export type CatalogEntry = SessionSummary & {
 	thinking?: string;
@@ -52,9 +54,10 @@ export type CatalogEntry = SessionSummary & {
 	factory?: { factory: string; job: string; station: string; kind: StationKind; /** Of a trial (56 SF21): confined for good, with none of your sign-ins. */ trial?: true };
 	/**
 	 * Started for someone other than you through one of your agents (docs/spec/65 PA16): confined for good, whatever the
-	 * project and Settings say (confined.ts). `questions`: Read only, with `QUESTION_TOOLS`.
+	 * project and Settings say (confined.ts). `questions`: Read only, with `QUESTION_TOOLS`. `changes`: Auto-edit in its
+	 * worktree, with `CHANGE_TOOLS`, its commands signed out, filtered and kept from secrets.
 	 */
-	confined?: "questions";
+	confined?: "questions" | "changes";
 	/** Asked for through one of your agents (docs/spec/65): who asked, from where, and what was reported back. */
 	askedThrough?: AskedThrough;
 	/** A review by an agent (05-build "Review by an agent"): the session whose `review` its findings go to. */

@@ -1,8 +1,9 @@
 # 65 · Agents that ask for work: an agent takes requests from its channels to Piopio in your projects
 
 Status: **proposed 2026-12-28. Pressure-tested against the code 2026-12-30 (§11):** that review changes PA2, PA5, PA12,
-PA13 and the phases, and adds PA16–PA21. **PA-0's engine is built (2026-12-31, §12)**, at the user's request; its
-screens are proposed in [docs/design/agent-projects](../design/agent-projects/README.md) and not built. It comes from
+PA13 and the phases, and adds PA16–PA21. **PA-0 is built (2026-12-31, §12)**, its screens with it (design B).
+**PA-1's engine is built (2026-12-31, §13)**; its screens are proposed in
+[docs/design/agent-projects](../design/agent-projects/README.md), round 2, and not built. It comes from
 the user's question of whether a Piopio agent can start work in a project from Slack, and from their answer to "no, not
 directly": give an agent one or more projects, and let it talk to Piopio there. The agent is the way in, through its
 channels; Piopio does the work.
@@ -326,7 +327,7 @@ A read of this spec against the code and against 41, 56 and 63. Each finding, ho
 ## 12. PA-0, as built (2026-12-31)
 
 **Built, in the engine and the agent runtime; tested with the faux model, not yet with a real Slack or a real model.**
-Screens aren't: an agent's projects are set in its `agent.json` until Details › Projects exists (designs proposed).
+Its screens came the same day: Setup › Projects and the Who Can Ask sheet (design B), and a Projects row in its details.
 
 - **The definition** (`runtime/src/agents/definition.ts`): `projects: [{ project, level: "questions", others?: [{ who,
   level }], budgetUsd? }]`. Validation: each project once; `others` names contacts (not the owner) or channels the agent
@@ -355,3 +356,39 @@ Screens aren't: an agent's projects are set in its `agent.json` until Details �
 - **A report lost to a stop**: if the engine stops between the conversation's end and the note, that note isn't sent.
   The answer owed after it is kept (CN9).
 - **PA14's first line in a channel** is in the agent's prompt, not enforced.
+
+## 13. PA-1, as built (2026-12-31)
+
+**Built in the engine; tested with the faux model and macOS's real sandbox, not with a real Slack, model or GitHub.**
+The level and the switch are set in `agent.json` until the sheet has them (designs, round 2).
+
+- **Levels**: `level` and each `others` entry take `"changes"`; `draftPrs` is the project's switch. `project_ask` takes
+  `change: true` for a change; someone who may only ask questions is refused with words the agent passes on, and so is
+  their `project_send` to a change (PA12).
+- **A change** is a Build conversation in a worktree of its own (`<agent>/<title>-xxxx`), Auto-edit. A project that
+  isn't a git repository can't take one.
+- **Confined** for anyone but you (`confined: "changes"`): a factory trial's tools (`CHANGE_TOOLS`), commands in the
+  sandbox, signed out, the network filtered, and kept from files that hold secrets by Seatbelt (`secretRules`: no
+  reading or writing them; macOS only, elsewhere no command runs). The file tools work only inside the worktree and
+  don't open secrets. A plain command runs without asking; one with a reason to ask waits for you (PA8,
+  `confinedChangeAnswer`).
+- **Its end** (PA18): when the turn ends with work in the worktree, the agent is told it waits for you, and a card waits
+  on Home (`agentpr:<conversation>`): **Open Draft PR** commits what's left, pushes the branch with your sign-in and
+  opens a draft with "Asked by … through …" at its foot; **Not Now** tells the agent. With `draftPrs`, the draft opens
+  without the card.
+- **Taking over** (PA21): your first message in it tells the agent once; from then on only its pull request's link goes
+  back.
+- **Tidying** (PA20), every two minutes with the pull requests: a change whose pull request was merged or closed loses
+  its worktree.
+
+**Where it differs from §3:**
+
+- **PA20's 14 idle days** aren't built: archiving removes the local branch, so only a change whose work is on GitHub
+  (its pull request merged or closed) is archived.
+- **PA18's card** shows the branch and sends you to the conversation for the diff; it doesn't show the diff or the
+  checks itself.
+- **Lifting the confinement** after taking over (§4.3, §5.4) isn't built: it stays confined.
+- **The owner's own changes** end in the same card, not only someone else's: from Slack there's no other way to open the
+  pull request.
+- **Pull request events** (17 §5) reach a change as they reach any conversation: with the project's Act, its fixes are
+  pushed when a turn ends.

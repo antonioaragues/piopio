@@ -578,3 +578,20 @@ test("a signed-out session runs nothing outside its sandbox, whoever says yes", 
 	expect(r.isError).toBe(true);
 	expect(r.content[0]!.text).toContain("trial");
 });
+
+// A conversation started for someone else (docs/spec/65 PA16): its commands neither read nor write files that hold secrets.
+(process.platform === "darwin" ? test : test.skip)("secrets: a command can't read or write .env or a key; examples and other files are as before", () => {
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "piopio-secrets-")));
+	writeFileSync(join(dir, ".env"), "KEY=1");
+	writeFileSync(join(dir, ".env.example"), "KEY=");
+	writeFileSync(join(dir, "a.ts"), "ok");
+	mkdirSync(join(dir, "conf"));
+	writeFileSync(join(dir, "conf", "server.key"), "s");
+	writeFileSync(join(dir, "conf", "secrets.sample.json"), "{}");
+	const profile = sandboxProfile(dir, { secrets: true });
+	const sh = (command: string) => spawnSync("/usr/bin/sandbox-exec", ["-p", profile, "/bin/sh", "-c", command], { cwd: dir, encoding: "utf8" });
+	for (const refused of ["cat .env", "cat conf/server.key", "echo x > .env", "cp a.ts conf/new.pem"]) expect(sh(refused).status, refused).not.toBe(0);
+	for (const fine of ["cat .env.example", "cat a.ts", "cat conf/secrets.sample.json", "echo y > b.ts && cat b.ts"]) expect(sh(fine).status, fine).toBe(0);
+	// Without it, as before.
+	expect(spawnSync("/usr/bin/sandbox-exec", ["-p", sandboxProfile(dir), "/bin/cat", ".env"], { cwd: dir, encoding: "utf8" }).stdout).toBe("KEY=1");
+});

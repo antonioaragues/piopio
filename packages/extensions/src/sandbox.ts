@@ -61,6 +61,11 @@ export interface SandboxBridge {
 	 * `signedOut`'s environment, for every command. Undefined: as usual.
 	 */
 	signedOut?: boolean;
+	/**
+	 * Its commands neither read nor write files that hold secrets (`secretRules`): a conversation started for someone
+	 * else (docs/spec/65 PA16). Only where Seatbelt can say so by name (macOS); elsewhere nothing runs.
+	 */
+	secrets?: boolean;
 }
 
 /**
@@ -367,7 +372,7 @@ export function sandboxProtected(cwd: string): { subpaths: string[]; literals: s
  * The profile for a command run in `cwd`: the roots it may write, what it can't read, what in the project it can't
  * change. `signedOut`: none of your sign-ins either, not even those tools need at work (`signedOutRules`).
  */
-export function sandboxProfile(cwd: string, options: { extra?: readonly string[]; filtered?: boolean; signedOut?: boolean; home?: string; piopioHome?: string; tmp?: string } = {}): string {
+export function sandboxProfile(cwd: string, options: { extra?: readonly string[]; filtered?: boolean; signedOut?: boolean; secrets?: boolean; home?: string; piopioHome?: string; tmp?: string } = {}): string {
 	if (process.platform !== "darwin") {
 		const root = real(cwd);
 		const git = gitCommonDir(cwd);
@@ -385,7 +390,33 @@ export function sandboxProfile(cwd: string, options: { extra?: readonly string[]
 	// The confined caches' folder, made here: a command can't make ~/Library/Caches/Piopio, which holds it.
 	makeRoots([join(real(options.home ?? homedir()), "Library/Caches/Piopio/sandbox")]);
 	const profile = seatbeltProfile(sandboxRoots(cwd, options), sandboxHidden(options), undefined, options.filtered ?? false, sandboxProtected(cwd), containerSockets(options.home));
-	return options.signedOut ? `${profile}\n${signedOutRules(options)}` : profile;
+	return [profile, ...(options.signedOut ? [signedOutRules(options)] : []), ...(options.secrets ? [secretRules()] : [])].join("\n");
+}
+
+/**
+ * Files whose name says they hold a secret, as Seatbelt regexes on the whole path: the same names as the engine's
+ * `looksSecret` (sessions/remote-build.ts), `.env` files, keys, credentials and the like.
+ */
+export const SECRET_FILES: readonly string[] = [
+	"/\\.env(\\.[^/]+)?$",
+	"/\\.envrc$",
+	"[^/]\\.env$",
+	"\\.(pem|key|p8|p12|pfx|jks|keystore|kdbx|ppk)$",
+	"/id_(rsa|dsa|ecdsa|ed25519)(_sk)?$",
+	"/\\.(netrc|pgpass|pypirc|htpasswd|git-credentials|dockercfg)$",
+	"\\.tfvars(\\.json)?$",
+	"\\.tfstate(\\.backup)?$",
+	"/(client_)?secrets?\\.(json|ya?ml|toml)$",
+	"/credentials(\\.(json|ya?ml|toml))?$",
+	"/service[-_]?account[^/]*\\.json$",
+	"/kubeconfig$",
+];
+/** Examples and templates are meant to be shared: `.env.example`, `secrets.sample.json`. */
+const SHARED_EXAMPLE_FILE = "[._-](example|sample|template|dist|defaults?)(\\.[^/]*)?$";
+
+/** A conversation for someone else (docs/spec/65 PA16): its commands don't read or write files that hold secrets. */
+export function secretRules(): string {
+	return `(deny file-read-data file-write* (require-all (require-any ${SECRET_FILES.map((r) => `(regex #"${r}")`).join(" ")}) (require-not (regex #"${SHARED_EXAMPLE_FILE}"))))`;
 }
 
 /**
@@ -736,7 +767,7 @@ export function sandboxHint(output: string, filtered = false): string | undefine
 /** What stopped a command in a filtered project, or one whose network is off: the hosts the filter didn't let through. */
 export function networkHint(hosts: readonly string[], off = false, trial = false): string {
 	if (off) return `\n\n[This command couldn't reach ${hosts.join(", ")}: the user turned this project's network off, so its commands reach only this Mac (localhost). Don't look for another way to reach the internet: work offline, or tell the user if the work needs the network (they can turn it on in Settings › Approvals).]`;
-	if (trial) return `\n\n[This command couldn't reach ${hosts.join(", ")}: this is a factory's trial, whose commands reach only package registries, GitHub and the sites the project already allows. Don't look for another way to reach them: say in your final answer what needed them.]`;
+	if (trial) return `\n\n[This command couldn't reach ${hosts.join(", ")}: this conversation is confined (a factory's trial, or one started for someone else), so its commands reach only package registries, GitHub and the sites the project already allows. Don't look for another way to reach them: say in your final answer what needed them.]`;
 	return `\n\n[Piopio's network filter kept this command from reaching ${hosts.join(", ")}. This project isn't trusted yet, so its commands reach only package registries, GitHub and the sites the user allowed; the user was asked about these and said no, or the run stopped. Don't look for another way to reach them: tell the user if the work needs them (they can allow the site, or trust the project in Settings › Approvals).]`;
 }
 
@@ -755,7 +786,7 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 		// The network as the next command gets it, read just before it starts (the spawn hook can't wait).
 		let network: FilteredNetwork | undefined;
 		const line = (command: string, at: string) => {
-			const profile = sandboxProfile(at, { extra: bridge.extraRoots?.() ?? [], filtered: network !== undefined, ...(bridge.signedOut ? { signedOut: true } : {}) });
+			const profile = sandboxProfile(at, { extra: bridge.extraRoots?.() ?? [], filtered: network !== undefined, ...(bridge.signedOut ? { signedOut: true } : {}), ...(bridge.secrets ? { secrets: true } : {}) });
 			return confine(bridge.signedOut ? signedOut(command) : command, profile, shell(), sandboxShims(), { ...sandboxCacheEnv(), ...(network?.port ? proxyEnv(network.port) : {}) });
 		};
 		// A proxy that can't start still filters: nothing outside this Mac, rather than everything.
@@ -780,8 +811,10 @@ export function sandboxExtension(bridge: SandboxBridge, options: { shellPath?: (
 			promptGuidelines: [...(plain.promptGuidelines ?? []), SANDBOX_GUIDELINE, LABEL_GUIDELINE],
 			async execute(toolCallId: string, params: unknown, signal: AbortSignal | undefined, onUpdate: never, ctx: never) {
 				const { [OUTSIDE_PROJECT]: outside, description, background, ...input } = params as { command: string; timeout?: number; outside_project?: boolean; description?: string; background?: boolean };
+				// Secrets are kept out by name only where Seatbelt can (macOS): elsewhere such a conversation runs no command.
+				if (bridge.secrets && process.platform !== "darwin") return { content: [{ type: "text", text: "Nothing ran: this conversation was started for someone else, and on this system Piopio can't keep files that hold secrets out of its commands. Work with the file tools, and say in your final answer what needed a command." }], details: {}, isError: true } as never;
 				// Signed out means confined, always: not outside the project on anyone's yes, not where there's no sandbox.
-				if (bridge.signedOut && (outside || sandboxUnavailable())) return { content: [{ type: "text", text: outside ? "Nothing ran: this is a factory's trial, whose commands stay in the sandbox. Work inside the project, and say in your final answer what needed more." : `Nothing ran: Piopio's sandbox can't start here (${sandboxUnavailable()}), and a factory's trial runs only in it.` }], details: {}, isError: true } as never;
+				if (bridge.signedOut && (outside || sandboxUnavailable())) return { content: [{ type: "text", text: outside ? "Nothing ran: this conversation is confined (a factory's trial, or one started for someone else), so its commands stay in the sandbox. Work inside the project, and say in your final answer what needed more." : `Nothing ran: Piopio's sandbox can't start here (${sandboxUnavailable()}), and a confined conversation runs only in it.` }], details: {}, isError: true } as never;
 				// A command that keeps running (05-build §9 TM4): the same confinement, started and left running.
 				if (background && options.processes) {
 					const confineIt = !outside && bridge.enabled() && !(process.platform !== "darwin" && sandboxUnavailable());

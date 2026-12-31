@@ -91,7 +91,7 @@ import { agentBridge, automationsExtension } from "./automations/tools.js";
 import type { FactoryMaker } from "./factories/tools.js";
 import { SCENARIO_STATION } from "./factories/scenarios.js";
 import { trialNetwork, TRIAL_TOOLS } from "./factories/trial.js";
-import { confinedExtension, QUESTION_TOOLS } from "./confined.js";
+import { CHANGE_TOOLS, confinedChangeAnswer, confinedExtension, QUESTION_TOOLS } from "./confined.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
 import type { SessionEvent, Snapshot } from "@piopio/protocol";
@@ -1313,10 +1313,22 @@ export class Sessions {
 		return {
 			entries: () => this.entries.values(),
 			get: (id: string) => this.entries.get(id),
-			create: async (params: { cwd: string; title: string; model?: ModelRef; confined?: "questions"; askedThrough: NonNullable<CatalogEntry["askedThrough"]> }): Promise<ContainerRef> => {
-				const ref = await this.create({ kind: "build", cwd: params.cwd, title: params.title, approvalMode: "read_only", ...(params.model ? { model: params.model } : {}), ...(params.confined ? { confined: params.confined } : {}), askedThrough: params.askedThrough });
+			create: async (params: { cwd: string; title: string; model?: ModelRef; confined?: CatalogEntry["confined"]; worktree?: string; askedThrough: NonNullable<CatalogEntry["askedThrough"]> }): Promise<ContainerRef> => {
+				const change = params.askedThrough.level === "changes";
+				// A change works in a worktree of its own, always (docs/spec/65 PA6), in Auto-edit.
+				if (change && !(await gitStatus(params.cwd)).repo) throw new EngineError("INVALID", "This project isn't a git repository, so Piopio can't make a change apart from it.");
+				const ref = await this.create({
+					kind: "build",
+					cwd: params.cwd,
+					title: params.title,
+					approvalMode: change ? "auto_edit" : "read_only",
+					...(change && params.worktree ? { workOn: { kind: "worktree" as const, branch: params.worktree } } : {}),
+					...(params.model ? { model: params.model } : {}),
+					...(params.confined ? { confined: params.confined } : {}),
+					askedThrough: params.askedThrough,
+				});
 				const entry = this.entry(ref);
-				entry.startedBy = { client: params.askedThrough.agent.name, grantId: `agent:${params.askedThrough.agent.id}`, access: "read_only" };
+				entry.startedBy = { client: params.askedThrough.agent.name, grantId: `agent:${params.askedThrough.agent.id}`, access: change ? "supervised" : "read_only" };
 				this.save();
 				this.changed(entry);
 				return ref;
@@ -1328,6 +1340,24 @@ export class Sessions {
 				this.touch(ref, first ? text : undefined);
 			},
 			abort: async (ref: ContainerRef): Promise<void> => (await this.runtime(ref)).abort(),
+			// A change's worktree: commits its base doesn't have, or files not committed yet (PA18).
+			hasWork: async (ref: ContainerRef): Promise<boolean> => {
+				const entry = this.entry(ref);
+				if (!entry.worktree || entry.worktree.finished || !entry.cwd) return false;
+				if ((await gitStatus(entry.cwd)).files.length) return true;
+				const ahead = await runGit(entry.cwd, ["rev-list", "--count", "--end-of-options", `${entry.worktree.base}..HEAD`]).catch(() => "0");
+				return Number(ahead.trim()) > 0;
+			},
+			// What's left committed, then pushed and opened as a draft by the engine, with your sign-in (PA18).
+			openDraftPr: async (ref: ContainerRef, note: string): Promise<{ number: number; url: string }> => {
+				const entry = this.entry(ref);
+				await commitRest(entry.cwd!, entry.title);
+				const draft = await this.prs.draft(ref);
+				const pr = await this.prs.create(ref, { title: draft.title, body: `${draft.body}${draft.body ? "\n\n" : ""}${note}`, draft: true });
+				return { number: pr.number, url: pr.url };
+			},
+			// Its pull request merged or closed (PA20): the worktree goes, its work being on GitHub.
+			archive: async (ref: ContainerRef): Promise<void> => void (await this.finish(ref, "discard")),
 			save: () => this.save(),
 			changed: (entry: CatalogEntry) => this.changed(entry),
 		};
@@ -1603,6 +1633,8 @@ export class Sessions {
 	factoryGuard?: (entry: CatalogEntry) => ExtensionFactory | undefined;
 	/** Asking Piopio for work in the projects an agent was given (docs/spec/65), set by the engine (agent-projects.ts). */
 	agentProjects?: (agentId: string) => ProjectsBridge | undefined;
+	/** You wrote in a conversation one of your agents started (docs/spec/65 PA21), set by the engine. */
+	askedThroughTaken?: (entry: CatalogEntry) => void;
 	/** A conversation one of your agents started moved on (docs/spec/65 PA10), set by the engine (agent-projects.ts). */
 	askedThroughEvents?: (entry: CatalogEntry, events: readonly SessionEvent[], snapshot: () => Snapshot) => void;
 	/** How a trial's commands run (docs/spec/56 SF21), set by the engine: for its worktree's Archive. */
@@ -1898,6 +1930,9 @@ export class Sessions {
 	/** You wrote in a conversation yourself (sessions/children.ts). */
 	youWrote(ref: ContainerRef): void {
 		this.children.youWrote(ref);
+		// One of your agents started it (docs/spec/65 PA21): from your first message it's yours.
+		const asked = this.entries.get(ref.id);
+		if (asked?.askedThrough && !asked.askedThrough.takenOver) this.askedThroughTaken?.(asked);
 	}
 
 	// ── Agents (docs/spec/06-agents) ─────────────────────────────────────────
@@ -2654,11 +2689,19 @@ export class Sessions {
 		if (entry.ref.kind === "thread") return this.openChat(entry, model);
 		// A factory's trial (docs/spec/56 SF21): confined whatever the project and Settings say (factories/trial.ts).
 		const trial = entry.factory?.trial === true;
-		// Started for someone else through one of your agents (docs/spec/65 PA16): confined the same way, Read only (confined.ts).
+		// Started for someone else through one of your agents (docs/spec/65 PA16): confined the same way (confined.ts), Read
+		// only for a question; for a change, Auto-edit in its worktree, its commands kept from files that hold secrets.
 		const questions = entry.confined === "questions";
+		const changes = entry.confined === "changes";
 		const runtime = await BuildRuntime.open({
 			ref: entry.ref,
-			...(trial ? { signedOut: true, onlyTools: TRIAL_TOOLS } : questions ? { signedOut: true, onlyTools: QUESTION_TOOLS, requestGuard: confinedExtension(entry.projectPath ?? entry.cwd!, entry.cwd!) } : {}),
+			...(trial
+				? { signedOut: true, onlyTools: TRIAL_TOOLS }
+				: questions
+					? { signedOut: true, onlyTools: QUESTION_TOOLS, requestGuard: confinedExtension(entry.projectPath ?? entry.cwd!, entry.cwd!) }
+					: changes
+						? { signedOut: true, hideSecrets: true, onlyTools: CHANGE_TOOLS, requestGuard: confinedExtension(entry.cwd!, entry.cwd!), unattended: confinedChangeAnswer }
+						: {}),
 			hub: this.hub,
 			cwd: entry.cwd!,
 			model,
@@ -2668,6 +2711,7 @@ export class Sessions {
 			approvals: {
 				mode: () => {
 					if (questions) return "read_only";
+					if (changes) return "auto_edit";
 					const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
 					return trial && mode === "full_auto" ? "auto_edit" : mode;
 				},
@@ -2686,7 +2730,7 @@ export class Sessions {
 			network: {
 				mode: () => {
 					const mode = this.policy.networkFor?.(this.placeOf(entry)) ?? "open";
-					return trial || questions ? trialNetwork(mode) : mode;
+					return trial || entry.confined ? trialNetwork(mode) : mode;
 				},
 				rules: () => this.policy.rulesFor(this.placeOf(entry)).filter((r) => r.kind === "host").map((r) => r.pattern),
 				addRule: (pattern: string) => this.policy.addRule(this.placeOf(entry), { kind: "host", pattern }),
@@ -2705,7 +2749,7 @@ export class Sessions {
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
 			...(inWorkshop(entry.cwd!) && this.workshop ? { workshop: this.workshop } : {}),
-			sandbox: () => trial || questions || this.chat?.settings.get().build?.sandbox !== false,
+			sandbox: () => trial || Boolean(entry.confined) || this.chat?.settings.get().build?.sandbox !== false,
 			// A factory's station (docs/spec/56): nobody watches it, so nothing it asks waits for a person.
 			...(entry.factory
 				? {
