@@ -92,10 +92,11 @@ It writes nothing there unless you turn it on in the same sheet:
 
 If an issue is cancelled, completed or loses its label while its job is under way, the job stops at its next step and asks. Press **Keep Going** or **Cancel Job**. Once its pull request is open, nothing there stops it.
 
-Two things are different in Jira:
+Three things are different in Jira:
 
 - An issue only moves where its workflow lets it go. If there’s no way to the state you picked, **Intake** says so.
 - In a service project, the comment isn’t posted, because your customer would read it.
+- Under **Filter** you can choose **My own JQL** and type a query instead of the label, the status and the person. Piopio uses it as you type it and leaves out what’s done. **Look** asks Jira how many issues match, and **Done** keeps the query only once Jira can read it. The project still picks the site and the statuses it moves issues to. With your own query, an issue that stops matching it doesn’t stop its job; one that’s completed or cancelled does.
 
 **Intake** also has what was left out and why. **Take It Anyway** puts one in the queue.
 
