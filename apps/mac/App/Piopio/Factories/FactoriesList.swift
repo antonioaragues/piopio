@@ -196,7 +196,6 @@ struct FactoriesPage: View {
         SectionPage(
             title: "Factories",
             state: overviewStateLine,
-            waits: !waitingJobs.isEmpty,
             tag: "Experimental"
         ) {
             let fresh = waitingJobs.filter { !seenWaiting.contains($0.id) }
@@ -224,7 +223,7 @@ struct FactoriesPage: View {
 
             // Waiting on you: clicking any item jumps straight into the Review Deck on that item.
             if !waitingJobs.isEmpty {
-                SectionGroupLabel("Waiting on you", waits: true)
+                SectionGroupLabel("Waiting on you · \(waitingJobs.count)", waits: true)
                 VStack(spacing: 0) {
                     ForEach(Array(waitingJobs.enumerated()), id: \.element.id) { i, job in
                         if i > 0 { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.leading, 16) }
@@ -312,11 +311,11 @@ struct FactoriesPage: View {
         }
     }
 
+    /// What's going on, under the title. What waits isn't said here: its group just below carries it, with its count.
     var overviewStateLine: String {
         if !waitingJobs.isEmpty {
-            var parts = ["\(waitingJobs.count) waiting on you"]
-            if !workingJobs.isEmpty { parts.append("\(workingJobs.count) working") }
-            return parts.joined(separator: " · ")
+            if !workingJobs.isEmpty { return "\(workingJobs.count) working" }
+            return "\(factories.count) \(factories.count == 1 ? "factory" : "factories")"
         }
         if !workingJobs.isEmpty {
             return "\(workingJobs.count) \(workingJobs.count == 1 ? "job" : "jobs") working now"
