@@ -20,7 +20,7 @@ const isCi = (path: string) => /^\.github\/(workflows|actions)\//i.test(path);
 const isForAgents = (path: string) => /^(AGENTS|CLAUDE|REVIEW)\.md$/i.test(base(path)) || base(path) === ".mcp.json" || under(path, /(^|\/)\.(claude|pi)\//);
 const isStoredData = (path: string) => under(path, /(^|\/)migrations\//i);
 /** Its name says it may hold a key; an example of one (`.env.example`) doesn't. */
-const isKey = (path: string) => (/^\.env(\..+)?$/i.test(base(path)) && !/\.(example|sample|template)$/i.test(path)) || /\.(pem|p8|p12|key)$/i.test(path);
+const isKey = (path: string) => (/^\.env(\..+)?$/i.test(base(path)) && !/\.(example|sample|template)$/i.test(path)) || /\.(pem|p8|p12|pfx|key)$/i.test(path);
 
 const LOCKS = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "package.resolved", "cargo.lock", "gemfile.lock", "podfile.lock", "poetry.lock", "uv.lock", "go.sum", "composer.lock"]);
 /** Files nobody reads line by line: they don't count towards the size. Told by name only: `.gitattributes` is the branch's. */
