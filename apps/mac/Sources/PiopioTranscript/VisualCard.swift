@@ -125,7 +125,8 @@ public enum VisualPage {
             #"<meta http-equiv="Content-Security-Policy" content="\#(standalone ? portableCSP : csp)">"#,
             #"<meta name="viewport" content="width=device-width">"#,
             "<title>\(escape(title))</title>",
-            "<style>\(tokens())\(baseStyle(scrolls: scrolls))</style>",
+            "<style id=\"piopio-tokens\">\(tokens())</style>",
+            "<style>\(baseStyle(scrolls: scrolls))</style>",
             importMap,
             standalone ? "<script>window.piopio = { send: () => {}, prefill: () => {}, onData: () => {} };</script>" : bridge,
         ].joined(separator: "\n")
@@ -354,6 +355,7 @@ public final class VisualWebView: WKWebView, ClickThroughArea {
 
     @MainActor static func make(scrolls: Bool) -> VisualWebView {
         watchInput()
+        _ = restyle
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.setURLSchemeHandler(VisualLibrary.shared, forURLScheme: VisualLibrary.scheme)
@@ -367,7 +369,20 @@ public final class VisualWebView: WKWebView, ClickThroughArea {
         view.navigationDelegate = VisualNavigation.shared
         view.uiDelegate = VisualNavigation.shared
         config.userContentController.add(VisualBridge(view), name: "piopio")
+        live.add(view)
         return view
+    }
+
+    /// Every visual's web view, to give the pages a new theme's colours in place (`Look.didChange`).
+    @MainActor private static let live = NSHashTable<VisualWebView>.weakObjects()
+    @MainActor private static let restyle: Any = NotificationCenter.default.addObserver(forName: Look.didChange, object: nil, queue: .main) { _ in
+        MainActor.assumeIsolated {
+            let css = VisualPage.tokens()
+            guard let json = try? JSONEncoder().encode(css), let literal = String(data: json, encoding: .utf8) else { return }
+            for view in live.allObjects {
+                view.evaluateJavaScript("(() => { const s = document.getElementById('piopio-tokens'); if (s) s.textContent = \(literal); })()")
+            }
+        }
     }
 
     /// Loads the page once the offline rules are in (before the first load, or its first requests would go out).
@@ -549,7 +564,7 @@ public struct AppCanvas: NSViewRepresentable {
 
     private(set) var heights: [String: CGFloat] = [:]
     /// The width cards were last laid out at: the check draws at it.
-    var columnWidth: CGFloat = 720
+    var columnWidth: CGFloat = DS.column
     /// What each visual last looked like, shown while its web view loads again: the newest `maxPictures` (each is a
     /// bitmap of a card, megabytes at 2x; kept for every visual ever shown, they only grew). One that's gone shows
     /// "Drawing…" until its page draws.

@@ -18,6 +18,7 @@ private func snapshot(_ items: [TimelineItem]) -> Snapshot { Snapshot(ref: Conta
 @MainActor
 private func loaded(_ items: [TimelineItem], window: Int = 300, page: Int = 10) async -> TranscriptDocument {
     let doc = TranscriptDocument(windowSize: window, pageSize: page)
+    doc.pacesText = false
     doc.scrollView.frame = NSRect(x: 0, y: 0, width: 800, height: 600) // a real viewport: paging depends on it
     await doc.load(snapshot(items))
     return doc
@@ -54,6 +55,29 @@ private func expectConsistent(_ doc: TranscriptDocument) {
     expectConsistent(doc)
 
     let fresh = await loaded([user("1", "Question"), user("2", "Another"), answer("42", final)])
+    #expect(doc.text == fresh.text)
+}
+
+@MainActor @Test func anAnswerIsWrittenOutAtAPaceAndEndsAsTheFinalOne() async {
+    let doc = await loaded([user("1", "Question")])
+    doc.pacesText = true
+    let final = "A burst that came at once, written out a little at a time instead.\n\n- one\n- two"
+    doc.apply([.itemAdded(item: answer("gen:1", "", status: .streaming))])
+    doc.apply([.itemDelta(itemId: "gen:1", partIndex: 0, partType: .text, textDelta: final)])
+    #expect(!doc.text.contains("written out"))
+    doc.paceTick()
+    expectConsistent(doc)
+    for _ in 0 ..< 200 { doc.paceTick() }
+    #expect(doc.text.contains("written out a little at a time instead"))
+    expectConsistent(doc)
+    // Its end arrives while text still waits: the final rendering, nothing twice.
+    doc.apply([.itemAdded(item: answer("gen:2", "", status: .streaming))])
+    doc.apply([.itemDelta(itemId: "gen:2", partIndex: 0, partType: .text, textDelta: "Second answer, still waiting to be written.")])
+    doc.apply([.itemReplaced(oldId: "gen:2", item: answer("43", "Second answer, still waiting to be written."))])
+    doc.apply([.itemReplaced(oldId: "gen:1", item: answer("42", final))])
+    doc.paceTick()
+    expectConsistent(doc)
+    let fresh = await loaded([user("1", "Question"), answer("42", final), answer("43", "Second answer, still waiting to be written.")])
     #expect(doc.text == fresh.text)
 }
 
@@ -476,7 +500,7 @@ private func thinker(_ thought: String, text: String = "", status: AssistantItem
             return true
         }
         guard let bubble, let first = bubble.lines.first, let last = bubble.lines.last else { Issue.record("no bubble"); continue }
-        let font = NSFont.systemFont(ofSize: 14)
+        let font = NSFont.systemFont(ofSize: DS.answerSize)
         let top = first.typographicBounds.minY + first.glyphOrigin.y - font.ascender
         let bottom = last.typographicBounds.minY + last.glyphOrigin.y - font.descender
         let rect = bubble.cardRect

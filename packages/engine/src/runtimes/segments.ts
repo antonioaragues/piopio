@@ -85,7 +85,7 @@ export function pastItems(ref: ContainerRef, segments: readonly Segment[], curre
 		const next = segments[i + 1]?.model ?? current;
 		const count = said(out);
 		const into = isCodingAgent(next.provider) ? `Now running in ${runnerName(next)}` : "Now running on Piopio's agent";
-		out.push({ kind: "system", id: `switch:${i}`, at: segments[i + 1]?.at ?? segment.at, level: "info", text: `${into} · it starts from a summary of the ${count} message${count === 1 ? "" : "s"} above` });
+		out.push({ kind: "system", id: `switch:${i}`, at: segments[i + 1]?.at ?? segment.at, level: "info", text: `${into} · it starts from a summary of the ${count} message${count === 1 ? "" : "s"} above`, runnerSwitch: true });
 	});
 	return out;
 }
@@ -102,6 +102,7 @@ export class SegmentedRuntime implements Runtime {
 	regenerate?: Runtime["regenerate"];
 	switchBranch?: Runtime["switchBranch"];
 	removeQueued?: Runtime["removeQueued"];
+	steerQueued?: Runtime["steerQueued"];
 	queueAfter?: Runtime["queueAfter"];
 
 	constructor(
@@ -115,6 +116,7 @@ export class SegmentedRuntime implements Runtime {
 		if (inner.regenerate) this.regenerate = (id) => inner.regenerate!(id);
 		if (inner.switchBranch) this.switchBranch = (b) => inner.switchBranch!(b);
 		if (inner.removeQueued) this.removeQueued = (id) => inner.removeQueued!(id);
+		if (inner.steerQueued) this.steerQueued = (id) => inner.steerQueued!(id);
 		if (inner.queueAfter) this.queueAfter = (messages) => inner.queueAfter!(messages);
 	}
 

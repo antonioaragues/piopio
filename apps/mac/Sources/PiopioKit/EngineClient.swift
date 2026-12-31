@@ -212,6 +212,10 @@ public actor EngineClient {
                     if let n = try? decoder.decode(NotificationEnvelope<FactoryChangedNotification>.self, from: line) {
                         providersContinuation.yield(.factoryChanged(n.params.factory))
                     }
+                } else if method == "providers.plan" {
+                    if let n = try? decoder.decode(NotificationEnvelope<ProvidersPlanNotification>.self, from: line) {
+                        providersContinuation.yield(.plan(n.params))
+                    }
                 } else if method == "library.changed" {
                     providersContinuation.yield(.libraryChanged)
                 } else if method == "apps.data" {

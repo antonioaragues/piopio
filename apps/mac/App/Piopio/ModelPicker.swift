@@ -2,39 +2,59 @@ import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// The model picker (docs/design/grey 11f): a search field, a group per provider, one plain line for each model, ✓ on the
-/// current one, whatever the caller adds (Thinking), and Manage providers. Recently used models lead their group; batch
-/// and alias variants stay folded until you search. Searching also matches "free", "vision" and "reasoning".
-/// With coding agents (docs/spec/31, docs/design/agent-runtimes/picker.html) the list has two parts, Models then Agents:
-/// one row per agent ("Claude Code", "Opus 5.5 · Pro plan"), and the models that match a search under its row.
-/// An agent row works like a menu item with a submenu (docs/design/agent-picker/agent-submenu.html): hovering it opens its
-/// models beside the picker, clicking it picks the model it shows. Moving diagonally toward the submenu keeps it open.
-/// Keyboard: type to search, ↑↓ to move, → to open an agent's models (← or esc to go back), ↩ to pick, ⌘↩ to pick and
-/// make it the default for `role`.
+/// The thinking levels of the model in use, for the picker's Thinking row (the composer's, docs/design/model-picker A2).
+struct ThinkingChoice {
+    /// The levels the model offers, lowest first (`ModelInfo.thinking`).
+    let levels: [String]
+    /// The conversation's level; nil or "default" when the agent decides.
+    let current: String?
+    /// "Opus 5.5 in Claude Code": whose levels they are.
+    let caption: String
+    /// A coding agent has a default of its own, which Default goes back to.
+    let allowsDefault: Bool
+    let set: (String) -> Void
+}
+
+/// The model picker as a menu (docs/design/model-picker, option A with A2): your last three models, then one row per
+/// provider and coding agent whose models open at its side, then Thinking, whose side menu lists the levels the model in
+/// use offers. One line a row, as tall as what it holds. Typing searches every model at once (also "free", "vision",
+/// "reasoning"). A side menu opens on hover after a beat, and moving diagonally toward it keeps it open. Clicking an
+/// agent's row picks the model it shows; a provider's row only opens its models.
+/// Keyboard: type to search, ↑↓ to move, → to open a row's side menu (← or esc to go back), ↩ to pick, ⌘↩ to pick and
+/// make it the default for `role`, ⌘T (the composer's) for the next thinking level.
 struct ModelPicker: View {
     let engine: EngineController
     let selected: ModelRef?
     var role: EngineController.ModelRole = .chat
-    /// Shown between the list and Manage providers (the composer's Thinking control).
-    var accessory: AnyView?
+    /// The composer's Thinking row, for the model in use; nil where there's nothing to set.
+    var thinking: ThinkingChoice?
     /// Coding agents' models (Claude Code runs the whole conversation, docs/spec/31): only where a conversation starts or
     /// continues (the composer, start pages, the Build and chat defaults), not for agents, Quick Chat or background work.
     var agents = false
     let onPick: (ModelRef) -> Void
     @State private var query = ""
-    /// The agent whose models are open at its side, the row highlighted there (keyboard or pointer), and whether its
-    /// older models are unfolded.
-    @State private var agentMenu: String?
+    @State private var highlighted: String?
+    /// The row whose side menu is open ("provider|openrouter", "agent|claude-code", "thinking"), the item highlighted
+    /// there (keyboard or pointer), and what it has unfolded.
+    @State private var openMenu: String?
     @State private var subHighlight: Int?
     @State private var showOlder = false
+    @State private var showVariants = false
     @State private var rowFrames: [String: CGRect] = [:]
     @State private var submenu = AgentSubmenu()
-    @State private var showVariants = false
-    @State private var highlighted: String?
     @FocusState private var searching: Bool
     @AppStorage("recentModels") private var recentRaw = ""
 
-    private struct Section: Identifiable { let id: String; let title: String; let models: [ModelInfo] }
+    static let width: CGFloat = 300
+
+    /// The models of one provider or coding agent: a row in the menu.
+    struct Group: Identifiable {
+        let id: String
+        /// Its models: an agent's in its own order; a provider's with what you used lately first, then the known makers.
+        let models: [ModelInfo]
+        var isAgent: Bool { models[0].isAgent }
+        var key: String { "\(isAgent ? "agent" : "provider")|\(id)" }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,353 +62,374 @@ struct ModelPicker: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($searching)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            list
-            if let accessory {
-                Rectangle().fill(Color.dsLine).frame(height: 0.5)
-                accessory
-            }
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+            line
+            if query.isEmpty { menu } else { results }
+            line
             HStack {
-                Button(hasAgents ? "Manage providers and agents" : "Manage providers") {
-                    openSettings(.models)
-                }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                Button("Manage models…") { openSettings(.models) }
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 Spacer()
                 Text("⌘↩ sets as default").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 36)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
         }
-        .frame(width: 340, height: accessory == nil ? 440 : 500)
+        .frame(width: Self.width)
         .background(Color.dsCard)
         .coordinateSpace(name: AgentSubmenu.space)
         .background(AgentSubmenu.Anchor(submenu: submenu))
-        .onPreferenceChange(AgentRowFrames.self) { rowFrames = $0; syncSubmenu() }
+        .onPreferenceChange(MenuRowFrames.self) { rowFrames = $0; syncSubmenu() }
         .onContinuousHover { phase in if case .active = phase { submenu.track(NSEvent.mouseLocation) } }
-        .onChange(of: agentMenu) { _, _ in showOlder = false; syncSubmenu() }
+        .onChange(of: openMenu) { _, _ in showOlder = false; showVariants = false; syncSubmenu() }
         .onChange(of: subHighlight) { _, _ in syncSubmenu() }
         .onChange(of: showOlder) { _, _ in syncSubmenu() }
+        .onChange(of: showVariants) { _, _ in syncSubmenu() }
+        .onChange(of: thinking?.current) { _, _ in syncSubmenu() }
         .onDisappear { submenu.close() }
         .onAppear {
             searching = true
             // Captures: PIOPIO_DEMO_MODEL_QUERY types a search.
             if let q = ProcessInfo.processInfo.environment["PIOPIO_DEMO_MODEL_QUERY"] { query = q }
-            // PIOPIO_DEMO_AGENT_MENU=<provider>: open that agent's models at its side.
-            if let agent = ProcessInfo.processInfo.environment["PIOPIO_DEMO_AGENT_MENU"] {
-                Task { try? await Task.sleep(for: .seconds(1)); agentMenu = agent }
+            highlighted = keys.first { $0 == "recent|\(selected?.provider ?? "")/\(selected?.id ?? "")" } ?? keys.first
+            // PIOPIO_DEMO_AGENT_MENU=<provider>: open that agent's models at its side; PIOPIO_DEMO_PICKER_MENU=<row>
+            // ("thinking", "provider|openrouter"): any row's.
+            let env = ProcessInfo.processInfo.environment
+            if let row = env["PIOPIO_DEMO_PICKER_MENU"] ?? env["PIOPIO_DEMO_AGENT_MENU"].map({ "agent|\($0)" }) {
+                Task { try? await Task.sleep(for: .seconds(1)); highlighted = row; openMenu = row }
             }
-            highlighted = keys.first { $0.hasSuffix("|\(selected?.provider ?? "")/\(selected?.id ?? "")") } ?? keys.first { $0 == "agent|\(selected?.provider ?? "")" } ?? keys.first
         }
         .onChange(of: query) { _, _ in highlighted = keys.first; closeSubmenu() }
         .onKeyPress(.downArrow) {
-            if let i = subHighlight { subHighlight = min(subItems.count - 1, i + 1) } else { closeSubmenu(); move(1) }
+            if subHighlight != nil { moveSub(1) } else { closeSubmenu(); move(1) }
             return .handled
         }
         .onKeyPress(.upArrow) {
-            if let i = subHighlight { subHighlight = max(0, i - 1) } else { closeSubmenu(); move(-1) }
+            if subHighlight != nil { moveSub(-1) } else { closeSubmenu(); move(-1) }
             return .handled
         }
         .onKeyPress(.rightArrow) {
-            guard subHighlight == nil, let key = highlighted, key.hasPrefix("agent|"), query.isEmpty else { return .ignored }
-            let id = String(key.dropFirst("agent|".count))
-            agentMenu = id
-            // Start on the model the row shows.
-            if let group = agentGroups.first(where: { $0.id == id }) {
-                showOlder = !Self.current(group).contains(chosenModel(group))
-                subHighlight = items(group, older: showOlder).firstIndex { $0.model?.ref == chosenModel(group).ref } ?? 0
-            }
+            guard subHighlight == nil, let key = highlighted, Self.opens(key), query.isEmpty else { return .ignored }
+            openWithKeyboard(key)
             return .handled
         }
         .onKeyPress(.leftArrow) {
-            guard agentMenu != nil else { return .ignored }
+            guard openMenu != nil else { return .ignored }
             closeSubmenu()
             return .handled
         }
         .onKeyPress(.escape) {
-            guard agentMenu != nil else { return .ignored }
+            guard openMenu != nil else { return .ignored }
             closeSubmenu()
             return .handled
         }
         .onKeyPress(.return, phases: .down) { press in
             if let i = subHighlight, subItems.indices.contains(i) {
-                guard let model = subItems[i].model else { showOlder = true; return .handled }
-                if press.modifiers.contains(.command) { engine.setModel(model.ref, for: role) }
-                pick(model)
+                activate(subItems[i], setsDefault: press.modifiers.contains(.command))
                 return .handled
             }
-            guard let model = model(for: highlighted) else { return .ignored }
+            guard let key = highlighted else { return .ignored }
+            if key.hasPrefix("provider|") || key == "thinking" { openWithKeyboard(key); return .handled }
+            guard let model = model(for: key) else { return .ignored }
             if press.modifiers.contains(.command) { engine.setModel(model.ref, for: role) }
             pick(model)
             return .handled
         }
     }
 
-    private var list: some View {
-        ScrollViewReader { proxy in
+    private var line: some View { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
+
+    // MARK: The menu
+
+    private var menu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if groups.isEmpty {
+                Text(engine.models.isEmpty ? "Loading models…" : "No models yet.")
+                    .font(.system(size: 13)).foregroundStyle(Color.dsFg3)
+                    .frame(maxWidth: .infinity).padding(.vertical, 28)
+            } else {
+                if !recents.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Recent").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                            .padding(.horizontal, 14).padding(.top, 3).padding(.bottom, 2)
+                        ForEach(recents, id: \.ref) { m in modelRow(m, key: "recent|\(m.provider)/\(m.id)") }
+                    }
+                    .padding(.vertical, 5)
+                    line
+                }
+                VStack(spacing: 0) { ForEach(groups) { groupRow($0) } }.padding(.vertical, 5)
+                if let thinking {
+                    line
+                    thinkingRow(thinking).padding(.vertical, 5)
+                }
+            }
+        }
+    }
+
+    /// While searching: the models that match under who runs them (docs/design/model-picker N1), so a name has the
+    /// row's whole width; one still too long is cut in the middle, where these names differ, and whole in its tooltip.
+    private var results: some View {
+        let found = self.found
+        let count = found.reduce(0) { $0 + $1.models.count }
+        return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 1) {
-                    if hasAgents, !sections.isEmpty { part("Models", "Piopio's agent runs them") }
-                    ForEach(sections) { section in
-                        Text(section.title).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 3)
-                        ForEach(section.models) { model in row(model, in: section.id) }
-                    }
-                    // Under the models it unfolds, before the agents.
-                    if foldsVariants, hiddenVariants > 0 {
-                        Button("Show \(hiddenVariants) more variant\(hiddenVariants == 1 ? "" : "s")") { showVariants = true }
-                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                            .padding(.horizontal, 10).padding(.vertical, 8)
-                    }
-                    if !agentGroups.isEmpty {
-                        if !sections.isEmpty { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.horizontal, 4).padding(.vertical, 8) }
-                        part("Agents", "run the whole conversation")
-                        ForEach(agentGroups) { group in
-                            agentRow(group)
-                            if !query.isEmpty { ForEach(group.models) { model in row(model, in: "agent:\(group.id)", indented: true) } }
-                        }
-                    }
-                    if sections.isEmpty && agentGroups.isEmpty {
-                        Text(engine.models.isEmpty ? "Loading models…" : "No models match.")
-                            .font(.system(size: 13)).foregroundStyle(Color.dsFg3)
-                            .frame(maxWidth: .infinity).padding(.top, 60)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(found) { g in
+                        Text(Self.providerTag(g.models[0])).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3)
+                            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 2)
+                        ForEach(g.models, id: \.ref) { m in modelRow(m, key: "hit|\(m.provider)/\(m.id)", showsProvider: false) }
                     }
                 }
-                .padding(6)
+                .padding(.vertical, 5)
             }
-            .onChange(of: highlighted) { _, key in
-                if let key { proxy.scrollTo(key) }
-            }
-            .onAppear { if let highlighted { proxy.scrollTo(highlighted, anchor: .center) } }
+            .frame(height: count == 0 ? 80 : min(CGFloat(count) * 28 + CGFloat(found.count) * 24 + 10, 364))
+            .overlay { if count == 0 { Text("No models match.").font(.system(size: 13)).foregroundStyle(Color.dsFg3) } }
+            .onChange(of: highlighted) { _, key in if let key { proxy.scrollTo(key) } }
         }
     }
 
-    private func row(_ model: ModelInfo, in section: String, indented: Bool = false) -> some View {
-        let key = "\(section)|\(model.provider)/\(model.id)"
-        let isSelected = selected?.provider == model.provider && selected?.id == model.id
-        return Button { pick(model) } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Self.shortName(model)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    if !indented { Text(line(model)).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1) }
-                }
-                Spacer(minLength: 8)
-                if isSelected { Image(systemName: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2) }
+    /// One model: ✓ on the one in use, the agent glyph for a coding agent's, and who runs it (or, used up, when the
+    /// agent's plan is back, docs/spec/67 QP5; how full it is stays on the agent's own row).
+    private func modelRow(_ m: ModelInfo, key: String, showsProvider: Bool = true) -> some View {
+        let plan = m.isAgent ? planLine(m).flatMap { $0.warn ? $0 : nil } : nil
+        return MenuRow(highlighted: highlighted == key, checked: m.ref == selected, glyph: m.isAgent, title: Self.shortName(m),
+                       detail: plan?.text ?? (showsProvider ? Self.providerTag(m) : nil), warn: plan?.warn ?? false) { pick(m) }
+            .id(key)
+            .help(Self.tooltip(m))
+            .onHover { inside in
+                if inside { hover(key) } else if submenu.hovered == key { submenu.hovered = nil }
             }
-            .padding(.leading, indented ? 46 : 10).padding(.trailing, 10)
-            .frame(height: indented ? 34 : 42)
-            .background(isSelected || highlighted == key ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .id(key)
-        .help("\(model.id)\n\(Self.price(model)) per million tokens, input / output · \(Self.context(model)) context")
-        .onHover { inside in
-            if inside { hover(key) } else if submenu.hovered == key { submenu.hovered = nil }
-        }
-        .contextMenu { Button("Set as Default for \(Self.roleName(role))") { engine.setModel(model.ref, for: role) } }
+            .contextMenu { Button("Set as Default for \(Self.roleName(role))") { engine.setModel(m.ref, for: role) } }
     }
 
-    /// "Models · Piopio's agent runs them", "Agents · run the whole conversation".
-    private func part(_ title: String, _ hint: String) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg)
-            Spacer()
-            Text(hint).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-        }
-        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 2)
+    /// A provider (how many models) or a coding agent (its plan, or how full it is), with its models at its side.
+    private func groupRow(_ g: Group) -> some View {
+        let first = g.models[0]
+        let chosen = g.isAgent ? chosenModel(g) : nil
+        let plan = chosen.flatMap(planLine)
+        let detail = g.isAgent ? plan?.text ?? Self.planLabel(first) : "\(g.models.count)"
+        return sideMenuRow(g.key, MenuRow(highlighted: highlighted == g.key || openMenu == g.key, glyph: g.isAgent, title: Self.providerTag(first),
+                                          detail: detail, warn: plan?.warn ?? false, chevron: true) {
+            if let chosen { pick(chosen) } else { open(g.key) }
+        })
     }
 
-    /// One row per coding agent: what it will run (the model you chose, else the last you used in it, else its first),
-    /// and the plan. Hovering it opens its models at its side; clicking it picks the model it shows.
-    private func agentRow(_ group: AgentGroup) -> some View {
-        let key = "agent|\(group.id)"
-        let chosen = chosenModel(group)
-        let isSelected = selected?.provider == group.id
-        return Button { pick(chosen) } label: {
-            HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(nsColor: DS.bubble)).frame(width: 26, height: 26)
-                    .overlay(AgentGlyph(size: 12))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(Self.providerTag(chosen)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                    Text(query.isEmpty ? [Self.shortName(chosen), Self.planLabel(chosen)].compactMap { $0 }.joined(separator: " · ") : (Self.planLabel(chosen) ?? ""))
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                HStack(spacing: 8) {
-                    if isSelected { Image(systemName: "checkmark").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.dsFg2) }
-                    // A sign, like a menu item's: the whole row opens the submenu.
-                    if query.isEmpty { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3) }
-                }
+    private func thinkingRow(_ t: ThinkingChoice) -> some View {
+        sideMenuRow("thinking", MenuRow(highlighted: highlighted == "thinking" || openMenu == "thinking", title: "Thinking",
+                                        detail: ThinkingWords.title(ThinkingWords.clamp(t.current, to: t.levels)) ?? "Default", chevron: true) { open("thinking") })
+    }
+
+    /// A row with a side menu: where it is, for the side menu to line up with it, and the pointer over it.
+    private func sideMenuRow(_ key: String, _ row: MenuRow) -> some View {
+        row.id(key)
+            .background(GeometryReader { g in Color.clear.preference(key: MenuRowFrames.self, value: [key: g.frame(in: .named(AgentSubmenu.space))]) })
+            .onHover { inside in
+                if inside { hover(key) } else if submenu.hovered == key { submenu.hovered = nil }
             }
-            .padding(.horizontal, 10)
-            .frame(height: 46)
-            .background(isSelected || highlighted == key || agentMenu == group.id ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .id(key)
-        .background(GeometryReader { g in Color.clear.preference(key: AgentRowFrames.self, value: [group.id: g.frame(in: .named(AgentSubmenu.space))]) })
-        .onHover { inside in
-            if inside { hover(key) } else if submenu.hovered == key { submenu.hovered = nil }
-        }
     }
 
-    // MARK: Submenu
+    /// What the agent's plan adds to its line, from half full; amber when used up.
+    private func planLine(_ m: ModelInfo) -> (text: String, warn: Bool)? {
+        engine.agentPlan(m.provider).flatMap { PlanWords.picker($0, model: Self.shortName(m)) }.map { ($0.text, $0.warn) }
+    }
 
-    /// The pointer entered a row: highlight it, open an agent's models after a beat, or close the open ones. While the
-    /// pointer heads for the open submenu, rows it crosses on the way are skipped, then looked at again once it rests.
+    // MARK: Side menus
+
+    static func opens(_ key: String) -> Bool { key.hasPrefix("provider|") || key.hasPrefix("agent|") || key == "thinking" }
+
+    /// The pointer entered a row: highlight it, open its side menu after a beat, or close the open one. While the pointer
+    /// heads for the open side menu, rows it crosses on the way are skipped, then looked at again once it rests.
     private func hover(_ key: String) {
         submenu.hovered = key
-        let agent = key.hasPrefix("agent|") ? String(key.dropFirst("agent|".count)) : nil
-        if let open = agentMenu, agent != open, submenu.headingIn() {
+        if let open = openMenu, key != open, submenu.headingIn() {
             submenu.later(0.3) { if submenu.hovered == key { hover(key) } }
             return
         }
         highlighted = key
-        if let agent {
-            if agent == agentMenu { submenu.cancel(); subHighlight = nil; return }
+        if Self.opens(key) {
+            if key == openMenu { submenu.cancel(); subHighlight = nil; return }
             submenu.later(0.1) {
                 guard submenu.hovered == key else { return }
                 subHighlight = nil
-                agentMenu = agent
+                openMenu = key
             }
-        } else if agentMenu != nil {
+        } else if openMenu != nil {
             submenu.later(0.15) { if submenu.hovered == key { closeSubmenu() } }
         }
     }
 
+    private func open(_ key: String) {
+        submenu.cancel()
+        highlighted = key
+        openMenu = key
+    }
+
+    /// → or ↩ on a row: its side menu, starting on what's in use.
+    private func openWithKeyboard(_ key: String) {
+        if let g = groups.first(where: { $0.key == key }), g.isAgent { showOlder = !Self.current(g).contains(chosenModel(g)) }
+        openMenu = key
+        let items = submenuItems(key)
+        subHighlight = items.firstIndex { $0.checked && $0.kind == .item } ?? items.firstIndex { $0.kind == .item }
+    }
+
     private func closeSubmenu() {
         submenu.cancel()
-        agentMenu = nil
+        openMenu = nil
         subHighlight = nil
     }
 
-    /// The agent's main models (Claude Code: Opus, Sonnet, Fable, Haiku), then "Older models", unfolded on demand.
-    struct SubItem: Hashable { let model: ModelInfo?; let older: Int }
-
-    static func current(_ group: AgentGroup) -> [ModelInfo] { Array(group.all.prefix(4)) }
-
-    private func items(_ group: AgentGroup, older: Bool) -> [SubItem] {
-        let rest = group.all.dropFirst(4)
-        if rest.isEmpty || older { return group.all.map { SubItem(model: $0, older: 0) } }
-        return Self.current(group).map { SubItem(model: $0, older: 0) } + [SubItem(model: nil, older: rest.count)]
+    private func moveSub(_ by: Int) {
+        let selectable = subItems.indices.filter { subItems[$0].kind == .item }
+        guard !selectable.isEmpty else { return }
+        let at = subHighlight.flatMap { selectable.firstIndex(of: $0) } ?? -1
+        subHighlight = selectable[max(0, min(selectable.count - 1, at + by))]
     }
 
-    private var subItems: [SubItem] {
-        guard let group = agentGroups.first(where: { $0.id == agentMenu }) else { return [] }
-        return items(group, older: showOlder)
+    /// An agent's main models (Claude Code: Opus, Sonnet, Fable, Haiku), then "Older models", unfolded on demand.
+    static func current(_ group: Group) -> [ModelInfo] { Array(group.models.prefix(4)) }
+
+    private var subItems: [SubmenuItem] { openMenu.map(submenuItems) ?? [] }
+
+    /// What a row opens: a provider's models (variants folded), an agent's (older ones folded), or the levels of the
+    /// model in use.
+    private func submenuItems(_ key: String) -> [SubmenuItem] {
+        if key == "thinking", let t = thinking {
+            let current = ThinkingWords.clamp(t.current, to: t.levels)
+            var items = [SubmenuItem(kind: .caption, title: t.caption)]
+            if t.allowsDefault { items.append(SubmenuItem(id: "level|default", title: "Default", detail: "its own choice", checked: current == nil)) }
+            items += t.levels.map { SubmenuItem(id: "level|\($0)", title: ThinkingWords.title($0) ?? $0, detail: ThinkingWords.hint($0, in: t.levels), checked: current == $0) }
+            return items + [SubmenuItem(kind: .divider), SubmenuItem(kind: .caption, title: "⌘T moves to the next level")]
+        }
+        guard let g = groups.first(where: { $0.key == key }) else { return [] }
+        let item = { (m: ModelInfo, detail: String?) in SubmenuItem(id: "model|\(m.provider)/\(m.id)", title: Self.shortName(m), detail: detail, checked: m.ref == selected, dim: detail != nil && m.isAgent, help: Self.tooltip(m)) }
+        if g.isAgent {
+            let plan = engine.agentPlan(g.id)
+            let held = { (m: ModelInfo) in plan.flatMap { PlanWords.held($0, model: Self.shortName(m)) } }
+            let rest = g.models.count - Self.current(g).count
+            if rest <= 0 || showOlder { return g.models.map { item($0, held($0)) } }
+            return Self.current(g).map { item($0, held($0)) } + [SubmenuItem(kind: .divider), SubmenuItem(id: "older", title: "Older models", detail: "\(rest)", dim: true)]
+        }
+        let listed = showVariants ? g.models : g.models.filter { !Self.isVariant($0) || $0.ref == selected }
+        let hidden = g.models.count - listed.count
+        let items = listed.map { m in SubmenuItem(id: "model|\(m.provider)/\(m.id)", title: Self.shortName(m), detail: trait(m), checked: m.ref == selected, help: Self.tooltip(m)) }
+        return hidden > 0 ? items + [SubmenuItem(kind: .divider), SubmenuItem(id: "variants", title: "Show \(hidden) more variant\(hidden == 1 ? "" : "s")", dim: true)] : items
+    }
+
+    private func activate(_ item: SubmenuItem, setsDefault: Bool) {
+        switch item.id {
+        case "older": showOlder = true
+        case "variants": showVariants = true
+        case let id where id.hasPrefix("level|"):
+            thinking?.set(String(id.dropFirst("level|".count)))
+            closeSubmenu()
+        case let id where id.hasPrefix("model|"):
+            let ref = id.dropFirst("model|".count)
+            guard let m = engine.models.first(where: { "\($0.provider)/\($0.id)" == ref }) else { return }
+            if setsDefault { engine.setModel(m.ref, for: role) }
+            pick(m)
+        default: break
+        }
     }
 
     private func syncSubmenu() {
-        guard let id = agentMenu, query.isEmpty, let frame = rowFrames[id] else { submenu.close(); return }
+        guard let key = openMenu, query.isEmpty, let frame = rowFrames[key] else { submenu.close(); return }
         submenu.show(
-            AnyView(AgentModelsMenu(
-                items: subItems, selected: selected, highlighted: subHighlight,
+            AnyView(SubmenuList(
+                items: submenuItems(key), highlighted: subHighlight,
                 onHover: { subHighlight = $0; submenu.cancel() },
-                onPick: { model in
-                    if NSEvent.modifierFlags.contains(.command) { engine.setModel(model.ref, for: role) }
-                    pick(model)
-                },
-                onOlder: { showOlder = true }
+                onPick: { activate($0, setsDefault: NSEvent.modifierFlags.contains(.command)) }
             )),
             row: frame
         )
     }
 
-    private func chosenModel(_ group: AgentGroup) -> ModelInfo {
-        if let selected, selected.provider == group.id, let m = group.all.first(where: { $0.ref == selected }) { return m }
-        if let last = recent.first(where: { $0.hasPrefix("\(group.id)/") }), let m = group.all.first(where: { "\($0.provider)/\($0.id)" == last }) { return m }
-        return group.all[0]
+    private func chosenModel(_ group: Group) -> ModelInfo {
+        if let selected, selected.provider == group.id, let m = group.models.first(where: { $0.ref == selected }) { return m }
+        if let last = recent.first(where: { $0.hasPrefix("\(group.id)/") }), let m = group.models.first(where: { "\($0.provider)/\($0.id)" == last }) { return m }
+        return group.models[0]
     }
 
-    /// One plain line: who makes it and what it's like, not its specs. "Anthropic · premium, reads images · default".
-    private func line(_ m: ModelInfo) -> String {
-        var traits: [String] = []
+    /// A few words on what it's like, beside its name in a provider's models: "premium", "free", "default".
+    private func trait(_ m: ModelInfo) -> String? {
+        if engine.model(for: role) == m.ref { return "default" }
         switch Self.tier(m) {
-        case "Free": traits.append("free")
-        case "Plan": traits.append("in your plan")
-        case "Yours": traits.append(m.billing == "On this Mac" ? "runs on this Mac" : "your server")
-        case "$": traits.append("low cost")
-        case "$$": traits.append("mid-priced")
-        case "$$$": traits.append("premium")
-        default: break
+        case "Free": return "free"
+        case "Plan": return "in your plan"
+        case "Yours": return m.billing == "On this Mac" ? "on this Mac" : "your server"
+        case "$": return "low cost"
+        case "$$": return "mid-priced"
+        case "$$$": return "premium"
+        default: return nil
         }
-        if m.supports.reasoning { traits.append("thinks first") }
-        if m.supports.vision { traits.append("reads images") }
-        let main = [Self.maker(m), traits.joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · ")
-        return engine.model(for: role) == m.ref ? main + " · default" : main
     }
 
     // MARK: Data
 
-    struct AgentGroup: Identifiable {
-        let id: String
-        /// Every model it offers, in its own order.
-        let all: [ModelInfo]
-        /// The ones that match the search (all of them when not searching).
-        let models: [ModelInfo]
-    }
-
     private var hasAgents: Bool { agents && engine.models.contains(where: \.isAgent) }
 
-    /// Coding agents, one per provider, in the engine's order; while searching, those whose name or a model matches.
-    private var agentGroups: [AgentGroup] {
-        guard agents else { return [] }
-        let all = engine.models.filter(\.isAgent)
-        let matched = Set(matching.filter(\.isAgent).map(\.id))
-        var order: [String] = []
-        for m in all where !order.contains(m.provider) { order.append(m.provider) }
-        return order.compactMap { provider in
-            let models = all.filter { $0.provider == provider }
-            let hits = models.filter { matched.contains($0.id) }
-            let nameHit = query.isEmpty || query.lowercased().split(separator: " ").allSatisfy { Self.providerTag(models[0]).lowercased().contains($0) }
-            if !query.isEmpty, hits.isEmpty, !nameHit { return nil }
-            return AgentGroup(id: provider, all: models, models: query.isEmpty ? models : hits)
-        }
-    }
-
-    private var matching: [ModelInfo] {
-        let terms = query.lowercased().split(separator: " ")
-        return engine.models.filter { m in
-            guard agents || !m.isAgent else { return false }
-            let traits = (Self.isFree(m) ? "free " : "") + (m.supports.vision ? "vision images " : "") + (m.supports.reasoning ? "reasoning thinking " : "")
-            let hay = "\(m.name) \(m.id) \(m.provider) \(m.providerName ?? "") \(m.billing ?? "") \(traits)".lowercased()
-            return terms.allSatisfy { hay.contains($0) }
-        }
-    }
+    private var pool: [ModelInfo] { engine.models.filter { agents || !$0.isAgent } }
 
     private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
 
-    /// Batch and alias variants stay folded unless searching or asked for.
-    private var foldsVariants: Bool { !showVariants && query.isEmpty }
-    private var hiddenVariants: Int { matching.filter { !$0.isAgent && Self.isVariant($0) }.count }
+    /// The model in use, then the last ones you picked: three at most.
+    private var recents: [ModelInfo] {
+        let keys = (selected.map { ["\($0.provider)/\($0.id)"] } ?? []) + recent
+        var seen = Set<String>(), out: [ModelInfo] = []
+        let pool = self.pool
+        for key in keys where out.count < 3 && seen.insert(key).inserted {
+            if let m = pool.first(where: { "\($0.provider)/\($0.id)" == key }) { out.append(m) }
+        }
+        return out
+    }
 
-    /// A group per provider, OpenRouter first. In a group: what you used lately, then the known makers, then the rest.
-    private var sections: [Section] {
-        // Coding agents' models are in their own part (agentGroups).
-        let models = matching.filter { !$0.isAgent }
-        let listed = foldsVariants ? models.filter { !Self.isVariant($0) || ($0.provider == selected?.provider && $0.id == selected?.id) } : models
+    private static let providerOrder = ["openrouter", "faux", "openai", "openai-api"]
+
+    /// Providers first (OpenRouter leading), then coding agents in the engine's order.
+    private var groups: [Group] {
+        let pool = self.pool
+        var order: [String] = []
+        for m in pool where !order.contains(m.provider) { order.append(m.provider) }
+        let byProvider = Dictionary(grouping: pool, by: \.provider)
+        let rank = { (p: String) -> (Int, Int, String) in
+            byProvider[p]![0].isAgent ? (1, order.firstIndex(of: p) ?? 0, "") : (0, Self.providerOrder.firstIndex(of: p) ?? 9, p)
+        }
         let recents = (selected.map { ["\($0.provider)/\($0.id)"] } ?? []) + recent
-        let order = ["openrouter", "faux", "openai", "openai-api"]
-        let groups = Dictionary(grouping: listed, by: \.provider)
-        // Coding agents come after the model providers.
-        let rank = { (p: String) in groups[p]?.first?.isAgent == true ? 20 : order.firstIndex(of: p) ?? 9 }
-        return groups.keys.sorted { (rank($0), $0) < (rank($1), $1) }.map { provider in
-            let models = groups[provider]!.sorted { a, b in
-                let ra = query.isEmpty ? recents.firstIndex(of: "\(a.provider)/\(a.id)") ?? 99 : 99, rb = query.isEmpty ? recents.firstIndex(of: "\(b.provider)/\(b.id)") ?? 99 : 99
+        return order.sorted { rank($0) < rank($1) }.map { provider in
+            let models = byProvider[provider]!
+            if models[0].isAgent { return Group(id: provider, models: models) }
+            return Group(id: provider, models: models.sorted { a, b in
+                let ra = recents.firstIndex(of: "\(a.provider)/\(a.id)") ?? 99, rb = recents.firstIndex(of: "\(b.provider)/\(b.id)") ?? 99
                 if ra != rb { return ra < rb }
-                // A coding agent's models keep its own order (Opus first).
-                if a.isAgent, b.isAgent { return (engine.models.firstIndex(of: a) ?? 0) < (engine.models.firstIndex(of: b) ?? 0) }
                 let ma = Self.makerRank(a), mb = Self.makerRank(b)
                 return ma != mb ? ma < mb : Self.shortName(a) < Self.shortName(b)
-            }
-            // "Claude Code · Claude Pro plan": the agent runs the conversation, and the plan pays (docs/spec/31 §5).
-            let title = models[0].isAgent ? [Self.providerTag(models[0]), models[0].billing].compactMap { $0 }.joined(separator: " · ") : Self.providerTag(models[0])
-            return Section(id: "provider:\(provider)", title: title, models: models)
+            })
         }
+    }
+
+    /// The models that match the search, by provider in the menu's order: in each, what you used lately first. 200 at most.
+    private var found: [Group] {
+        let terms = query.lowercased().split(separator: " ")
+        let recents = recent
+        var left = 200
+        return groups.compactMap { g in
+            let matched = g.models.enumerated().filter { _, m in
+                let traits = (Self.isFree(m) ? "free " : "") + (m.supports.vision ? "vision images " : "") + (m.supports.reasoning ? "reasoning thinking " : "")
+                let hay = "\(m.name) \(m.id) \(m.provider) \(m.providerName ?? "") \(m.billing ?? "") \(traits)".lowercased()
+                return terms.allSatisfy { hay.contains($0) }
+            }
+            let sorted = matched.sorted { a, b in
+                let ra = recents.firstIndex(of: "\(a.element.provider)/\(a.element.id)") ?? 99, rb = recents.firstIndex(of: "\(b.element.provider)/\(b.element.id)") ?? 99
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }.map(\.element).prefix(left)
+            left -= sorted.count
+            return sorted.isEmpty ? nil : Group(id: g.id, models: Array(sorted))
+        }
+    }
+
+    /// A model's tooltip: its whole name and id, then its price and context.
+    static func tooltip(_ m: ModelInfo) -> String {
+        "\(shortName(m))\n\(m.id)\n\(price(m)) per million tokens, input / output · \(context(m)) context"
     }
 
     private static func makerRank(_ m: ModelInfo) -> Int {
@@ -397,13 +438,12 @@ struct ModelPicker: View {
 
     /// Row keys in display order (keyboard navigation).
     private var keys: [String] {
-        sections.flatMap { s in s.models.map { "\(s.id)|\($0.provider)/\($0.id)" } }
-            + agentGroups.flatMap { g in ["agent|\(g.id)"] + (query.isEmpty ? [] : g.models.map { "agent:\(g.id)|\($0.provider)/\($0.id)" }) }
+        if !query.isEmpty { return found.flatMap(\.models).map { "hit|\($0.provider)/\($0.id)" } }
+        return recents.map { "recent|\($0.provider)/\($0.id)" } + groups.map(\.key) + (thinking == nil ? [] : ["thinking"])
     }
 
-    private func model(for key: String?) -> ModelInfo? {
-        guard let key else { return nil }
-        if key.hasPrefix("agent|") { return agentGroups.first { "agent|\($0.id)" == key }.map(chosenModel) }
+    private func model(for key: String) -> ModelInfo? {
+        if key.hasPrefix("agent|") { return groups.first { $0.key == key }.map(chosenModel) }
         guard let ref = key.split(separator: "|", maxSplits: 1).last else { return nil }
         return engine.models.first { "\($0.provider)/\($0.id)" == ref }
     }
@@ -512,58 +552,121 @@ struct ModelPicker: View {
     }
 }
 
-/// The agent rows' frames in the picker, where their submenus line up.
-private struct AgentRowFrames: PreferenceKey {
+/// One line of the picker, drawn like a menu item: ✓ column, the agent glyph, the name, a grey word on the right, and a
+/// chevron where a side menu opens.
+private struct MenuRow: View {
+    var highlighted: Bool
+    var checked = false
+    var glyph = false
+    let title: String
+    var detail: String?
+    var warn = false
+    var chevron = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark").font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color.dsFg2).opacity(checked ? 1 : 0).frame(width: 12)
+                if glyph { AgentGlyph(size: 11) }
+                Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 10)
+                if let detail, !detail.isEmpty {
+                    Text(detail).font(.system(size: 12)).foregroundStyle(warn ? Color.dsWarn : Color.dsFg3).lineLimit(1)
+                }
+                if chevron { Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.dsFg3) }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(highlighted ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 5)
+    }
+}
+
+/// A line of a side menu: a model or level to pick, a grey caption, or a divider.
+struct SubmenuItem: Hashable {
+    enum Kind: Hashable { case item, caption, divider }
+    var kind: Kind = .item
+    var id = ""
+    var title = ""
+    var detail: String?
+    var checked = false
+    var dim = false
+    /// A model's whole name and id, for when the line cuts it.
+    var help: String?
+}
+
+/// The rows' frames in the picker, where their side menus line up.
+private struct MenuRowFrames: PreferenceKey {
     static let defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { $1 } }
 }
 
-/// A coding agent's models beside its row, drawn like a menu (docs/design/agent-picker/agent-submenu.html): ✓ on the one
-/// in use, "Older models" folded below a line. The picker owns its state, so the keyboard and the pointer agree.
-private struct AgentModelsMenu: View {
-    let items: [ModelPicker.SubItem]
-    let selected: ModelRef?
+/// A row's side menu (docs/design/model-picker A, A2): ✓ on what's in use, a word on the right. A long one (a
+/// provider's hundreds of models) scrolls. The picker owns its state, so the keyboard and the pointer agree.
+private struct SubmenuList: View {
+    let items: [SubmenuItem]
     let highlighted: Int?
     let onHover: (Int) -> Void
-    let onPick: (ModelInfo) -> Void
-    let onOlder: () -> Void
+    let onPick: (SubmenuItem) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            ForEach(Array(items.enumerated()), id: \.element) { i, item in
-                if item.model == nil { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.horizontal, 6).padding(.vertical, 4) }
-                Button { if let m = item.model { onPick(m) } else { onOlder() } } label: {
-                    HStack(spacing: 6) {
-                        Group {
-                            if let m = item.model, m.ref == selected { Image(systemName: "checkmark").font(.system(size: 10.5, weight: .semibold)) }
-                        }
-                        .foregroundStyle(Color.dsFg2).frame(width: 12)
-                        if let m = item.model {
-                            Text(ModelPicker.shortName(m)).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
-                        } else {
-                            Text("Older models").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                            Spacer(minLength: 8)
-                            Text("\(item.older)").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 8).frame(height: 30)
-                    .background(highlighted == i ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .contentShape(Rectangle())
+        Group {
+            if items.count > 14 {
+                ScrollViewReader { proxy in
+                    ScrollView { list }
+                        .frame(height: 14 * 28 + 10)
+                        .onAppear { if let i = highlighted ?? items.firstIndex(where: \.checked) { proxy.scrollTo(i, anchor: .center) } }
+                        .onChange(of: highlighted) { _, i in if let i { proxy.scrollTo(i) } }
                 }
-                .buttonStyle(.plain)
-                .onHover { if $0 { onHover(i) } }
+            } else {
+                list
             }
         }
-        .padding(5)
-        .frame(width: 200)
+        .frame(width: 240)
         .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
     }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                switch item.kind {
+                case .divider:
+                    Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.horizontal, 6).padding(.vertical, 4)
+                case .caption:
+                    Text(item.title).font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                        .padding(.horizontal, 8).frame(height: 24, alignment: .leading)
+                case .item:
+                    Button { onPick(item) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark").font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(Color.dsFg2).opacity(item.checked ? 1 : 0).frame(width: 12)
+                            Text(item.title).font(.system(size: 13)).foregroundStyle(item.dim ? Color.dsFg2 : Color.dsFg).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            if let detail = item.detail { Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                        }
+                        .padding(.horizontal, 8).frame(height: 28)
+                        .background(highlighted == i ? Color.dsChip : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(item.help ?? "")
+                    .onHover { if $0 { onHover(i) } }
+                    .id(i)
+                }
+            }
+        }
+        .padding(5)
+    }
 }
 
-/// The window an agent's models open in: a borderless child panel of the picker's popover window, flush with the
-/// picker's right edge (its left one when the screen ends), its first row level with the agent row. A SwiftUI popover
+/// The window a row's side menu opens in: a borderless child panel of the picker's popover window, flush with the
+/// picker's right edge (its left one when the screen ends), its first line level with the row. A SwiftUI popover
 /// would bring an arrow and a gap. It never becomes key, so the search field keeps the keyboard.
 @MainActor final class AgentSubmenu {
     static let space = "modelPicker"

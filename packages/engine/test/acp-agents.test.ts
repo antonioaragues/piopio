@@ -5,7 +5,8 @@ import { join } from "node:path";
 import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/protocol";
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { acpTool } from "../src/runtimes/acp.js";
+import { acpTool, antigravityPlan, checklist } from "../src/runtimes/acp.js";
+import { ACP_AGENTS, acpEnv } from "../src/acp.js";
 import { enginePaths } from "../src/paths.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
@@ -169,7 +170,8 @@ test("Codex: Piopio's modes are Codex's own; a chat on Piopio's agent switches t
 	expect(answers(snap).at(-1)).toContain("> the export breaks on folders");
 	await turn(a, ref, sub, "mode?");
 	snap = await a.client.call("sessions.open", { ref });
-	expect(answers(snap).at(-1)).toBe("Mode: workspace-write");
+	// Auto-edit: Codex's workspace-write sandbox, and it asks when it needs to (docs/spec/70 CX4).
+	expect(answers(snap).at(-1)).toBe("Mode: workspace-write · on-request");
 });
 
 test.each([
@@ -190,7 +192,7 @@ test.each([
 });
 
 test.each([
-	["Codex, as ACP's systemPrompt", CODEX],
+	["Codex, as its developer instructions", CODEX],
 	["Antigravity CLI, in its _meta", AGY],
 ])("Piopio's instructions reach %s", { timeout: 20_000 }, async (_name, model) => {
 	const a = await start();
@@ -200,6 +202,14 @@ test.each([
 	const said = answers((await a.client.call("sessions.open", { ref })) as Snapshot).at(-1)!;
 	expect(said).toMatch(/^Instructions: /);
 	expect(said).toContain("Visuals");
+});
+
+test("Codex's messages one right after the other read as paragraphs, not run together", { timeout: 20_000 }, async () => {
+	const a = await start();
+	const { ref } = await a.client.call("sessions.create", { kind: "thread", model: CODEX });
+	const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
+	await turn(a, ref, sub, "two messages");
+	expect(answers((await a.client.call("sessions.open", { ref })) as Snapshot).at(-1)).toBe("Step 2 done.\n\nHalfway there.");
 });
 
 test("after a switch, the state says who ran it before (the composer's Undo) until the first message", { timeout: 20_000 }, async () => {
@@ -233,8 +243,10 @@ test("Codex doesn't start over an untrusted project's own setup; once the projec
 	expect(answers(await a.client.call("sessions.open", { ref })).at(-1)).toBe("Echo: hello again");
 });
 
+// Over codex-acp (PIOPIO_CODEX=acp): app-server names an MCP call's server, so the confusion can't happen there (70 CX5).
 test("an agent's own tool named like one of Piopio's still asks when the request names only the call", { timeout: 30_000 }, async () => {
-	const a = await start();
+	process.env.PIOPIO_CODEX = "acp";
+	const a = await start().finally(() => delete process.env.PIOPIO_CODEX);
 	const folder = await project(a);
 	const { ref } = await a.client.call("sessions.create", { kind: "build", cwd: folder, model: CODEX });
 	const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
@@ -286,4 +298,32 @@ test("Codex doesn't start in a project whose network is filtered; it does once t
 	await turn(a, ref, sub, "hello again");
 	const after = ((await a.client.call("sessions.open", { ref })) as Snapshot).items;
 	expect(after.at(-1)).toMatchObject({ kind: "assistant" });
+});
+
+test("Antigravity's task.md reads as its checklist, and its daemon as a background command", () => {
+	expect(checklist("# Plan\n\n- [x] 1. Leer `a.md`\n- [/] 2. Crear ag1.txt\n- [ ] 3. Verificar\nNotes")).toEqual([
+		{ text: "Leer a.md", status: "done" },
+		{ text: "Crear ag1.txt", status: "in_progress" },
+		{ text: "Verificar", status: "pending" },
+	]);
+	const path = "/Users/me/.gemini/antigravity-cli/brain/70bb/task.md";
+	const first = antigravityPlan({ ArtifactMetadata: {}, Path: path, Content: "- [ ] 1. Leer a.md\n- [ ] 2. Echo" }, () => "")!;
+	const next = antigravityPlan({ ArtifactMetadata: {}, Path: path, Target: "- [ ] 1. Leer a.md", Replacement: "- [x] 1. Leer a.md" }, () => first.text)!;
+	expect(checklist(next.text).map((i) => i.status)).toEqual(["done", "pending"]);
+	// Any other file, or one without its artifact marker, is an ordinary edit.
+	expect(antigravityPlan({ Path: path, Content: "- [ ] x" }, () => "")).toBeUndefined();
+	expect(antigravityPlan({ ArtifactMetadata: {}, Path: "/p/task.md", Content: "- [ ] x" }, () => "")).toBeUndefined();
+	expect(acpTool({ kind: "execute", rawInput: { CommandLine: "npm run dev", IsDaemon: true } }).args).toMatchObject({ command: "npm run dev", background: true });
+});
+
+test("Codex runs with its plan tool on, under the user's own CODEX_CONFIG", () => {
+	const codex = ACP_AGENTS.find((a) => a.id === "codex-cli")!;
+	expect(JSON.parse(acpEnv(codex, {}).CODEX_CONFIG!)).toEqual({ tools: { update_plan: { enabled: true } } });
+	// What the user set stays, and wins.
+	expect(JSON.parse(acpEnv(codex, { CODEX_CONFIG: JSON.stringify({ model: "x", tools: { web_search: true } }) }).CODEX_CONFIG!)).toEqual({ model: "x", tools: { web_search: true, update_plan: { enabled: true } } });
+	expect(JSON.parse(acpEnv(codex, { CODEX_CONFIG: JSON.stringify({ tools: { update_plan: { enabled: false } } }) }).CODEX_CONFIG!)).toEqual({ tools: { update_plan: { enabled: false } } });
+	expect(acpEnv(codex, { CODEX_CONFIG: "not json" }).CODEX_CONFIG).toBe("not json");
+	// Antigravity has none of it.
+	const agy = ACP_AGENTS.find((a) => a.id === "antigravity-cli")!;
+	expect(acpEnv(agy, { PATH: "/bin" })).toEqual({ PATH: "/bin" });
 });

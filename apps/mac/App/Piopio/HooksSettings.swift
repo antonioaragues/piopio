@@ -67,7 +67,7 @@ struct HooksCard: View {
 
     private var newHook: some View {
         Button("New hook") { editing = HookEditTarget(info: nil) }
-            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
     }
 
     private func row(_ hook: HookInfo) -> some View {
@@ -316,7 +316,7 @@ struct HookSheet: View {
         Button(action: tryIt) {
             if trying { Text("Trying…").foregroundStyle(Color.dsFg2) }
             else if let tried { Text(tried.text).foregroundStyle(tried.ok ? Color.dsGreen : Color.dsRed) }
-            else { Text("Try it").foregroundStyle(Color.accentColor) }
+            else { Text("Try it").foregroundStyle(Color.dsLink) }
         }
         .buttonStyle(.plain)
         .disabled(trying || !valid || stops)
@@ -377,7 +377,7 @@ private struct HookChip<Choices: View>: View {
             Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg)
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(hovering ? Color.accentColor : .clear, lineWidth: 1.5))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(hovering ? Color.dsLink : .clear, lineWidth: 1.5))
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .onHover { hovering = $0 }
@@ -403,6 +403,6 @@ private struct HookField: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(focused ? Color.accentColor : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(focused ? Color.dsLink : .clear, lineWidth: 1.5))
     }
 }

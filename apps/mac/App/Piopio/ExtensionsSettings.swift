@@ -145,7 +145,7 @@ struct ExtensionsPane: View {
             }
             CardTitle(title: "Installed") {
                 Button(working == "update" ? "Updating…" : "Update all") { updateAll() }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).disabled(working != nil)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink).disabled(working != nil)
             }
             ListCard {
                 ForEach(Array(packages.enumerated()), id: \.element.id) { i, p in
@@ -213,7 +213,7 @@ private struct PackageRow: View {
                 Spacer(minLength: 12)
                 if let latest = package.latest {
                     Button(action: update) {
-                        Text(updating ? "Updating…" : "Update to \(latest)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        Text(updating ? "Updating…" : "Update to \(latest)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsLink)
                             .padding(.horizontal, 9).frame(height: 22).background(Color.dsAccentSoft, in: Capsule())
                     }
                     .buttonStyle(.plain).disabled(updating)
@@ -409,7 +409,7 @@ private struct PackageDetail: View {
                             Text(path.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                         }
                         .padding(.horizontal, 14).frame(minHeight: 40)
                     }

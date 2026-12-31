@@ -60,7 +60,7 @@ struct TraceSheet: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 if h.status == .failed || h.status == .waiting {
-                    Circle().fill(h.status == .failed ? Color.dsRed : Color.accentColor).frame(width: 6, height: 6)
+                    Circle().fill(h.status == .failed ? Color.dsRed : Color.dsLink).frame(width: 6, height: 6)
                         .accessibilityLabel(h.status == .failed ? "Failed" : "Waiting")
                 }
                 Text("\(h.from.name) → \(h.to.name)").font(.system(size: 12, weight: .semibold))

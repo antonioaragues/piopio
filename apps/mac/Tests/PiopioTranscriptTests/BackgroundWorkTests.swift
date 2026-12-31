@@ -23,7 +23,7 @@ private func at(_ s: String) -> Date { ISODate.parse(s)! }
     #expect(running[0].line == "localhost:5173" && running[0].state == "working")
     // Newest first.
     #expect(finished.map(\.id) == ["p2", "p4", "p3"])
-    #expect(finished.map(\.line) == ["exited 0 · 2m 10s", "stopped · 40s", "exit 1 · 12s"])
+    #expect(finished.map(\.line) == ["finished · 2m 10s", "stopped · 40s", "failed · exit 1 · 12s"])
     #expect(finished.map(\.state) == ["done", "stopped", "failed"])
 }
 

@@ -75,7 +75,7 @@ struct ChangesBlock: View {
         }
         // The last node's own 16 pt gap would double the block's.
         .padding(.bottom, open && !nothing && endsWithNode ? -16 : 0)
-        .task(id: session.revision / 4) { await loadCommits() }
+        .task(id: session.filesRevision) { await loadCommits() }
         .onChange(of: git?.status) { _, _ in Task { await loadCommits() } }
         .alert("Revert \(reverting ?? "")?", isPresented: Binding(get: { reverting != nil }, set: { if !$0 { reverting = nil } })) {
             Button("Revert", role: .destructive) { if let path = reverting { Task { await revert(path) } } }

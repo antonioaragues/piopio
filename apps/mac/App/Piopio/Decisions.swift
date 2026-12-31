@@ -191,7 +191,7 @@ struct DecisionCard: View {
             if !inPanel || decision.content.where != nil || decision.content.revision != nil {
                 HStack(spacing: 8) {
                     if !inPanel, let opens = decision.opens(engine) {
-                        Button("Open ›") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                        Button("Open ›") { item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                     }
                     // Whose mailbox or calendar.
                     if let place = decision.content.where, decision.isReviewed {
@@ -209,7 +209,7 @@ struct DecisionCard: View {
                             } else {
                                 Text(revision.by == .piopio ? "Changed by Piopio ·" : "Edited by you ·").foregroundStyle(Color.dsFg3)
                             }
-                            Button("Undo") { undo() }.buttonStyle(.plain).foregroundStyle(Color.accentColor).help("Go back to what was asked")
+                            Button("Undo") { undo() }.buttonStyle(.plain).foregroundStyle(Color.dsLink).help("Go back to what was asked")
                         }
                         .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                     }

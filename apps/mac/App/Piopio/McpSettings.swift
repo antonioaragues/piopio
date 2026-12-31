@@ -737,7 +737,7 @@ struct AddMcpServerView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let back {
                 Button(action: back) { Label("All connectors", systemImage: "chevron.left").font(.system(size: 12)) }
-                    .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 12)
+                    .buttonStyle(.plain).foregroundStyle(Color.dsLink).padding(.bottom, 12)
             }
             Text(onServer ? "Add an MCP server to your server" : "Add an MCP server").font(.system(size: 20, weight: .bold))
             Text("Run a command on this Mac, or connect to a URL").font(.system(size: 12)).foregroundStyle(Color.dsFg2).padding(.top, 2)
@@ -901,7 +901,7 @@ struct AddMcpServerView: View {
                 }
             }
             Button { env.append(HeaderRow(name: "", value: "")) } label: { Label("Add variable", systemImage: "plus") }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             Text("Saved in mcp.json as written, where the pi CLI reads it too. Keep secrets in your shell and use ${NAME}.").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
         }
     }

@@ -53,6 +53,14 @@ export class UsedUp {
 		this.save();
 	}
 
+	/** Clears a guessed rest (when the provider gave no reset time, e.g. credits the user may have topped up). */
+	clearGuess(m: Paid): void {
+		const keys = this.keysOf(m).filter((k) => k in this.rests && !this.rests[k]!.said);
+		if (!keys.length) return;
+		for (const k of keys) delete this.rests[k];
+		this.save();
+	}
+
 	/** Whether anything is used up now. */
 	any(): boolean {
 		return Object.values(this.rests).some((r) => r.until > this.now());

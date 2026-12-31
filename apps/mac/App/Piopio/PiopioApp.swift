@@ -1,5 +1,6 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 import SwiftUI
 
 @main
@@ -103,6 +104,9 @@ struct PiopioApp: App {
                     .keyboardShortcut("k")
                 Button("Search Messages") { NotificationCenter.default.post(name: .showPalette, object: true) }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
+                // The sidebar's filter, opened into a field (docs/design/sidebar-filter). ⌘F stays the text views' Find.
+                Button("Filter Sidebar") { NotificationCenter.default.post(name: .filterSidebar, object: nil) }
+                    .keyboardShortcut("f", modifiers: [.command, .option])
             }
         }
 
@@ -144,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             AppAppearance.current.apply()
             CursorKeeper.install()
+            ThemedSheets.install()
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { AppDelegate.poweringOff = true }
             }
@@ -219,8 +224,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Light, dark, or following macOS (Settings › General). Applied to the whole app, so every window, panel and menu
-/// follows it; the design tokens are dynamic colors and resolve from it.
+/// Light, dark, or following macOS (Settings › Appearance). Applied to the whole app, so every window, panel and menu
+/// follows it; the design tokens are dynamic colors and resolve from it. A theme that's always dark (Nocturne,
+/// Midnight) makes it dark whatever was chosen, and the choice comes back with another theme.
 enum AppAppearance: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
@@ -243,6 +249,7 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     }
 
     @MainActor func apply() {
+        if Look.shared.choice.theme.darkOnly { NSApp.appearance = NSAppearance(named: .darkAqua); return }
         switch self {
         case .system: NSApp.appearance = nil
         case .light: NSApp.appearance = NSAppearance(named: .aqua)

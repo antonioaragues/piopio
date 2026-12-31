@@ -113,7 +113,7 @@ struct HiddenAreaBar: View {
             Text("\(area.title) is hidden").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsFg2)
             Spacer()
             Button("Show it in the sidebar") { withAnimation(.easeOut(duration: 0.2)) { Areas.shared.set(area, on: true) } }
-                .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.dsLink)
         }
         .padding(.horizontal, 14).frame(height: 32)
         .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -136,7 +136,7 @@ struct AreasCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Areas") {
                 Button("Run setup again…", action: rerunSetup)
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             }
             ListCard {
                 ForEach(AreaSet.switchable) { area in

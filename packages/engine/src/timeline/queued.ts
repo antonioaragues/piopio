@@ -11,7 +11,8 @@ export function queuedNote(text: string): string | undefined {
 	return [...text.matchAll(report)].map(([, title, word]) => `“${title}” ${word!.trim() === "needs the user" ? "needs you" : word!.trim()}`).join(", ");
 }
 
-export function queuedInput(id: string, mode: QueuedInput["mode"], text: string): QueuedInput {
+/** `now`: it waits for the turn to end but could go within it (Send now); never for a report or a /command. */
+export function queuedInput(id: string, mode: QueuedInput["mode"], text: string, now = false): QueuedInput {
 	const note = queuedNote(text);
-	return { id, mode, text, ...(note ? { note } : {}) };
+	return { id, mode, text, ...(note ? { note } : {}), ...(now && !note && !/^\s*\//.test(text) ? { now: true } : {}) };
 }

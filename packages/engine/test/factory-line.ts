@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Job } from "../src/factories/model.js";
+import type { Job, Preset } from "../src/factories/model.js";
 import { FactoryRunner, type RunnerHost, type Turn } from "../src/factories/runner.js";
 import { Factories } from "../src/factories/service.js";
 
@@ -36,6 +36,8 @@ export type Script = {
 	says?: string[];
 	/** What Research and Design write, by station id, turn after turn. */
 	notes?: Record<string, string[]>;
+	/** Preset for the test factory; defaults to supervised so step-by-step gate tests stop at the brief. */
+	preset?: Preset;
 };
 
 export function setup(script: Script = {}) {
@@ -174,7 +176,9 @@ export function setup(script: Script = {}) {
 		now,
 	};
 	const runner = new FactoryRunner(factories, host);
-	const factory = factories.activate(factories.create({ project: "p1", ...(script.playbook ? { playbook: script.playbook } : {}) }).id);
+	const created = factories.create({ project: "p1", ...(script.playbook ? { playbook: script.playbook } : {}) });
+	if ((script.preset ?? "supervised") !== created.preset) factories.update(created.id, { preset: script.preset ?? "supervised" });
+	const factory = factories.activate(created.id);
 	const refusals = new Map<string, { why: string; day?: true }>();
 	host.refusal = (job) => {
 		const why = refusals.get(job);

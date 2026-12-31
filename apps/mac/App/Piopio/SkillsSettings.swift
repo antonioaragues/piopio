@@ -13,7 +13,7 @@ struct YourSkillsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Your skills") {
                 Button("New skill") { editing = SkillEditTarget(path: nil) }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             }
             ListCard {
                 if skills.isEmpty {

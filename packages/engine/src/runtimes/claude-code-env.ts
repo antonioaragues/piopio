@@ -39,6 +39,8 @@ export function claudeCodeEnv(env: NodeJS.ProcessEnv = process.env): Record<stri
 	// Inside a Claude Code session, its CLAUDE_ENV_FILE is that session's (as `agentEnv` drops its other variables).
 	const parent = Boolean(env.CLAUDECODE || env.CLAUDE_CODE_SESSION_ID);
 	out.CLAUDE_ENV_FILE = claudeEnvFile(parent ? "" : env.CLAUDE_ENV_FILE);
+	// Its checklist tools (TaskCreate, TaskUpdate) are off when it runs headless: on, they're Piopio's checklist.
+	out.CLAUDE_CODE_ENABLE_TODO_TOOLS = "1";
 	return out;
 }
 

@@ -340,6 +340,16 @@ export const fetchAll = (cwd: string) => git(cwd, ["fetch", "--all", "--prune"],
 
 // ── Worktrees (BP5) ───────────────────────────────────────────────────────
 
+/** The repository's worktrees (`git worktree list --porcelain`): each one's folder and its branch, none when detached. */
+export async function listWorktrees(repo: string): Promise<{ path: string; branch?: string }[]> {
+	const out = await git(repo, ["worktree", "list", "--porcelain"]);
+	return out.split(/\n\s*\n/).flatMap((block) => {
+		const path = /^worktree (.+)$/m.exec(block)?.[1];
+		const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
+		return path ? [{ path, ...(branch ? { branch } : {}) }] : [];
+	});
+}
+
 /** A new worktree at `path` on a new branch from `base`. */
 export async function addWorktree(repo: string, path: string, branch: string, base: string): Promise<void> {
 	validBranch(branch);

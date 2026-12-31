@@ -365,7 +365,7 @@ struct SplitButton: View {
                     if let shortcut { Text(shortcut).font(.system(size: 12)).opacity(0.55) }
                 }
                 .padding(.leading, 12).padding(.trailing, 10).frame(height: 26)
-                .background(hovering == .main ? Color.white.opacity(0.1) : .clear)
+                .background(hovering == .main ? Color(nsColor: DS.invfg).opacity(0.12) : .clear)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -386,7 +386,7 @@ struct SplitButton: View {
         Button { show() } label: {
             Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
                 .frame(width: 24, height: 26)
-                .background(hovering == .arrow ? Color.white.opacity(0.1) : .clear)
+                .background(hovering == .arrow ? Color(nsColor: DS.invfg).opacity(0.12) : .clear)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

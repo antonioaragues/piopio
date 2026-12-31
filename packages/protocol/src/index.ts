@@ -175,13 +175,25 @@ export const SubagentInfo = named("SubagentInfo", Type.Object({
 export type SubagentInfo = Static<typeof SubagentInfo>;
 
 /** An item of the agent's checklist (piopio-todos): its title in a few words, a sentence on what it covers, how far it is. */
-export const Todo = named("Todo", Type.Object({ text: Type.String(), detail: Type.Optional(Type.String()), status: literals("pending", "in_progress", "done") }));
+export const Todo = named("Todo", Type.Object({ text: Type.String(), detail: Type.Optional(Type.String()), status: literals("pending", "in_progress", "waiting", "done") }));
 export type Todo = Static<typeof Todo>;
 
 export const ToolDetails = named("ToolDetails", Type.Union([
 	Type.Object({ type: Type.Literal("diff"), path: Type.String(), diff: Type.String() }),
 	Type.Object({ type: Type.Literal("file"), path: Type.String(), language: Type.Optional(Type.String()) }),
-	Type.Object({ type: Type.Literal("terminal"), command: Type.String(), exitCode: Type.Optional(Type.Integer()) }),
+	Type.Object({
+		type: Type.Literal("terminal"),
+		command: Type.String(),
+		exitCode: Type.Optional(Type.Integer()),
+		/** A command left running in the background: Piopio's process for it (its row in Background, its terminal tab). */
+		process: Type.Optional(Type.String()),
+		/** How that background command ended, once it did: its exit code, or that it was stopped. */
+		ended: Type.Optional(Type.Object({ exitCode: Type.Optional(Type.Integer()), stopped: Type.Optional(Type.Boolean()) })),
+		/** An agent's command (Codex, Antigravity) still running when its turn ended: how it went isn't known. */
+		leftRunning: Type.Optional(Type.Boolean()),
+		/** Moved to the background so the agent could read a message you sent while it ran (docs/spec/67 MT2). */
+		movedForMessage: Type.Optional(Type.Boolean()),
+	}),
 	Type.Object({ type: Type.Literal("json"), value: Type.Unknown() }),
 	/** The agent's checklist (piopio-todos). */
 	Type.Object({ type: Type.Literal("todos"), items: Type.Array(Todo) }),
@@ -337,6 +349,8 @@ export const SystemItem = named("SystemItem", Type.Object({
 	at: Type.String(),
 	level: literals("info", "warn", "error"),
 	text: Type.String(),
+	/** The conversation moved to another runner here (docs/spec/62): "Now running in Claude Code · …". */
+	runnerSwitch: Type.Optional(Type.Boolean()),
 	/** A run of the agent, shown in its owner's conversation as a divider (docs/spec/21 D3); opens as `run:<id>`. */
 	run: Type.Optional(Type.Object({ id: Type.String(), status: literals("running", "done", "failed", "skipped"), sent: Type.Integer(), summary: Type.Optional(Type.String()), costUsd: Type.Optional(Type.Number()), automation: Type.Optional(Type.Object({ id: Type.String(), name: Type.String() }, { description: "The automation that started it (docs/spec/27 §4): “From <name>”" })) })),
 }));
@@ -570,7 +584,7 @@ export const PromptResponse = named("PromptResponse", Type.Object({
 export type PromptResponse = Static<typeof PromptResponse>;
 export type SessionStatus = Static<typeof SessionStatus>;
 
-export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()), note: Type.Optional(Type.String({ description: "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed" })) }));
+export const QueuedInput = named("QueuedInput", Type.Object({ id: Type.String(), mode: Type.Union([Type.Literal("steer"), Type.Literal("followUp")]), text: Type.Optional(Type.String()), note: Type.Optional(Type.String({ description: "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed" })), waits: Type.Optional(Type.String({ description: "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\"" })), now: Type.Optional(Type.Boolean({ description: "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)" })) }));
 export type QueuedInput = Static<typeof QueuedInput>;
 
 /** What fills the context: pi's total spread over categories by their estimated shares, so they add up to `tokens`. */
@@ -1056,6 +1070,11 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	/** Build: the latest review by an agent of this session's changes (or, for a review of a pull request, its own). */
 	review: Type.Optional(ReviewInfo),
 	worktree: Type.Optional(WorktreeInfo),
+	/**
+	 * Its agent made the worktree it now follows, from its own terminal (docs/design/j3-ideas): where it was before,
+	 * until you keep it or go back there (`sessions.worktree.adopted`).
+	 */
+	adoptedWorktree: Type.Optional(Type.Object({ from: Type.String(), at: Type.String() })),
 	/** Project sessions: the profile they were created with (04-chat P2). */
 	profile: Type.Optional(SessionProfile),
 	/**
@@ -1098,6 +1117,11 @@ export const ModelInfo = named("ModelInfo", Type.Object({
 	/** USD per million tokens. */
 	pricing: Type.Object({ input: Type.Number(), output: Type.Number(), cacheRead: Type.Number(), cacheWrite: Type.Number() }),
 	supports: Type.Object({ vision: Type.Boolean(), reasoning: Type.Boolean() }),
+	/**
+	 * The thinking levels it offers, lowest first ("off", "minimal", "low", "medium", "high", "xhigh", "max"), as the
+	 * composer's Thinking submenu lists them (docs/design/model-picker A2). Absent or empty: nothing to set.
+	 */
+	thinking: Type.Optional(Type.Array(Type.String())),
 	/** The provider's display name ("OpenAI", "OpenAI API", "OpenRouter"). */
 	providerName: Type.Optional(Type.String()),
 	/** Who bills for it: "ChatGPT subscription", "OpenRouter credits", "OpenAI API billing" (docs/spec/10 FR2). */
@@ -1113,6 +1137,27 @@ export type AuthMethod = Static<typeof AuthMethod>;
 /** The API a custom endpoint speaks. */
 export const EndpointFormat = named("EndpointFormat", literals("openai", "anthropic"));
 export type EndpointFormat = Static<typeof EndpointFormat>;
+/**
+ * One window of a coding agent's plan and how much of it is used (docs/spec/67 QP4): the 5-hour session, the week, or
+ * the week for one model ("Opus").
+ */
+export const PlanWindow = named(
+	"PlanWindow",
+	Type.Object({
+		/** `monthly`: a plan whose main window is a month (Codex's Free and Go: docs/spec/70 CX8). */
+		kind: literals("session", "weekly", "weekly_model", "monthly"),
+		/** For `weekly_model`: the model's name, as the agent gives it. */
+		model: Type.Optional(Type.String()),
+		/** How much is used, 0–100. */
+		percent: Type.Number(),
+		/** When it starts again (ISO 8601). */
+		resetsAt: Type.Optional(Type.String()),
+	}),
+);
+export type PlanWindow = Static<typeof PlanWindow>;
+/** What a coding agent last said of its plan (docs/spec/67), and when. */
+export const AgentPlan = named("AgentPlan", Type.Object({ windows: Type.Array(PlanWindow), checkedAt: Type.String() }));
+export type AgentPlan = Static<typeof AgentPlan>;
 /** A model provider and how it's connected (docs/spec/10-model-providers FR1). */
 export const ProviderInfo = named("ProviderInfo", Type.Object({
 	id: Type.String(),
@@ -1141,7 +1186,20 @@ export const ProviderInfo = named("ProviderInfo", Type.Object({
 	/** Catalog (Add provider sheet): cloud API, subscription or cloud platform; "agent": a coding agent on this Mac (docs/spec/31). */
 	kind: Type.Optional(literals("cloud", "subscription", "platform", "custom", "agent")),
 	/** A coding agent: where it is, its version, whether it's signed in, and the commands to install it and sign in. */
-	agent: Type.Optional(Type.Object({ path: Type.Optional(Type.String()), version: Type.Optional(Type.String()), signedIn: Type.Boolean(), install: Type.String(), signIn: Type.String() })),
+	agent: Type.Optional(
+		Type.Object({
+			path: Type.Optional(Type.String()),
+			version: Type.Optional(Type.String()),
+			signedIn: Type.Boolean(),
+			install: Type.String(),
+			signIn: Type.String(),
+			/**
+			 * How much of its plan is used, as the agent itself last said (docs/spec/67): Claude Code only. Absent when it
+			 * couldn't say; empty windows on an API key, which has none.
+			 */
+			plan: Type.Optional(AgentPlan),
+		}),
+	),
 	/** The "Popular" card's one line. */
 	popular: Type.Optional(Type.String()),
 	/** Where to create a key. */
@@ -2041,6 +2099,19 @@ export const methods = {
 	},
 	/** Withdraws one queued input. */
 	"sessions.queue.remove": {
+		params: Type.Object({ ref: ContainerRef, queueId: Type.String() }),
+		result: Type.Object({}),
+	},
+	/**
+	 * A worktree the agent made that the conversation now follows (`SessionSummary.adoptedWorktree`): `keep` stays
+	 * there, `stay` goes back to the folder it was in. The worktree itself is left as it is.
+	 */
+	"sessions.worktree.adopted": {
+		params: Type.Object({ ref: ContainerRef, action: literals("keep", "stay") }),
+		result: Type.Object({}),
+	},
+	/** Send now: a message waiting for the turn to end goes within it, as ⌥↩ would have sent it. Only one marked `now`. */
+	"sessions.queue.steer": {
 		params: Type.Object({ ref: ContainerRef, queueId: Type.String() }),
 		result: Type.Object({}),
 	},
@@ -3482,6 +3553,8 @@ export const notifications = {
 	"connectors.changed": Type.Object({}),
 	/** Providers or their models changed (connected, disconnected, needs attention): list them again. */
 	"providers.changed": Type.Object({}),
+	/** What a coding agent says of its plan changed (docs/spec/67): its `ProviderInfo.agent.plan` as it is now. */
+	"providers.plan": Type.Object({ provider: Type.String(), plan: AgentPlan }),
 	/** One source of an `onboarding.scan`, as soon as it answered (docs/spec/54 §4.1); `problem` when it didn't. */
 	"onboarding.found": Type.Object({
 		scanId: Type.String(),

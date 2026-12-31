@@ -421,9 +421,12 @@ struct OverviewPage: View {
     private func groupRow(_ g: SpendGroup, biggest: Double) -> some View {
         Button { opened = g } label: {
             HStack(spacing: 12) {
-                HStack(spacing: 6) {
-                    Text(g.label).lineLimit(1).truncationMode(.tail)
-                    if let note = note(g) { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(g.label).lineLimit(1).truncationMode(.tail)
+                        if let note = note(g) { Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+                    }
+                    if let line = planLine(g) { line.font(.system(size: 12)).lineLimit(1) }
                 }
                 .frame(width: 250, alignment: .leading)
                 Meter(value: g.plan ? 0 : g.usd / biggest, fill: DataColor.seq[3])
@@ -436,6 +439,15 @@ struct OverviewPage: View {
         }
         .buttonStyle(.plain)
         .help(g.plan ? "On your plan: \(Self.tokens(g.tokens)), not billed per request" : g.unknownCalls > 0 ? "\(g.unknownCalls) request\(g.unknownCalls == 1 ? "" : "s") without a price are not in this amount" : "\(g.calls) request\(g.calls == 1 ? "" : "s")")
+    }
+
+    /// A coding agent's row by provider: how its plan's windows are now, as it last said (docs/spec/67 QP5), amber from 90%.
+    private func planLine(_ g: SpendGroup) -> Text? {
+        guard groupBy == .provider, g.plan, let plan = engine.agentPlan(g.id), !plan.windows.isEmpty else { return nil }
+        return PlanWords.overview(plan).enumerated().reduce(Text("")) { line, part in
+            let piece = Text(part.element.text).foregroundStyle(part.element.level == .normal ? Color.dsFg2 : Color.dsWarn)
+            return part.offset == 0 ? piece : line + Text(" · ").foregroundStyle(Color.dsFg3) + piece
+        }
     }
 
     private func note(_ g: SpendGroup) -> String? {

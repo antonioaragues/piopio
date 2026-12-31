@@ -189,7 +189,7 @@ struct SettingsDetail<Tile: View, Status: View, Actions: View, Content: View>: V
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: goBack) { Label(back, systemImage: "chevron.left").font(.system(size: 12)) }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor).padding(.bottom, 14)
+                .buttonStyle(.plain).foregroundStyle(Color.dsLink).padding(.bottom, 14)
             HStack(spacing: 14) {
                 tile
                 VStack(alignment: .leading, spacing: 3) {

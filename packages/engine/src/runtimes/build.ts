@@ -1130,6 +1130,20 @@ export class BuildRuntime implements Runtime {
 		if (!found) throw new EngineError("NOT_FOUND", "That message is no longer queued.");
 	}
 
+	/** Send now: a message that waits for the turn (`follow:<n>`) joins the ones pi reads at its next step. */
+	async steerQueued(queueId: string): Promise<void> {
+		const [kind, n] = queueId.split(":");
+		const i = Number(n);
+		if (kind !== "follow") throw new EngineError("INVALID", "Only a message waiting for the turn to end can go now.");
+		const text = this.session.getFollowUpMessages()[i];
+		if (text === undefined) throw new EngineError("NOT_FOUND", "That message is no longer queued.");
+		if (queuedNote(text)) throw new EngineError("INVALID", "That's a report, not a message of yours: it's read next.");
+		if (/^\s*\//.test(text)) throw new EngineError("INVALID", "Commands go after the turn.");
+		const { steering, followUp } = this.session.clearQueue();
+		const moved = followUp.splice(i, 1);
+		await this.requeue([...steering, ...moved], followUp);
+	}
+
 	/**
 	 * Takes a note back out of the queue before the model reads it: a `[Task]` result that `task_wait` collected
 	 * while its note waited for the turn to end. A queued message that is only the note goes; one that holds it with

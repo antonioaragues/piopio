@@ -24,11 +24,11 @@ Say what you want to end up with and how you’ll know it’s right:
 
 For something big, choose **Plan** first. You get a plan to correct or approve, and nothing changes until then.
 
-You don’t have to wait for it to finish. Write another message and it’s next in line, or stop it if it’s going the wrong way.
+You don’t have to wait for it to finish. Write another message and it’s next in line, or stop it if it’s going the wrong way. While Piopio works, the whole turn stays on one line that says what it’s on now and for how long. What it says stays at least a second, so you can read it, and a short pause to think between two steps doesn’t show. The answer is written out at a steady pace rather than in bursts; with **Reduce motion** on in your Mac’s Accessibility settings, it shows as it comes. Open it to read, in order, what it thought, what it told you along the way and each step it took. When it keeps a checklist, a step counter beside it (`2/5 steps`) opens the checklist in place. If something went wrong, such as a step that failed or a background command that ended with an error, the line says so in red once the turn is over.
 
 ## Look at what changed
 
-Open the **…** menu and choose **Review** › **All Changes**. You see every change, line by line, and you can press a line to say what you’d do differently.
+Open the **…** menu and choose **Review** › **All Changes**. You see every change, line by line, and you can press a line to say what you’d do differently. Under each answer you see the files that turn changed (`3 files changed +12 −3`): press it for the list, or **Review** to go through every change line by line. A command it left running in the background shows there too, with how long it’s been going; press it to open its terminal tab. Every background command is also in the **Background** list of the **Summary** column.
 
 **This session**, in the **Summary** column, counts the files this conversation edited, what isn’t committed yet and its commits. Open it to see them one by one. In a folder that other conversations also use, their work isn’t counted, and neither is a file that only a command changed, until it’s committed.
 
@@ -59,6 +59,8 @@ Each conversation works separately, and the sidebar shows which are working and 
 For the last two, Piopio names the branch from your message. You can change the name and the branch it starts from.
 
 If two conversations will change the same project, choose **Worktree** for the second, and add its changes when they’re ready. The menu tells you when another conversation is already working in the folder.
+
+The agent can also make a worktree itself, from its terminal, as Claude Code and Codex sometimes do. If one new worktree appeared during a turn, once the turn ends the conversation follows it: its branch shows under the conversation's title and in the sidebar, and Changes and the terminal look there. A line at the top says so. **Stay on** the branch you were on takes the conversation back to your folder, and leaves the worktree as it is; **✕** keeps it.
 
 If you’d rather ask for everything in one conversation, [add a coordinator](coordinator.md) to the project.
 

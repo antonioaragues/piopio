@@ -168,7 +168,7 @@ export class Factories {
 		return p;
 	}
 
-	/** A new draft on `project` (SF19), with Issue to PR unless you pick another playbook (SF2), Supervised, on this Mac. */
+	/** A new draft on `project` (SF19), with Issue to PR unless you pick another playbook (SF2), Hands-off, on this Mac. */
 	create(input: { project: string; playbook?: string; name?: string }): Factory {
 		const project = this.gitProject(input.project);
 		const playbook = this.playbooks.get(input.playbook ?? ISSUE_TO_PR.ref);
@@ -179,7 +179,7 @@ export class Factories {
 			name: input.name?.trim() || factoryName(playbook.name, project.name),
 			playbook: playbook.ref,
 			state: "draft",
-			preset: "supervised",
+			preset: "hands_off",
 			place: this.host.place ?? "mac",
 			limits: { ...DEFAULT_LIMITS },
 			bind: [],

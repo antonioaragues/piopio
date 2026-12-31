@@ -36,9 +36,22 @@ struct ShipGlanceView<Plain: View>: View {
         let glance = ShipGlance(job.evidence)
         return VStack(alignment: .leading, spacing: 0) {
             Rows {
-                // The factory approved it (SF51).
-                if job.brief?.byItself == true, let brief {
-                    row(.unverified, "You haven't read its brief", action: ("Read It", { reading = FactoryReading(title: "The brief", text: brief.text, markdown: true) })) { Text.withCode(brief.changes).foregroundStyle(Color.dsFg) }
+                // Summary of what changed; when Hands-off approved its own brief, keep a quiet note so you know.
+                if let brief, !brief.changes.isEmpty || job.brief?.byItself == true {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: "doc.text").font(.system(size: 11)).foregroundStyle(Color.dsWaitingText).frame(width: 14).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            if !brief.changes.isEmpty {
+                                Text.withCode(brief.changes).foregroundStyle(Color.dsFg).lineLimit(3).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if job.brief?.byItself == true {
+                                Text("Started on its own brief").font(.system(size: 12)).foregroundStyle(Color.dsWaitingText)
+                            }
+                        }
+                        Spacer(minLength: 12)
+                        link(job.brief?.byItself == true ? "Read it" : "Brief") { reading = FactoryReading(title: "The brief", text: brief.text, markdown: true) }
+                    }
+                    .padding(.vertical, 10)
                 }
                 ForEach(job.sameFiles ?? [], id: \.job) { s in SameFilesRow(same: s, quiet: Color.dsWaitingText) { item = .factoryJob(s.job) }.padding(.vertical, 10) }
                 if let hold = job.mainFailing { row(.unverified, FactoryWords.cantMerge(hold)) { Text(FactoryWords.mergeWhen).font(.system(size: 12)).foregroundStyle(Color.dsWaitingText) } }
@@ -194,7 +207,7 @@ struct ShipGlanceView<Plain: View>: View {
     }
 
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).fixedSize()
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink).fixedSize()
     }
 
     private func chevron(_ open: Bool) -> some View {

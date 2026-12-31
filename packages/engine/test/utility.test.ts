@@ -2,6 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { CodexAgent } from "../src/codex.js";
 import { ModelHub } from "../src/models.js";
 import { OnDeviceModel } from "../src/on-device.js";
 import { agentUtility } from "../src/runtimes/agent.js";
@@ -91,3 +92,25 @@ test("an agent's models.utility", () => {
 	expect(agentUtility("on-device")).toEqual({ choice: "on_device" });
 	expect(agentUtility("ollama:llama4")).toEqual({ choice: { provider: "ollama", id: "llama4" } });
 });
+
+// docs/spec/70 CX11: on a Mac with only Codex, commit messages and pull requests come from Codex, follow-ups don't.
+test("with nothing else, Codex writes commit messages and pull requests, on its cheapest model; Apple's model comes first", async () => {
+	process.env.PIOPIO_FAKE_ACP = "1";
+	try {
+		const none = hubWith(fakeHelper("unavailable").path);
+		expect(await none.utility("Write a commit message.", "diff here", undefined, { purpose: "commit_message" })).toBe("Echo: diff here");
+		expect(await none.utility("Write a pull request.", "commits here", "c1", { purpose: "pull_request" })).toBe("Echo: commits here");
+		// Follow-ups come after every answer: about 15,000 tokens of the plan each is too much.
+		expect(await none.utility("Suggest follow-ups.", "the answer", undefined, { purpose: "follow_ups" })).toBeUndefined();
+		expect(await none.utility("No purpose.", "x")).toBeUndefined();
+		// Apple's model, when it's there, answers first.
+		const apple = hubWith(fakeHelper("available").path);
+		expect(await apple.utility("Write a commit message.", "diff here", undefined, { purpose: "commit_message" })).toMatch(/^on-device: diff here/);
+		const codex = none.acpAgents.find((a): a is CodexAgent => a instanceof CodexAgent)!;
+		expect(await codex.cheapestModel()).toEqual({ id: "gpt-6-luna", levels: ["low", "medium", "high"] });
+		for (const hub of [none, apple]) for (const a of hub.acpAgents) if (a instanceof CodexAgent) a.close();
+	} finally {
+		delete process.env.PIOPIO_FAKE_ACP;
+	}
+});
+

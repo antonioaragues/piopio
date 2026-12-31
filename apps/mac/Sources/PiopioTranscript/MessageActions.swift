@@ -385,7 +385,7 @@ public struct RewindPopover: View {
         Button { files = value } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: files == value ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 13)).foregroundStyle(files == value ? Color.accentColor : Color(nsColor: DS.fg3))
+                    .font(.system(size: 13)).foregroundStyle(files == value ? Color(nsColor: DS.accent) : Color(nsColor: DS.fg3))
                 Text(title).font(.system(size: 13)).foregroundStyle(Color(nsColor: DS.fg))
                 Text("· \(detail)").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).lineLimit(2)
                 Spacer(minLength: 0)

@@ -186,7 +186,9 @@ final class ThreadModel {
         return document.attachmentCount - handoffs
     }
     var queue: [QueuedInput] { state?.queue ?? [] }
-    var supportsThinking: Bool { engine?.model(state?.model)?.supports.reasoning ?? false }
+    /// The thinking levels the model in use offers, lowest first (docs/design/model-picker A2).
+    var thinkingLevels: [String] { engine?.model(state?.model)?.thinking ?? [] }
+    var supportsThinking: Bool { !thinkingLevels.isEmpty }
 
     @ObservationIgnored private var opening: Task<Void, Never>?
 
@@ -224,10 +226,11 @@ final class ThreadModel {
             subscriptionId = sub.subscriptionId
             state = sub.snapshot.state
             // On a new engine (a restart, a reconnect) the sidebar's "running" follows what this one says.
-            if notifies { engine.liveStatus[ref.key] = sub.snapshot.state.status }
+            if notifies { setLiveStatus(sub.snapshot.state.status) }
             await document.load(sub.snapshot)
             loaded = true
             revision += 1 // the items are there: views that read them refresh
+            tickFiles()
             if let pendingReveal {
                 self.pendingReveal = nil
                 document.reveal(pendingReveal)
@@ -305,6 +308,7 @@ final class ThreadModel {
     private func apply(_ events: [SessionEvent]) {
         document.apply(events)
         revision += 1
+        tickFiles()
         let wasRunning = state?.status == .running
         for case .state(let s) in events { state = s }
         for case .resnapshot(let snap) in events { state = snap.state }
@@ -312,8 +316,15 @@ final class ThreadModel {
         if wasRunning, state?.status == .idle, notifies { engine?.answerFinished(in: self) }
         if notifies, let status = state?.status {
             let failed: Bool = if case .assistant(let a)? = document.lastItem { a.status == .error } else { false }
-            engine?.liveStatus[ref.key] = failed && status == .idle ? .error : status
+            setLiveStatus(failed && status == .idle ? .error : status)
         }
+    }
+
+    /// Written only when it changes: every view that reads `liveStatus` (the sidebar, Home, the lists) is drawn again
+    /// on each write, and event batches arrive up to 60 times a second while an answer streams.
+    private func setLiveStatus(_ status: SessionStatus) {
+        guard let engine, engine.liveStatus[ref.key] != status else { return }
+        engine.liveStatus[ref.key] = status
     }
 
     func reveal(_ itemId: String) {
@@ -451,6 +462,10 @@ final class ThreadModel {
             NotificationCenter.default.post(name: .openAgentRun, object: id)
         case .openSession(let id):
             NotificationCenter.default.post(name: .selectBuildSession, object: id)
+        case .openProcess(let id):
+            NotificationCenter.default.post(name: .openBackgroundProcess, object: BackgroundProcessTarget(sessionId: ref.id, processId: id))
+        case .reviewChanges:
+            NotificationCenter.default.post(name: .showReview, object: ref.id)
         case .learn(let kind, let callId):
             Task { await learn(kind, callId) }
         case .openConversation(let id):
@@ -551,6 +566,11 @@ final class ThreadModel {
         await call("sessions.queue.remove", QueueRemoveParams(ref: ref, queueId: id))
     }
 
+    /// Send now: a message waiting for the turn to end goes within it (`QueuedInput.now`, docs/design/j3-ideas).
+    func steerQueued(_ id: String) async {
+        await call("sessions.queue.steer", QueueRemoveParams(ref: ref, queueId: id))
+    }
+
     /// Calls the engine for this thread; failures show above the composer.
     private func call(_ method: String, _ params: some Encodable & Sendable) async {
         guard let client = engine?.client else { report(EngineError(code: "ENGINE_UNAVAILABLE", message: "Piopio is reconnecting. Try again when connected.")); return }
@@ -639,6 +659,30 @@ final class ThreadModel {
 
     /// Bumped on every event batch, so views that read the document's items refresh.
     private(set) var revision = 0
+
+    /// Follows `revision` at most once a second, and once more after the last batch: for views that ask the engine
+    /// about the folder (changed files, commits), which reads the whole working tree with git each time.
+    private(set) var filesRevision = 0
+    @ObservationIgnored private var lastFilesTick: ContinuousClock.Instant?
+    @ObservationIgnored private var filesTickScheduled = false
+    private static let filesInterval: Duration = .seconds(1)
+
+    private func tickFiles() {
+        guard !filesTickScheduled else { return }
+        if let last = lastFilesTick, ContinuousClock.now - last < Self.filesInterval {
+            filesTickScheduled = true
+            Task { [weak self] in
+                try? await Task.sleep(until: last + Self.filesInterval, tolerance: .milliseconds(50), clock: .continuous)
+                guard let self else { return }
+                filesTickScheduled = false
+                lastFilesTick = .now
+                filesRevision += 1
+            }
+        } else {
+            lastFilesTick = .now
+            filesRevision += 1
+        }
+    }
 
     /// A tool in the latest turn that macOS refused (Reminders, Calendars, Contacts, controlling an app, Accessibility):
     /// the composer offers the way to allow it, instead of the agent only saying so (ux-ui audit 2026-12-12).
@@ -919,9 +963,13 @@ extension ThreadModel {
     }
 }
 
+/// A background command to open in a Build session's terminal drawer.
+struct BackgroundProcessTarget { let sessionId: String; let processId: String }
+
 extension Notification.Name {
     static let revealInInspector = Notification.Name("piopio.revealInInspector")
     static let showThreadChange = Notification.Name("piopio.showThreadChange")
+    static let openBackgroundProcess = Notification.Name("piopio.openBackgroundProcess")
 }
 
 extension FileChange.Status {

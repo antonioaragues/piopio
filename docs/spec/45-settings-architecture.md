@@ -85,7 +85,8 @@ into This Mac and Outside agents into Permissions (SR3), from docs/settings-revi
 
 | Group | Page | Holds | From |
 |---|---|---|---|
-| — | **General** | Areas; Appearance, Quick Chat, Notifications, Open files in, Updates; **Voice ›** (pushed: shortcut, send when I let go, language, words) | General; Voice (42) |
+| — | **General** | Areas; Quick Chat, Notifications, Open files in, Updates; **Voice ›** (pushed: shortcut, send when I let go, language, words) | General; Voice (42) |
+| — | **Appearance** | Theme (seven, a tile each, with System, Light, Dark at its foot); Waiting on you colour; Text size; a preview beside them (2026-12-30, [themes](../design/themes/README.md)) | General's Appearance row |
 | — | **Conversations** | Suggestions (Suggest replies); Side conversations in Build (unrelated subject, Offer work it notices, wake this one) | Chat (two "follow-ups" renamed 2026-12-13) |
 | Thinking | **Models** | Providers and **Coding agents on this Mac**; then default model per role, Background work, Images | Models (providers first, 2026-12-13) |
 | Thinking | **Memory** | About me ›, **Agents' memory ›** (one row since 2026-12-14: each agent's memory and deleted agents' on its page); Learning (chats suggest facts; each agent's switch is in its Setup › Memory, SR1, 2026-12-13); Past conversations; Search by meaning; Your data | Memory (duplicate switch removed) |

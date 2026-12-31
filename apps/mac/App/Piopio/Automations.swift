@@ -305,7 +305,7 @@ struct AutomationsPage: View {
             Divider().padding(.top, 2)
             Button { startDraft() } label: {
                 HStack { Text("Set it up yourself"); Spacer(); Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)) }
-                    .font(.system(size: 12)).foregroundStyle(Color.accentColor).contentShape(Rectangle())
+                    .font(.system(size: 12)).foregroundStyle(Color.dsLink).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -552,7 +552,7 @@ struct AutomationRow: View {
                     if a.fresh == true {
                         Text("New").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1.5)
-                            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: DS.Radius.badge, style: .continuous))
+                            .background(Color.dsLink, in: RoundedRectangle(cornerRadius: DS.Radius.badge, style: .continuous))
                             .fixedSize()
                     }
                 }
@@ -865,7 +865,7 @@ struct AutomationPage: View {
                         Text("Its address").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         Text(url).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Button("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(url, forType: .string) }
-                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                            .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                     }
                     .help("Other apps call this address with a POST; what they send comes with the run.")
                 }
@@ -886,7 +886,7 @@ struct AutomationPage: View {
                             }
                         }
                         .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(promptFocused && isDraft ? Color.accentColor : Color.dsLine, lineWidth: promptFocused && isDraft ? 1.5 : 1))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(promptFocused && isDraft ? Color.dsLink : Color.dsLine, lineWidth: promptFocused && isDraft ? 1.5 : 1))
                         .onChange(of: prompt) { promptError = nil }
                     if let promptError {
                         Text(promptError).font(.system(size: 12)).foregroundStyle(Color.dsRed).frame(maxWidth: .infinity, alignment: .leading)
@@ -950,14 +950,14 @@ struct AutomationPage: View {
     /// time), tinted while its popover is open. Clicking it again closes it.
     private func choice<Choices: View>(_ which: Pop, _ text: String, bold: Bool = false, grey: Bool = false, @ViewBuilder choices: @escaping () -> Choices) -> some View {
         let open = pop == which
-        let color: Color = bold ? .dsFg : grey ? .dsFg3 : .accentColor
+        let color: Color = bold ? .dsFg : grey ? .dsFg3 : .dsLink
         return Button { pop = open ? nil : which } label: {
             Text(text)
                 .font(.system(size: 20, weight: bold ? .semibold : .regular)).tracking(-0.2)
                 .foregroundStyle(color)
                 .underline(true, pattern: .dot, color: bold ? Color.dsFg3.opacity(0.7) : color.opacity(0.5))
                 .padding(.horizontal, 2)
-                .background(open ? Color.accentColor.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 3))
+                .background(open ? Color.dsLink.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 3))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1152,7 +1152,7 @@ struct AutomationPage: View {
             .frame(maxWidth: 220, alignment: .leading)
             .frame(maxHeight: .infinity, alignment: .topLeading)
             .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(picked ? Color.accentColor : Color.dsFg.opacity(0.12), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(picked ? Color.dsLink : Color.dsFg.opacity(0.12), lineWidth: 1.5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1167,7 +1167,7 @@ struct AutomationPage: View {
     /// The runner's tools, and where they're set: the agent's Setup, or the project's settings.
     @ViewBuilder private func mayUse(_ a: Automation) -> some View {
         if let agent = engine.agents.first(where: { $0.ref.id == a.runsAs }) {
-            (Text(Self.toolWords(runnerDef).map { "\(agent.title)'s tools: \($0). " } ?? "\(agent.title)'s tools. ") + Text("\(agent.title)'s Setup ›").foregroundStyle(Color.accentColor))
+            (Text(Self.toolWords(runnerDef).map { "\(agent.title)'s tools: \($0). " } ?? "\(agent.title)'s tools. ") + Text("\(agent.title)'s Setup ›").foregroundStyle(Color.dsLink))
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg)
                 .onTapGesture {
                     UserDefaults.standard.set("Setup", forKey: "agentTab")
@@ -1176,7 +1176,7 @@ struct AutomationPage: View {
                 .help("Open \(agent.title)'s Setup")
             Text("Never more than \(agent.title) already has.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
         } else if let p = a.project.flatMap({ p in engine.projects.first { $0.id == p } }) {
-            (Text("What \(p.name) allows. ") + Text("Project settings ›").foregroundStyle(Color.accentColor))
+            (Text("What \(p.name) allows. ") + Text("Project settings ›").foregroundStyle(Color.dsLink))
                 .font(.system(size: 13)).foregroundStyle(Color.dsFg)
                 .onTapGesture { NotificationCenter.default.post(name: .projectSettings, object: p.id) }
             Text("Never more than the project's permissions.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -1230,7 +1230,7 @@ struct AutomationPage: View {
     }
 
     private func runCard(_ run: AutomationRun) -> some View {
-        let tone: Color = run.status == .waiting ? .dsWarn : run.status == .running ? .accentColor : run.status == .failed ? .dsRed : .dsFg
+        let tone: Color = run.status == .waiting ? .dsWarn : run.status == .running ? .dsLink : run.status == .failed ? .dsRed : .dsFg
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(run.status == .running ? "\(Self.runWhen(run.firedAt)) · Running…" : Self.runWhen(run.firedAt))
@@ -1243,7 +1243,7 @@ struct AutomationPage: View {
             let what = [run.status == .running ? nil : AutomationText.word(run.status).capitalizedFirst, run.summary.map { String($0.prefix(140)) }].compactMap { $0 }.joined(separator: " · ")
             if !what.isEmpty { Text(what).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
             if run.conversation != nil {
-                Button("Open conversation ›") { open(run) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                Button("Open conversation ›") { open(run) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
@@ -1401,7 +1401,7 @@ private struct PopoverRow<Content: View>: View {
             HStack(spacing: 8) {
                 content
                 Spacer(minLength: 6)
-                if picked { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor) }
+                if picked { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsLink) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background(hovering && !disabled ? Color.dsSide : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))

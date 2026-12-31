@@ -101,7 +101,7 @@ struct AgentDetails<More: View>: View {
             row(inCloud ? "Runs \(place == "your server" ? "on" : "in") \(place)" : "Runs on this Mac",
                 inCloud ? "Keeps going with your Mac off" : "Only while your Mac is awake") {
                 if moving { ProgressView().controlSize(.small) } else {
-                    Button("Move…", action: move).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    Button("Move…", action: move).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                         .help(inCloud ? "Move it to this Mac" : "Move it to your cloud, so it keeps going with your Mac off")
                 }
             }
@@ -163,7 +163,7 @@ struct AgentDetails<More: View>: View {
                 row("No automations yet", "Work it starts by itself, at a time or when something happens.") {}
             }
             Button { ask("Every morning at 8, ") } label: {
-                Text("Add automation…").font(.system(size: 13)).foregroundStyle(Color.accentColor).lineLimit(1)
+                Text("Add automation…").font(.system(size: 13)).foregroundStyle(Color.dsLink).lineLimit(1)
                     .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading).padding(.horizontal, 14).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -176,7 +176,7 @@ struct AgentDetails<More: View>: View {
         if active {
             let working = engine.liveStatus[summary.ref.key] == .running
             Button("Run now") { runNow(id) }.buttonStyle(.plain).font(.system(size: 12))
-                .foregroundStyle(working ? Color.dsFg3 : Color.accentColor).fixedSize().disabled(working)
+                .foregroundStyle(working ? Color.dsFg3 : Color.dsLink).fixedSize().disabled(working)
                 .help(working ? "\(summary.title) is working" : "Run it once now")
         }
     }

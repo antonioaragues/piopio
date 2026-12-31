@@ -169,7 +169,7 @@ struct FactoryMoveSheet: View {
     private func choice(_ value: FactoriesMoveParams.Jobs, _ title: String, _ note: String) -> some View {
         Button { jobs = value } label: {
             HStack(spacing: 10) {
-                Image(systemName: jobs == value ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(jobs == value ? Color.accentColor : Color.dsFg3).frame(width: 16)
+                Image(systemName: jobs == value ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(jobs == value ? Color.dsLink : Color.dsFg3).frame(width: 16)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 13)).foregroundStyle(Color.dsFg)
                     Text(note).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)

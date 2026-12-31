@@ -42,7 +42,7 @@ struct AgentFilesView: View {
         }
         .padding(16)
         .overlay {
-            if dropping { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2).padding(6) }
+            if dropping { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.dsLink, lineWidth: 2).padding(6) }
         }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
             Task { await add(await urls(providers)) }
