@@ -18176,6 +18176,10 @@
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
 						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
+						},
 						"from": {
 							"type": "string",
 							"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
@@ -30481,6 +30485,10 @@
 									"brief": {
 										"type": "string",
 										"description": "A coordinator's thread still queued: what it will be asked"
+									},
+									"costUsd": {
+										"type": "number",
+										"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 									},
 									"from": {
 										"type": "string",
@@ -69976,6 +69984,10 @@
 										"type": "string",
 										"description": "A coordinator's thread still queued: what it will be asked"
 									},
+									"costUsd": {
+										"type": "number",
+										"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
+									},
 									"from": {
 										"type": "string",
 										"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
@@ -79595,6 +79607,10 @@
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
 						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
+						},
 						"from": {
 							"type": "string",
 							"description": "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript"
@@ -80764,6 +80780,10 @@
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
+						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 						},
 						"from": {
 							"type": "string",
@@ -81995,6 +82015,10 @@
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
+						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 						},
 						"from": {
 							"type": "string",
@@ -105190,6 +105214,104 @@
 				}
 			}
 		},
+		"projects.coordinator.moveIn.params": {
+			"type": "object",
+			"required": [
+				"project",
+				"ref"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				},
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"projects.coordinator.moveIn.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"projects.coordinator.moveOut.params": {
+			"type": "object",
+			"required": [
+				"project",
+				"ref"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				},
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"projects.coordinator.moveOut.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"projects.coordinator.get.params": {
 			"type": "object",
 			"required": [
@@ -118762,6 +118884,10 @@
 									"brief": {
 										"type": "string",
 										"description": "A coordinator's thread still queued: what it will be asked"
+									},
+									"costUsd": {
+										"type": "number",
+										"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 									},
 									"from": {
 										"type": "string",

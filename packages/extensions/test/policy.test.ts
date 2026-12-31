@@ -56,6 +56,13 @@ group("modes (docs/spec/05-build §6)", () => {
 		expect(decide("read_only", "browser_type", { ref: "e1", text: "x" }, cwd, [], home)).toMatchObject({ action: "ask", reason: expect.stringContaining("Read only") });
 	});
 
+	test("touching the simulator is like clicking on a page: every mode but Read only (docs/spec/68 S3)", () => {
+		for (const tool of ["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press"]) {
+			for (const mode of ["ask", "auto_edit", "full_auto"] as const) expect(decide(mode, tool, {}, cwd, [], home)).toEqual({ action: "allow" });
+			expect(decide("read_only", tool, {}, cwd, [], home)).toMatchObject({ action: "ask", reason: expect.stringContaining("Read only") });
+		}
+	});
+
 	test("network and extension tools ask only in ask mode; tool rules allow them", () => {
 		expect(run("auto_edit", "web_fetch", { url: "https://x" })).toBe("allow");
 		expect(decide("ask", "web_fetch", { url: "https://x" }, cwd, [], home)).toEqual({ action: "ask", rule: { kind: "tool", pattern: "web_fetch" } });

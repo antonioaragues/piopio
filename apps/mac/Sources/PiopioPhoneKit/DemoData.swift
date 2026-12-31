@@ -15,8 +15,12 @@ struct DemoData {
 
     static let shop = "/example/bike-shop", garden = "/example/garden-planner"
     static let projects = [("bike-shop", shop), ("garden-planner", garden)].map { name, path in
-        ProjectInfo(id: name, path: path, name: name, addedAt: "2026-12-01T09:00:00Z", piConfig: false, approvalMode: .autoEdit, rules: [], trust: .trusted, needsTrust: false, lenses: [.build])
+        // The bike shop has a coordinator (docs/spec/61), with a thread to review and one at work.
+        ProjectInfo(id: name, path: path, name: name, addedAt: "2026-12-01T09:00:00Z", piConfig: false, approvalMode: .autoEdit, rules: [], trust: .trusted, needsTrust: false, lenses: [.build],
+                    coordinator: name == "bike-shop" ? .init(ref: coordinator, askFirst: false) : nil)
     }
+    private static let coordinator = ContainerRef(kind: .build, id: "b_coordinator")
+    private static let gift = ContainerRef(kind: .build, id: "b_gift"), receipts = ContainerRef(kind: .build, id: "b_receipts")
 
     private static let checkout = ContainerRef(kind: .build, id: "b_checkout"), search = ContainerRef(kind: .build, id: "b_search")
     private static let beds = ContainerRef(kind: .build, id: "b_beds"), trip = ContainerRef(kind: .thread, id: "thr_trip")
@@ -30,6 +34,11 @@ struct DemoData {
         func build(_ ref: ContainerRef, _ title: String, _ path: String, _ minutes: Double) -> SessionSummary {
             SessionSummary(ref: ref, title: title, createdAt: ago(minutes + 60), updatedAt: ago(minutes), cwd: path, projectPath: path, profile: .build)
         }
+        func thread(_ ref: ContainerRef, _ title: String, _ state: SessionSummary.Side.State, _ minutes: Double, files: Int? = nil, line: String? = nil) -> SessionSummary {
+            SessionSummary(ref: ref, title: title, createdAt: ago(minutes + 30), updatedAt: ago(minutes), cwd: "\(Self.shop)/.worktrees/\(ref.id)", projectPath: Self.shop,
+                           worktree: WorktreeInfo(branch: "side/\(ref.id.dropFirst(2))", base: "main"), profile: .build,
+                           side: .init(parent: .init(id: Self.coordinator.id, title: "Coordinator"), how: .coordinator, state: state, line: line, files: files, checked: files == nil ? nil : "Ran the checkout tests"))
+        }
         func agent(_ ref: ContainerRef, _ title: String, _ place: AgentInfo.Location, _ about: String) -> SessionSummary {
             SessionSummary(ref: ref, title: title, createdAt: ago(9000), updatedAt: ago(40),
                            agent: AgentInfo(slug: ref.id, description: about, folder: "", location: place, model: "", contacts: []))
@@ -38,6 +47,9 @@ struct DemoData {
             build(Self.checkout, "Discount codes at checkout", Self.shop, 4),
             build(Self.search, "Faster search results", Self.shop, 1),
             build(Self.beds, "Drag beds around the plan", Self.garden, 1500),
+            build(Self.coordinator, "Coordinator", Self.shop, 20),
+            thread(Self.gift, "Gift cards at checkout", .done, 25, files: 3),
+            thread(Self.receipts, "Email receipts", .working, 2, line: "Running the tests"),
             SessionSummary(ref: Self.trip, title: "Three days in Lisbon", createdAt: ago(300), updatedAt: ago(200)),
             SessionSummary(location: .cloud, ref: Self.bread, title: "Why my bread is dense", createdAt: ago(2000), updatedAt: ago(1900)),
             agent(Self.planner, "Trip planner", .cloud, "Finds trains and places to stay"),
@@ -120,6 +132,11 @@ struct DemoData {
                 .steps(StepsItem(id: "p2", at: ago(4), tools: [tool("p2a", "web_search", ["query": .string("porto hotels")]), tool("p2b", "web_fetch", ["url": .string("https://example.com/porto")])])),
                 answer("p3", 2, "Two fit your dates and budget. Tell me which one to hold."),
             ], state: Self.state(.waitingApproval)),
+            Snapshot(ref: Self.coordinator, items: [
+                user("k1", 32, "Add gift cards at checkout, and email a receipt after each order."),
+                answer("k2", 31, "Two threads: **Gift cards at checkout** and **Email receipts**. I'll tell you when each is ready to review."),
+                answer("k3", 20, "Gift cards are ready: three files changed, and the checkout tests pass. Review and merge it on your Mac."),
+            ], state: Self.state(.idle, mode: .autoEdit)),
             Snapshot(ref: Self.reader, items: [answer("r1", 40, "Three articles this week. The one on **city trees** is worth your ten minutes.")], state: Self.state(.idle)),
         ]
     }

@@ -144,6 +144,15 @@ export class Coordinators {
 		this.write(project);
 	}
 
+	/** A thread moved out of the coordinator (CO-2) no longer works on a request. */
+	unlink(entry: CatalogEntry, id: string, thread: string): void {
+		const project = entry.coordinator!.project;
+		const request = this.record(project).requests.find((r) => r.id === id);
+		if (!request?.threads.includes(thread)) return;
+		request.threads = request.threads.filter((t) => t !== thread);
+		this.write(project);
+	}
+
 	private file(project: string): string {
 		return join(this.host.dir, `${project}.json`);
 	}

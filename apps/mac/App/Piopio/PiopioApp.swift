@@ -149,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppAppearance.current.apply()
             CursorKeeper.install()
             ThemedSheets.install()
+            ThemesFolder.watch()
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { AppDelegate.poweringOff = true }
             }
@@ -250,6 +251,7 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 
     @MainActor func apply() {
         if Look.shared.choice.theme.darkOnly { NSApp.appearance = NSAppearance(named: .darkAqua); return }
+        if Look.shared.choice.theme.lightOnly { NSApp.appearance = NSAppearance(named: .aqua); return }
         switch self {
         case .system: NSApp.appearance = nil
         case .light: NSApp.appearance = NSAppearance(named: .aqua)

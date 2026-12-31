@@ -7,6 +7,8 @@ import SwiftUI
 
 struct AppearancePane: View {
     @State private var mode = AppAppearance.current
+    /// What New theme… just made: "“My theme.json” is in your Themes folder…".
+    @State private var created: String?
     @Environment(\.colorScheme) private var scheme
 
     private var look: LookChoice { Look.shared.choice }
@@ -28,12 +30,37 @@ struct AppearancePane: View {
 
     private var choices: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CardTitle("Theme")
+            CardTitle(title: "Theme") {
+                Button("Open Themes Folder") { ThemesFolder.reveal() }
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+            }
             VStack(alignment: .leading, spacing: 0) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 14, alignment: .top)], alignment: .leading, spacing: 16) {
+                LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 16) {
                     ForEach(Themes.all) { theme in
-                        ThemeTile(theme: theme, dark: theme.darkOnly || scheme == .dark, selected: theme == look.theme) { choose(theme) }
+                        ThemeTile(theme: theme, dark: theme.darkOnly || scheme == .dark, selected: theme.id == look.theme.id) { choose(theme) }
                     }
+                }
+                // Yours: the files in the Themes folder, a broken one saying what's wrong, and a new one to start from.
+                HStack(spacing: 10) {
+                    Text("Yours").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Rectangle().fill(Color.dsLine).frame(height: 0.5)
+                }
+                .padding(.top, 18).padding(.bottom, 12)
+                LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 16) {
+                    ForEach(Look.shared.yours) { entry in
+                        switch entry {
+                        case .theme(let theme):
+                            ThemeTile(theme: theme, dark: theme.darkOnly || scheme == .dark, selected: theme.id == look.theme.id) { choose(theme) }
+                        case .broken(let file, let problem):
+                            BrokenThemeTile(file: file, problem: problem)
+                        }
+                    }
+                    NewThemeTile(from: look.theme.name) { newTheme() }
+                }
+                if let created {
+                    Text(created).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 14)
                 }
                 Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.top, 16).padding(.bottom, 12)
                 // How the chosen theme looks: light, dark or as the Mac is. One choice for every theme; a theme that's
@@ -44,7 +71,7 @@ struct AppearancePane: View {
                         Text(modeNote).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                     Spacer(minLength: 16)
-                    if !look.theme.darkOnly {
+                    if !look.theme.darkOnly && !look.theme.lightOnly {
                         NeutralSegmented(selection: Binding(get: { mode }, set: { mode = $0; $0.save() }),
                                          options: AppAppearance.allCases.map { (value: $0, title: $0.title) })
                             .frame(width: 220)
@@ -85,8 +112,11 @@ struct AppearancePane: View {
         }
     }
 
+    private static let columns = [GridItem(.adaptive(minimum: 116), spacing: 14, alignment: .top)]
+
     private var modeNote: String {
         if look.theme.darkOnly { return "Always dark" }
+        if look.theme.lightOnly { return "Always light" }
         return switch mode {
         case .system: "Light or dark, as your Mac is"
         case .light: "Light, whatever your Mac does"
@@ -95,12 +125,27 @@ struct AppearancePane: View {
     }
 
     private func choose(_ theme: Theme) {
-        let wasDarkOnly = look.theme.darkOnly
+        let wasFixed = look.theme.darkOnly || look.theme.lightOnly
         var next = look
         next.theme = theme
         Look.shared.set(next)
-        // In and out of a theme that's always dark: the app's light or dark follows.
-        if wasDarkOnly || theme.darkOnly { mode.apply() }
+        // In and out of a theme that's always dark or always light: the app's light or dark follows.
+        if wasFixed || theme.darkOnly || theme.lightOnly { mode.apply() }
+    }
+
+    /// A copy of the chosen theme in the Themes folder, chosen and open in your editor: change a colour, save, and
+    /// Piopio changes with it.
+    private func newTheme() {
+        do {
+            let file = try ThemeFile.create(from: look.theme)
+            Look.shared.reloadYours()
+            if case .theme(let theme)? = Look.shared.yours.first(where: { $0.id == "user:" + file.deletingPathExtension().lastPathComponent }) { choose(theme) }
+            let editor = Editor.preferred
+            if let editor { editor.open(file.path) } else { NSWorkspace.shared.open(file) }
+            created = "\u{201C}\(file.lastPathComponent)\u{201D} is in your Themes folder and open in \(editor?.name ?? "your editor"). Save it and Piopio changes with it."
+        } catch {
+            created = "Couldn't make a new theme: \(error.localizedDescription)"
+        }
     }
 }
 
@@ -145,8 +190,13 @@ private struct ThemeTile: View {
                 .padding(3)
                 .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(selected ? Color.dsFg : .clear, lineWidth: 2))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(theme.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg)
-                    Text(theme.note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                    Text(theme.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                    if let warning = theme.warning {
+                        Label(warning, systemImage: "exclamationmark.triangle").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2)
+                            .labelStyle(.titleAndIcon).lineLimit(2)
+                    } else {
+                        Text(theme.note).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(2)
+                    }
                 }
                 .padding(.horizontal, 3)
             }
@@ -264,5 +314,88 @@ private struct AppearancePreview: View {
         .background(Color.dsCard)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 1))
+    }
+}
+
+/// A file in the Themes folder that isn't a theme yet: what's wrong, and a way to fix it.
+private struct BrokenThemeTile: View {
+    let file: URL
+    let problem: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                Image(systemName: "exclamationmark.circle").font(.system(size: 14)).foregroundStyle(Color.dsFg2)
+                Text(problem).font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 84, maxHeight: 84, alignment: .leading)
+            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(file.lastPathComponent).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                Button(Editor.preferred.map { "Open in \($0.name)" } ?? "Open") {
+                    if let editor = Editor.preferred { editor.open(file.path) } else { NSWorkspace.shared.open(file) }
+                }
+                .buttonStyle(.plain).font(.system(size: 11.5)).foregroundStyle(Color.dsLink)
+            }
+            .padding(.horizontal, 3)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(file.lastPathComponent): \(problem)")
+    }
+}
+
+/// Starts a theme of yours from the one you're using.
+private struct NewThemeTile: View {
+    let from: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.dsFg3, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    .overlay { Image(systemName: "plus").font(.system(size: 16)).foregroundStyle(Color.dsFg2) }
+                    .frame(height: 84)
+                    .padding(3)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("New theme…").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsFg)
+                    Text("A copy of \(from) to edit").font(.system(size: 11.5)).foregroundStyle(Color.dsFg2).lineLimit(2)
+                }
+                .padding(.horizontal, 3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Makes a copy of \(from) in your Themes folder and opens it in your editor")
+    }
+}
+
+/// The Themes folder: watched from launch, so a file saved there changes Piopio at once (`Look.reloadYours`).
+@MainActor
+enum ThemesFolder {
+    private static var stream: FSEventStreamRef?
+
+    static func watch() {
+        guard stream == nil else { return }
+        let folder = ThemeFile.folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var context = FSEventStreamContext()
+        let callback: FSEventStreamCallback = { _, _, _, _, _, _ in
+            MainActor.assumeIsolated { Look.shared.reloadYours() }
+        }
+        let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer)
+        guard let made = FSEventStreamCreate(nil, callback, &context, [folder.path] as CFArray,
+                                             FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.3, flags) else { return }
+        FSEventStreamSetDispatchQueue(made, .main)
+        FSEventStreamStart(made)
+        stream = made
+    }
+
+    static func reveal() {
+        let folder = ThemeFile.folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
     }
 }

@@ -73,7 +73,9 @@ struct InspectorFooter: View {
     @State private var showingCost = false
 
     var body: some View {
-        let cost = thread.state?.usage.costUsd ?? 0
+        // A coordinator's line adds its threads' (docs/spec/61 §6); the popover says each part.
+        let threads = engine.coordinatorThreadsCost(thread.ref.id)
+        let cost = (thread.state?.usage.costUsd ?? 0) + (threads?.usd ?? 0)
         HStack(spacing: 8) {
             if let context = thread.state?.context {
                 Button { showingContext.toggle() } label: {
@@ -104,10 +106,10 @@ struct InspectorFooter: View {
             // Which kind of zero it is (ux-ui audit 2026-12-12): on your plan, a price the provider doesn't give, or
             // measured as nothing. A click shows what it's made of, and Overview › Spend from there.
             Button { showingCost.toggle() } label: {
-                Text(Self.costLabel(cost, model: engine.model(thread.state?.model))).monospacedDigit().foregroundStyle(Color.dsFg)
+                Text(Self.costLabel(cost, model: engine.model(thread.state?.model)) + (threads == nil ? "" : " with threads")).monospacedDigit().foregroundStyle(Color.dsFg)
             }
             .buttonStyle(.plain)
-            .help("What this conversation has cost")
+            .help(threads == nil ? "What this conversation has cost" : "What this conversation and its threads have cost")
             .popover(isPresented: $showingCost, arrowEdge: .bottom) { CostDetails(engine: engine, thread: thread) }
         }
         .font(.system(size: 12))
