@@ -1,25 +1,81 @@
+import AppKit
 import PiopioKit
 import PiopioTranscript
 import SwiftUI
 
-/// All factories (docs/spec/56 §5.1, SF24; docs/design/sections): each one a card with its line drawn, the jobs at each
-/// step, and what waits for you there or the last thing it did. With none, the playbooks to start from.
+/// Asking to open the Factories Review Deck focused on a specific job (from Home, notifications, or a factory stream).
+@MainActor @Observable final class FactoryReviewFocus {
+    static let shared = FactoryReviewFocus()
+    var jobId: String?
+    var wantsDeck = false
+
+    static func open(job: String? = nil) {
+        shared.jobId = job
+        shared.wantsDeck = true
+        NotificationCenter.default.post(name: .selectItem, object: SidebarItem.factories.raw)
+    }
+
+    func take() -> (wantsDeck: Bool, jobId: String?) {
+        let out = (wantsDeck, jobId)
+        wantsDeck = false
+        jobId = nil
+        return out
+    }
+}
+
+/// Factories: opens to All Factories (`SectionPage`, matching Library and Automations) by default, with a one-click
+/// entry into the Review Deck when items are waiting. Only enters the Review Deck directly when explicitly opened from
+/// Home's grouped row, a notification, or a factory card's Review button.
 struct FactoriesPage: View {
     let engine: EngineController
     @Binding var item: SidebarItem
-    @State private var asked = NewFactoryRequest.shared
-    /// The project the sheet opens with; nil while it's closed.
-    @State private var making: Making?
+    @State var asked = NewFactoryRequest.shared
+    @State var focus = FactoryReviewFocus.shared
+    @State var making: Making?
 
-    private struct Making: Identifiable {
+    /// Default is always `.overview` (All factories), including when navigating Back from a factory.
+    enum Mode { case overview, deck }
+    @State var mode: Mode = .overview
+    /// Live details per factory, loaded from the engine (single source of truth with each factory's stream).
+    @State var details: [String: FactoriesGetResult] = [:]
+    @State var selectedJobId: String?
+    /// Loaded brief, parsed inline diff, and progressive-disclosure state for the selected job in the deck.
+    @State var briefs: [String: FactoryBrief] = [:]
+    @State var diffs: [String: [DiffFile]] = [:]
+    @State var loadingDiff: Set<String> = []
+    /// Which version of each job (`updatedAt`) its brief and diff were loaded for.
+    @State var loadedVersion: [String: String] = [:]
+    @State var showDiff = false
+    @State var showEvidence = false
+    /// What you're writing to each job ("Ask for a change…", an answer in your words), by job: a note never goes to
+    /// another job when the one you were on leaves the deck.
+    @State var changeNotes: [String: String] = [:]
+    @State var answerNotes: [String: String] = [:]
+    @State var editingBrief: FactoryJob?
+    @State var postingQuestion: FactoryJob?
+    @State var closingJob: FactoryJob?
+    @State var reading: FactoryReading?
+    @State var busy: Set<String> = []
+    /// The job whose Decline waits for your OK.
+    @State var declining: FactoryJob?
+    /// Whether the page has chosen where it opens (Review when something waits), once its factories loaded.
+    @State var opened = false
+    /// What waited when you last looked at Review: anything newer shows as "1 new waiting" on All Factories, which
+    /// never jumps to Review by itself.
+    @State var seenWaiting: Set<String> = []
+    /// The pull request whose Update and Merge waits for your OK (it updates the branch before merging).
+    @State var updatingMerge: FactoryJob?
+    @State var error: String?
+
+    struct Making: Identifiable {
         let project: String?
-        /// The playbook chosen on the empty page.
         var playbook: String?
         var id: String { "\(project ?? "")|\(playbook ?? "")" }
     }
 
-    /// By project, then in the order they came; drafts, where nothing runs, last.
-    private var factories: [Factory] {
+    typealias DiffFile = GitDiff.File
+
+    var factories: [Factory] {
         engine.factories.sorted {
             if ($0.state == .draft) != ($1.state == .draft) { return $1.state == .draft }
             let order = $0.projectName.localizedStandardCompare($1.projectName)
@@ -27,144 +83,396 @@ struct FactoriesPage: View {
         }
     }
 
+    var allJobs: [FactoryJob] {
+        factories.flatMap { details[$0.id]?.jobs ?? [] }
+    }
+
+    var waitingJobs: [FactoryJob] {
+        allJobs.filter { $0.status == .waitingYou || $0.status == .waitingAccept }
+            .sorted { ($0.gate?.at ?? $0.updatedAt) < ($1.gate?.at ?? $1.updatedAt) }
+    }
+
+    var workingJobs: [FactoryJob] {
+        allJobs.filter { $0.status == .working || $0.status == .waitingCi }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    var recentShipped: [FactoryJob] {
+        allJobs.filter { $0.status == .shipped }
+            .sorted { ($0.endedAt ?? $0.updatedAt) > ($1.endedAt ?? $1.updatedAt) }
+    }
+
+    var selectedJob: FactoryJob? {
+        if let id = selectedJobId, let found = waitingJobs.first(where: { $0.id == id }) { return found }
+        return waitingJobs.first
+    }
+
+    func factory(of job: FactoryJob) -> Factory? {
+        engine.factories.first { $0.id == job.factory }
+    }
+
     var body: some View {
         Group {
             if !engine.factories.isEmpty {
-                SectionPage(title: "Factories", state: FactoryWords.across(engine.factories), waits: engine.factoriesWaiting > 0, tag: "Experimental") {
-                    Button("New Factory…") { making = Making(project: nil) }.buttonStyle(PillStyle(kind: .outline))
-                } content: {
-                    VStack(spacing: 14) {
-                        ForEach(factories) { f in FactoryCard(engine: engine, factory: f) { item = $0 } }
-                    }
-                    .padding(.top, 26)
+                // Until what waits is known, nothing to say: "All quiet" first and Review a second later would jump.
+                if !opened {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if mode == .deck && !waitingJobs.isEmpty {
+                    reviewDeck
+                } else {
+                    overview
                 }
             } else if engine.factoryPlaybooks.isEmpty {
-                // The built-in playbooks are always there: with none, the engine hasn't answered yet.
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 empty
             }
         }
         .background(Color.dsWin)
-        .sheet(item: $making) { m in
-            NewFactorySheet(engine: engine, project: m.project, playbook: m.playbook) { made in
-                making = nil
-                if let made { item = .factory(made.id) }
-            }
+        .confirmsDecline($declining) { answer($0, "decline") }
+        .confirmationDialog(updatingMerge.map { "Update \($0.pr.map { "PR #\($0.number)" } ?? "the pull request") with its base?" } ?? "", isPresented: Binding(get: { updatingMerge != nil }, set: { if !$0 { updatingMerge = nil } }), titleVisibility: .visible, presenting: updatingMerge) { job in
+            Button("Update and Merge") { answer(job, "update_merge") }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Its base moved: Piopio merges it in, runs Check again, and merges only if it passes.")
         }
-        // New › Factory, ⌘K and a project's settings open the sheet here, with the project chosen.
+        .task(id: "\(engine.factoriesGeneration) \(engine.factories.map(\.id).joined(separator: ","))") {
+            await loadAllDetails()
+        }
+        .task(id: "\(selectedJob?.id ?? "") \(selectedJob?.updatedAt ?? "")") {
+            if let job = selectedJob { await loadSelectedAssets(job) }
+        }
         .onAppear {
             takeRequest()
-            // Captures: PIOPIO_DEMO_FACTORY_TAB=new opens the sheet.
+            takeFocus()
             if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "new" { making = Making(project: nil) }
         }
         .onChange(of: asked.waiting) { takeRequest() }
+        .onChange(of: focus.wantsDeck) { takeFocus() }
+        .sheet(item: $making) { m in
+            NewFactorySheet(engine: engine, project: m.project, playbook: m.playbook, done: { made in
+                making = nil
+                if let made { item = .factory(made.id) }
+            }, onOpenJob: { jobId in
+                item = .factoryJob(jobId)
+            })
+        }
+        .sheet(item: $reading) { r in
+            FactoryReadSheet(title: r.title, text: r.text, monospaced: r.monospaced, markdown: r.markdown)
+        }
+        .sheet(item: $editingBrief) { job in
+            FactoryTextSheet(title: "Edit the brief", note: "\(FactoryWords.fixer(job.stations)) gets the brief as you leave it here.", action: "Approve", text: briefs[job.id]?.text ?? "", monospaced: true) { text in
+                editingBrief = nil
+                if let text { answer(job, "edit", text: text) }
+            }
+        }
+        .sheet(item: $postingQuestion) { job in
+            FactoryTextSheet(title: "Ask on the issue", note: "It's posted on \(job.item.issue.map(\.name) ?? "the issue") as a comment, in your name, and this job ends.", action: "Post", text: job.gate?.question ?? "") { text in
+                postingQuestion = nil
+                if let text { answer(job, "post", text: text) }
+            }
+        }
+        .confirmationDialog("Close the pull request?", isPresented: Binding { closingJob != nil } set: { if !$0 { closingJob = nil } }, presenting: closingJob) { job in
+            Button("Close PR", role: .destructive) { answer(job, "close_pr") }
+        } message: { _ in
+            Text("It's closed on GitHub without merging, and the job ends. Its brief, evidence and changes stay in the job.")
+        }
     }
 
-    private func takeRequest() {
+    // MARK: State 1 — Day 0 (0 factories)
+
+    var empty: some View {
+        NewFactoryView(
+            engine: engine,
+            onCancel: nil,
+            onActivated: { made in item = .factory(made.id) },
+            onOpenJob: { jobId in item = .factoryJob(jobId) }
+        )
+    }
+
+    // MARK: State 2 — All Factories (default SectionPage, matching Library and Automations)
+
+    var overview: some View {
+        SectionPage(
+            title: "Factories",
+            state: overviewStateLine,
+            tag: "Experimental"
+        ) {
+            let fresh = waitingJobs.filter { !seenWaiting.contains($0.id) }
+            if let first = fresh.first {
+                Button { openDeck(on: first.id) } label: {
+                    HStack(spacing: 6) {
+                        WaitingDot(size: 7)
+                        Text("\(fresh.count) new waiting · Review")
+                    }
+                }
+                .buttonStyle(PillStyle(kind: .primary))
+                .help("Opens Review on what came in since you last looked")
+            } else if !waitingJobs.isEmpty {
+                Button("Review (\(waitingJobs.count))") {
+                    openDeck(on: waitingJobs.first?.id)
+                }
+                .buttonStyle(PillStyle(kind: .primary))
+            }
+            Button("New Factory…") { making = Making(project: nil) }
+                .buttonStyle(PillStyle(kind: .outline))
+        } content: {
+            if let error {
+                Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).padding(.top, 12).padding(.leading, 12)
+            }
+
+            // Waiting on you: clicking any item jumps straight into the Review Deck on that item.
+            if !waitingJobs.isEmpty {
+                SectionGroupLabel("Waiting on you · \(waitingJobs.count)", waits: true)
+                VStack(spacing: 0) {
+                    ForEach(Array(waitingJobs.enumerated()), id: \.element.id) { i, job in
+                        if i > 0 { Rectangle().fill(Color.dsLine).frame(height: 0.5).padding(.leading, 16) }
+                        Button { openDeck(on: job.id) } label: {
+                            HStack(spacing: 12) {
+                                WaitingDot(size: 7)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(job.item.title)
+                                        .font(.system(size: 13.5, weight: .medium))
+                                        .foregroundStyle(Color.dsFg)
+                                        .lineLimit(1)
+                                    Text([factory(of: job).map(FactoryWords.short), waitingKindLabel(job)].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Color.dsFg2)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 10)
+                                Text("Review").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsLink)
+                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .softCard()
+            }
+
+            // Working now
+            if !workingJobs.isEmpty {
+                SectionGroupLabel("Working now")
+                VStack(spacing: 2) {
+                    ForEach(workingJobs) { job in
+                        Button { item = .factoryJob(job.id) } label: {
+                            HStack(spacing: 12) {
+                                StatusDot(status: job.status == .working ? .running : .idle)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(job.item.title).font(.system(size: 13.5, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
+                                    Text([factory(of: job).map(FactoryWords.short), job.status == .waitingCi ? (FactoryWords.ci(job) ?? "waiting for CI") : FactoryWords.doing(job)].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                                }
+                                Spacer(minLength: 10)
+                                Text("\(FactoryWords.minutes(job.workMs)) min").font(.system(size: 12)).foregroundStyle(Color.dsFg3).monospacedDigit()
+                                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                            }
+                            .sectionRow(height: 52)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            // Your factories
+            SectionGroupLabel("Your factories")
+            VStack(spacing: 2) {
+                ForEach(factories) { f in
+                    overviewFactoryRow(f)
+                }
+            }
+
+            // Recently shipped
+            if !recentShipped.isEmpty {
+                SectionGroupLabel("Recently shipped")
+                VStack(spacing: 2) {
+                    ForEach(recentShipped.prefix(5)) { job in
+                        Button { item = .factoryJob(job.id) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "checkmark").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Color.dsGreen).frame(width: 14)
+                                Text(job.item.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                                Text("· \([factory(of: job).map(FactoryWords.short), FactoryWords.pr(job), FactoryLightsOutWords.merged(job)].compactMap { $0 }.joined(separator: " · "))")
+                                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                                Spacer(minLength: 10)
+                                if let at = job.endedAt {
+                                    Text(FactoryWords.time(at)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).monospacedDigit()
+                                }
+                            }
+                            .sectionRow(height: 40)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    /// What's going on, under the title. What waits isn't said here: its group just below carries it, with its count.
+    var overviewStateLine: String {
+        if !waitingJobs.isEmpty {
+            if !workingJobs.isEmpty { return "\(workingJobs.count) working" }
+            return "\(factories.count) \(factories.count == 1 ? "factory" : "factories")"
+        }
+        if !workingJobs.isEmpty {
+            return "\(workingJobs.count) \(workingJobs.count == 1 ? "job" : "jobs") working now"
+        }
+        return "\(factories.count) \(factories.count == 1 ? "factory" : "factories") · All quiet"
+    }
+
+    func waitingKindLabel(_ job: FactoryJob) -> String {
+        switch job.gate?.kind {
+        case .ship: return FactoryWords.pr(job).map { "\($0) ready to merge" } ?? "Ready to merge"
+        case .trial: return "Trial ready to review"
+        case .clarify: return "A question before coding"
+        case .brief: return "Brief ready"
+        case .accept: return "Needs approval before starting"
+        default: return FactoryWords.gate(job.gate?.kind ?? .ship)
+        }
+    }
+
+    func overviewFactoryRow(_ f: Factory) -> some View {
+        Button { item = .factory(f.id) } label: {
+            HStack(alignment: .center, spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color.dsCard)
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+                    Image(systemName: "shippingbox")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(f.state == .stopped ? Color.dsFg3 : Color.dsFg2)
+                }
+                .frame(width: 34, height: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(FactoryWords.short(f))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(f.state == .stopped ? Color.dsFg2 : Color.dsFg)
+                        Text(f.projectName).font(.system(size: 12.5)).foregroundStyle(Color.dsFg2)
+                        if f.state == .draft { TitleTag("Draft") }
+                        if f.state == .stopped { TitleTag("Stopped") }
+                    }
+                    Text(factorySummaryLine(f)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1)
+                }
+                Spacer(minLength: 12)
+                if f.state == .stopped {
+                    Button("Resume") {
+                        Task { do { try await engine.resumeFactory(f.id) } catch { self.error = error.localizedDescription } }
+                    }
+                    .buttonStyle(PillStyle(kind: .toolbar, compact: true))
+                } else {
+                    Text(FactoryWords.mark(f))
+                        .font(.system(size: 12))
+                        .foregroundStyle(f.hold != nil ? Color.dsWarn : Color.dsFg2)
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Color.dsFg3)
+                }
+            }
+            .sectionRow(height: 60)
+        }
+        .buttonStyle(.plain)
+    }
+
+    func factorySummaryLine(_ f: Factory) -> String {
+        let src = FactoryWords.sources(f).first ?? "Its queue"
+        let live = f.state == .stopped ? "Stopped" : f.working > 0 ? "\(f.working) working\(f.queued > 0 ? ", \(f.queued) queued" : "")" : f.queued > 0 ? "\(f.queued) queued" : "Quiet"
+        return "\(src) · \(FactoryWords.asksWords(f.preset)) · \(live)"
+    }
+
+    func openDeck(on jobId: String?) {
+        selectedJobId = jobId ?? waitingJobs.first?.id
+        showDiff = false
+        showEvidence = false
+        seenWaiting.formUnion(waitingJobs.map(\.id))
+        withAnimation(.easeOut(duration: 0.15)) { mode = .deck }
+    }
+
+    // MARK: Data loading and actions
+
+    func loadAllDetails() async {
+        // All at once: one factory's answer doesn't wait for the others'.
+        let ids = engine.factories.map(\.id)
+        let engine = self.engine
+        details = await withTaskGroup(of: (String, FactoriesGetResult?).self) { group in
+            for id in ids { group.addTask { (id, await engine.factory(id)) } }
+            var updated: [String: FactoriesGetResult] = [:]
+            for await (id, got) in group { if let got { updated[id] = got } }
+            return updated
+        }
+        // Opening Factories with something waiting shows Review; once it's empty, All Factories. While you're on All
+        // Factories, new items don't move you: they show as "1 new waiting".
+        if !opened {
+            opened = true
+            if mode == .overview, !waitingJobs.isEmpty { mode = .deck }
+        }
+        if mode == .deck { seenWaiting.formUnion(waitingJobs.map(\.id)) }
+        if mode == .deck && waitingJobs.isEmpty {
+            mode = .overview
+        }
+        if mode == .deck, let job = selectedJob { await loadSelectedAssets(job) }
+    }
+
+    /// Loads the selected job's brief and diff once per version of the job: one sent back comes again with the same id
+    /// and a new brief or diff, which must not show the old one.
+    func loadSelectedAssets(_ job: FactoryJob) async {
+        // What's shown stays until the new one comes, so nothing blinks.
+        let stale = loadedVersion[job.id] != job.updatedAt
+        loadedVersion[job.id] = job.updatedAt
+        if briefs[job.id] == nil || stale, [.brief, .ship, .trial, .plan].contains(job.gate?.kind) {
+            if let text = await engine.factoryFile(job: job.id, name: "job.md") { briefs[job.id] = FactoryBrief(text) }
+        }
+        if diffs[job.id] == nil || stale, [.ship, .trial].contains(job.gate?.kind), !loadingDiff.contains(job.id) {
+            loadingDiff.insert(job.id)
+            defer { loadingDiff.remove(job.id) }
+            if let raw = try? await engine.factoryDiff(job: job.id) {
+                diffs[job.id] = GitDiff.parse(raw)
+            }
+        }
+    }
+
+    func openFile(_ job: FactoryJob, name: String, title: String, monospaced: Bool) {
+        Task {
+            let text = await engine.factoryFile(job: job.id, name: name) ?? ""
+            reading = FactoryReading(title: title, text: text, monospaced: monospaced, markdown: !monospaced)
+        }
+    }
+
+    func answer(_ job: FactoryJob, _ ans: String, text: String? = nil) {
+        busy.insert(job.id)
+        // Then the one after it in the list (or before it, when it was the last), not back to the top.
+        let order = waitingJobs.map(\.id)
+        let nextId = order.firstIndex(of: job.id).flatMap { i in i + 1 < order.count ? order[i + 1] : i > 0 ? order[i - 1] : nil } ?? order.first { $0 != job.id }
+        Task {
+            defer { busy.remove(job.id) }
+            do {
+                try await engine.answerFactoryGate(job: job, answer: ans, text: text)
+                error = nil
+                selectedJobId = nextId
+                showDiff = false
+                showEvidence = false
+                await loadAllDetails()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    func takeRequest() {
         guard asked.waiting else { return }
         asked.waiting = false
         making = Making(project: asked.project)
     }
 
-    /// With no factory: a card per playbook with its line drawn; one opens New factory with it chosen.
-    private var empty: some View {
-        AskPage {
-            TitleTag("Experimental").padding(.bottom, 10)
-            AskTitle("What shall we turn into pull requests?")
-            VStack(spacing: 14) {
-                ForEach(engine.factoryPlaybooks, id: \.ref) { p in
-                    Button { making = Making(project: nil, playbook: p.ref) } label: { FactoryPlaybookCard(playbook: p) }.buttonStyle(.plain)
-                }
-            }
-            HStack(spacing: 8) {
-                WaitingDot(size: 9).accessibilityHidden(true)
-                Text("These steps wait for you. You merge every pull request.").fixedSize(horizontal: false, vertical: true)
-            }
-            .askFoot()
-        }
-    }
-}
-
-/// A playbook to start from: its name, what it's for in a few words, and its line: each step with what it does, yolk
-/// where the job waits for you.
-struct FactoryPlaybookCard: View {
-    let playbook: FactoryPlaybook
-    @State private var hovering = false
-
-    private var symbol: String {
-        switch playbook.ref {
-        case "builtin:issue-to-pr": "arrow.triangle.pull"
-        case "builtin:bug-fixer": "ladybug"
-        case "builtin:dependency-keeper": "arrow.triangle.2.circlepath"
-        case "builtin:test-writer": "checklist"
-        case "builtin:docs-keeper": "book"
-        default: "shippingbox"
-        }
-    }
-
-    private var about: String {
-        switch playbook.ref {
-        case "builtin:issue-to-pr": "any change"
-        case "builtin:bug-fixer": "a failing test first, then the fix"
-        case "builtin:dependency-keeper": "one update a week"
-        case "builtin:test-writer": "changes that came without tests"
-        case "builtin:docs-keeper": "docs that fell behind the code"
-        default: "yours"
-        }
-    }
-
-    /// What a step does in two or three words, to fit under it: Piopio's own in short; yours as you wrote it.
-    private func does(_ s: FactoryStation) -> String {
-        guard playbook.builtIn else { return s.does }
-        return switch s.id {
-        case "specify": "writes the brief"
-        case "implement": "code and tests"
-        case "triage": "one clear bug?"
-        case "reproduce": "a test that fails"
-        case "fix": "makes it pass"
-        case "update": "versions, fixes"
-        case "check": playbook.ref == "builtin:test-writer" ? "on old code too" : "evidence"
-        case "review": "reads the diff"
-        case "ship": "a draft PR"
-        // “What's outdated”, “Tests only”.
-        default: s.does.prefix(1).lowercased() + s.does.dropFirst()
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(Color.dsFg2).frame(width: 18)
-                Text("\(Text(playbook.name).fontWeight(.semibold).foregroundStyle(Color.dsFg)) · \(about)").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                Spacer(minLength: 8)
-                Text("Start ›").font(.system(size: 13)).foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
-            }
-            .lineLimit(1)
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(Array(playbook.stations.enumerated()), id: \.element.id) { i, s in
-                    VStack(spacing: 8) {
-                        FactoryLineMark(first: i == 0, last: i == playbook.stations.count - 1) {
-                            if s.gate == true { WaitingDot(size: 14) } else { FactoryEmptyStop(size: 14) }
-                        }
-                        VStack(spacing: 2) {
-                            Text(s.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsFg).lineLimit(1).minimumScaleFactor(0.8)
-                            Text(does(s)).font(.system(size: 11)).foregroundStyle(Color.dsFg2).lineLimit(2).multilineTextAlignment(.center)
-                                .padding(.horizontal, 2)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .help(s.gate == true ? "\(s.does) · waits for you" : s.does)
-                }
-            }
-        }
-        .padding(18)
-        .softCard(hovering: hovering)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(playbook.name). \(about). Steps: \(playbook.stations.map { $0.gate == true ? "\($0.name), waits for you" : $0.name }.joined(separator: "; "))")
-        .accessibilityAddTraits(.isButton)
+    func takeFocus() {
+        guard focus.wantsDeck else { return }
+        let req = focus.take()
+        if let jobId = req.jobId { selectedJobId = jobId }
+        showDiff = false
+        showEvidence = false
+        seenWaiting.formUnion(waitingJobs.map(\.id))
+        mode = .deck
     }
 }
 
@@ -214,16 +522,14 @@ struct ProjectFactoriesLink: View {
                 if !mine.isEmpty { Button("\(mine.count) \(mine.count == 1 ? "factory works" : "factories work") here ›") { open(.factories) } }
                 Button("New Factory…", action: new)
             }
-            .buttonStyle(.plain).foregroundStyle(Color.accentColor).font(.system(size: 12))
+            .buttonStyle(.plain).foregroundStyle(Color.dsLink).font(.system(size: 12))
         }
-        // Captures: PIOPIO_DEMO_FACTORY_TAB=from-project goes on to the New factory sheet, as the button does.
         .onAppear { if DebugAutomation.enabled, ProcessInfo.processInfo.environment["PIOPIO_DEMO_FACTORY_TAB"] == "from-project" { new() } }
     }
 
     private func new() {
         dismiss()
         Task {
-            // This sheet goes first: a window shows one at a time.
             try? await Task.sleep(for: .milliseconds(400))
             NewFactoryRequest.open(project: project.id)
         }
@@ -251,7 +557,7 @@ struct LeavesFactories: ViewModifier {
     }
 }
 
-/// Asking for the New Factory sheet from anywhere: it opens on All factories.
+/// Asking for the New Factory sheet from anywhere: it opens on Factories.
 @MainActor @Observable final class NewFactoryRequest {
     static let shared = NewFactoryRequest()
     var waiting = false
@@ -261,117 +567,5 @@ struct LeavesFactories: ViewModifier {
         shared.project = project
         shared.waiting = true
         NotificationCenter.default.post(name: .selectItem, object: SidebarItem.factories.raw)
-    }
-}
-
-/// A factory on All factories: its name and project, its line with the jobs at each step, and under it what waits for you
-/// there, what it's working on, or the last thing it did.
-struct FactoryCard: View {
-    let engine: EngineController
-    let factory: Factory
-    let open: (SidebarItem) -> Void
-    /// Its jobs, read when it changes: the list only counts them.
-    @State private var jobs: [FactoryJob] = []
-    @State private var hovering = false
-
-    private var f: Factory { factory }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(FactoryWords.short(f)).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.dsFg).layoutPriority(1)
-                    Text(f.projectName).font(.system(size: 13)).foregroundStyle(Color.dsFg2)
-                    Spacer(minLength: 8)
-                    Text(FactoryWords.mark(f)).font(.system(size: 13)).foregroundStyle(f.state == .stopped || f.hold != nil ? Color.dsWarn : Color.dsFg2).fixedSize()
-                }
-                .lineLimit(1)
-                FactoryLine(factory: f)
-            }
-            .padding(18)
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
-            foot.padding(.horizontal, 18).frame(minHeight: 44)
-        }
-        .softCard(hovering: hovering)
-        .contentShape(Rectangle())
-        .onTapGesture { open(.factory(f.id)) }
-        .onHover { hovering = $0 }
-        .help(FactoryWords.takes(f))
-        .task(id: engine.factoriesGeneration) { if let got = await engine.factory(f.id) { jobs = got.jobs } }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(FactoryWords.short(f)), \(f.projectName), \(FactoryWords.state(f))")
-        .accessibilityAction(named: "Open") { open(.factory(f.id)) }
-    }
-
-    @ViewBuilder private var foot: some View {
-        let asks = jobs.filter { $0.gate != nil && ($0.status == .waitingYou || $0.status == .waitingAccept) }.min { ($0.gate?.at ?? "") < ($1.gate?.at ?? "") }
-        HStack(spacing: 8) {
-            if f.state == .stopped {
-                Text(FactoryWords.last(f)).foregroundStyle(Color.dsWarn).help(FactoryWords.last(f))
-            } else if let asks, let gate = asks.gate {
-                WaitingDot().accessibilityHidden(true)
-                Text("\(Text(FactoryWords.named(asks)).foregroundStyle(Color.dsFg)) \(gate.kind == .note ? "waits for your OK on its \(FactoryWords.station(asks).lowercased())" : FactoryWords.asks(gate.kind))\(f.waiting > 1 ? ", and \(f.waiting - 1) more" : "")")
-                Spacer(minLength: 8)
-                Button { open(.factoryJob(asks.id)) } label: { Text("Review").underline().foregroundStyle(Color.dsFg) }.buttonStyle(.plain).fixedSize()
-                    .accessibilityLabel("Review \(FactoryWords.named(asks))")
-            } else if f.state == .draft, f.trial == nil {
-                Text("Not active yet. Try it once on a real issue, then turn it on.")
-            } else if let job = jobs.first(where: { $0.status == .working }) {
-                Text("\(Text(FactoryWords.named(job)).foregroundStyle(Color.dsFg)) · \(FactoryWords.doing(job))")
-            } else {
-                Text(FactoryWords.quiet(f))
-            }
-        }
-        .font(.system(size: 13)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.tail)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// The line across a factory's card: its steps by name, the jobs at each in a circle, yolk where they wait for you.
-struct FactoryLine: View {
-    let factory: Factory
-
-    var body: some View {
-        let stations = factory.playbook.stations
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(stations.enumerated()), id: \.element.id) { i, s in
-                let at = factory.stationJobs.first { $0.station == s.id }
-                VStack(spacing: 7) {
-                    FactoryLineMark(first: i == 0, last: i == stations.count - 1) { stop(at) }.frame(height: 22)
-                    Text(s.name).font(.system(size: 12)).foregroundStyle(count(at) > 0 ? Color.dsFg : Color.dsFg2).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity)
-                .help(words(s.name, at))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(stations.compactMap { s in factory.stationJobs.first { $0.station == s.id && count($0) > 0 }.map { words(s.name, $0) } }.joined(separator: ", "))
-    }
-
-    private func count(_ at: Factory.StationJob?) -> Int { (at?.waiting ?? 0) + (at?.working ?? 0) + (at?.held ?? 0) }
-
-    @ViewBuilder private func stop(_ at: Factory.StationJob?) -> some View {
-        let n = count(at)
-        if n == 0 {
-            FactoryEmptyStop(size: 12)
-        } else {
-            let waits = (at?.waiting ?? 0) > 0
-            let number = Text("\(n)").font(.system(size: 12, weight: .semibold)).monospacedDigit()
-            if waits {
-                WaitingDot(size: 22).overlay { number.foregroundStyle(Color(nsColor: DS.waitingInk)) }
-            } else if factory.state == .stopped {
-                Circle().strokeBorder(Color.dsWarn, lineWidth: 1).frame(width: 22, height: 22).overlay { number.foregroundStyle(Color.dsWarn) }
-            } else {
-                Circle().fill((at?.working ?? 0) > 0 ? Color.dsInv : Color.dsTrack).frame(width: 22, height: 22)
-                    .overlay { number.foregroundStyle((at?.working ?? 0) > 0 ? Color.dsInvFg : Color.dsFg2) }
-            }
-        }
-    }
-
-    /// "Implement: 1 working, 1 held".
-    private func words(_ name: String, _ at: Factory.StationJob?) -> String {
-        guard let at else { return name }
-        let parts = [(at.waiting, at.waiting == 1 ? "waits for you" : "wait for you"), (at.working, "working"), (at.held, factory.state == .stopped ? "stopped there" : "on hold")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
-        return parts.isEmpty ? name : "\(name): \(parts.joined(separator: ", "))"
     }
 }

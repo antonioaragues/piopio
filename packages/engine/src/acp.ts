@@ -73,6 +73,11 @@ export class AcpConnection {
 		return !this.closed;
 	}
 
+	/** The agent's process id. */
+	get pid(): number | undefined {
+		return this.child.pid;
+	}
+
 	private read(data: string): void {
 		this.buf += data;
 		let i: number;
@@ -161,6 +166,11 @@ export type AcpAgentSpec = {
 	/** The command on PATH, and its arguments. */
 	command: string;
 	args: string[];
+	/**
+	 * Codex settings it runs with, through codex-acp's CODEX_CONFIG, under whatever the user set there: its plan tool
+	 * (`update_plan`) is off over ACP unless turned on, and its plan is Piopio's checklist.
+	 */
+	codexConfig?: Record<string, unknown>;
 	/** Piopio's approval modes as the agent's own mode values (the setting whose category is "mode"). */
 	modes: Record<ApprovalMode, string>;
 	/** The modes whose value runs the agent's commands in its own sandbox (31 CA13); none when it has none. */
@@ -192,6 +202,7 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
 		name: "Codex",
 		command: "codex-acp",
 		args: [],
+		codexConfig: { tools: { update_plan: { enabled: true } } },
 		// Codex's Read-only asks before any edit: Piopio's Read only refuses them, and Ask before edits asks.
 		modes: { read_only: "read-only", ask: "read-only", auto_edit: "workspace-write", full_auto: "agent-full-access" },
 		// Codex's read-only and workspace-write are its sandbox; full access isn't, as Piopio's Full access isn't.
@@ -205,6 +216,30 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
 ];
 
 export const acpSpec = (provider: string | undefined): AcpAgentSpec | undefined => ACP_AGENTS.find((a) => a.id === provider);
+
+/** The agent's environment: Piopio's, with its Codex settings added under any CODEX_CONFIG the user already has. */
+export function acpEnv(spec: Pick<AcpAgentSpec, "codexConfig">, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+	if (!spec.codexConfig) return env;
+	let own: unknown;
+	try {
+		own = env.CODEX_CONFIG ? JSON.parse(env.CODEX_CONFIG) : {};
+	} catch {
+		return env; // the user's own isn't JSON: left as it is
+	}
+	if (!own || typeof own !== "object" || Array.isArray(own)) return env;
+	return { ...env, CODEX_CONFIG: JSON.stringify(under(own as Record<string, unknown>, spec.codexConfig)) };
+}
+
+/** `extra` filled in where `own` says nothing: what the user set wins. */
+function under(own: Record<string, unknown>, extra: Record<string, unknown>): Record<string, unknown> {
+	const out = { ...own };
+	for (const [k, v] of Object.entries(extra)) {
+		const mine = out[k];
+		if (mine === undefined) out[k] = v;
+		else if (mine && typeof mine === "object" && !Array.isArray(mine) && v && typeof v === "object" && !Array.isArray(v)) out[k] = under(mine as Record<string, unknown>, v as Record<string, unknown>);
+	}
+	return out;
+}
 
 /** Where a command is: PATH, then the usual install folders (an app-launched engine has a short PATH). */
 export function findCommand(name: string, env: NodeJS.ProcessEnv = process.env, home = homedir()): string | undefined {
@@ -353,6 +388,7 @@ export class AcpAgent {
 			maxOutputTokens: 0,
 			pricing: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 			supports: { vision: true, reasoning: s.levels.length > 0 },
+			...(s.levels.length ? { thinking: s.levels } : {}),
 			providerName: this.spec.name,
 			...(s.plan ? { billing: s.plan } : {}),
 			agent: true,

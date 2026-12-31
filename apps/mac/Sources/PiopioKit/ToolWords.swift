@@ -58,6 +58,198 @@ public enum AgentPalette {
 }
 
 public enum ToolWords {
+    /// One entry in a turn's chronological trace: either a soft phase divider (when the model updated its step/focus
+    /// and then did real work) or a tool call. Raw `todo` calls stay out of the trace because the steps pill owns them.
+    public enum TraceEntry: Sendable, Equatable {
+        case divider(String)
+        case tool(ToolItem)
+    }
+
+    /// A turn's checklist as one activity line shows it: the steps, and a key that stays the same while the pill moves
+    /// down to the turn's newest line, so what the reader opened stays open.
+    public struct StepsPlan: Sendable, Equatable {
+        public var key: String
+        public var todos: [Todo]
+    }
+
+    /// Where a conversation's checklist and its time show (docs/guide/projects.md): each turn's plan rides on that
+    /// turn's first activity line, the one its whole work folds into (`TurnFold`), timed from there.
+    public struct StepsLayout: Sendable, Equatable {
+        /// The activity lines that carry the "N/M steps" pill, and what each shows.
+        public var plans: [String: StepsPlan] = [:]
+        /// When each activity line's turn began working (its first activity line).
+        public var turnStart: [String: String] = [:]
+        public init() {}
+    }
+
+    /// One pill per turn, on the turn's first activity line. A turn without its own list takes the session's live one
+    /// only while it has steps left (a finished plan doesn't follow you into an unrelated turn), or when the agent keeps
+    /// its list outside the conversation (ACP), where no line has one. The same plan carried on in a later turn
+    /// supersedes the earlier pill, so a checklist never shows twice.
+    public static func stepsLayout(in items: [TimelineItem], activeTodos: [Todo] = []) -> StepsLayout {
+        struct Turn { var steps: [String] = []; var todos: [Todo] = [] }
+        var out = StepsLayout()
+        var turns = [Turn()]
+        var anyOwn = false
+        for item in items {
+            if case .user = item {
+                if !turns[turns.count - 1].steps.isEmpty { turns.append(Turn()) }
+                continue
+            }
+            guard case .steps(let s) = item else { continue }
+            var turn = turns[turns.count - 1]
+            out.turnStart[s.id] = turn.steps.first.flatMap { out.turnStart[$0] } ?? s.at
+            turn.steps.append(s.id)
+            let own = stepsTodos(s)
+            if !own.isEmpty {
+                anyOwn = true
+                turn.todos = own
+            }
+            turns[turns.count - 1] = turn
+        }
+        let latest = turns.lastIndex { !$0.steps.isEmpty }
+        var shown: [(owner: String, key: String, titles: Set<String>)] = []
+        for (i, turn) in turns.enumerated() {
+            guard let first = turn.steps.first else { continue }
+            var todos = turn.todos
+            if todos.isEmpty, i == latest, !activeTodos.isEmpty, !anyOwn || activeTodos.contains(where: { $0.status != .done }) {
+                todos = activeTodos
+            }
+            guard !todos.isEmpty else { continue }
+            let titles = Set(todos.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty })
+            var key = first
+            if let earlier = shown.last(where: { samePlan($0.titles, titles) }) {
+                out.plans.removeValue(forKey: earlier.owner)
+                key = earlier.key
+            }
+            out.plans[first] = StepsPlan(key: key, todos: todos)
+            shown.append((first, key, titles))
+        }
+        return out
+    }
+
+    /// Two lists are the same plan when at least half of the longer one's steps are in both.
+    static func samePlan(_ a: Set<String>, _ b: Set<String>) -> Bool {
+        let common = a.intersection(b).count
+        return common > 0 && common * 2 >= max(a.count, b.count)
+    }
+
+    /// Which `.steps` items show the inline `N/M steps` pill (see `stepsLayout`).
+    public static func stepPillOwners(in items: [TimelineItem], activeTodos: [Todo] = []) -> Set<String> {
+        Set(stepsLayout(in: items, activeTodos: activeTodos).plans.keys)
+    }
+
+    /// The latest checklist recorded inside this steps block, if any.
+    public static func stepsTodos(_ s: StepsItem) -> [Todo] {
+        for t in s.tools.reversed() where t.tool == "todo" && t.status != .error && t.status != .denied {
+            if case .todos(let items)? = t.details { return items }
+            if case .array(let raw)? = t.args["items"] {
+                let parsed: [Todo] = raw.compactMap { item in
+                    guard let text = item["text"]?.stringValue else { return nil }
+                    let status = item["status"]?.stringValue.flatMap(Todo.Status.init(rawValue:)) ?? .pending
+                    return Todo(text: text, detail: item["detail"]?.stringValue, status: status)
+                }
+                if !parsed.isEmpty { return parsed }
+            }
+        }
+        return []
+    }
+
+    /// The explicit high-level focus phrase attached to a `todo` call, if any.
+    public static func todoFocus(_ t: ToolItem) -> String? {
+        guard t.tool == "todo", let raw = t.args["focus"]?.stringValue else { return nil }
+        let compact = raw.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return compact.isEmpty ? nil : compact
+    }
+
+    /// What a turn is working on right now: prefers explicit `focus`, then the active checklist step's title, and
+    /// falls back to the running micro-tool (`activityNow`). Nil once the turn is no longer active.
+    public static func liveFocus(_ s: StepsItem, todos: [Todo], root: String?) -> String? {
+        if s.tools.contains(where: { $0.status == .pendingApproval }) { return "Waiting for you" }
+        let active = s.tools.contains(where: { $0.status == .running }) || s.thinkingLive != nil
+        guard active else { return nil }
+        // Only the newest list's focus: an older one may name a step that's already done.
+        if let newest = s.tools.last(where: { $0.tool == "todo" && $0.status != .error && $0.status != .denied }), let explicit = todoFocus(newest) { return explicit }
+        if let current = todos.first(where: { $0.status == .inProgress }) { return current.text }
+        return activityNow(s, root: root)
+    }
+
+    /// Elapsed milliseconds of a finished steps block (wall-clock span or sum of thinking + tool durations); with
+    /// `since`, the span runs from there (the turn's first activity line) to this block's end.
+    public static func workedDurationMs(_ s: StepsItem, since: String? = nil) -> Double? {
+        let sumMs = (s.thinkingMs ?? 0) + s.tools.compactMap(\.durationMs).reduce(0, +)
+        var spanMs: Double = 0
+        if let start = ISODate.parse(since ?? s.at) {
+            var latest = start
+            for t in s.tools {
+                if let at = ISODate.parse(t.at) {
+                    let end = at.addingTimeInterval((t.durationMs ?? 0) / 1000)
+                    if end > latest { latest = end }
+                }
+            }
+            let diff = latest.timeIntervalSince(start) * 1000
+            if diff > 0, diff < 24 * 3600 * 1000 { spanMs = diff }
+        }
+        let best = max(spanMs, sumMs)
+        return best >= 500 ? best : nil
+    }
+
+    /// "Worked for 18s", "Worked for 4m 38s", "Worked for 1h 02m". Nil under 1 second.
+    public static func workedLabel(_ ms: Double?) -> String? {
+        guard let ms, ms >= 1000 else { return nil }
+        let s = Int((ms / 1000).rounded())
+        if s < 60 { return "Worked for \(s)s" }
+        if s < 3600 {
+            let m = s / 60, rem = s % 60
+            return rem == 0 ? "Worked for \(m)m" : "Worked for \(m)m \(rem)s"
+        }
+        let h = s / 3600, m = (s % 3600) / 60
+        return m == 0 ? "Worked for \(h)h" : "Worked for \(h)h \(m)m"
+    }
+
+    /// Compact ticking timer: "12s", "1m 04s", "1h 02m".
+    public static func elapsedShort(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds))
+        if s < 60 { return "\(s)s" }
+        if s < 3600 { return "\(s / 60)m \(String(format: "%02d", s % 60))s" }
+        return "\(s / 3600)h \(String(format: "%02d", (s % 3600) / 60))m"
+    }
+
+    /// Chronological trace entries for a steps block. Inserts soft phase dividers ONLY when a `todo` call changes the
+    /// active step/focus AND real tool calls follow it — resilient to chaotic models that skip or bulk-close steps.
+    public static func traceEntries(_ s: StepsItem) -> [TraceEntry] {
+        var entries: [TraceEntry] = []
+        var pendingDivider: String?
+        var lastEmittedDivider: String?
+        var hadAnyTool = false
+        for t in s.tools {
+            if t.tool == "todo" {
+                let phase = todoFocus(t) ?? {
+                    if case .todos(let items)? = t.details { return items.first(where: { $0.status == .inProgress })?.text }
+                    if case .array(let raw)? = t.args["items"] {
+                        return raw.first(where: { $0["status"]?.stringValue == "in_progress" })?["text"]?.stringValue
+                    }
+                    return nil
+                }()
+                if let phase, !phase.isEmpty, phase != lastEmittedDivider {
+                    pendingDivider = phase
+                }
+                continue
+            }
+            if let div = pendingDivider {
+                // Emit dividers once there are multiple phases (or after earlier work), never for empty tail updates.
+                if hadAnyTool || s.tools.filter({ $0.tool == "todo" }).count > 1 {
+                    entries.append(.divider(div))
+                    lastEmittedDivider = div
+                }
+                pendingDivider = nil
+            }
+            hadAnyTool = true
+            entries.append(.tool(t))
+        }
+        return entries
+    }
+
     /// What a turn is doing now ("Waiting for you", "Editing App.swift…", "Thinking…"), or nil once it's done.
     public static func activityNow(_ s: StepsItem, root: String?) -> String? {
         if s.tools.contains(where: { $0.status == .pendingApproval }) { return "Waiting for you" }
@@ -182,7 +374,7 @@ public enum ToolWords {
             let acted = steps.contains { !computerReads.contains($0.tool) }
             out.append("\(acted ? "used" : "looked at") \(app)\(steps.count > 1 ? " (\(steps.count) steps)" : "")")
         }
-        let known = Set(["read", "edit", "write", "bash", "web_search", "web_fetch"]).union(apps.flatMap { $0.0 })
+        let known = Set(["read", "edit", "write", "bash", "web_search", "web_fetch", "todo"]).union(apps.flatMap { $0.0 })
         let others = tools.filter { !known.contains($0.tool) && !$0.tool.hasPrefix("computer_") }.count
         if others > 0 { out.append(out.isEmpty ? "\(others) step\(others == 1 ? "" : "s")" : "\(others) more") }
         return out

@@ -60,11 +60,11 @@ extension EngineController {
         try await connected().call("factories.preview", FactoriesPreviewParams(id: id, label: label, sample: sample, linear: linear, jira: jira), as: FactoriesPreviewResult.self)
     }
 
-    /// Turns a draft on (SF19); of what matches already, only `issues` start, and `trial`: what its trial made joins the
-    /// line (SF21). Returns those that couldn't.
-    func activateFactory(_ id: String, issues: Set<String>, trial: Bool = false) async throws -> [FactoriesActivateResult.Left] {
+    /// Turns a draft on (SF19); of what matches already, only `issues` start (or every eligible open one when `allOpen`
+    /// is true), and `trial`: what its trial made joins the line (SF21). Returns those that couldn't.
+    func activateFactory(_ id: String, issues: Set<String> = [], allOpen: Bool = false, trial: Bool = false) async throws -> [FactoriesActivateResult.Left] {
         let picked = FactoryIssues.split(issues)
-        let left = try await connected().call("factories.activate", FactoriesActivateParams(id: id, issues: picked.numbers, refs: picked.refs.isEmpty ? nil : picked.refs, trial: trial ? true : nil), as: FactoriesActivateResult.self).left
+        let left = try await connected().call("factories.activate", FactoriesActivateParams(id: id, issues: allOpen ? nil : picked.numbers, refs: allOpen || picked.refs.isEmpty ? nil : picked.refs, allOpen: allOpen ? true : nil, trial: trial ? true : nil), as: FactoriesActivateResult.self).left
         await loadFactories()
         return left
     }

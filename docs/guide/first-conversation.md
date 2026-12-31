@@ -22,6 +22,8 @@ Type in the box on Home. A conversation outside a project can’t see or change 
 
 > Here’s our electricity bill. How does it compare with last year’s?
 
+Click an image in a conversation, one you sent or one Piopio looked at, to see it larger over the window. When there are several, the strip under it and the ← → keys step through them. **Esc** or a click outside closes it.
+
 ## Work in a folder
 
 To let it read and change files, make a project from a folder. Until you trust that folder, Piopio asks before it reaches a new site from there.

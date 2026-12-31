@@ -52,7 +52,7 @@ struct BrowserPanel: View {
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color.accentColor.opacity(0.10))
+                .background(Color.dsLink.opacity(0.10))
             }
         }
     }

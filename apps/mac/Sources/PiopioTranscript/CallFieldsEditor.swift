@@ -109,7 +109,7 @@ public struct CallFieldsEditor: View {
     /// The field you're in; and, quieter, each one Piopio changed (59 WC11).
     private func mark(_ f: DecisionField) -> some View {
         let here = focus == f.id || writing == f.id
-        return Rectangle().fill(here ? Color.accentColor : Color(nsColor: DS.fg3)).frame(width: 2).offset(x: -12)
+        return Rectangle().fill(here ? Color(nsColor: DS.accent) : Color(nsColor: DS.fg3)).frame(width: 2).offset(x: -12)
             .opacity(here || f.changedBy == .piopio ? 1 : 0)
             .accessibilityHidden(here || f.changedBy != .piopio)
             .accessibilityLabel("Changed by Piopio")

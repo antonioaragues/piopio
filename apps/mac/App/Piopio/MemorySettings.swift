@@ -484,13 +484,13 @@ struct MemoryBrowser: View {
         let ended = r.endedAt != nil
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: ended ? "clock.arrow.circlepath" : r.kind == "fact" ? "lightbulb" : "text.bubble")
-                .font(.system(size: 12)).foregroundStyle(ended ? Color.dsFg3 : r.createdBy == "extraction" ? Color.accentColor : Color.dsFg3)
+                .font(.system(size: 12)).foregroundStyle(ended ? Color.dsFg3 : r.createdBy == "extraction" ? Color.dsLink : Color.dsFg3)
                 .frame(width: 18).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
                 if editing == r.id {
                     HStack {
                         TextField("", text: $draft, axis: .vertical).textFieldStyle(.roundedBorder).font(.system(size: 13)).onSubmit { save(r) }
-                        Button("Save") { save(r) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                        Button("Save") { save(r) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                         Button("Cancel") { editing = nil }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     }
                 } else {
@@ -511,7 +511,7 @@ struct MemoryBrowser: View {
                 }
                 .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             } else if r.pinned == true {
-                Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Color.accentColor)
+                Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Color.dsLink)
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 9)

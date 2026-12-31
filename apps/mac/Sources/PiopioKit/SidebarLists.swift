@@ -88,3 +88,51 @@ public enum PreviewLine {
         return s.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
+
+/// How long ago a row last changed, as the sidebar says it at the row's right (docs/design/j3-ideas): "now", "12m",
+/// "3h", "2d", "5w", "4mo", "2y". Only for a row that isn't running, waiting on you or failed: those show their mark.
+public enum RowAgo {
+    public static func short(since date: Date, now: Date = Date()) -> String {
+        let s = max(0, now.timeIntervalSince(date))
+        let day = 86_400.0
+        switch s {
+        case ..<60: return "now"
+        case ..<3600: return "\(Int(s / 60))m"
+        case ..<day: return "\(Int(s / 3600))h"
+        case ..<(7 * day): return "\(Int(s / day))d"
+        case ..<(30 * day): return "\(Int(s / (7 * day)))w"
+        case ..<(365 * day): return "\(Int(s / (30 * day)))mo"
+        default: return "\(Int(s / (365 * day)))y"
+        }
+    }
+}
+
+/// The lines that hang side conversations from the one they came from (docs/design/j3-ideas), worked out from the
+/// depths of a list in the order it's drawn (each row right after its parent and its parent's earlier children).
+public enum SidebarTree {
+    public struct Shape: Equatable, Sendable {
+        /// No later row at the same depth under the same parent: its line stops at its elbow.
+        public var last: Bool
+        /// For each level above it (1 ..< depth), whether that level's line goes on past this row.
+        public var through: [Bool]
+        public init(last: Bool, through: [Bool]) {
+            self.last = last
+            self.through = through
+        }
+    }
+
+    public static func shapes(_ depths: [Int]) -> [Shape] {
+        func goesOn(after i: Int, at level: Int) -> Bool {
+            for d in depths[(i + 1)...] {
+                if d < level { return false }
+                if d == level { return true }
+            }
+            return false
+        }
+        return depths.indices.map { i in
+            let depth = depths[i]
+            guard depth > 0 else { return Shape(last: true, through: []) }
+            return Shape(last: !goesOn(after: i, at: depth), through: (1 ..< depth).map { goesOn(after: i, at: $0) })
+        }
+    }
+}

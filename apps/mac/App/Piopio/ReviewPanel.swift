@@ -84,7 +84,7 @@ struct ReviewPanel: View {
                 Button { session.viewing = FileTarget(path: f.file, line: f.line) } label: {
                     Text("\(f.file)\(f.line.map { ":\($0)" } ?? "")").font(.system(size: 11.5, design: .monospaced))
                 }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).foregroundStyle(Color.dsLink)
                 .help("Open the file at that line")
                 Text(f.detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 if let s = f.suggestion, !s.isEmpty {

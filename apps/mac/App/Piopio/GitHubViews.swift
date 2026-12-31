@@ -293,7 +293,7 @@ struct GitHubPane: View {
                     Task { await engine.setPermission(permission, for: capability, of: tools.connector) }
                 }
                 Button("Turn Off in Conversations and Agents…") { turningOff = true }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).padding(.top, 12)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink).padding(.top, 12)
             }
         }
         .alert("Turn off GitHub's tools?", isPresented: $turningOff) {

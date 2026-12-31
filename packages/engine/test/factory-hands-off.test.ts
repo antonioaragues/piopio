@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseBrief } from "../src/factories/brief.js";
+import { parseBrief, parseClarify } from "../src/factories/brief.js";
 import { edited } from "../src/factories/corrections.js";
 import { decisionOf } from "../src/factories/decisions.js";
 import { asksAnyway, touchesOf } from "../src/factories/hands-off.js";
@@ -12,9 +12,8 @@ import { BRIEF, setup, type Script } from "./factory-line.js";
 const TOUCHES = "\n\n## Touches\n- `feature.txt`\n- `test/feature.test.ts`: its test";
 
 function line(script: Script = {}, preset: Preset = "hands_off") {
-	const s = setup({ brief: `${BRIEF}${TOUCHES}`, ...script });
-	const f = s.factories.update(s.factory.id, { preset });
-	return { ...s, f, add: async () => s.settled((await s.start()).id) };
+	const s = setup({ brief: `${BRIEF}${TOUCHES}`, preset, ...script });
+	return { ...s, f: s.factory, add: async () => s.settled((await s.start()).id) };
 }
 
 test("it goes from the item to Ship without asking, and says there that you haven't read its brief", async () => {
@@ -73,4 +72,55 @@ test("what you send back is kept in your words", async () => {
 	expect(after.corrections).toEqual([{ what: "send_back", at: expect.any(String), text: "Use the money helper" }]);
 	expect(after.brief!.byItself).toBe(true);
 	expect(edited("a\n b\nc", "a\nb\nd")).toBe("- c\n+ d");
+});
+
+test("Review reports non-blocking remarks in Hands-off too, and None records an empty list", async () => {
+	const clean = line({ review: ["Looks good.\n\n## For the person\nNone\n\nVerdict: ship"] });
+	const cleanJob = await clean.add();
+	expect(clean.told.review).toContain('"## For the person"');
+	expect(cleanJob.remarks).toEqual({ review: [] });
+
+	const noted = line({ review: ["Fine.\n\n## For the person\n- Double-check the cache timeout.\n\nVerdict: ship"] });
+	const notedJob = await noted.add();
+	expect(notedJob.remarks).toEqual({ review: ["Double-check the cache timeout."] });
+});
+
+test("Specify asks for a plain one-sentence summary and plain requirements, and make_factory describes Hands-off", async () => {
+	const { BUG_FIXER, DEPENDENCY_KEEPER, DOCS_KEEPER, ISSUE_TO_PR, TEST_WRITER } = await import("../src/factories/playbooks.js");
+	for (const p of [ISSUE_TO_PR, BUG_FIXER, DEPENDENCY_KEEPER, TEST_WRITER, DOCS_KEEPER]) {
+		const spec = p.stations.find((s) => s.kind === "specify")!.instructions;
+		expect(spec, p.ref).toContain("Start with one plain sentence in the user's words, with no file paths or code");
+		expect(spec, p.ref).toContain("Write each requirement as a plain sentence, with no file paths or test names");
+	}
+	const { factoriesExtension } = await import("../src/factories/tools.js");
+	let description = "";
+	factoriesExtension({} as never)({ registerTool: (t: { description: string }) => { description = t.description; } } as never);
+	expect(description).toContain("asks the user before merging, and before coding only when something is unclear or sensitive");
+});
+
+test("Needs clarifying extracts proposed options onto the clarify gate and answering with one continues", async () => {
+	const clarifying = "## Needs clarifying\nAfter how many days should logs be archived?\n- Compress after 30 days, delete after 90\n- Only compress after 30 days";
+	let calls = 0;
+	const s = setup({ brief: clarifying, preset: "hands_off" });
+	const origStart = s.host.startStation;
+	s.host.startStation = async (o) => {
+		if (o.station.kind === "specify" && ++calls > 1) return { conversation: "c-specify-2", text: `${BRIEF}${TOUCHES}`, usd: 0.1, turns: 1, ms: 500, cwd: o.cwd };
+		return origStart(o);
+	};
+	const job = await s.settled((await s.start()).id);
+	expect(job.gate).toMatchObject({
+		kind: "clarify",
+		question: "After how many days should logs be archived?",
+		options: ["Compress after 30 days, delete after 90", "Only compress after 30 days"],
+	});
+	const after = await s.answer(job, "answer", { text: job.gate!.options![0]! });
+	expect(after.gate?.kind).toBe("ship");
+	expect(after.answers).toEqual([{ question: "After how many days should logs be archived?", answer: "Compress after 30 days, delete after 90" }]);
+});
+
+test("prose after the proposed answers stays part of the question", () => {
+	expect(parseClarify("How long should logs be kept?\n- 30 days\n- 90 days\nIf neither, say how long.")).toEqual({
+		question: "How long should logs be kept?\nIf neither, say how long.",
+		options: ["30 days", "90 days"],
+	});
 });

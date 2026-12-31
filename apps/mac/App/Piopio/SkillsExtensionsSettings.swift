@@ -98,7 +98,7 @@ struct SkillsExtensionsPane: View {
                 .help(what)
                 Spacer(minLength: 12)
                 if updates > 0 {
-                    Text("\(updates) update\(updates == 1 ? "" : "s")").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.accentColor)
+                    Text("\(updates) update\(updates == 1 ? "" : "s")").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dsLink)
                         .padding(.horizontal, 9).frame(height: 22).background(Color.dsAccentSoft, in: Capsule())
                 } else {
                     Text("\(count)").font(.system(size: 12)).foregroundStyle(Color.dsFg2)

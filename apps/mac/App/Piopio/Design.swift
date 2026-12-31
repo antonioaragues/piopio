@@ -4,43 +4,109 @@ import SwiftUI
 
 // SwiftUI side of the design system (docs/design/grey: grey ink, one black action per view, hairlines, no decoration).
 
+/// The window around the content card, where the sidebar is (docs/design/card-layout): the theme's side colour, or,
+/// with Translucent Sidebar on (docs/design/j3-ideas, glass "A"), the Mac's sidebar material with that colour over it,
+/// as in Finder. Reduce Transparency in System Settings brings back the plain colour. The content card stays solid.
+struct SideBackground: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        // Under the title bar too, as `.background(Color.dsSide)` was: a view in `.background { }` stops at the safe
+        // area, and the strip above showed the system's window colour, not the theme's.
+        Group {
+            if Look.shared.choice.translucentSidebar && !reduceTransparency {
+                ZStack {
+                    BehindWindowMaterial()
+                    Color.dsSide.opacity(0.55)
+                }
+            } else {
+                Color.dsSide
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// Sheets in the theme's colours: SwiftUI gives a sheet the system's window colour, which shows round its content in
+/// any theme but Piopio. Painted when one opens and again when the look changes.
+@MainActor
+enum ThemedSheets {
+    private static var observers: [Any] = []
+
+    static func install() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        // Posted on the main queue: the window is read there.
+        observers.append(center.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { note in
+            nonisolated(unsafe) let window = note.object as? NSWindow
+            MainActor.assumeIsolated { window?.attachedSheet.map(paint) }
+        })
+        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
+            nonisolated(unsafe) let window = note.object as? NSWindow
+            MainActor.assumeIsolated { if let window, window.sheetParent != nil { paint(window) } }
+        })
+        observers.append(center.addObserver(forName: Look.didChange, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { NSApp.windows.filter { $0.sheetParent != nil }.forEach(paint) }
+        })
+    }
+
+    private static func paint(_ sheet: NSWindow) { sheet.backgroundColor = DS.win }
+}
+
+/// What's behind the window, blurred (`NSVisualEffectView`, `.behindWindow`): SwiftUI's materials only blur what's in
+/// the window.
+private struct BehindWindowMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 extension Color {
-    static let dsWin = Color(nsColor: DS.win)
-    static let dsSide = Color(nsColor: DS.side)
-    static let dsTrack = Color(nsColor: DS.track)
-    static let dsSeg = Color(nsColor: DS.seg)
-    static let dsCard = Color(nsColor: DS.card)
-    static let dsChip = Color(nsColor: DS.chip)
+    static var dsWin: Color { Color(nsColor: DS.win) }
+    static var dsSide: Color { Color(nsColor: DS.side) }
+    static var dsTrack: Color { Color(nsColor: DS.track) }
+    static var dsSeg: Color { Color(nsColor: DS.seg) }
+    static var dsCard: Color { Color(nsColor: DS.card) }
+    static var dsChip: Color { Color(nsColor: DS.chip) }
+    static var dsBubble: Color { Color(nsColor: DS.bubble) }
     /// Fields on the window (outside the content card).
-    static let dsField = Color(nsColor: DS.field)
-    static let dsCardField = Color(nsColor: DS.cardField)
-    static let dsPill = Color(nsColor: DS.pill)
-    static let dsFg = Color(nsColor: DS.fg)
-    static let dsFg2 = Color(nsColor: DS.fg2)
-    static let dsFg3 = Color(nsColor: DS.fg3)
-    static let dsLine = Color(nsColor: DS.line)
-    static let dsInv = Color(nsColor: DS.inv)
-    static let dsInvFg = Color(nsColor: DS.invfg)
-    static let dsGreen = Color(nsColor: DS.green)
+    static var dsField: Color { Color(nsColor: DS.field) }
+    static var dsCardField: Color { Color(nsColor: DS.cardField) }
+    static var dsPill: Color { Color(nsColor: DS.pill) }
+    static var dsFg: Color { Color(nsColor: DS.fg) }
+    static var dsFg2: Color { Color(nsColor: DS.fg2) }
+    static var dsFg3: Color { Color(nsColor: DS.fg3) }
+    static var dsLine: Color { Color(nsColor: DS.line) }
+    static var dsInv: Color { Color(nsColor: DS.inv) }
+    static var dsInvFg: Color { Color(nsColor: DS.invfg) }
+    static var dsGreen: Color { Color(nsColor: DS.green) }
     /// Warnings read in ink, not amber (docs/design/grey principle 3).
-    static let dsAmber = Color(nsColor: DS.fg2)
-    static let dsRed = Color(nsColor: DS.red)
+    static var dsAmber: Color { Color(nsColor: DS.fg2) }
+    static var dsRed: Color { Color(nsColor: DS.red) }
     /// What waits for your answer (docs/design/waiting).
-    static let dsWaiting = Color(nsColor: DS.waiting)
-    static let dsWaitingInk = Color(nsColor: DS.waitingInk)
-    static let dsWaitingTint = Color(nsColor: DS.waitingTint)
-    static let dsWaitingLine = Color(nsColor: DS.waitingLine)
-    static let dsWaitingText = Color(nsColor: DS.waitingText)
-    static let dsWaitingWell = Color(nsColor: DS.waitingWell)
+    static var dsWaiting: Color { Color(nsColor: DS.waiting) }
+    static var dsWaitingInk: Color { Color(nsColor: DS.waitingInk) }
+    static var dsWaitingTint: Color { Color(nsColor: DS.waitingTint) }
+    static var dsWaitingLine: Color { Color(nsColor: DS.waitingLine) }
+    static var dsWaitingText: Color { Color(nsColor: DS.waitingText) }
+    static var dsWaitingWell: Color { Color(nsColor: DS.waitingWell) }
     /// Changed or uncommitted (the Inspector's timeline and Files' "M").
-    static let dsWarn = Color(nsColor: DS.amber)
+    static var dsWarn: Color { Color(nsColor: DS.amber) }
     /// Read by the agent (Files' "R").
     static let dsRead = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.48, green: 0.65, blue: 0.90, alpha: 1) : NSColor(srgbRed: 0.25, green: 0.44, blue: 0.72, alpha: 1)
     })
-    static let dsAccentSoft = Color(nsColor: DS.accentSoft)
-    static let dsAccentLine = Color(nsColor: DS.accentLine)
-    static let dsYolkSoft = Color(nsColor: DS.yolkSoft)
+    /// Links and the caret: the theme's colour (Grey follows the system accent). Use it, not `Color.accentColor`.
+    static var dsLink: Color { Color(nsColor: DS.accent) }
+    static var dsAccentSoft: Color { Color(nsColor: DS.accentSoft) }
+    static var dsAccentLine: Color { Color(nsColor: DS.accentLine) }
+    static var dsYolkSoft: Color { Color(nsColor: DS.yolkSoft) }
     /// Temporary chats (docs/spec/14 M4): a muted ochre for its dashed bubble, the corner button and the strip, never for anything else.
     static let dsTemporary = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.85, green: 0.77, blue: 0.54, alpha: 1) : NSColor(srgbRed: 0.48, green: 0.42, blue: 0.23, alpha: 1)
@@ -213,15 +279,17 @@ enum CardLayout {
     static let margin: CGFloat = 8
 }
 
-/// A right column's leading edge (docs/design/card-layout): drag it, or adjust it with VoiceOver, to resize the column
-/// between `range`. Every resizable column uses this one; each keeps its own width in `preferred`.
+/// A column's free edge (docs/design/card-layout): drag it, or adjust it with VoiceOver, to resize the column between
+/// `range`. Every resizable column uses this one (the sidebar too); each keeps its own width in `preferred`.
 struct ColumnResizeHandle: View {
-    /// What the column is, for VoiceOver and the tooltip: "Browser", "Files", "Subagent".
+    /// What the column is, for VoiceOver and the tooltip: "Browser", "Files", "Subagent", "Sidebar".
     let name: String
     /// The width the column has now.
     let width: Double
     let range: ClosedRange<Double>
     @Binding var preferred: Double
+    /// The column's edge the handle is on: leading for a column on the right, trailing for the sidebar.
+    var edge: HorizontalEdge = .leading
     @State private var dragStart: Double?
 
     var body: some View {
@@ -229,12 +297,13 @@ struct ColumnResizeHandle: View {
             .pointerStyle(.columnResize)
             .gesture(DragGesture(coordinateSpace: .global).onChanged { value in
                 if dragStart == nil { dragStart = width }
-                preferred = fit((dragStart ?? width) - value.translation.width)
+                let moved = edge == .leading ? -value.translation.width : value.translation.width
+                preferred = fit((dragStart ?? width) + moved)
             }.onEnded { _ in dragStart = nil })
             .accessibilityLabel("\(name) width").accessibilityValue("\(Int(width)) points")
             .accessibilityAdjustableAction { direction in preferred = fit(width + (direction == .increment ? 40 : -40)) }
             .help("Drag to resize the \(name.lowercased())")
-            .offset(x: -7)
+            .offset(x: edge == .leading ? -7 : 0)
     }
 
     private func fit(_ value: Double) -> Double { min(range.upperBound, max(range.lowerBound, value)) }
@@ -270,25 +339,61 @@ extension View {
 /// plain text in fg2 (`.secondary`) or a ghost button that gets a grey fill on hover (`.toolbar`, radius 6).
 /// "Jump to latest" over the thread: an opaque pill with a hairline and a soft shadow, so it reads over the text
 /// scrolling under it.
+/// A 30pt circle over the composer while you read further up (docs/design/j3-ideas): the arrow, or three pulsing dots
+/// while an answer is coming in below, and how many of your messages are queued.
 struct JumpToLatestButton: View {
+    var answering = false
+    var queued = 0
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            Label("Jump to latest", systemImage: "arrow.down")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
-                .padding(.horizontal, 12)
-                .frame(height: 28)
-                .background(Color.dsPill, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color(nsColor: DS.glassEdge), lineWidth: 1))
-                .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
-                .contentShape(Capsule())
+            ZStack {
+                if answering { PulsingDots() } else {
+                    Image(systemName: "arrow.down").font(.system(size: 12, weight: .semibold))
+                }
+            }
+            .foregroundStyle(hovering ? Color.dsFg : Color.dsFg2)
+            .frame(width: 30, height: 30)
+            .background(Color.dsPill, in: Circle())
+            .overlay(Circle().strokeBorder(Color(nsColor: DS.glassEdge), lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+            .overlay(alignment: .topTrailing) {
+                if queued > 0 {
+                    Text("\(queued)").font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(Color.dsInvFg)
+                        .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                        .background(Color.dsInv, in: Capsule())
+                        .offset(x: 9, y: -5)
+                }
+            }
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("Scroll to the newest message")
+        .help(answering ? "Jump to latest: it's still answering" : "Jump to latest")
+        .accessibilityLabel("Jump to latest")
+        .accessibilityValue([answering ? "Still answering" : nil, queued > 0 ? "\(queued) queued" : nil].compactMap(\.self).joined(separator: ", "))
+    }
+}
+
+/// Three grey dots that brighten in turn; still with Reduce Motion.
+private struct PulsingDots: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 3) {
+                ForEach(0 ..< 3, id: \.self) { i in
+                    let phase = (t / 1.2 - Double(i) * 0.17).truncatingRemainder(dividingBy: 1)
+                    Circle().frame(width: 4, height: 4)
+                        .opacity(reduceMotion ? 0.7 : 0.35 + 0.65 * (0.5 - 0.5 * cos(phase * 2 * .pi)))
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -585,7 +690,7 @@ enum DataColor {
     static func series(_ i: Int) -> Color { series[i % series.count] }
     static func tint(_ i: Int) -> Color { tints[i % tints.count] }
     /// Amounts, light to dark: 0 is the track (nothing), then four steps.
-    static let seq: [Color] = [Color.dsTrack, dynamic(0xB7D3F6, 0x1C3F6B), dynamic(0x6DA7EC, 0x256ABF), dynamic(0x2A78D6, 0x3987E5), dynamic(0x184F95, 0x86B6EF)]
+    static var seq: [Color] { [Color.dsTrack, dynamic(0xB7D3F6, 0x1C3F6B), dynamic(0x6DA7EC, 0x256ABF), dynamic(0x2A78D6, 0x3987E5), dynamic(0x184F95, 0x86B6EF)] }
     /// Piopio's own: its budget, its one remark per page.
     static let yolk = dynamic(0xF5C542, 0xF5C542)
     static let yolkSoft = dynamic(0xFFF4CF, 0xF5C542, darkAlpha: 0.16)

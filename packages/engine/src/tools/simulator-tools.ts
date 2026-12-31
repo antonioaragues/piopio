@@ -10,8 +10,9 @@
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { inflateSync } from "node:zlib";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { runCheck } from "@piopio/pi-extensions";
@@ -19,8 +20,8 @@ import { Type, type TSchema } from "typebox";
 import { promptSection, type PromptEvent } from "./prompt-sections.js";
 
 export type ExecResult = { code: number; stdout: string; stderr: string };
-/** Runs a program with arguments, no shell. Replaceable in tests. */
-export type Exec = (file: string, args: readonly string[], options?: { signal?: AbortSignal; timeoutMs?: number }) => Promise<ExecResult>;
+/** Runs a program with arguments, no shell; `env` adds to this process's environment. Replaceable in tests. */
+export type Exec = (file: string, args: readonly string[], options?: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string> }) => Promise<ExecResult>;
 /** Runs a command line with a shell in a folder (xcodebuild). Replaceable in tests. */
 export type RunLine = (commandLine: string, cwd: string, signal?: AbortSignal) => Promise<{ code: number | null; output: string; timedOut: boolean }>;
 
@@ -35,8 +36,16 @@ export type SimulatorOptions = {
 	shell?: () => string;
 	exec?: Exec;
 	run?: RunLine;
-	/** Pause after a launch or a link before the picture, so the app has drawn. */
+	/**
+	 * Pause after a launch or a link before the first picture; then pictures every 500 ms (or this, if shorter) until
+	 * three in a row are the same, 10 s at most. A real first launch was still a blank screen after 1.5 s (68 S0).
+	 */
 	settleMs?: number;
+	/**
+	 * Where launched apps' stdout and stderr go. Under your home folder: the simulator doesn't create files in /tmp or
+	 * /var/folders, which it maps to its own (68 S0).
+	 */
+	outputDir?: string;
 };
 
 const BUILD_MS = 20 * 60_000;
@@ -47,7 +56,8 @@ const BUILD_LINES = 60;
 const SECTION = `This project builds an iOS app, and you have the iOS Simulator:
 - simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
   shows its screen. Build, run, then look before you say a change works.
-- simulator_screenshot shows the screen as it is now; simulator_logs reads the app's log (crashes, prints).
+- simulator_screenshot shows the screen as it is now; simulator_logs with the bundle id reads what the app printed and
+  logged (crashes too).
 - simulator_open_url opens a link or a deep link in the simulator.
 - Taps, swipes and typing aren't simctl's: with computer use on, act in the "Simulator" app (computer_see with
   image:true, then computer_press on a ref or computer_click on a point of that picture). Without it, say what to tap.`;
@@ -78,6 +88,62 @@ export function findBuildable(cwd: string): { kind: "workspace" | "project" | "p
 	}
 	const order = { workspace: 0, project: 1, package: 2 } as const;
 	return found.sort((a, b) => order[a.kind] - order[b.kind])[0];
+}
+
+/**
+ * The schemes in `xcodebuild -list -json`'s output. Its warnings come first on the same output, and one names a thread
+ * as `{number = 1, name = main}`: the JSON is the block from a line that is only `{` to the last line that is only `}`
+ * (found on a real build, docs/spec/68 S0).
+ */
+export function listedSchemes(output: string): string[] {
+	const lines = output.split("\n");
+	const start = lines.findIndex((l) => l.trim() === "{");
+	const end = lines.findLastIndex((l) => l.trim() === "}");
+	const candidates = start >= 0 && end > start ? [lines.slice(start, end + 1).join("\n")] : [];
+	// A single line of JSON (as tests and older Xcodes print it).
+	candidates.push(...lines.filter((l) => l.trim().startsWith("{") && l.trim().endsWith("}")));
+	for (const text of candidates) {
+		try {
+			const json = JSON.parse(text) as { workspace?: { schemes?: string[] }; project?: { schemes?: string[] } };
+			const schemes = json.workspace?.schemes ?? json.project?.schemes;
+			if (schemes) return schemes;
+		} catch {
+			/* the next one */
+		}
+	}
+	return [];
+}
+
+/**
+ * Whether two screenshots show the same screen, leaving out the status bar (its top 6 %): the signal dots move now
+ * and then, and a picture waiting for a still screen waited 10 s for nothing (68 S0). PNG rows compared after
+ * inflating; anything unreadable is compared byte for byte.
+ */
+export function sameScreen(a: Buffer, b: Buffer): boolean {
+	if (a.equals(b)) return true;
+	const read = (png: Buffer) => {
+		let at = 8;
+		let height = 0;
+		const data: Buffer[] = [];
+		while (at + 8 <= png.length) {
+			const size = png.readUInt32BE(at);
+			const type = png.toString("latin1", at + 4, at + 8);
+			if (type === "IHDR") height = png.readUInt32BE(at + 12);
+			if (type === "IDAT") data.push(png.subarray(at + 8, at + 8 + size));
+			at += 12 + size;
+		}
+		const raw = inflateSync(Buffer.concat(data));
+		return { height, raw, stride: height ? raw.length / height : 0 };
+	};
+	try {
+		const x = read(a);
+		const y = read(b);
+		if (!x.height || x.height !== y.height || x.stride !== y.stride || !Number.isInteger(x.stride)) return false;
+		const from = Math.ceil(x.height * 0.06) * x.stride;
+		return x.raw.subarray(from).equals(y.raw.subarray(from));
+	} catch {
+		return false;
+	}
 }
 
 export type Device = { udid: string; name: string; state: string; runtime: string; platform: string; version: number[] };
@@ -149,7 +215,7 @@ function readSmall(path: string, max: number): string {
 
 const defaultExec: Exec = (file, args, options = {}) =>
 	new Promise((done) => {
-		execFile(file, [...args], { maxBuffer: 32 * 1024 * 1024, timeout: options.timeoutMs ?? SIMCTL_MS, ...(options.signal ? { signal: options.signal } : {}) }, (error, stdout, stderr) => {
+		execFile(file, [...args], { maxBuffer: 32 * 1024 * 1024, timeout: options.timeoutMs ?? SIMCTL_MS, ...(options.signal ? { signal: options.signal } : {}), ...(options.env ? { env: { ...process.env, ...options.env } } : {}) }, (error, stdout, stderr) => {
 			const code = error ? (typeof (error as { code?: unknown }).code === "number" ? ((error as { code: number }).code) : 1) : 0;
 			done({ code, stdout: String(stdout), stderr: String(stderr) || (error && code !== 0 && !stderr ? error.message : "") });
 		});
@@ -193,13 +259,25 @@ export function simulatorTools(options: SimulatorOptions) {
 		return d.state === "Booted" ? d : `${d.name} isn't running. Start it with simulator_boot first.`;
 	};
 
-	const screenshot = async (d: Device, signal?: AbortSignal): Promise<{ data: string; mimeType: string } | string> => {
+	/** The screen as it is, at full size. */
+	const capture = async (d: Device, signal?: AbortSignal): Promise<Buffer | string> => {
 		const dir = mkdtempSync(join(tmpdir(), "piopio-sim-"));
 		const file = join(dir, "screen.png");
 		try {
 			const r = await simctl(["io", d.udid, "screenshot", "--type=png", file], signal);
 			if (r.code !== 0 || !existsSync(file)) return `Couldn't take a picture of ${d.name}: ${lastLines(r.stderr || r.stdout, 5) || `exit ${r.code}`}`;
-			// A phone's screen is about 1200 × 2600: smaller is as readable to a model and costs a third.
+			return readFileSync(file);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	};
+
+	/** A phone's screen is about 1200 × 2600: smaller is as readable to a model and costs a third. */
+	const shrink = async (png: Buffer, signal?: AbortSignal): Promise<{ data: string; mimeType: string }> => {
+		const dir = mkdtempSync(join(tmpdir(), "piopio-sim-"));
+		const file = join(dir, "screen.png");
+		try {
+			writeFileSync(file, png);
 			await exec("sips", ["-Z", "1400", file], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
 			return { data: readFileSync(file).toString("base64"), mimeType: "image/png" };
 		} finally {
@@ -207,11 +285,41 @@ export function simulatorTools(options: SimulatorOptions) {
 		}
 	};
 
+	const screenshot = async (d: Device, signal?: AbortSignal): Promise<{ data: string; mimeType: string } | string> => {
+		const png = await capture(d, signal);
+		return typeof png === "string" ? png : shrink(png, signal);
+	};
+
+	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+	/** After a launch, a link or a boot: the picture once the screen has stopped changing. */
 	const withPicture = async (d: Device, message: string, signal?: AbortSignal): Promise<Result> => {
-		await new Promise((r) => setTimeout(r, settle));
-		const shot = await screenshot(d, signal);
-		if (typeof shot === "string") return text(`${message}\n(${shot})`, { device: d.name });
-		return { content: [{ type: "text", text: message }, { type: "image", data: shot.data, mimeType: shot.mimeType }], details: { device: d.name } };
+		await sleep(settle);
+		const every = Math.min(500, settle);
+		const until = Date.now() + 8_500;
+		let last = await capture(d, signal);
+		let same = 0;
+		while (typeof last !== "string" && same < 2 && Date.now() < until && !signal?.aborted) {
+			await sleep(every);
+			const next = await capture(d, signal);
+			if (typeof next === "string") {
+				last = next;
+				break;
+			}
+			same = sameScreen(next, last) ? same + 1 : 0;
+			last = next;
+		}
+		if (typeof last === "string") return text(`${message}\n(${last})`, { device: d.name });
+		const shot = await shrink(last, signal);
+		const moving = same < 2 ? "\n(The screen was still changing when this picture was taken; look again with simulator_screenshot.)" : "";
+		return { content: [{ type: "text", text: message + moving }, { type: "image", data: shot.data, mimeType: shot.mimeType }], details: { device: d.name } };
+	};
+
+	/** Where a launched app's stdout and stderr go, so simulator_logs can show its prints. */
+	const output = (d: Device, bundle: string) => {
+		const dir = options.outputDir ?? join(homedir(), "Library", "Caches", "Piopio", "simulator-output");
+		const name = `${d.udid}-${bundle.replace(/[^\w.-]/g, "_")}`;
+		return { dir, out: join(dir, `${name}.out.txt`), err: join(dir, `${name}.err.txt`) };
 	};
 
 	const plist = async (path: string, key: string, signal?: AbortSignal): Promise<string | undefined> => {
@@ -250,13 +358,7 @@ export function simulatorTools(options: SimulatorOptions) {
 			let scheme = p.scheme?.trim();
 			if (!scheme) {
 				const listed = await run(projectLine(["xcodebuild", "-list", "-json", ...container]), dir, signal);
-				let schemes: string[] = [];
-				try {
-					const json = JSON.parse(listed.output.slice(listed.output.indexOf("{"))) as { workspace?: { schemes?: string[] }; project?: { schemes?: string[] } };
-					schemes = json.workspace?.schemes ?? json.project?.schemes ?? [];
-				} catch {
-					/* below */
-				}
+				const schemes = listedSchemes(listed.output);
 				const name = basename(buildable.path).replace(/\.(xcworkspace|xcodeproj)$/, "");
 				scheme = schemes.length === 1 ? schemes[0] : schemes.find((s) => s === name);
 				if (!scheme) return fail(schemes.length ? `Pick a scheme: ${schemes.join(", ")}.` : `xcodebuild couldn't list the schemes: ${lastLines(listed.output, 10)}`);
@@ -299,7 +401,15 @@ export function simulatorTools(options: SimulatorOptions) {
 				bundle ??= await plist(join(app, "Info.plist"), "CFBundleIdentifier", signal);
 				if (!bundle) return fail("Installed, but its bundle id couldn't be read; launch it with bundle_id.");
 			}
-			const launched = await simctl(["launch", "--terminate-running-process", d.udid, bundle!], signal);
+			// Its stdout and stderr to files simulator_logs reads; unbuffered, so a print shows before the app quits.
+			const files = output(d, bundle!);
+			mkdirSync(files.dir, { recursive: true });
+			// simctl adds to the files: this launch's output only.
+			for (const file of [files.out, files.err]) rmSync(file, { force: true });
+			const launched = await exec("xcrun", ["simctl", "launch", "--terminate-running-process", `--stdout=${files.out}`, `--stderr=${files.err}`, d.udid, bundle!], {
+				...(signal ? { signal } : {}),
+				env: { SIMCTL_CHILD_NSUnbufferedIO: "YES" },
+			});
 			if (launched.code !== 0) return fail(`${bundle} didn't launch on ${d.name}: ${lastLines(launched.stderr || launched.stdout, 8)}`);
 			return withPicture(d, `${bundle} is running on ${d.name}.`, signal);
 		},
@@ -325,17 +435,29 @@ export function simulatorTools(options: SimulatorOptions) {
 			if (typeof d === "string") return fail(d);
 			const minutes = Math.min(30, Math.max(1, Math.round(p.minutes ?? 2)));
 			let predicate: string | undefined;
+			const parts: string[] = [];
 			if (p.bundle_id) {
 				const container = await simctl(["get_app_container", d.udid, p.bundle_id, "app"], signal);
 				if (container.code !== 0) return fail(`${p.bundle_id} isn't installed on ${d.name}.`);
-				const executable = await plist(join(container.stdout.trim(), "Info.plist"), "CFBundleExecutable", signal);
-				if (executable) predicate = `process == "${executable.replace(/"/g, "")}"`;
+				const app = container.stdout.trim();
+				const executable = await plist(join(app, "Info.plist"), "CFBundleExecutable", signal);
+				// Only what the app's own code logs, and faults (crashes): Apple's frameworks say hundreds of lines in its process,
+				// and the simulator's libdispatch a "BUG" fault at every launch (68 S0).
+				if (executable) predicate = `process == "${executable.replace(/"/g, "")}" AND (senderImagePath CONTAINS "/${basename(app).replace(/"/g, "")}/" OR messageType == fault) AND NOT eventMessage BEGINSWITH "BUG in libdispatch"`;
+				// What it printed since simulator_run launched it.
+				const files = output(d, p.bundle_id);
+				for (const [label, file] of [["Its output (stdout)", files.out], ["Its errors (stderr)", files.err]] as const) {
+					// Without the runtime's own "Class … is implemented in both" warnings, printed at every launch.
+					const said = readSmall(file, 4_000_000).split("\n").filter((l) => l.trim() && !/^objc\[\d+\]: Class \S+ is implemented in both /.test(l));
+					if (said.length) parts.push(`${label} since simulator_run launched it${said.length > LOG_LINES ? `, the last ${LOG_LINES} of ${said.length} lines` : ""}:\n${said.slice(-LOG_LINES).join("\n")}`);
+				}
 			}
 			const r = await simctl(["spawn", d.udid, "log", "show", "--last", `${minutes}m`, "--style", "compact", ...(predicate ? ["--predicate", predicate] : [])], signal);
 			if (r.code !== 0) return fail(`Couldn't read the log: ${lastLines(r.stderr || r.stdout, 5)}`);
 			const lines = r.stdout.split("\n").filter((l) => l.trim() && !l.startsWith("Timestamp") && !l.startsWith("Filtering"));
-			if (lines.length === 0) return text(`Nothing in the last ${minutes} minutes${p.bundle_id ? ` from ${p.bundle_id}` : ""}.`);
-			return text(`${lines.length > LOG_LINES ? `(the last ${LOG_LINES} of ${lines.length} lines)\n` : ""}${lines.slice(-LOG_LINES).join("\n")}`, { lines: lines.length });
+			if (lines.length) parts.push(`${p.bundle_id ? "Its log" : "The log"} for the last ${minutes} minutes${lines.length > LOG_LINES ? `, the last ${LOG_LINES} of ${lines.length} lines` : ""}:\n${lines.slice(-LOG_LINES).join("\n")}`);
+			if (parts.length === 0) return text(`Nothing in the last ${minutes} minutes${p.bundle_id ? ` from ${p.bundle_id}` : ""}.`);
+			return text(parts.join("\n\n"), { lines: lines.length });
 		},
 	};
 
@@ -379,7 +501,7 @@ export const SIMULATOR_TOOLS: Def[] = [
 	{
 		name: "simulator_logs",
 		label: "Read the simulator's log",
-		description: "The running simulator's log for the last minutes, only the app's when bundle_id is given: crashes, prints and os_log lines.",
+		description: "With bundle_id: what the app printed (stdout, stderr) since simulator_run launched it, and its own os_log / Logger lines and crashes for the last minutes. Without: the simulator's whole log.",
 		parameters: Type.Object({
 			bundle_id: Type.Optional(Type.String()),
 			minutes: Type.Optional(Type.Number({ description: "How far back, 1 to 30. Default 2." })),

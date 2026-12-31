@@ -12,7 +12,7 @@ final class EngineController {
     enum Status: Equatable { case starting, ready, failed(String) }
 
     private(set) var status: Status = .starting
-    private(set) var threads: [SessionSummary] = []
+    private(set) var threads: [SessionSummary] = [] { didSet { indexSides() } }
     /// Agents (docs/spec/06-agents).
     private(set) var agents: [SessionSummary] = []
     /// Automations (docs/spec/27): what starts on its own, run as Piopio or one of your agents. Bumps
@@ -67,7 +67,7 @@ final class EngineController {
     private(set) var piopioBudget: PiopioBudget?
     /// Build: folders added as projects, and their sessions (newest first).
     private(set) var projects: [ProjectInfo] = []
-    private(set) var buildSessions: [SessionSummary] = []
+    private(set) var buildSessions: [SessionSummary] = [] { didSet { indexSides() } }
     private(set) var models: [ModelInfo] = []
     private(set) var defaultModel: ModelRef?
     private(set) var hasKey = ProcessInfo.processInfo.environment["PIOPIO_FAUX"] == "1" ? false : Keychain.exists(secretOpenRouter)
@@ -512,6 +512,11 @@ final class EngineController {
                 case .changed:
                     await self.loadProviders()
                     try? await self.loadModels()
+                case .plan(let change):
+                    // What Claude Code says of its plan, as it changes during a conversation (docs/spec/67 QP3).
+                    if let i = self.providers.firstIndex(where: { $0.id == change.provider }), self.providers[i].agent != nil {
+                        self.providers[i].agent?.plan = change.plan
+                    }
                 case .auth(let auth):
                     if self.login?.loginId == auth.loginId { self.login?.apply(auth.event) }
                 case .connectorsChanged:
@@ -760,6 +765,13 @@ final class EngineController {
     /// A coordinator's threads and proposals, as its panel and its sidebar row show them.
     func threads(of coordinator: SessionSummary) -> CoordinatorThreads {
         CoordinatorThreads(threads: sides(of: coordinator.ref.id), proposals: coordinator.sideProposals ?? [])
+    }
+
+    /// The worktree its agent made: kept, or left for where the conversation was (docs/design/j3-ideas).
+    func worktreeAdopted(_ ref: ContainerRef, _ action: WorktreeAdoptedParams.Action) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+        _ = try await client.call("sessions.worktree.adopted", WorktreeAdoptedParams(ref: ref, action: action), as: Empty.self)
+        try? await refreshCatalog()
     }
 
     /// A thread that failed, stopped halfway or hasn't started: goes on, or is left as it is.
@@ -1383,8 +1395,14 @@ final class EngineController {
     }
 
     /// A conversation's side conversations, oldest first.
-    func sides(of id: String) -> [SessionSummary] {
-        (buildSessions + threads).filter { $0.side?.parent.id == id }.sorted { $0.createdAt < $1.createdAt }
+    func sides(of id: String) -> [SessionSummary] { sidesByParent[id] ?? [] }
+
+    /// `sides(of:)` for every parent, made again when the lists change: the sidebar asks for each of its rows, and
+    /// going through every session for each row cost the square of their number on every redraw.
+    private(set) var sidesByParent: [String: [SessionSummary]] = [:]
+    private func indexSides() {
+        sidesByParent = Dictionary(grouping: (buildSessions + threads).filter { $0.side != nil }) { $0.side!.parent.id }
+            .mapValues { $0.sorted { $0.createdAt < $1.createdAt } }
     }
 
     /// A model's display name from its "provider:id".
@@ -1935,6 +1953,14 @@ final class EngineController {
         ModelNames.set(models.map { ($0.provider, $0.id, ModelChip.short($0).replacingOccurrences(of: "Claude ", with: "")) })
         defaultModel = list.defaultModel
     }
+
+    /// What a coding agent last said of its plan (docs/spec/67), from its Settings row.
+    func agentPlan(_ provider: String) -> AgentPlan? {
+        providers.first { $0.id == provider }?.agent?.plan
+    }
+
+    /// The plan notices you closed, by window (`PlanWords.Notice.key`): each stays closed until the next window.
+    var closedPlanNotices: Set<String> = []
 
     func loadProviders() async {
         guard let client, let list = try? await client.call("providers.list", Empty(), as: ProvidersListResult.self) else { return }

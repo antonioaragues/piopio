@@ -21,6 +21,8 @@ test("its environment leaves out a Claude Code session Piopio was started from, 
 	expect(env.CLAUDECODE).toBeUndefined();
 	expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined();
 	expect(env.CLAUDE_ENV_FILE).toBe(claudeEnvFile(""));
+	// Its checklist tools are on: they drive Piopio's checklist.
+	expect(env.CLAUDE_CODE_ENABLE_TODO_TOOLS).toBe("1");
 	expect(claudeCodeEnv({ CLAUDECODE: "1", CLAUDE_ENV_FILE: "/parent/session.sh" }).CLAUDE_ENV_FILE).toBe(claudeEnvFile(""));
 });
 

@@ -154,7 +154,7 @@ extension SubmitParams {
 }
 
 /// What the engine tells the app unasked, as the app's controllers take it.
-public enum ProviderNotification: Sendable { case auth(ProviderAuthNotification), changed, connectorAuth(ConnectorAuthNotification), connectorsChanged, gitHubAuth(GitHubAuthNotification), watchdogChanged, automationsChanged, factoryChanged(String), decisionsChanged(DecisionsChangedNotification), decisionFinished(DecisionsFinishedNotification), libraryChanged, appData(AppView), budgetChanged(BudgetChanged), onboardingFound(OnboardingFoundNotification), liveFrame(BrowserLiveFrameNotification), liveEnded(BrowserLiveEndedNotification), cloudOperation(CloudOperation), cloudAuth(ProviderAuthEvent), phonesChanged(PhonesChangedNotification), channelsChanged(String) }
+public enum ProviderNotification: Sendable { case auth(ProviderAuthNotification), changed, plan(ProvidersPlanNotification), connectorAuth(ConnectorAuthNotification), connectorsChanged, gitHubAuth(GitHubAuthNotification), watchdogChanged, automationsChanged, factoryChanged(String), decisionsChanged(DecisionsChangedNotification), decisionFinished(DecisionsFinishedNotification), libraryChanged, appData(AppView), budgetChanged(BudgetChanged), onboardingFound(OnboardingFoundNotification), liveFrame(BrowserLiveFrameNotification), liveEnded(BrowserLiveEndedNotification), cloudOperation(CloudOperation), cloudAuth(ProviderAuthEvent), phonesChanged(PhonesChangedNotification), channelsChanged(String) }
 
 extension PresentedFile {
     /// It wasn't where the agent said (the card says so, and doesn't open it).

@@ -269,12 +269,15 @@ export function sandboxRoots(cwd: string, options: { home?: string; tmp?: string
  * Wrappers for tools that start their own sandbox (found on real installs and builds, 2026-11-08):
  * - `swift build/test/run/package` sandbox the manifest and plugins: `--disable-sandbox`.
  * - `xcodebuild` resolving packages does the same, and Run Script phases with user script sandboxing are run sandboxed:
- *   two Xcode settings and `XBS_DISABLE_SANDBOXED_BUILDS`.
+ *   two Xcode settings and `XBS_DISABLE_SANDBOXED_BUILDS`. The compiler also sandboxes the macro plugin server, so
+ *   `@Observable` and other macros fail ("swift-plugin-server produced malformed response", found on a real iOS build,
+ *   docs/spec/68 S0): `-disable-sandbox` in `OTHER_SWIFT_FLAGS`, after the targets' own, before your arguments so a
+ *   setting of yours still wins.
  * Each one runs the real tool, the next one on PATH after the wrappers' folder.
  */
 export const SHIMS: Record<string, string> = {
 	swift: 'case "$1" in build|test|run|package) sub="$1"; shift; set -- "$sub" --disable-sandbox "$@";; esac',
-	xcodebuild: 'XBS_DISABLE_SANDBOXED_BUILDS=1; export XBS_DISABLE_SANDBOXED_BUILDS\nset -- -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES "$@"',
+	xcodebuild: `XBS_DISABLE_SANDBOXED_BUILDS=1; export XBS_DISABLE_SANDBOXED_BUILDS\nset -- -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES 'OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox' "$@"`,
 };
 
 function shimScript(tool: string, args: string): string {

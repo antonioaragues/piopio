@@ -106,8 +106,9 @@ struct RunnerTile: View {
 }
 
 extension AgentHue {
-    /// The tile's fill: a pale tint of the hue (oklch 0.91 0.06 h in the handoff), darker in dark mode.
-    static func soft(_ id: String) -> Color { Color(nsColor: mix(id, light: (NSColor.white, 0.6), dark: (NSColor(srgbRed: 0.145, green: 0.145, blue: 0.141, alpha: 1), 0.6))) }
+    /// The tile's fill: the hue washed into the theme's card (oklch 0.91 0.06 h in the handoff; white and #252524 in
+    /// Piopio), darker in dark mode.
+    static func soft(_ id: String) -> Color { Color(nsColor: mix(id, light: (DS.card, 0.6), dark: (DS.card, 0.6))) }
     /// The tile's initial: the hue, deep (oklch 0.45 0.13 h), lighter in dark mode.
     static func ink(_ id: String) -> Color { Color(nsColor: mix(id, light: (NSColor.black, 0.42), dark: (NSColor.white, 0.30))) }
 
@@ -117,7 +118,10 @@ extension AgentHue {
         return NSColor(name: nil) { a in
             let isDark = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let (with, amount) = isDark ? dark : light
-            return hue.blended(withFraction: amount, of: with) ?? hue
+            // A theme's colour resolves for this appearance before it's mixed.
+            var mixed = hue
+            a.performAsCurrentDrawingAppearance { mixed = hue.blended(withFraction: amount, of: with.usingColorSpace(.sRGB) ?? with) ?? hue }
+            return mixed
         }
     }
 }

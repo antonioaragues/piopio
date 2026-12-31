@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Claude Code's plan and steering</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --side:#f4f4f2; --card:#fff; --chip:rgba(0,0,0,.06); --bubble:#ededec; --track:rgba(0,0,0,.05); --seg:#fff;
+  --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#8c8c87; --line:rgba(0,0,0,.08); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6; --amber:#b7791f;
+  --pop:0 0 0 .5px rgba(0,0,0,.12), 0 12px 34px rgba(0,0,0,.16);
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --side:#191918; --card:#252524; --chip:rgba(255,255,255,.07); --bubble:#2b2b29; --track:rgba(255,255,255,.06); --seg:#3a3a38;
+  --fg:#ececea; --fg2:#a6a6a1; --fg3:#85857e; --line:rgba(255,255,255,.09); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211; --amber:#e0a955;
+  --pop:0 0 0 .5px rgba(255,255,255,.14), 0 12px 34px rgba(0,0,0,.5);
+}
+* { box-sizing:border-box; min-width:0; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+svg { flex:none; display:block; }
+main { max-width:1180px; margin:0 auto; padding:24px 20px 60px; }
+
+/* The mockup's own controls */
+.doc { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.doc button { padding:7px 11px; border-radius:8px; color:var(--fg2); }
+.doc button:hover { background:var(--chip); }
+.doc button.on { background:var(--inv); color:var(--invfg); }
+.doc .theme { margin-left:auto; }
+.about { color:var(--fg2); font-size:14px; margin:12px 2px 16px; max-width:78ch; min-height:42px; }
+
+.window { display:flex; height:800px; background:var(--win); border-radius:12px; overflow:hidden; box-shadow:0 0 0 .5px var(--line), 0 20px 50px rgba(0,0,0,.12); }
+.side { width:226px; flex:none; background:var(--side); border-right:.5px solid var(--line); padding:0 8px; }
+.lights { height:52px; display:flex; align-items:center; gap:8px; padding-left:8px; }
+.lights i { width:12px; height:12px; border-radius:50%; background:var(--bubble); box-shadow:inset 0 0 0 .5px var(--fg3); }
+.srow { display:flex; align-items:center; gap:9px; height:29px; padding:0 8px; border-radius:7px; white-space:nowrap; overflow:hidden; }
+.srow.on { background:var(--chip); }
+.srow svg { color:var(--fg2); }
+.srow .r { margin-left:auto; color:var(--fg3); font-size:12px; }
+.srow i { width:6px; height:6px; border-radius:50%; background:var(--accent); margin-left:auto; }
+.side h4 { margin:18px 8px 4px; font-size:12px; font-weight:400; color:var(--fg3); }
+.body { flex:1; display:flex; flex-direction:column; }
+.bar { height:52px; flex:none; display:flex; align-items:center; gap:8px; padding:0 20px; font-weight:600; font-size:13.5px; }
+.bar small { font-weight:400; font-size:12px; color:var(--fg3); }
+.scroll { flex:1; overflow-y:auto; }
+
+/* Conversation */
+.chat { max-width:700px; margin:0 auto; padding:12px 28px 24px; font-size:13.5px; line-height:1.55; }
+.mine { width:fit-content; max-width:82%; margin:0 0 20px auto; background:var(--bubble); border-radius:12px; padding:9px 14px; }
+.chat p { margin:0 0 12px; }
+.tool { display:flex; gap:8px; align-items:center; color:var(--fg2); font-size:12.5px; margin:0 0 7px; }
+.tool code, .given code { font:12px ui-monospace, "SF Mono", Menlo, monospace; }
+.by { font-size:12px; color:var(--fg3); margin:-4px 0 18px; }
+.seam { margin:20px 0; }
+.seam > button { display:flex; width:100%; align-items:center; gap:10px; color:var(--fg2); font-size:12.5px; }
+.seam > button::before, .seam > button::after { content:""; height:1px; background:var(--line); flex:1; min-width:12px; }
+.seam > button span { display:flex; align-items:center; gap:6px; flex:0 1 auto; }
+.given { margin:12px auto 0; border:1px solid var(--line); border-radius:12px; background:var(--card); font-size:12.5px; line-height:1.45; }
+.given div { display:grid; grid-template-columns:118px 1fr; gap:12px; padding:9px 14px; border-top:1px solid var(--line); }
+.given div:first-child { border-top:0; }
+.given dt, .given .k { color:var(--fg3); }
+
+/* Composer */
+.dock { flex:none; width:100%; max-width:700px; margin:0 auto; padding:0 28px 18px; position:relative; }
+.composer { background:var(--card); border-radius:14px; box-shadow:0 0 0 .5px var(--line), 0 2px 10px rgba(0,0,0,.05); }
+.notice { display:flex; align-items:center; gap:10px; padding:9px 10px 9px 14px; background:var(--win); border-radius:14px 14px 0 0; border-bottom:.5px solid var(--line); }
+.notice .w { flex:1; }
+.notice .w span { color:var(--fg2); }
+.notice .ic { color:var(--fg3); } .notice .ic.warn { color:var(--amber); }
+.btns { display:flex; gap:6px; align-items:center; flex:none; }
+.pill { border-radius:8px; padding:4px 10px; font-size:12.5px; font-weight:500; background:var(--seg); box-shadow:0 0 0 .5px var(--line), 0 1px 1px rgba(0,0,0,.05); white-space:nowrap; }
+.pill:hover { background:var(--bubble); }
+.pill.main { background:var(--inv); color:var(--invfg); box-shadow:none; }
+.pill.main:hover { opacity:.86; }
+.x { width:22px; height:22px; display:grid; place-items:center; color:var(--fg3); border-radius:6px; }
+.x:hover { background:var(--chip); }
+.ph { padding:13px 16px 6px; color:var(--fg3); font-size:13.5px; }
+.tools { display:flex; align-items:center; gap:4px; padding:5px 9px 9px; color:var(--fg2); font-size:12.5px; }
+.tools .sel { padding:4px 7px; border-radius:6px; display:flex; align-items:center; gap:6px; }
+.tools .sel:hover, .tools .sel.on { background:var(--chip); }
+.tools .send { width:26px; height:26px; border-radius:50%; background:var(--chip); display:grid; place-items:center; color:var(--fg3); }
+.tools .m { margin-left:auto; }
+.sel b { font-weight:400; color:var(--fg); }
+
+/* Menus */
+.menu { position:absolute; z-index:5; background:var(--card); border-radius:10px; box-shadow:var(--pop); padding:5px; width:250px; }
+.menu button { display:flex; width:100%; align-items:center; gap:8px; padding:6px 9px; border-radius:6px; }
+.menu button:hover { background:var(--chip); }
+.menu hr { border:0; border-top:1px solid var(--line); margin:5px 9px; }
+.menu small { display:block; color:var(--fg2); font-size:12px; }
+.menu .note { padding:4px 9px 6px; color:var(--fg2); font-size:12px; }
+.menu .ck { width:12px; }
+
+/* Settings and pages */
+.tile { width:26px; height:26px; border-radius:7px; background:var(--bubble); display:grid; place-items:center; color:var(--fg2); font-size:10.5px; font-weight:600; flex:none; }
+.link { color:var(--accent); } .link:hover { text-decoration:underline; }
+.pagecol { max-width:660px; margin:0 auto; padding:26px 28px 40px; }
+.pagecol h2 { font-size:20px; letter-spacing:-.01em; margin:0 0 2px; }
+.sub { color:var(--fg2); font-size:12.5px; }
+.ct { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:0 12px; margin:24px 0 8px; }
+.ct b { font-size:13px; font-weight:600; }
+.list { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+.or { position:relative; display:flex; align-items:center; gap:11px; padding:10px 14px 10px 6px; min-height:60px; border-top:1px solid var(--line); background:var(--card); }
+.or:first-child { border-top:0; border-radius:12px 12px 0 0; }
+.or.drag { box-shadow:var(--pop); border-radius:10px; position:relative; z-index:2; }
+.grip { width:22px; height:36px; display:grid; place-items:center; color:var(--fg3); cursor:grab; touch-action:none; border-radius:6px; }
+.grip:hover { background:var(--chip); }
+.or .t { flex:1; }
+.or .t > span { display:block; font-size:13.5px; }
+.or .t > span em { font-style:normal; color:var(--fg2); }
+.or small { display:flex; flex-wrap:wrap; align-items:center; gap:0 7px; color:var(--fg2); font-size:12px; }
+.lim { display:flex; align-items:center; gap:5px; padding:4px 8px; border-radius:6px; font-size:12.5px; white-space:nowrap; color:var(--fg2); }
+.lim:hover { background:var(--chip); }
+.lr { display:flex; align-items:center; gap:12px; padding:11px 14px; border-top:1px solid var(--line); min-height:46px; }
+.lr:first-child { border-top:0; }
+.lr > div:first-of-type { flex:1; } .lr small { display:block; color:var(--fg2); font-size:12px; }
+.lr .grey { color:var(--fg2); }
+.sw { width:34px; height:20px; border-radius:99px; background:var(--track); box-shadow:inset 0 0 0 .5px var(--line); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:left .12s; }
+.sw[aria-checked=true] { background:var(--accent); } .sw[aria-checked=true]::after { left:16px; }
+.warn { color:var(--amber); }
+.fine { color:var(--fg2); font-size:12px; margin:9px 2px 0; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--accent); flex:none; }
+@media (prefers-reduced-motion:reduce) { .sw::after { transition:none; } }
+@media (max-width:820px) {
+  main { padding:14px 8px 40px; } .side { display:none; } .window { height:780px; }
+  .doc { flex-wrap:nowrap; overflow-x:auto; } .doc button { flex:none; padding:10px 12px; }
+  .chat, .pagecol { padding-left:16px; padding-right:16px; } .dock { padding:0 10px 12px; }
+  .notice { flex-wrap:wrap; } .notice .w { flex:1 1 70%; } .btns { flex-wrap:wrap; }
+}
+@media (max-width:520px) {
+  .given div { grid-template-columns:1fr; gap:1px; } .lr:has(.btns) { flex-wrap:wrap; } .lr:has(.btns) > div:first-of-type { flex:1 1 80%; }
+}
+/* Plan windows */
+.states { display:flex; flex-wrap:wrap; gap:4px; margin:-6px 2px 14px; }
+.states button { padding:4px 9px; border-radius:7px; font-size:12px; color:var(--fg2); box-shadow:inset 0 0 0 .5px var(--line); }
+.states button.on { background:var(--chip); color:var(--fg); }
+.states span { color:var(--fg3); font-size:12px; padding:4px 4px 4px 0; }
+.agent { display:flex; align-items:center; gap:12px; padding:10px 14px; min-height:56px; }
+.agent .t { flex:1; }
+.agent .t b { font-size:13px; font-weight:600; display:block; }
+.agent .t small { color:var(--fg2); font-size:12px; }
+.agent .right { text-align:right; } .agent .right b { display:block; font-size:13px; font-weight:600; } .agent .right small { color:var(--fg3); font-size:11px; }
+.wins { padding:2px 14px 12px 52px; display:grid; gap:7px; }
+.win { display:grid; grid-template-columns:84px 1fr 44px 128px; align-items:center; gap:10px; font-size:12px; color:var(--fg2); }
+.win .k { color:var(--fg); }
+.win .pc { text-align:right; font-variant-numeric:tabular-nums; color:var(--fg); }
+.meter { height:5px; border-radius:99px; background:var(--track); overflow:hidden; }
+.meter i { display:block; height:100%; background:var(--fg3); border-radius:99px; }
+.win.hi .meter i { background:var(--amber); } .win.full .meter i { background:var(--amber); }
+.win.full .pc, .win.full .k, .warnt { color:var(--amber); }
+small.warnt, .prow .t small.warnt, .ov small.warnt { color:var(--amber); }
+.asof { padding:0 14px 11px 52px; color:var(--fg3); font-size:11.5px; }
+.picker { position:relative; width:340px; background:var(--card); border-radius:12px; box-shadow:var(--pop); padding:6px; margin:18px 0 0 40px; }
+.picker h5 { margin:8px 10px 4px; font-size:11.5px; font-weight:500; color:var(--fg3); }
+.prow { display:flex; align-items:center; gap:10px; padding:0 10px; height:46px; border-radius:7px; }
+.prow.on { background:var(--chip); }
+.prow .t { flex:1; } .prow .t span { display:block; font-size:13px; } .prow .t small { font-size:12px; color:var(--fg2); }
+.prow .chev { color:var(--fg3); }
+.side-menu { position:absolute; left:346px; top:62px; width:230px; background:var(--card); border-radius:10px; box-shadow:var(--pop); padding:5px; }
+.side-menu div { display:flex; justify-content:space-between; gap:8px; padding:6px 9px; border-radius:6px; font-size:13px; }
+.side-menu div small { color:var(--fg3); font-size:12px; } .side-menu div.off { color:var(--fg3); }
+.note-k { font-size:11.5px; color:var(--fg3); margin:20px 0 6px; text-transform:none; }
+.card { border:1px solid var(--line); border-radius:12px; background:var(--card); padding:9px 12px; margin:0 0 12px; font-size:12.5px; }
+.card .h { display:flex; align-items:center; gap:8px; color:var(--fg2); }
+.card .h code { font:12px ui-monospace, "SF Mono", Menlo, monospace; color:var(--fg); }
+.card .h .st { margin-left:auto; color:var(--fg3); font-size:12px; display:flex; align-items:center; gap:6px; }
+.card .d { color:var(--fg2); font-size:12px; margin:5px 0 0 21px; }
+.spin { width:10px; height:10px; border-radius:50%; border:1.5px solid var(--fg3); border-top-color:transparent; animation:sp 1s linear infinite; }
+@keyframes sp { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .spin { animation:none; } }
+.queue { display:flex; align-items:center; gap:8px; padding:7px 14px; font-size:12px; color:var(--fg2); border-bottom:.5px solid var(--line); }
+.queue .lab { color:var(--fg2); }
+.queue .txt { color:var(--fg2); flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.queue .why { color:var(--fg3); }
+.queue button { color:var(--fg2); } .queue button:hover { color:var(--fg); }
+.mine.read { margin-top:14px; }
+.ov { display:grid; grid-template-columns:1fr 110px 60px; gap:10px; align-items:center; padding:10px 14px; border-top:1px solid var(--line); font-size:13px; }
+.ov:first-child { border-top:0; }
+.ov small { display:block; color:var(--fg2); font-size:12px; }
+.ov .n { text-align:right; font-variant-numeric:tabular-nums; } .ov .u { text-align:right; color:var(--fg3); font-size:12px; }
+.ov .bar2 { height:5px; border-radius:99px; background:var(--track); overflow:hidden; } .ov .bar2 i { display:block; height:100%; background:var(--fg3); }
+@media (max-width:820px) { .win { grid-template-columns:70px 1fr 40px; } .win .r { grid-column:2 / -1; } .wins, .asof { padding-left:14px; } .picker { margin-left:0; width:100%; } .side-menu { position:static; width:auto; margin-top:6px; } }
+</style>
+</head>
+<body>
+<main>
+  <nav class="doc" id="doc" aria-label="Pantallas"></nav>
+  <p class="about" id="about"></p>
+  <div class="states" id="states"></div>
+  <div class="window">
+    <nav class="side" id="side" aria-label="Sidebar"></nav>
+    <section class="body" id="body"></section>
+  </div>
+</main>
+<script>
+{
+const I = (d, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ic = {
+  gauge: I('<path d="M2.800 11.500a5.500 5.500 0 1 1 10.400 0"/><path d="M8 9.300 10.300 6"/>', 15), info: I('<circle cx="8" cy="8" r="5.700"/><path d="M8 7.300v3.500M8 5.100v.1"/>', 15),
+  x: I('<path d="m4 4 8 8M12 4l-8 8"/>', 11), chev: I('<path d="m6 4 4 4-4 4"/>', 11), check: I('<path d="m3.500 8.500 3 3 6-7"/>', 12), down: I('<path d="m4 6 4 4 4-4"/>', 11),
+  term: I('<path d="m3.500 5 3 3-3 3M8.500 11.500h4"/>', 13), file: I('<path d="M4 2.500h5l3 3v8H4z"/>', 13), up: I('<path d="M8 13V3.500M4 7.300 8 3.300l4 4"/>', 13), agent: I('<path d="m3.500 5 3 3-3 3M8.500 11.500h4"/>', 13),
+  home: I('<path d="M2.500 7.500 8 2.800l5.500 4.700M4 6.500V13h8V6.500"/>'), folder: I('<path d="M2 12.500v-9h4l1.500 1.700H14v7.300z"/>'), gear: I('<path d="M2.500 5h6M11.500 5h2M2.500 11h2M7.500 11h6"/><circle cx="10" cy="5" r="1.500"/><circle cx="6" cy="11" r="1.500"/>'), chart: I('<path d="M3 13V8M8 13V3M13 13v-4"/>'),
+};
+const root = document.documentElement, $ = id => document.getElementById(id);
+if (matchMedia('(prefers-color-scheme: dark)').matches) root.dataset.theme = 'dark';
+
+/* What Claude Code says of its plan, in each state the mockup shows. */
+const PLAN = {
+  room: { label: '42 %', windows: [['Session', 42, 'resets 18:30'], ['Week', 18, 'resets Thu 23:00'], ['Opus week', 30, 'resets Thu 23:00']] },
+  near: { label: '92 %', windows: [['Session', 92, 'resets 18:30'], ['Week', 61, 'resets Thu 23:00'], ['Opus week', 70, 'resets Thu 23:00']] },
+  full: { label: 'Sesión al 100 %', windows: [['Session', 100, 'back at 18:30'], ['Week', 64, 'resets Thu 23:00'], ['Opus week', 72, 'resets Thu 23:00']] },
+  opus: { label: 'Semana de Opus al 100 %', windows: [['Session', 35, 'resets 18:30'], ['Week', 80, 'resets Thu 23:00'], ['Opus week', 100, 'back Thu 23:00']] },
+  key: { label: 'Clave de API', windows: [] },
+  old: { label: 'Sin respuesta', windows: null },
+};
+const S = { scene: 'settings', plan: 'room', steer: 'claude', sent: 0, list: true };
+const SCENES = {
+  settings: ['1 · Settings › Models', 'La fila de Claude Code en “Agents on this Mac” gana sus ventanas: la sesión de 5 horas, la semana y la semana de cada modelo que la tenga. Solo lo que Claude Code dijo, con la hora a la que lo dijo. Con una clave de API no hay ventanas, y si no pudo responder, la fila es la de hoy.'],
+  picker: ['2 · El selector de modelos', 'La fila del agente dice la ventana más llena de las que valen para el modelo que muestra, y solo desde el 50 %, para no llenar de números una lista que se mira rápido. Al 100 %, en ámbar y con la hora en que vuelve. Los modelos del submenú dicen solo los suyos.'],
+  composer: ['3 · El aviso en el composer', 'Una vez por ventana, cuando pasa del 90 %, o antes si Claude Code avisa él mismo. Si tienes lista de “When one runs out”, dice quién sigue; si no, ofrece elegir otro modelo. Con ✕ no vuelve hasta la siguiente ventana.'],
+  overview: ['4 · Overview', 'Spend ya pone los planes como tokens, nunca como dólares. La fila del plan de Claude añade cómo van sus ventanas ahora, en una segunda línea.'],
+  steer: ['5 · Escribirle mientras trabaja (P4)', 'Lo que cambia en la cola del composer. ⌥↩ con Claude Code: la línea “Steering”, y si un comando largo le tiene ocupado, el comando sigue en segundo plano y la tarjeta lo dice. Después, tu mensaje aparece donde Claude lo leyó. Una orden con barra y Codex esperan al final del turno, y la línea lo explica.'],
+};
+const STATES = {
+  settings: ['room', 'near', 'full', 'opus', 'key', 'old'], picker: ['room', 'near', 'full', 'opus'], composer: ['near', 'nolist'], overview: ['room', 'near'], steer: ['claude', 'slash', 'codex'],
+};
+const STATE_NAMES = { room: 'Con sitio · 42 %', near: 'Cerca · 92 %', full: 'Sesión llena', opus: 'Semana de Opus llena', key: 'Clave de API', old: 'No pudo responder', nolist: 'Sin lista', claude: 'Claude Code', slash: 'Una orden con /', codex: 'Codex' };
+
+const side = () => {
+  const on = S.scene === 'settings' ? 'set' : S.scene === 'overview' ? 'ov' : 'conv';
+  const r = (id, icon, t) => `<div class="srow ${on === id ? 'on' : ''}">${icon}${t}</div>`;
+  return `<div class="lights"><i></i><i></i><i></i></div>${r('home', ic.home, 'Home')}${r('ov', ic.chart, 'Overview')}
+    <h4>Projects</h4>${r('p', ic.folder, 'shop')}${r('conv', '<span style="width:16px"></span>', 'CSV export')}${r('c2', '<span style="width:16px"></span>', 'Checkout tests')}
+    <h4>This Mac</h4>${r('set', ic.gear, 'Settings')}`;
+};
+const cls = p => (p >= 100 ? 'full' : p >= 90 ? 'hi' : '');
+const winRow = ([k, p, r]) => `<div class="win ${cls(p)}"><span class="k">${k}</span><div class="meter"><i style="width:${p}%"></i></div><span class="pc">${p} %</span><span class="r">${r}</span></div>`;
+
+function settings() {
+  const plan = PLAN[S.plan];
+  const line = S.plan === 'key' ? '2.1.358 · Anthropic API via Claude Code · 3 models' : '2.1.358 · Claude Max plan · 3 models';
+  const right = S.plan === 'key' ? '<b>API</b><small>your key</small>' : '<b>Plan</b><small>your own</small>';
+  const wins = plan.windows && plan.windows.length ? `<div class="wins">${plan.windows.map(winRow).join('')}</div><div class="asof">As Claude Code said at 14:32</div>` : '';
+  return `<div class="bar">Settings <small>Models</small></div><div class="scroll"><div class="pagecol">
+    <h2>Models</h2><div class="sub">Who answers, and who pays.</div>
+    <div class="ct"><b>Agents on this Mac</b><span class="sub">They run the whole conversation, signed in with your own plan.</span></div>
+    <div class="list">
+      <div><div class="agent"><span class="tile">${ic.agent}</span><div class="t"><b>Claude Code</b><small>${line}</small></div><div class="right">${right}</div></div>${wins}</div>
+      <div style="border-top:1px solid var(--line)"><div class="agent"><span class="tile">${ic.agent}</span><div class="t"><b>Codex</b><small>0.170.0 · ChatGPT Plus plan · 4 models</small></div><div class="right"><b>Plan</b><small>your own</small></div></div></div>
+    </div>
+    <p class="fine">${S.plan === 'key' ? 'Con una clave de API no hay ventanas: lo que gasta cuenta como gasto (31 CA6).' : S.plan === 'old' ? 'Claude Code no respondió a la llamada de uso (experimental en el SDK): la fila queda como hoy, sin números ni avisos.' : 'Codex aún no dice su plan: necesita <code>codex app-server</code>, fuera de esta spec.'}</p>
+  </div></div>`;
+}
+
+function picker() {
+  const p = PLAN[S.plan].windows;
+  const opusFull = S.plan === 'opus', full = S.plan === 'full';
+  const sessionP = p[0][1], weekP = p[1][1], opusP = p[2][1];
+  const top = Math.max(sessionP, weekP, opusP);
+  const which = top === opusP ? 'of the Opus week' : top === weekP ? 'of the week' : 'of the session';
+  let second = 'Opus 5.5 · Max plan', warn = false;
+  if (full) { second = 'Session used up · back at 18:30'; warn = true; }
+  else if (opusFull) { second = 'Opus week used up · back Thu'; warn = true; }
+  else if (top >= 50) second += ` · ${top} % ${which}`;
+  const subOpus = opusFull || full ? `<div class="off">Opus 5.5 <small>back ${full ? '18:30' : 'Thu'}</small></div>` : `<div>Opus 5.5 <small>${ic.check}</small></div>`;
+  return `<div class="bar">CSV export <small>shop</small></div><div class="scroll"><div class="chat">
+    <div class="mine">Add a CSV export to the orders page.</div>
+    <div class="picker"><h5>Agents</h5>
+      <div class="prow on"><span class="tile">${ic.agent}</span><div class="t"><span>Claude Code</span><small class="${warn ? 'warnt' : ''}">${second}</small></div><span class="chev">${ic.chev}</span></div>
+      <div class="prow"><span class="tile">${ic.agent}</span><div class="t"><span>Codex</span><small>GPT-6 Sol · Plus plan</small></div><span class="chev">${ic.chev}</span></div>
+      <h5>Models</h5>
+      <div class="prow"><span class="tile">OR</span><div class="t"><span>Sonnet 5.6</span><small>OpenRouter · $$</small></div></div>
+      <div class="side-menu">${subOpus}<div class="${full ? 'off' : ''}">Sonnet 5.5 <small>${full ? 'back 18:30' : ''}</small></div><div class="${full ? 'off' : ''}">Haiku 5.5 <small>${full ? 'back 18:30' : ''}</small></div></div>
+    </div>
+    <p class="fine" style="margin-top:24px">${full ? 'Elegir Claude Code igualmente se puede: con lista, tu mensaje irá al siguiente (QP7); sin lista, se envía y Claude Code lo rechaza, como hoy.' : opusFull ? 'Solo Opus está lleno: Sonnet y Haiku siguen disponibles en el mismo agente.' : top >= 50 ? 'Desde el 50 %, la ventana más llena de las que cuentan para Opus.' : 'Por debajo del 50 %, la fila es la de hoy.'}</p>
+  </div></div>${dock('', '')}`;
+}
+
+function notice(title, detail, btns) {
+  return `<div class="notice"><span class="ic warn">${ic.gauge}</span><div class="w">${title} <span>· ${detail}</span></div><div class="btns">${btns}<button class="x" aria-label="Dismiss">${ic.x}</button></div></div>`;
+}
+function dock(top, ph = 'Message Claude Code…', model = 'Opus 5.5 · Claude Code') {
+  return `<div class="dock"><div class="composer">${top}<div class="ph">${ph}</div>
+    <div class="tools"><span class="sel"><b>${model}</b> ${ic.down}</span><span class="sel">Ask ${ic.down}</span><span class="m"></span><span class="send">${ic.up}</span></div></div></div>`;
+}
+const convo = `<div class="mine">Add a CSV export to the orders page. Dates in ISO, and don’t touch the API.</div>
+  <p>I’ll add an export button, build the file from the rows already loaded, and cover empty lists and quotes with tests.</p>
+  <div class="tool">${ic.file} <span>Edited <code>csv.ts</code>, <code>OrdersPage.tsx</code></span></div>
+  <p>Done: the button exports what’s on screen, with ISO dates. Tests pass.</p><div class="by">Opus 5.5 · Claude Code</div>`;
+
+function composer() {
+  const list = S.plan !== 'nolist';
+  const n = list ? notice('Claude Code’s session is 92 % used', 'it resets at 18:30. When it runs out, Codex goes on', '')
+    : notice('Claude Code’s session is 92 % used', 'it resets at 18:30', '<button class="pill">Choose a model…</button>');
+  return `<div class="bar">CSV export <small>shop · runs in Claude Code</small></div><div class="scroll"><div class="chat">${convo}</div></div>${dock(n)}`;
+}
+
+function overview() {
+  const near = S.plan === 'near';
+  return `<div class="bar">Overview <small>Spend</small></div><div class="scroll"><div class="pagecol">
+    <h2>$4.80 this month</h2><div class="sub">3.1M tokens on your plans · $4.80 in credits</div>
+    <div class="ct"><b>By who pays</b><span class="sub">Last 30 days</span></div>
+    <div class="list">
+      <div class="ov"><div>Claude Max plan<small>${near ? '<span class="warnt">Session 92 %</span>' : 'Session 42 %'} · Week ${near ? 61 : 18} % · Opus week ${near ? 70 : 30} %</small></div><div class="n">2.4M</div><div class="u">plan</div></div>
+      <div class="ov"><div>ChatGPT Plus plan<small>Codex doesn’t say yet</small></div><div class="n">0.7M</div><div class="u">plan</div></div>
+      <div class="ov"><div>OpenRouter credits<small>Sonnet 5.6</small></div><div class="n">$4.80</div><div class="u">100%</div></div>
+    </div>
+    <p class="fine">Las mismas ventanas que Settings, en una línea y sin barras: aquí lo que importa es el mes, y el plan solo dice cómo va ahora.</p>
+  </div></div>`;
+}
+
+function steer() {
+  const k = S.plan, codex = k === 'codex', slash = k === 'slash', read = S.sent >= 2 && k === 'claude';
+  const who = codex ? 'Codex' : 'Claude Code', model = codex ? 'GPT-6 Sol · Codex' : 'Opus 5.5 · Claude Code';
+  const text = slash ? '/compact' : 'stop, the API stays as it is';
+  const running = `<div class="card"><div class="h">${ic.term} Ran <code>pnpm test</code><span class="st">${S.sent >= 1 && k === 'claude' ? '<span class="spin"></span> In the background' : '<span class="spin"></span> 1:42'}</span></div>
+    ${S.sent >= 1 && k === 'claude' ? '<div class="d">Still running in the background so Claude Code could read your message</div>' : ''}</div>`;
+  const transcript = `<div class="mine">Add a CSV export to the orders page.</div>
+    <p>I’ll add the button, then run the whole suite to be sure nothing else moved.</p>${running}
+    ${read ? `<div class="mine read">${text}</div><p>Understood: I’ll leave the API alone and only change the page. The tests keep running; I’ll tell you how they end.</p>` : ''}`;
+  let q = '';
+  if (S.sent >= 1 && !read) {
+    const lab = codex || slash ? 'Queued' : 'Steering';
+    const why = codex ? ' · Codex reads it when its turn ends' : slash ? ' · commands go after the turn' : '';
+    q = `<div class="queue"><span class="lab">${lab}</span><span class="txt">${text}<span class="why">${why}</span></span><button>Edit</button><span class="why">·</span><button>Remove</button></div>`;
+  }
+  const btn = S.sent === 0 ? `<button class="pill main" data-a="send">⌥↩ Send it now</button>` : k === 'claude' && S.sent === 1 ? `<button class="pill main" data-a="send">Claude Code reads it</button>` : `<button class="pill" data-a="reset">Start again</button>`;
+  return `<div class="bar">CSV export <small>shop · runs in ${who}</small></div><div class="scroll"><div class="chat">${transcript}
+    <p class="fine" style="margin:18px 0 0">${btn}</p></div></div>${dock(q, S.sent === 0 ? text : `Message ${who}…`, model)}`;
+}
+
+function draw() {
+  $('doc').innerHTML = Object.entries(SCENES).map(([k, [t]]) => `<button class="${S.scene === k ? 'on' : ''}" data-go="${k}">${t}</button>`).join('') + `<button class="theme" data-a="theme">Claro / oscuro</button>`;
+  $('about').textContent = SCENES[S.scene][1];
+  $('states').innerHTML = `<span>Estado:</span>` + STATES[S.scene].map(k => `<button class="${S.plan === k ? 'on' : ''}" data-s="${k}">${STATE_NAMES[k]}</button>`).join('');
+  $('side').innerHTML = side();
+  $('body').innerHTML = { settings, picker, composer, overview, steer }[S.scene]();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-go],[data-a],[data-s]');
+  if (!b) return;
+  if (b.dataset.go) { S.scene = b.dataset.go; S.plan = STATES[S.scene][0]; S.sent = 0; }
+  else if (b.dataset.s) { S.plan = b.dataset.s; S.sent = 0; }
+  else if (b.dataset.a === 'theme') root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  else if (b.dataset.a === 'send') S.sent = Math.min(S.sent + 1, 2);
+  else if (b.dataset.a === 'reset') S.sent = 0;
+  draw();
+});
+draw();
+}
+</script>
+</body>
+</html>

@@ -159,6 +159,7 @@ struct BuildSessionView: View {
                 if !inReview, let startedBy = summary.startedBy { OutsideStartedBar(startedBy: startedBy) }
                 if !inReview, let parent = summary.parent { SideStartedBar(engine: engine, subagentOf: parent.id) }
                 if !inReview, let move = summary.move { CloudMoveStrip(engine: engine, summary: summary, move: move) }
+                if !inReview, summary.adoptedWorktree != nil, let worktree = summary.worktree { AdoptedWorktreeBar(engine: engine, summary: summary, branch: worktree.branch) }
                 if let notice = git?.notice {
                     Text(notice.text).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                         .lineLimit(2).padding(.horizontal, 24).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading)
@@ -247,20 +248,14 @@ struct BuildSessionView: View {
         .task(id: summary.ref.id) {
             backgroundClearedAt = BackgroundBlock.clearedAt(summary.ref.id)
             threadsOn = !Self.threadsHidden.contains(summary.ref.id)
-            showInspector = Self.inspectorChoice(summary.ref.id) ?? hasChanges
+            // The panel opens when you ask for it: what a turn changed shows under its answer.
+            showInspector = Self.inspectorChoice(summary.ref.id) ?? false
             // PIOPIO_DEMO_PANEL=files | files:touched | files:<path> | inspector: captures open on that panel.
             if let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_PANEL"] {
                 let parts = demo.split(separator: ":", maxSplits: 1).map(String.init)
                 inspectorTab = parts[0] == "files" ? .files : .inspector
                 if parts.count == 2 { if parts[1] == "touched" { filesFilter = .touched } else { previewing = parts[1] } }
                 showInspector = true
-            }
-        }
-        .onChange(of: hasChanges) { _, changed in
-            // Opens on the Inspector the first time a turn changes files; a panel you already have open stays as it is.
-            if changed, !showInspector, !threadsUp, Self.inspectorChoice(summary.ref.id) == nil {
-                inspectorTab = .inspector
-                withAnimation(.easeOut(duration: 0.15)) { showInspector = true }
             }
         }
         .onChange(of: summary.followUps) { _, items in session.setFollowUps(items ?? ThreadView.demoFollowUps) }
@@ -320,7 +315,8 @@ struct BuildSessionView: View {
                 .allowsHitTesting(false)
             VStack(spacing: 8) {
                 if !session.isFollowing {
-                    JumpToLatestButton { session.scrollToLatest() }
+                    JumpToLatestButton(answering: session.isRunning, queued: session.queue.filter { $0.note == nil }.count) { session.scrollToLatest() }
+                        .transition(.opacity)
                 }
                 // What the session waits on you for is the composer's tray (docs/design/grey "Composer tray").
                 // Its pull request (docs/spec/05-build G7): checks, comments, Fix CI and Address comments.
@@ -329,6 +325,7 @@ struct BuildSessionView: View {
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 20)
+            .animation(.easeOut(duration: 0.2), value: session.isFollowing)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 session.document.bottomInset = height + 40
             }
@@ -348,6 +345,16 @@ struct BuildSessionView: View {
             }
         }
         .onChange(of: subagentShown) { _, open in session.document.setSubagents(subagents, open: open) }
+        .onChange(of: session.processes, initial: true) { _, now in session.document.setProcesses(now) }
+        .onChange(of: chatLens, initial: true) { _, lens in
+            session.document.setOpensProcesses(!lens)
+            session.document.setReviewsChanges(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openBackgroundProcess)) { note in
+            guard let target = note.object as? BackgroundProcessTarget, target.sessionId == summary.ref.id, !chatLens else { return }
+            drawerProcess = target.processId
+            showTerminal = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: .createPullRequest)) { note in
             if note.object as? String == summary.ref.id { creatingPR = true }
         }
@@ -393,17 +400,6 @@ struct BuildSessionView: View {
         }
     }
 
-    /// The session changed files: the inspector opens by itself the first time.
-    private var hasChanges: Bool {
-        _ = session.revision
-        return session.document.items.contains { item in
-            switch item {
-            case .tool(let t): ["edit", "write"].contains(t.tool) && t.status == .done
-            case .steps(let s): s.tools.contains { ["edit", "write"].contains($0.tool) && $0.status == .done }
-            default: false
-            }
-        }
-    }
 
     /// Background (docs/spec/43): its commands and subagents, for the Summary column's last block; nil when there's none.
     private var background: BackgroundBlock? {
@@ -1373,7 +1369,7 @@ struct PlanEditorSheet: View {
             List {
                 ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
                     HStack(alignment: .top, spacing: 8) {
-                        Text("\(i + 1)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(Color.accentColor)
+                        Text("\(i + 1)").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(Color.dsLink)
                             .frame(width: 20, height: 20).background(Circle().fill(Color.dsAccentSoft))
                         TextField("Step", text: binding(step.id), axis: .vertical).textFieldStyle(.plain).font(.system(size: 13)).lineLimit(1...4)
                         Button { steps.removeAll { $0.id == step.id } } label: { Image(systemName: "minus.circle").foregroundStyle(Color.dsFg3) }
@@ -1386,7 +1382,7 @@ struct PlanEditorSheet: View {
             .listStyle(.bordered(alternatesRowBackgrounds: false))
             .frame(minHeight: 180, maxHeight: 320)
             Button { steps.append(Step(text: "")) } label: { Label("Add a step", systemImage: "plus") }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             HStack {
                 Button("Revert") { load() }.buttonStyle(PillStyle()).help("Back to the agent's plan")
                 Spacer()
@@ -1424,4 +1420,36 @@ struct PlanEditorSheet: View {
 extension Notification.Name {
     /// Object: a path relative to the session's folder, shown in the file preview.
     static let previewFile = Notification.Name("piopio.previewFile")
+}
+
+/// Its agent made a worktree from its own terminal, and the conversation follows it now (docs/design/j3-ideas): its
+/// folder, its branch, Changes and the terminal. Stay on <branch> goes back to where it was; ✕ keeps it.
+struct AdoptedWorktreeBar: View {
+    let engine: EngineController
+    let summary: SessionSummary
+    let branch: String
+    @State private var error: String?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(Color.dsFg3)
+            (Text("This conversation now follows the worktree its agent made, ") + Text(branch).font(.system(size: 12, design: .monospaced)))
+                .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle)
+            if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsWarn).lineLimit(1) }
+            Spacer(minLength: 8)
+            Button("Stay on \(summary.worktree?.base ?? "the project")") { act(.stay) }
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                .help("Go back to the project's folder; the worktree stays as it is")
+            Button { act(.keep) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
+                .buttonStyle(IconButtonStyle()).help("Keep following it").accessibilityLabel("Keep following the worktree")
+        }
+        .padding(.horizontal, 20).padding(.vertical, 6)
+        .background(Color.dsChip.opacity(0.5))
+    }
+
+    private func act(_ action: WorktreeAdoptedParams.Action) {
+        Task {
+            do { try await engine.worktreeAdopted(summary.ref, action) } catch { self.error = (error as? EngineError)?.message ?? error.localizedDescription }
+        }
+    }
 }

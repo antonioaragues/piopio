@@ -92,10 +92,12 @@ struct ThreadView: View {
                     .allowsHitTesting(false)
                 VStack(spacing: 8) {
                     if !thread.isFollowing {
-                        JumpToLatestButton { thread.scrollToLatest() }
+                        JumpToLatestButton(answering: thread.isRunning, queued: thread.queue.filter { $0.note == nil }.count) { thread.scrollToLatest() }
+                            .transition(.opacity)
                     }
                     Composer(engine: engine, thread: thread).frame(maxWidth: DS.column)
                 }
+                .animation(.easeOut(duration: 0.2), value: thread.isFollowing)
                 .padding(.horizontal, 32)
                 .padding(.bottom, 20)
                 .modifier(SideOffers(engine: engine, ref: summary.ref, document: thread.document))

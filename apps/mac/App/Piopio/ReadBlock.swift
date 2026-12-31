@@ -187,7 +187,7 @@ private struct ReadRow: View {
             }
             .padding(.vertical, 4)
             .padding(.horizontal, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Color.primary.opacity(0.05) : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Color.dsChip : .clear))
             .padding(.horizontal, -6)
             .contentShape(Rectangle())
         }
