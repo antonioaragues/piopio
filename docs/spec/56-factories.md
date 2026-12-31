@@ -815,7 +815,7 @@ FA-0b doesn't wait for it.
     that turn came back, and making it again hit the branch. The branch and base are kept before the turn, and the
     conversation the station started is where it goes on.
   
-  Seen after, and fixed on 2027-01-01, each with a test:
+  Seen after, and fixed on 2027-01-01, all but the last with a test:
   - **Jobs started from the branch as this Mac has it**, commits not yet pushed included, so a pull request carried
     other work until it was pushed (one showed 18 files for a 2-file change). A job now starts from the base as GitHub
     has it, as a part of an initiative already did; with no remote to read, from this Mac's, and the log says so.
@@ -829,12 +829,14 @@ FA-0b doesn't wait for it.
   - **A job at its turn limit after its work was done** (Check passed, only Ship left) could only be cancelled or
     re-queued. Check, a review that stands, and Ship run no model, so the limit no longer stops them; the next station
     that spends does.
+  - **All factories said "All quiet"** with two jobs that had just failed; they showed only under Done on the factory's
+    page. It has **Failed recently** now, above Recently shipped: the last day's failures not queued again, trials
+    aside, five at most, each with the station and what it said; the line under the title counts them (the user chose
+    the design, 2027-01-01).
 
   Seen and not changed yet:
   - **A busy main**: other sessions pushed about every 12 minutes, and Update and merge, Check and CI take 12 to 15, so
     two jobs ready together merge one at a time, each update racing the next push. One race was lost twice.
-  - **All factories says "All quiet"** with two jobs that just failed; they show only under Done on the factory's page.
-    A change to what the page shows: it waits for a design.
   - **What Triage and Specify read** is still this Mac's copy of the branch, so a brief can name code only it has.
 
 ### FA-5, as it's built (from 2026-12-24)

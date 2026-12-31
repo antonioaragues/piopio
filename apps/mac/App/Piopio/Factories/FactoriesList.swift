@@ -97,6 +97,20 @@ struct FactoriesPage: View {
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    /// Failed in the last day and not queued again, trials aside: otherwise they'd show only under Done on the
+    /// factory's page, while this said "All quiet" (found in FA-0b's run, 2026-12-31).
+    var recentFailed: [FactoryJob] {
+        let again = Set(factories.flatMap { f in
+            (details[f.id]?.queue.compactMap(\.requeueOf) ?? []) + (details[f.id]?.jobs.compactMap(\.item.requeueOf) ?? [])
+        })
+        let since = Date().addingTimeInterval(-24 * 3600)
+        return allJobs.filter { job in
+            job.status == .failed && job.trial != true && !again.contains(job.id)
+                && (job.endedAt.flatMap(FactoryWords.parse) ?? .distantPast) > since
+        }
+        .sorted { ($0.endedAt ?? $0.updatedAt) > ($1.endedAt ?? $1.updatedAt) }
+    }
+
     var recentShipped: [FactoryJob] {
         allJobs.filter { $0.status == .shipped }
             .sorted { ($0.endedAt ?? $0.updatedAt) > ($1.endedAt ?? $1.updatedAt) }
@@ -287,6 +301,27 @@ struct FactoriesPage: View {
             }
 
             // Recently shipped
+            if !recentFailed.isEmpty {
+                SectionGroupLabel("Failed recently")
+                VStack(spacing: 2) {
+                    ForEach(recentFailed.prefix(5)) { job in
+                        Button { item = .factoryJob(job.id) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "xmark").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Color.dsRed).frame(width: 14)
+                                Text(job.item.title).font(.system(size: 13)).foregroundStyle(Color.dsFg).lineLimit(1)
+                                Text("· \(FactoryWords.failedWhere(job))")
+                                    .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
+                                Spacer(minLength: 10)
+                                if let at = job.endedAt {
+                                    Text(FactoryWords.time(at)).font(.system(size: 12)).foregroundStyle(Color.dsFg3).monospacedDigit()
+                                }
+                            }
+                            .sectionRow(height: 40)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
             if !recentShipped.isEmpty {
                 SectionGroupLabel("Recently shipped")
                 VStack(spacing: 2) {
@@ -320,7 +355,13 @@ struct FactoriesPage: View {
         if !workingJobs.isEmpty {
             return "\(workingJobs.count) \(workingJobs.count == 1 ? "job" : "jobs") working now"
         }
-        return "\(factories.count) \(factories.count == 1 ? "factory" : "factories") · All quiet"
+        let named = "\(factories.count) \(factories.count == 1 ? "factory" : "factories")"
+        let failed = recentFailed
+        if !failed.isEmpty {
+            let today = failed.allSatisfy { $0.endedAt.flatMap(FactoryWords.parse).map(Calendar.current.isDateInToday) ?? false }
+            return "\(named) · \(failed.count) failed \(today ? "today" : "in the last day")"
+        }
+        return "\(named) · All quiet"
     }
 
     func waitingKindLabel(_ job: FactoryJob) -> String {

@@ -197,7 +197,7 @@ Inside a factory, everything lives in one stream with no tabs:
 
 - With no factories yet, it opens straight into the one-sentence creator.
 - With items waiting on you, it opens the review deck across all your factories: pull requests and questions on the left, the summary, anything to look at first and the diff inline on the right, with **Merge (`⌘↩`)** advancing to the next one.
-- With nothing waiting on you (or when you press **All Factories**), it shows a calm overview of what’s running now, your factories and recent merges. If something new arrives while you’re looking at the overview, the screen doesn’t move under your cursor: a **1 new waiting · Review** button appears at the top and opens it.
+- With nothing waiting on you (or when you press **All Factories**), it shows a calm overview of what’s running now, your factories, jobs that failed in the last day, and recent merges. A failed job leaves the list once you re-queue it. If something new arrives while you’re looking at the overview, the screen doesn’t move under your cursor: a **1 new waiting · Review** button appears at the top and opens it.
 
 A factory that's on also has a row in its project, in the sidebar, marked with a package. It says how many jobs are being worked on, and its yellow number how many wait for you. Press it to open the factory’s stream.
 

@@ -144,6 +144,12 @@ enum FactoryWords {
         }
     }
 
+    /// Where a failed job stopped and what it said: "Check · git checkout: exit null".
+    static func failedWhere(_ job: FactoryJob) -> String {
+        let why = job.why?.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        return why.isEmpty ? station(job) : "\(station(job)) · \(why)"
+    }
+
     /// From coming in to ending: "41 min", "2 h 10 min", "3 days".
     static func took(_ job: FactoryJob) -> String? {
         guard let from = parse(job.item.addedAt), let to = job.endedAt.flatMap(parse), to >= from else { return nil }
