@@ -20,7 +20,7 @@ It starts a thread for each piece that stands alone, up to four working at once,
 
 > For the welcome text, keep it under fifty words.
 
-In a project that uses Git, each thread that changes files works in its own copy on its own branch, so they don’t overwrite each other. The commands Piopio confines, in **Ask** and **Auto-edit**, can’t switch your project’s own folder to another branch from there. A thread that only reads may work in the project’s folder, and without Git they all do. In **Read only**, threads change nothing. Threads have the same [permissions](permissions.md) as the coordinator, never wider.
+In a project that uses Git, each thread that changes files works in its own copy on its own branch, so they don’t overwrite each other. Piopio commits what a thread changed on its branch each time it ends a turn, so threads don’t ask you to commit. The commands Piopio confines, in **Ask** and **Auto-edit**, can’t switch your project’s own folder to another branch from there. A thread that only reads may work in the project’s folder, and without Git they all do. In **Read only**, threads change nothing. Threads have the same [permissions](permissions.md) as the coordinator, never wider.
 
 ## See what needs you
 
@@ -35,7 +35,7 @@ Press a thread’s title, there or in the conversation, to open it in the same p
 
 ## Review and merge
 
-When a thread finishes, the coordinator is asked to check the work before it tells you it’s done. The rest of what it does folds into one line you can open. If it’s busy when a thread finishes, a line above the box says it reads that next.
+When a thread finishes, the coordinator is asked to check the work before it tells you it’s done. It reads what changed on the thread’s branch without switching your project to it, and asks the thread when something should run, in the thread’s own copy. What it says under **Checked by the coordinator** keeps what it read apart from what the thread says it ran. The rest of what it does folds into one line you can open. If it’s busy when a thread finishes, a line above the box says it reads that next.
 
 Press **Review** to see everything a thread changed. Press a line to say what you’d do differently, and the thread gets it. When the coordinator names a file that a finished thread changed, press it to see that change. If several threads changed the file, choose which one to see, or the project’s own. **Merge** brings all its changes into the project, and **Discard Changes…**, in its **…** menu, removes them for good. You can also tell the coordinator to merge one.
 

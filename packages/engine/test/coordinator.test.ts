@@ -223,6 +223,9 @@ test("a thread has no side tools, is told who reads it, and a mistaken quote kee
 	await until(() => ctx.turns, (t) => t.some((x) => x.text.startsWith("Fix the header\n\n(You're a thread")));
 	const thread = ctx.turns.find((t) => t.text.includes("You're a thread of this project's coordinator"))!;
 	expect(thread.text).toContain("how you checked it");
+	// Piopio commits what it leaves, so it doesn't ask to (docs/spec/61 §5.6).
+	expect(thread.text).toContain("Piopio commits what you leave on that branch");
+	expect(thread.text).not.toContain("git commit");
 	expect(thread.tools.filter((t) => t.startsWith("side_") || t.startsWith("request_") || t === "tell_user")).toEqual([]);
 	const own = ctx.turns.find((t) => t.text === text)!;
 	expect(own.tools).toEqual(expect.arrayContaining(["request_add", "request_update", "tell_user", "side_start", "side_propose"]));
@@ -476,7 +479,7 @@ test("the prompt lists closed requests in a line, deleted threads, and the rule 
 	expect(text).not.toContain("asked before threads start");
 });
 
-test("a finished thread says how many files it changed; Merge brings in all of them, also what it left uncommitted", async () => {
+test("a finished thread says how many files it changed, all committed on its branch; Merge brings in all of them", async () => {
 	const ctx = await Ctx.start(60_000);
 	const { id, path } = await ctx.project();
 	const ref = await ctx.add(id);
@@ -486,6 +489,11 @@ test("a finished thread says how many files it changed; Merge brings in all of t
 	const writes = threads.find((t) => t.title === "Writes")!;
 	expect(writes.side!.files).toBe(3);
 	expect(writes.side!.paths!.toSorted()).toEqual(["README.md", "one.txt", "two.txt"]);
+	// What it left uncommitted is on its branch once its turn ends, so the coordinator's diff of it has everything.
+	const sh = (...args: string[]) => execFileSync("git", args, { cwd: path, encoding: "utf8" });
+	expect(execFileSync("git", ["status", "--porcelain"], { cwd: writes.cwd!, encoding: "utf8" })).toBe("");
+	expect(sh("diff", "--name-only", `${writes.worktree!.base}...${writes.worktree!.branch}`).split("\n").filter(Boolean).toSorted()).toEqual(["README.md", "one.txt", "two.txt"]);
+	expect(sh("log", "--format=%s", writes.worktree!.branch, "-1")).toBe("Writes\n");
 	const reads = threads.find((t) => t.title === "Reads")!;
 	expect(reads.side!.files).toBe(0);
 	expect(reads.side!.paths).toBeUndefined();

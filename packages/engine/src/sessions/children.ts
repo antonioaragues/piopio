@@ -11,7 +11,7 @@ import type { ApprovalMode, ContainerRef, ModelRef, WorkOn } from "@piopio/proto
 import type { Subagent } from "../custom-subagents.js";
 import { EngineError } from "../models.js";
 import { changedSince, git as runGit, identity, status as gitStatus } from "../git.js";
-import { commitTaskWork, gitDirOf, type Landed, landTaskWork, workInProgress } from "../task-changes.js";
+import { commitTaskWork, commitThreadWork, gitDirOf, type Landed, landTaskWork, workInProgress } from "../task-changes.js";
 import { gitKey, oneAtATime } from "./one-at-a-time.js";
 import { BuildRuntime } from "../runtimes/build.js";
 import { CodingAgentRuntime } from "../runtimes/coding-agent-runtime.js";
@@ -554,7 +554,7 @@ export class Children {
 		const opening = copied
 			? `${brief}\n\n(This is a side conversation that goes on from a copy of “${parent.title}” (${parent.ref.id}): what's above is that conversation so far. It works on its own from here and reports back there.)`
 			: parent.coordinator
-				? `${child.worktree ? fromItsCopy(brief, folder) : brief}\n\n${THREAD_NOTE}, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` You work in a copy of the project, ${child.cwd}, already on your branch, ${child.worktree.branch}: use relative paths, run commands there without \`cd\`, and don't create or switch branches. Commit your work on that branch once its checks pass (\`npm test && git commit …\`, so a failed check commits nothing); don't merge it.${process.platform === "darwin" ? " Change files with your edit tool; this Mac's commands are the BSD ones, so it's \`sed -i ''\`, not \`sed -i\`." : ""} The project's main folder, ${folder}, is the user's: don't change anything there, whatever the task says.` : ""} Read that conversation with read_conversation only if you need its background.)`
+				? `${child.worktree ? fromItsCopy(brief, folder) : brief}\n\n${THREAD_NOTE}, “${parent.title}” (${parent.ref.id}), which reads your answer. End it with what you did, how you checked it, and what's left to decide, a line or two each.${child.worktree ? ` You work in a copy of the project, ${child.cwd}, already on your branch, ${child.worktree.branch}: use relative paths, run commands there without \`cd\`, and don't create or switch branches. Don't commit or merge: Piopio commits what you leave on that branch each time your turn ends. Run the project's checks there when your change needs them.${process.platform === "darwin" ? " Change files with your edit tool; this Mac's commands are the BSD ones, so it's \`sed -i ''\`, not \`sed -i\`." : ""} The project's main folder, ${folder}, is the user's: don't change anything there, whatever the task says.` : ""} Read that conversation with read_conversation only if you need its background.)`
 				: `${brief}\n\n(This is a side conversation started from “${parent.title}” (${parent.ref.id}). It works on its own; read that conversation with read_conversation only if you need its background.)`;
 		if (child.side.state === "queued") child.sideBrief = opening;
 		// A thread you started yourself (a proposal's Start, /side) is a request of yours too, so its next steps can be (§5.3).
@@ -762,6 +762,7 @@ export class Children {
 		const state = end.status === "error" ? "failed" : end.status;
 		const parentId = child.side!.parent.id;
 		const max = this.isThread(child) ? COORDINATOR_REPORT_CHARS : SIDE_REPORT_CHARS;
+		const uncommitted = this.isThread(child) ? await this.commitThread(child) : undefined;
 		if (this.isThread(child)) await this.countFiles(child);
 		// What it has cost so far, for its coordinator's cost line (docs/spec/61 §6).
 		if (snap.state.usage?.costUsd) child.side!.costUsd = snap.state.usage.costUsd;
@@ -771,7 +772,7 @@ export class Children {
 		if (parent?.coordinator) await this.withdrawNote(parent, child.ref.id);
 		const word = state === "done" ? "finished" : state === "failed" ? "failed" : "was stopped";
 		const cut = answer.length > max ? `${answer.slice(0, max).trimEnd()}…` : answer;
-		const branch = child.worktree && !child.worktree.finished ? ` Its work is on ${child.worktree.branch}, not in this checkout until the user merges it.` : "";
+		const branch = child.worktree && !child.worktree.finished ? ` Its work is on ${child.worktree.branch}, not in this checkout until the user merges it.${uncommitted ? ` ${uncommitted}` : ""}` : "";
 		const cost = snap.state.usage?.costUsd ? ` It cost $${snap.state.usage.costUsd.toFixed(2)}.` : "";
 		await this.reportToParent(child, `[Side] “${child.title}” (${child.ref.id}) ${word}.${branch}${cost}${cut ? `\n\n${cut.split("\n").map((l) => `> ${l}`).join("\n")}` : ""}`, `Message from ${child.title} · ${state}`);
 		await this.startNext(parentId);
@@ -1026,6 +1027,17 @@ export class Children {
 		this.host.save();
 		this.host.changed(entry);
 		return true;
+	}
+
+	/** A thread's turn ended: what it left in its worktree is committed on its branch (§5.6), or why not, for its report. */
+	private async commitThread(child: CatalogEntry): Promise<string | undefined> {
+		if (!child.worktree || child.worktree.finished || !child.cwd || !child.projectPath) return undefined;
+		try {
+			await commitThreadWork(child.cwd, child.projectPath, child.title);
+			return undefined;
+		} catch (error) {
+			return `Piopio couldn't commit what it left there: ${(error as Error).message}`;
+		}
 	}
 
 	/** How many files a thread's branch changes, for Ready to review (docs/spec/61 §5.9): unset when git can't say, never none. */

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { addWorktree, removeWorktree } from "../src/git.js";
-import { commitTaskWork, gitDirOf, landTaskWork, workInProgress, type TaskWork } from "../src/task-changes.js";
+import { commitTaskWork, commitThreadWork, gitDirOf, landTaskWork, workInProgress, type TaskWork } from "../src/task-changes.js";
 
 // Each test runs dozens of git commands: more than 5 seconds on a busy Mac.
 vi.setConfig({ testTimeout: 40_000 });
@@ -147,4 +147,32 @@ test("nothing the agent writes in its worktree makes Piopio's git run a program"
 	await removeWorktree(dir, c.path, "task/x-1234", true);
 	expect(existsSync(c.path)).toBe(false);
 	expect(sh(dir, "branch", "--format=%(refname:short)")).toBe("main\n");
+});
+
+test("a coordinator's thread: what it left is committed on its branch, through its own git folder and with no hooks", async () => {
+	const dir = repo();
+	const ran = join(dir, "..", `ran-thread-${Date.now()}`);
+	mkdirSync(join(dir, "hooks"));
+	sh(dir, "config", "core.hooksPath", "hooks");
+	writeFileSync(join(dir, "hooks", "readme"), "");
+	sh(dir, "add", "-A");
+	sh(dir, "commit", "-qm", "hooks");
+	const path = join(realpathSync(mkdtempSync(join(tmpdir(), "piopio-thread-wt-"))), "t1");
+	await addWorktree(dir, path, "side/x-1234", "main");
+	for (const hook of ["pre-commit", "commit-msg", "post-commit", "post-index-change", "reference-transaction"]) {
+		writeFileSync(join(path, "hooks", hook), `#!/bin/sh\ntouch "${ran}"\n`);
+		chmodSync(join(path, "hooks", hook), 0o755);
+	}
+	const evil = join(path, "evil");
+	sh(path, "init", "-q", "--bare", evil);
+	writeFileSync(join(path, ".git"), `gitdir: ${evil}\n`);
+	writeFileSync(join(path, "c.txt"), "c\n");
+	expect(await commitThreadWork(path, dir, "Thread")).toBe(true);
+	expect(existsSync(ran)).toBe(false);
+	expect(sh(dir, "log", "--format=%s", "side/x-1234", "-1")).toBe("Thread\n");
+	expect(sh(dir, "diff", "--name-only", "main...side/x-1234").split("\n")).toContain("c.txt");
+	expect(sh(path, "status", "--porcelain")).toBe("");
+	expect(sh(dir, "branch", "--show-current")).toBe("main\n");
+	expect(await commitThreadWork(path, dir, "Thread")).toBe(false);
+	await expect(commitThreadWork(join(dir, ".."), dir, "x")).rejects.toThrow(/isn't a worktree/);
 });

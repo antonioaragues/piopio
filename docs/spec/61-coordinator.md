@@ -192,7 +192,11 @@ have no side conversations (24, 2026-12-12). In short:
 - Decide first: answer here, follow up in a thread, or start one. One message may be several of these.
 - A brief stands alone: the goal, where, the limits, what done looks like.
 - Two pieces that change the same files are one thread, or one after the other.
-- A report isn't proof. Read the diff or run the check before saying it's done.
+- A report isn't proof. Read the diff on its branch before saying it's done (`git diff main...side/…` runs without
+  asking). Never check the branch out here or copy its files elsewhere to run them: the folder is yours. A check to run
+  is asked of the thread, in its own copy. `side_checked` says what it read and, apart, what the thread says it ran
+  (2026-12-31, Faro: it asked to `git checkout` the thread's branch in the project folder and write to fixed `/tmp`
+  paths to run its tests; nothing guards the main folder's branch from the coordinator, which works there).
 - Write with `tell_user` only what you'd want to know: a result, a decision to make, a change of plan. Don't repeat what
   the panel shows.
 
@@ -216,8 +220,12 @@ their branch again there). The project's absolute path in a brief or a later mes
 worktree's commands from changing the main folder's branch and index, which are in the git folder they share
 (`sandboxProtected`). Full auto runs without the sandbox, so there only the words keep it.
 
-The line also says to commit once its checks pass, and on a Mac that its commands are the BSD ones (2026-12-28: two threads
-tried GNU's `sed -i` first).
+The line also says not to commit: **Piopio commits what a thread leaves on its branch each time its turn ends**, as a
+task's work (60 HW6): no hooks, through the worktree's git folder as the project's repository has it, not as its `.git`
+file says (`commitThreadWork`). So the coordinator's diff has all of it, and a thread asks only to run checks
+(2026-12-31, Faro: each thread asked to commit, five decisions for two small changes). When the commit fails, its report
+says so. On a Mac the line also says to change files with the edit tool and that its commands are the BSD ones
+(2026-12-28: two threads tried GNU's `sed -i` first).
 
 ### 5.7 The board, removed
 
@@ -253,8 +261,8 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
   them. All three go when the thread works again, or its work is merged or discarded.
 - **`side.brief`**, on a queued one, without the note Piopio adds for the thread. What you write to a queued thread joins
   its brief, as with subagents, and doesn't start it.
-- **Merge takes everything you reviewed:** what the thread left uncommitted is committed on its branch first. Other
-  conversations' Merge still refuses with uncommitted changes.
+- **Merge takes everything you reviewed:** what's uncommitted when you merge (written after its turn ended) is committed
+  on its branch first. Other conversations' Merge still refuses with uncommitted changes.
 - **`sessions.side.resolve({ ref, action })`:** `continue` a thread that failed or stopped halfway, whose report then
   reaches the coordinator, since it isn't a message of yours; or `leave` it, which also keeps a queued one from starting.
 - The coordinator isn't woken when you merge, discard or answer in the panel: its next turn's record says so.

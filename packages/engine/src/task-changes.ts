@@ -8,9 +8,9 @@
  * worktree was made, whatever its `.git` file says now.
  */
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { git as plainGit, status, workshopOf } from "./git.js";
 import { EngineError } from "./models.js";
 import { quote } from "./workshop/tools.js";
@@ -78,10 +78,10 @@ export async function gitDirOf(worktree: string): Promise<string> {
 	return (await git(worktree, ["rev-parse", "--absolute-git-dir"])).replace(/\n$/, "");
 }
 
-const inWorktree = (path: string, work: TaskWork) => ({ env: { GIT_DIR: work.gitDir, GIT_WORK_TREE: path }, ...SLOW });
+const inWorktree = (path: string, work: Pick<TaskWork, "gitDir">) => ({ env: { GIT_DIR: work.gitDir, GIT_WORK_TREE: path }, ...SLOW });
 
 /** Puts back the worktree's link to its git folder if the agent changed it, so git can also remove the worktree. */
-export async function restoreGitLink(path: string, work: TaskWork): Promise<void> {
+export async function restoreGitLink(path: string, work: Pick<TaskWork, "gitDir">): Promise<void> {
 	const link = join(path, ".git");
 	const there = workshopOf(path);
 	if (there) {
@@ -92,6 +92,27 @@ export async function restoreGitLink(path: string, work: TaskWork): Promise<void
 	if (!existsSync(path)) return;
 	if (lstatSync(link, { throwIfNoEntry: false })) rmSync(link, { recursive: true, force: true });
 	writeFileSync(link, `gitdir: ${work.gitDir}\n`);
+}
+
+/**
+ * Commits what a coordinator's thread left in its worktree, on its branch, when its turn ends, so it never asks to
+ * commit (docs/spec/61 §5.6). As a task's work: no hooks, and through the worktree's git folder as the project's own
+ * repository has it, not as the worktree's `.git` file (which the thread can write) says. Whether it committed anything.
+ */
+export async function commitThreadWork(path: string, repo: string, message: string): Promise<boolean> {
+	const common = (await git(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).replace(/\n$/, "");
+	// git names a worktree's folder after its own, which is the conversation's id.
+	const work = { gitDir: join(common, "worktrees", basename(path)) };
+	if (!workshopOf(path)) {
+		const link = existsSync(join(work.gitDir, "gitdir")) ? readFileSync(join(work.gitDir, "gitdir"), "utf8").trim() : "";
+		if (!link || !existsSync(dirname(link)) || realpathSync(dirname(link)) !== realpathSync(path)) throw new EngineError("INVALID", `${path} isn't a worktree of ${repo}.`);
+	}
+	await restoreGitLink(path, work);
+	const o = inWorktree(path, work);
+	await git(path, ["add", "-A"], o);
+	if (!(await git(path, ["diff", "--cached", "--name-only", "-z"], o))) return false;
+	await git(path, [...(await identity(path)), "commit", "-q", "--no-verify", "-m", message], o);
+	return true;
 }
 
 /** Commits what the agent left in its worktree, on its branch, and says where it stands and which files it changed. */
