@@ -154,6 +154,11 @@ FAILED tests/test_cart.py::test_prices[a full cart] - assert 40 == 30
 		{ name: "tests/test_cart.py::test_prices[an empty cart]", result: "passed" },
 		{ name: "tests/test_cart.py::test_prices[a full cart]", result: "failed" },
 	]);
+	// A summary on its own keeps the name whole too, brackets, spaces and all.
+	expect(parseTests("FAILED tests/test_cart.py::test_prices[a full cart] - assert 40 == 30")).toEqual([{ name: "tests/test_cart.py::test_prices[a full cart]", result: "failed" }]);
+	// An id that holds " - " isn't cut at it: the run's own name is the one its summary repeats.
+	const hyphenated = "tests/test_calc.py::test_calc[1 - 2] FAILED                    [100%]\n\nFAILED tests/test_calc.py::test_calc[1 - 2] - assert 1 == 2\n";
+	expect(parseTests(hyphenated)).toEqual([{ name: "tests/test_calc.py::test_calc[1 - 2]", result: "failed" }]);
 });
 
 test("verbose pytest: a failing test named twice is one test", () => {

@@ -60,10 +60,13 @@ export function parseTests(output: string): TestResult[] {
 			continue;
 		}
 		// pytest's summary: "FAILED tests/test_cart.py::test_empty - assert 1 == 0", where the name is what comes
-		// before its message and may hold spaces and brackets.
-		const pytest = /^(PASSED|FAILED|SKIPPED)\s+(\S+::.+?)(?:\s+- .*)?$/.exec(line);
+		// before its message and may hold spaces and brackets. A name the run already gave wins over splitting at
+		// the first " - ", since an id may hold one: "test_calc[1 - 2]".
+		const pytest = /^(PASSED|FAILED|SKIPPED)\s+(\S+::.+)$/.exec(line);
 		if (pytest) {
-			pushPytest(pytest[2]!, pytest[1]!.toLowerCase() as TestResult["result"]);
+			const said = pytest[2]!;
+			const name = [...pytestSeen].filter((n) => said.startsWith(n) && (said.length === n.length || said.startsWith(" - ", n.length))).sort((a, b) => b.length - a.length)[0];
+			pushPytest(name ?? said.replace(/\s+- .*$/, ""), pytest[1]!.toLowerCase() as TestResult["result"]);
 			continue;
 		}
 		const vitest = /^\s*([✓✔×✗↓]|PASS|FAIL|SKIP)\s+(.+?)(?:\s+\d+ms)?\s*$/.exec(line);
