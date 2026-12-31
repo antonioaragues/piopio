@@ -25,7 +25,7 @@ here is how you give it projects and say who can ask.
 
 ## Round 2: changes (PA-1), 2026-12-31
 
-[Changes.html](Changes.html), proposed, not approved. The engine for changes is built; this is what you'd see.
+[Changes.html](Changes.html). Approved by the user on 2026-12-31, and built.
 
 1. **The sheet, with levels.** What Piopio may do in the project (Questions or Changes), which is yours and the most
    anyone else can get. For each person and channel, **Off**, **Questions** or **Changes** instead of a switch. And

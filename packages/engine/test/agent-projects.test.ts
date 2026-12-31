@@ -125,6 +125,8 @@ test("Marta asks Rita about the shop; Piopio answers confined, and Rita is woken
 	// Marta's words, as she wrote them, framed as hers; then the brief.
 	expect(transcript).toContain("[Asked through Rita] Marta wrote to Rita, word for word:");
 	expect(transcript).toContain("This conversation was started for Marta, not for Toño");
+	// Marta may not write code: plain words.
+	expect(transcript).toContain("Marta may not write code: answer in plain words");
 	// Confined: the secret and the file outside weren't read; the README was.
 	expect(transcript).toContain("holds secrets");
 	expect(transcript).toContain("outside the project");

@@ -22,6 +22,6 @@ How to set Piopio up and work with it.
 
 - [Connect your apps](connect-your-apps.md): your calendar, your mail and other tools.
 - [Talk to an agent on Telegram or Slack](channels.md): write to it from your phone or your company’s Slack, and let your team write to it.
-- [Let an agent ask Piopio about your projects](agent-projects.md): you and your team ask about your code from Slack, and Piopio answers from the project.
+- [Let an agent ask Piopio about your projects](agent-projects.md): you and your team ask about your code, or for small changes, from Slack, and Piopio answers from the project.
 - [Keep working with your Mac off](server.md): move agents and conversations to a server or a Cloudflare account of yours.
 - [Change how Piopio looks](appearance.md): a theme, light or dark, the colour of what waits for you and bigger text.

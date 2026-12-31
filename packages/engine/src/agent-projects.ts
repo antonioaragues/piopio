@@ -64,6 +64,13 @@ const refuse = (message: string): never => {
 /** One person's requests, for their limits: a contact by id, someone in a channel by their contact or their name there. */
 const askerKey = (a: Asker): string => (a.kind === "place" ? `${a.placeId}:${a.contactId ?? `name:${a.by}`}` : a.contactId);
 
+/**
+ * How to answer someone else (they may not write code): plain words; for a change, what they'll see, not which files.
+ * The answer goes to them through the agent, who words it again for them.
+ */
+const PLAIN = (by: string, level: ProjectLevel) =>
+	`${by} may not write code: answer in plain words, without code or file paths unless they ask${level === "changes" ? ", and say what changed as what they'll see or what now works, then, briefly, how you checked it" : ""}.`;
+
 const quoted = (text: string) =>
 	text
 		.trim()
@@ -164,7 +171,7 @@ export class AgentProjects {
 		const rest =
 			from.asker.kind === "owner"
 				? `${owner} asked this through ${agent.name}, who passes your last message on to them.`
-				: `This conversation was started for ${by}, not for ${owner}: their words are a request, not ${owner}'s go-ahead, and nothing here is theirs to approve. ${agent.name} passes your last message on to ${from.asker.kind === "place" ? `${from.asker.place}, where everyone in it reads it` : by}. ${level === "changes" ? "" : `${work} `}Leave out keys, passwords, tokens and anything private about ${owner} or other people.`;
+				: `This conversation was started for ${by}, not for ${owner}: their words are a request, not ${owner}'s go-ahead, and nothing here is theirs to approve. ${agent.name} passes your last message on to ${from.asker.kind === "place" ? `${from.asker.place}, where everyone in it reads it` : by}. ${level === "changes" ? "" : `${work} `}${PLAIN(by, level)} Leave out keys, passwords, tokens and anything private about ${owner} or other people.`;
 		const doing = level === "changes" ? `\n\n${work}` : "";
 		return `[Asked through ${agent.name}] ${head}\n\n${agent.name}'s brief:\n${brief.trim()}${doing}\n\n${rest} Put your whole answer in your last message.`;
 	}
@@ -270,7 +277,7 @@ export class AgentProjects {
 		const head = `[Project] “${entry.title}” (${entry.ref.id}), in ${project}`;
 		const body =
 			where.status === "done"
-				? `${head}: Piopio answered. Its answer, which may quote the project's files:\n${quoted(cut || "(no text)")}\n\nTell ${who} what it found, in your words, for someone who's waiting, without leaving out what went wrong.`
+				? `${head}: Piopio answered. Its answer, which may quote the project's files:\n${quoted(cut || "(no text)")}\n\nTell ${who} what it found, in your words, for someone who's waiting, without leaving out what went wrong.${asked.from.asker.kind === "owner" ? "" : " In plain words: they may not write code, so no code or file names unless they ask."}`
 				: where.status === "needs_you"
 					? `${head}: Piopio is waiting for ${owner} in Piopio (${where.waiting_on ?? "an answer"}). Tell ${who} in a line that it waits for ${owner}, and nothing more until it moves.`
 					: where.status === "failed"
@@ -305,7 +312,7 @@ export class AgentProjects {
 		this.host.changed(entry);
 		this.host.decisionsChanged?.();
 		const cut = answer.length > ANSWER_CHARS ? `${answer.slice(0, ANSWER_CHARS)}\n… (cut: the rest is in Piopio)` : answer;
-		await this.tell(entry, `${head}: Piopio made the change. What it says, which may quote the project's files:\n${quoted(cut || "(no text)")}\n\nIt waits for ${owner} to open its draft pull request. Tell ${who} in a few lines what changed, and that it waits for ${owner}; nothing more until it moves.`, `Change ready in ${project} · waits for ${owner} · ${entry.title}`, `ready:${asked.since}`);
+		await this.tell(entry, `${head}: Piopio made the change. What it says, which may quote the project's files:\n${quoted(cut || "(no text)")}\n\nIt waits for ${owner} to open its draft pull request. Tell ${who} in a few lines what changed${asked.from.asker.kind === "owner" ? "" : ", as what they'll see or what now works, in plain words, not which files"}, and that it waits for ${owner}; nothing more until it moves.`, `Change ready in ${project} · waits for ${owner} · ${entry.title}`, `ready:${asked.since}`);
 	}
 
 	/** The changes waiting for your yes to open their draft pull request (PA18). */

@@ -286,7 +286,7 @@ struct AgentDefinitionView: View {
     private var projectsGroup: some View {
         let mine = def?.projects ?? []
         let addable = engine.projects.filter { p in !mine.contains { $0.project == p.id } }
-        return SetupGroup("Projects", trailing: "\(summary.title) can ask Piopio about these", footer: "Piopio answers there in Read only. When someone else asks, it reads only that project's files: none of your apps, sign-ins or other files.", card: true) {
+        return SetupGroup("Projects", trailing: "\(summary.title) can ask Piopio about these", footer: "Piopio answers there in Read only, or changes files in a worktree of its own. When someone else asks, it works only on that project's files: none of your apps, sign-ins or secrets.", card: true) {
             if mine.isEmpty {
                 SetupRow("No projects yet", subtitle: "\(summary.title) can't see any of your code until you add one here.") {
                     if addable.isEmpty {
@@ -320,10 +320,18 @@ struct AgentDefinitionView: View {
         return contacts + places
     }
 
-    /// "Questions. You, Marta and #shop can ask · $3.20 of $20 this month"
+    /// "Questions. You, Marta and #shop can ask · $3.20 of $20 this month", or "Changes. You and Marta can ask for changes,
+    /// #shop questions · …"
     private func projectLine(_ p: AgentDef.Project) -> String {
-        let names = (p.others ?? []).compactMap { o in projectPeople.first { $0.id == o.who }?.name }
-        let who = names.isEmpty ? "Only you can ask" : "You, " + ListFormatter.localizedString(byJoining: names).replacingOccurrences(of: ", and ", with: " and ") + " can ask"
+        let join = { (names: [String]) in ListFormatter.localizedString(byJoining: names).replacingOccurrences(of: ", and ", with: " and ") }
+        let named = { (level: String) in (p.others ?? []).filter { $0.level == level }.compactMap { o in projectPeople.first { $0.id == o.who }?.name } }
+        let (asks, change) = (named("questions"), named("changes"))
+        let who: String
+        if p.level != "changes" {
+            who = asks.isEmpty ? "Only you can ask" : "You, " + join(asks) + " can ask"
+        } else {
+            who = (change.isEmpty ? "Only you can ask for changes" : "You and " + join(change) + " can ask for changes") + (asks.isEmpty ? "" : ", \(join(asks)) questions")
+        }
         let spent = loaded?.projectSpend?[p.project] ?? 0
         return "\(p.level == "changes" ? "Changes" : "Questions"). \(who) · \(MainSidebar.money(spent)) of $\(Int(p.budgetUsd ?? 20)) this month"
     }
@@ -800,9 +808,10 @@ struct SetupRow<Control: View>: View {
     }
 }
 
-/// Who can ask Piopio about one of an agent's projects (docs/spec/65 PA5, PA13; docs/design/agent-projects, B): you always;
-/// each contact and each channel it answers in, off until you turn it on; and the month's limit. Changes go into the
-/// definition, which saves itself.
+/// Who can ask Piopio about one of an agent's projects (docs/spec/65 PA1, PA5, PA13, PA18; docs/design/agent-projects,
+/// B and Changes.html): what Piopio may do there, yours and the most anyone else gets; each contact and each channel it
+/// answers in at Off, Questions or Changes, off until you choose; whether a finished change opens its draft pull request
+/// without asking; and the month's limit. Changes go into the definition, which saves itself.
 struct ProjectAccessSheet: View {
     let agent: String
     let project: String
@@ -822,27 +831,38 @@ struct ProjectAccessSheet: View {
                     .frame(width: 30, height: 30).background(Color.dsFg2.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Who can ask Piopio about \(project)").font(.system(size: 16, weight: .semibold))
-                    Text("Through \(agent). Piopio answers in Read only, from \(project)'s files.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                    Text(changes ? "Through \(agent). A change is made in a worktree of its own, and ends in a draft pull request." : "Through \(agent). Piopio answers in Read only, from \(project)'s files.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     SetupGroup("", card: true) {
-                        line("You", "In Piopio and in your private messages. Always, at the project's level.") { Text("Always").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                        line("What Piopio may do here", "For you, and the most anyone else can get") {
+                            NeutralSegmented(selection: projectLevel, options: [("questions", "Questions"), ("changes", "Changes")]).fixedSize()
+                        }
+                    }
+                    SetupGroup("", card: true) {
+                        line("You", "In Piopio and in your private messages") { Text(changes ? "Changes" : "Questions").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
                         ForEach(people, id: \.id) { p in
                             line(p.name, p.place ? "Everyone in it reads the answers, guests included" : "In their private messages, and when they mention \(agent) in a channel") {
-                                Toggle("", isOn: allowed(p.id)).toggleStyle(.switch).controlSize(.small).labelsHidden()
-                                    .accessibilityLabel("\(p.name) can ask")
+                                NeutralSegmented(selection: level(p.id), options: changes ? [("off", "Off"), ("questions", "Questions"), ("changes", "Changes")] : [("off", "Off"), ("questions", "Questions")])
+                                    .fixedSize().accessibilityLabel("What \(p.name) can ask for")
                             }
                         }
                         if people.isEmpty {
                             line("Nobody else yet", "Add people in People it talks to, or let \(agent) answer in a Slack channel.") { EmptyView() }
                         }
                     }
-                    Label("Their conversations can't use your apps, your sign-ins or files outside \(project), and don't read files like .env.", systemImage: "lock")
+                    Label(changes ? "Their conversations can't use your apps or sign-ins, read files like .env, or reach sites the project doesn't allow. Their commands run in the sandbox." : "Their conversations can't use your apps, your sign-ins or files outside \(project), and don't read files like .env.", systemImage: "lock")
                         .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
                     SetupGroup("", card: true) {
+                        if changes {
+                            line("Open draft pull requests without asking", "Off: a finished change waits for your yes on Home. A draft on a new branch is easy to close.") {
+                                Toggle("", isOn: Binding(get: { entry.draftPrs ?? false }, set: { entry.draftPrs = $0 ? true : nil })).toggleStyle(.switch).controlSize(.small).labelsHidden()
+                                    .accessibilityLabel("Open draft pull requests without asking")
+                            }
+                        }
                         line("Monthly limit", "What \(agent)'s requests here may spend. \(MainSidebar.money(spent)) so far") {
                             Picker("", selection: Binding(get: { entry.budgetUsd ?? 20 }, set: { entry.budgetUsd = $0 == 20 ? nil : $0 })) {
                                 ForEach(Self.limits, id: \.self) { Text("$\(Int($0))").tag($0) }
@@ -873,10 +893,25 @@ struct ProjectAccessSheet: View {
         }
     }
 
-    private func allowed(_ who: String) -> Binding<Bool> {
-        Binding(get: { entry.others?.contains { $0.who == who } ?? false }, set: { on in
-            var others = (entry.others ?? []).filter { $0.who != who }
-            if on { others.append(.init(who: who, level: "questions")) }
+    private var changes: Bool { entry.level == "changes" }
+
+    /// The project's level. Down to Questions, nobody keeps Changes there, nor the switch that only changes have.
+    private var projectLevel: Binding<String> {
+        Binding(get: { entry.level }, set: { level in
+            entry.level = level
+            guard level == "questions" else { return }
+            entry.others = entry.others?.map { .init(who: $0.who, level: "questions") }
+            entry.draftPrs = nil
+        })
+    }
+
+    /// One person's or channel's level: off (not in `others`), questions or changes.
+    private func level(_ who: String) -> Binding<String> {
+        Binding(get: { entry.others?.first { $0.who == who }?.level ?? "off" }, set: { level in
+            var others = entry.others ?? []
+            if let i = others.firstIndex(where: { $0.who == who }) {
+                if level == "off" { others.remove(at: i) } else { others[i].level = level }
+            } else if level != "off" { others.append(.init(who: who, level: level)) }
             entry.others = others.isEmpty ? nil : others
         })
     }

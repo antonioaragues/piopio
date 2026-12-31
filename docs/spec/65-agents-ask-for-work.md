@@ -2,8 +2,8 @@
 
 Status: **proposed 2026-12-28. Pressure-tested against the code 2026-12-30 (§11):** that review changes PA2, PA5, PA12,
 PA13 and the phases, and adds PA16–PA21. **PA-0 is built (2026-12-31, §12)**, its screens with it (design B).
-**PA-1's engine is built (2026-12-31, §13)**; its screens are proposed in
-[docs/design/agent-projects](../design/agent-projects/README.md), round 2, and not built. It comes from
+**PA-1 is built (2026-12-31, §13)**, its sheet with levels with it
+([docs/design/agent-projects](../design/agent-projects/README.md), round 2), for teams with people who don't write code. It comes from
 the user's question of whether a Piopio agent can start work in a project from Slack, and from their answer to "no, not
 directly": give an agent one or more projects, and let it talk to Piopio there. The agent is the way in, through its
 channels; Piopio does the work.
@@ -359,8 +359,13 @@ Its screens came the same day: Setup › Projects and the Who Can Ask sheet (des
 
 ## 13. PA-1, as built (2026-12-31)
 
-**Built in the engine; tested with the faux model and macOS's real sandbox, not with a real Slack, model or GitHub.**
-The level and the switch are set in `agent.json` until the sheet has them (designs, round 2).
+**Built; tested with the faux model and macOS's real sandbox, not with a real Slack, model or GitHub.** The Who Can
+Ask sheet sets the project's level, each person's and channel's (Off, Questions, Changes) and `draftPrs` (round 2).
+
+**Who it's for** (the user, 2026-12-31): teams with people who don't write code (support, product, sales). A team of
+developers, each with their own environment, has GitHub for this. So for anyone but you Piopio is told they may not
+write code: plain words, no code or file paths unless they ask, and a change said as what they'll see; the agent words
+it again the same way.
 
 - **Levels**: `level` and each `others` entry take `"changes"`; `draftPrs` is the project's switch. `project_ask` takes
   `change: true` for a change; someone who may only ask questions is refused with words the agent passes on, and so is
