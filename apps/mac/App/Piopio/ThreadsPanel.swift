@@ -35,7 +35,7 @@ struct ThreadsPanel: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if threads.waiting > 0 {
                             section(ThreadGroup.needsYou.rawValue, threads.waiting) {
-                                ForEach(threads[.needsYou], id: \.ref.id) { ThreadNeedsYou(engine: engine, thread: $0, open: open) }
+                                ForEach(threads[.needsYou], id: \.ref.id) { ThreadNeedsYou(engine: engine, thread: $0, open: open).threadMenu(engine, $0, open: open) }
                                 ForEach(threads.proposals) { ThreadProposal(engine: engine, coordinator: coordinator.ref, proposal: $0) }
                             }
                         }
@@ -46,6 +46,7 @@ struct ThreadsPanel: View {
                                         ThreadTitle(thread: t, open: open)
                                         ThreadReviewBar(engine: engine, thread: t, review: review)
                                     }
+                                    .threadMenu(engine, t, open: open)
                                 }
                             }
                         }
@@ -70,6 +71,7 @@ struct ThreadsPanel: View {
                                             ThreadTitle(thread: t, open: open)
                                             Text(ended(t)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                                         }
+                                        .threadMenu(engine, t, open: open)
                                     }
                                 }
                             }
@@ -180,6 +182,36 @@ private struct ThreadProposal: View {
     }
 }
 
+/// Every thread row's menu: open it, stop it or keep it from starting, and move it out of the coordinator (docs/spec/61
+/// CO-2), which makes it an ordinary conversation of the project again.
+private struct ThreadMenu: ViewModifier {
+    let engine: EngineController
+    let thread: SessionSummary
+    let open: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            Button("Open") { open(thread.ref.id) }
+            switch thread.side?.state {
+            case .queued?: Button("Don't Start It") { Task { try? await engine.resolveThread(thread.ref, .leave) } }
+            case .working?: Button("Stop") { Task { await engine.thread(thread.ref).stop() } }
+            default: EmptyView()
+            }
+            if thread.side?.state != .queued {
+                Divider()
+                Button("Move Out of Coordinator") { Task { try? await engine.moveOutOfCoordinator(thread) } }
+                    .help("It goes back to the sidebar as an ordinary conversation, and the coordinator stops following it")
+            }
+        }
+    }
+}
+
+extension View {
+    fileprivate func threadMenu(_ engine: EngineController, _ thread: SessionSummary, open: @escaping (String) -> Void) -> some View {
+        modifier(ThreadMenu(engine: engine, thread: thread, open: open))
+    }
+}
+
 /// What it does now; Stop, or not starting it, in its menu.
 private struct ThreadWorking: View {
     let engine: EngineController
@@ -195,14 +227,7 @@ private struct ThreadWorking: View {
                 .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contextMenu {
-            Button("Open") { open(thread.ref.id) }
-            if queued {
-                Button("Don't Start It") { Task { try? await engine.resolveThread(thread.ref, .leave) } }
-            } else {
-                Button("Stop") { Task { await engine.thread(thread.ref).stop() } }
-            }
-        }
+        .threadMenu(engine, thread, open: open)
     }
 }
 

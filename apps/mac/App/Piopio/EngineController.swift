@@ -612,6 +612,8 @@ final class EngineController {
         env["PIOPIO_HOME"] = home.path
         // Apple's on-device model for utility work (07-shared §1.3), next to the engine launcher.
         if env["PIOPIO_FM"] == nil, let fm = Bundle.main.url(forAuxiliaryExecutable: "piopio-fm") { env["PIOPIO_FM"] = fm.path }
+        // Touching the iOS simulator (docs/spec/68 S3), next to the engine launcher.
+        if env["PIOPIO_SIM"] == nil, let sim = Bundle.main.url(forAuxiliaryExecutable: "piopio-sim") { env["PIOPIO_SIM"] = sim.path }
         // Secrets for when this app has quit and the engine goes on (02-architecture §7), as the launcher sets it. Not
         // for scripted checks, which never read the user's Keychain (empty: the launcher leaves a set value alone).
         let secretsHelper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/piopio-secrets.app/Contents/MacOS/piopio-secrets")
@@ -765,6 +767,32 @@ final class EngineController {
     /// A coordinator's threads and proposals, as its panel and its sidebar row show them.
     func threads(of coordinator: SessionSummary) -> CoordinatorThreads {
         CoordinatorThreads(threads: sides(of: coordinator.ref.id), proposals: coordinator.sideProposals ?? [])
+    }
+
+    /// A coordinator's threads, for its cost line (docs/spec/61 §6); nil for any other conversation or one with none yet.
+    func coordinatorThreadsCost(_ id: String) -> (usd: Double, count: Int)? {
+        guard coordinated(by: id) != nil else { return nil }
+        let threads = CoordinatorThreads(threads: sides(of: id))
+        return threads.count > 0 ? (threads.costUsd, threads.count) : nil
+    }
+
+    /// The coordinator Move to Coordinator would take this conversation into, if its project has one that can.
+    func coordinatorToMove(into s: SessionSummary) -> ProjectInfo? {
+        projects.first { s.canMove(into: $0) }
+    }
+
+    /// Moves a conversation of the project into its coordinator, as a thread (docs/spec/61 CO-2).
+    func moveIntoCoordinator(_ s: SessionSummary, of project: ProjectInfo) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+        _ = try await client.call("projects.coordinator.moveIn", ProjectsCoordinatorMoveInParams(project: project.id, ref: s.ref), as: Empty.self)
+        try? await refreshCatalog()
+    }
+
+    /// A thread out of its coordinator: an ordinary conversation of the project again, back in the sidebar.
+    func moveOutOfCoordinator(_ thread: SessionSummary) async throws {
+        guard let client, let parent = thread.side?.parent.id, let project = coordinated(by: parent) else { return }
+        _ = try await client.call("projects.coordinator.moveOut", ProjectsCoordinatorMoveOutParams(project: project.id, ref: thread.ref), as: Empty.self)
+        try? await refreshCatalog()
     }
 
     /// The worktree its agent made: kept, or left for where the conversation was (docs/design/j3-ideas).

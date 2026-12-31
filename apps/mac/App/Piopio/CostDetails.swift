@@ -11,7 +11,14 @@ struct CostDetails: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(thread == nil ? "Piopio request costs" : "Cost estimate").font(.headline)
             if let thread {
-                LabeledContent("Conversation model estimate", value: money(thread.state?.usage.costUsd ?? 0))
+                let own = thread.state?.usage.costUsd ?? 0
+                LabeledContent("Conversation model estimate", value: money(own))
+                // A coordinator's threads, each its own conversation (docs/spec/61 §6).
+                if let threads = engine.coordinatorThreadsCost(thread.ref.id) {
+                    LabeledContent("Its threads (\(threads.count))", value: money(threads.usd))
+                    LabeledContent("In all", value: money(own + threads.usd))
+                    Text("Each thread as of the end of its latest turn. A thread moved out of the coordinator stops counting here.").font(.caption)
+                }
                 Text("Includes model usage reported in this conversation. Subagent costs may already be included.").font(.caption)
             }
             if let extra {

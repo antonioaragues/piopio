@@ -7414,6 +7414,23 @@ public struct ProjectsCoordinatorGetResult: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, askFirst: Bool, requests: [CoordinatorRequest]) { self.ref = ref; self.askFirst = askFirst; self.requests = requests }
 }
 
+/// The params of `projects.coordinator.moveIn`.
+/// Moves a conversation of the project into its coordinator, as a thread whose request is your first message there,
+/// or a thread out of it, an ordinary conversation again (docs/spec/61 CO-2). The coordinator isn't woken: its next
+/// turn's record says so.
+public struct ProjectsCoordinatorMoveInParams: Codable, Sendable, Hashable {
+    public var project: String
+    public var ref: ContainerRef
+    public init(project: String, ref: ContainerRef) { self.project = project; self.ref = ref }
+}
+
+/// The params of `projects.coordinator.moveOut`.
+public struct ProjectsCoordinatorMoveOutParams: Codable, Sendable, Hashable {
+    public var project: String
+    public var ref: ContainerRef
+    public init(project: String, ref: ContainerRef) { self.project = project; self.ref = ref }
+}
+
 /// The params of `projects.coordinator.remove`.
 public struct ProjectsCoordinatorRemoveParams: Codable, Sendable, Hashable {
     public var project: String
@@ -8349,9 +8366,11 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var checked: String?
         /// A coordinator's thread still queued: what it will be asked
         public var brief: String?
+        /// What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)
+        public var costUsd: Double?
         /// The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript
         public var from: String?
-        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, files: Int? = nil, paths: [String]? = nil, checked: String? = nil, brief: String? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.files = files; self.paths = paths; self.checked = checked; self.brief = brief; self.from = from }
+        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, files: Int? = nil, paths: [String]? = nil, checked: String? = nil, brief: String? = nil, costUsd: Double? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.files = files; self.paths = paths; self.checked = checked; self.brief = brief; self.costUsd = costUsd; self.from = from }
     }
     public struct Link: Codable, Sendable, Hashable, Identifiable {
         public var id: String
@@ -10015,6 +10034,8 @@ public enum ProtocolTypes {
         "projects.coordinator.add": ProjectsCoordinatorAddParams.self,
         "projects.coordinator.configure": ProjectsCoordinatorConfigureParams.self,
         "projects.coordinator.get": ProjectsCoordinatorGetParams.self,
+        "projects.coordinator.moveIn": ProjectsCoordinatorMoveInParams.self,
+        "projects.coordinator.moveOut": ProjectsCoordinatorMoveOutParams.self,
         "projects.coordinator.remove": ProjectsCoordinatorRemoveParams.self,
         "projects.create": ProjectsCreateParams.self,
         "projects.files": FilesParams.self,
@@ -10376,6 +10397,8 @@ public enum ProtocolTypes {
         "projects.coordinator.add": ProjectsCoordinatorAddResult.self,
         "projects.coordinator.configure": Empty.self,
         "projects.coordinator.get": ProjectsCoordinatorGetResult.self,
+        "projects.coordinator.moveIn": Empty.self,
+        "projects.coordinator.moveOut": Empty.self,
         "projects.coordinator.remove": ProjectsCoordinatorRemoveResult.self,
         "projects.create": ProjectsAddResult.self,
         "projects.files": FilesResult.self,

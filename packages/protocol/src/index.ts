@@ -1088,7 +1088,7 @@ export const SessionSummary = named("SessionSummary", Type.Object({
 	 * A side conversation (docs/spec/24): the conversation it was started from, how (asked in words, or by hand with
 	 * /side), its state (queued while 4 others of its parent run), and while it works, a line on what it's doing.
 	 */
-	side: Type.Optional(Type.Object({ parent: Type.Object({ id: Type.String(), title: Type.String() }), how: literals("asked", "manual", "offered", "proposed", "handoff", "coordinator"), state: literals("queued", "working", "needs_you", "done", "failed", "stopped"), line: Type.Optional(Type.String()), files: Type.Optional(Type.Integer({ description: "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)" })), paths: Type.Optional(Type.Array(Type.String(), { description: "Those files, relative to the project, at most 100: a link to one opens this change" })), checked: Type.Optional(Type.String({ description: "The coordinator says it checked that work, and how" })), brief: Type.Optional(Type.String({ description: "A coordinator's thread still queued: what it will be asked" })), from: Type.Optional(Type.String({ description: "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript" })) })),
+	side: Type.Optional(Type.Object({ parent: Type.Object({ id: Type.String(), title: Type.String() }), how: literals("asked", "manual", "offered", "proposed", "handoff", "coordinator"), state: literals("queued", "working", "needs_you", "done", "failed", "stopped"), line: Type.Optional(Type.String()), files: Type.Optional(Type.Integer({ description: "A coordinator's thread that isn't working: how many files differ on its branch, not merged yet (docs/spec/61 §5.9)" })), paths: Type.Optional(Type.Array(Type.String(), { description: "Those files, relative to the project, at most 100: a link to one opens this change" })), checked: Type.Optional(Type.String({ description: "The coordinator says it checked that work, and how" })), brief: Type.Optional(Type.String({ description: "A coordinator's thread still queued: what it will be asked" })), costUsd: Type.Optional(Type.Number({ description: "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)" })), from: Type.Optional(Type.String({ description: "The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript" })) })),
 	/** Side conversations Piopio proposed from here (docs/spec/24 §3): each a card you may start, until it expires. */
 	sideProposals: Type.Optional(Type.Array(Type.Object({ id: Type.String(), title: Type.String(), why: Type.String(), project: Type.Optional(Type.String()), expiresAt: Type.String() }))),
 	/** Its pull request (docs/spec/05-build G6–G7): the conversation that created it owns it. */
@@ -3321,6 +3321,19 @@ export const methods = {
 	"projects.coordinator.remove": {
 		params: Type.Object({ project: Type.String() }),
 		result: Type.Object({ unstarted: Type.Integer() }),
+	},
+	/**
+	 * Moves a conversation of the project into its coordinator, as a thread whose request is your first message there,
+	 * or a thread out of it, an ordinary conversation again (docs/spec/61 CO-2). The coordinator isn't woken: its next
+	 * turn's record says so.
+	 */
+	"projects.coordinator.moveIn": {
+		params: Type.Object({ project: Type.String(), ref: ContainerRef }),
+		result: Type.Object({}),
+	},
+	"projects.coordinator.moveOut": {
+		params: Type.Object({ project: Type.String(), ref: ContainerRef }),
+		result: Type.Object({}),
 	},
 	"projects.coordinator.get": {
 		params: Type.Object({ project: Type.String() }),
