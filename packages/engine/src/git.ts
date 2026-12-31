@@ -95,7 +95,8 @@ export async function git(cwd: string, args: string[], options: { stdin?: string
 		child.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
 		child.on("error", (e) => {
 			clearTimeout(timer);
-			reject(new EngineError("INVALID", `git is not available: ${e.message}`));
+			// spawn says ENOENT for a folder that isn't there as for a program that isn't, and git was found above.
+			reject(new EngineError("INVALID", !existsSync(cwd) ? `The folder ${cwd} isn't there any more.` : `git is not available: ${e.message}`));
 		});
 		child.on("close", (code) => {
 			clearTimeout(timer);

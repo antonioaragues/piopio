@@ -14,7 +14,7 @@ import { workshopCheck } from "../workshop/build.js";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Engine } from "../server.js";
-import { setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
+import { restoreWorktree, setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
 import { awakeTimer } from "../wake.js";
 import { runCommand, runWorkshopCommand } from "./command.js";
 import type { Job, Station } from "./model.js";
@@ -101,6 +101,8 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 	};
 	/** The conversations that worked in the job's worktree, in order: the first one made it (Reproduce, in Bug fixer). */
 	const implementsOf = (job: Job) => [...new Set(job.steps.filter((s) => s.conversation && job.config.playbook.stations.find((x) => x.id === s.station)?.kind === "implement").map((s) => s.conversation!))];
+	/** Worktrees being put back, by job: the line's tick and your answer may both ask for the same one. */
+	const restoring = new Map<string, Promise<void>>();
 	/** A turn that ended because its plan or credits ran out says so: its line waits for them (SF16). */
 	const checked = async (ref: ContainerRef, runtime: Runtime, turn: Turn): Promise<Turn> => {
 		if (!(await engine.sessions.stationRanOut(ref, runtime))) return turn;
@@ -276,6 +278,22 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			if (patch.trim()) writeFileSync(join(engine.factories.store.jobDir(job), "uncommitted.patch"), patch);
 			for (const c of conversations) await engine.sessions.stopSession(c).catch(() => undefined);
 			await engine.sessions.finish(build(conversation), "discard");
+		},
+		restoreWorktree(job) {
+			const { worktree, branch } = job;
+			if (!worktree || !branch) return Promise.resolve();
+			const going = restoring.get(job.id);
+			if (going) return going;
+			const done = (async () => {
+				const repo = engine.projects.get(job.config.factory.project).path;
+				confined(repo);
+				const host = await worktrees(repo, job.trial);
+				const fetch = () => engine.github.git(repo, ["fetch", "--quiet", "--", "origin", `refs/heads/${branch}:refs/heads/${branch}`]);
+				const setup = await restoreWorktree({ repo, branch, path: worktree, fetch }, host);
+				if (setup) log(`Factory job ${job.id}: its worktree was gone; put back from ${branch}${setup.ok || setup.skipped !== "none" ? "" : `, though Setup ${setup.timedOut ? "timed out" : `exited ${setup.exit}`}`}.`);
+			})().finally(() => restoring.delete(job.id));
+			restoring.set(job.id, done);
+			return done;
 		},
 		keepAwake(on) {
 			if (process.platform !== "darwin") return;

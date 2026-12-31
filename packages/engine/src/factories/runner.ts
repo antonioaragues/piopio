@@ -119,6 +119,8 @@ export type RunnerHost = {
 	tracker?: { comment(issue: IssueRef, body: string): Promise<void>; commentThere(issue: IssueRef, marker: string): Promise<boolean> };
 	/** Ends the job's worktree: Archive, then removal (52 PJ8); its uncommitted changes are saved as a patch first. */
 	endWorktree(job: Job): Promise<void>;
+	/** Puts the job's worktree back from its branch, with Setup, when its folder went before the job ended; else nothing. */
+	restoreWorktree?(job: Job): Promise<void>;
 	/**
 	 * Why a station's last model request was refused before it was sent (SF17: it could cost more than the job, the
 	 * day or the month has left, or its model has no known price), once; nothing when none was.
@@ -825,7 +827,7 @@ export class FactoryRunner {
 	}
 
 	private async watchCi(job: Job): Promise<void> {
-		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
+		const pr = await this.host.prStatus(await this.cwdOf(job), job.pr!.number);
 		// A merge of its own that a quit left open.
 		job = this.settleMerge(job, pr);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
@@ -841,7 +843,7 @@ export class FactoryRunner {
 		if (pr.summary === "none" && this.now() - Date.parse(ci.since) < CI_GRACE_MS) return;
 		if (pr.summary === "failing") {
 			if (await this.runCiAgain(job, ci, ship)) return;
-			const logs = await this.host.failingLogs(this.cwdOf(job), job.pr!.number).catch(() => []);
+			const logs = await this.host.failingLogs(await this.cwdOf(job), job.pr!.number).catch(() => []);
 			const failed = failedOf(pr.checks);
 			job = this.begin(job, ship);
 			this.end(job.id, { status: "sent_back", summary: `CI failed · ${failed.map((c) => c.name).join(", ") || "a check"}` });
@@ -868,7 +870,7 @@ export class FactoryRunner {
 		if (ci.checks.some((c) => !c.conclusion)) return true;
 		// Written down first: Piopio quitting here mustn't run it a third time.
 		this.factories.saveJob({ ...this.factories.job(job.id), ci: { ...ci, again: { at: this.iso(), failed: failed.flatMap((c) => (c.url ? [c.url] : [])) } } });
-		const asked = await this.host.rerunFailed(this.cwdOf(job), job.pr!.number).catch((error: unknown) => {
+		const asked = await this.host.rerunFailed(await this.cwdOf(job), job.pr!.number).catch((error: unknown) => {
 			this.host.log(`Factory job ${job.id}: running CI again on #${job.pr!.number}: ${(error as Error).message}`);
 			return false;
 		});
@@ -879,7 +881,7 @@ export class FactoryRunner {
 	}
 
 	private async watchShip(job: Job): Promise<void> {
-		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
+		const pr = await this.host.prStatus(await this.cwdOf(job), job.pr!.number);
 		job = this.settleMerge(job, pr);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
 		job = this.factories.saveJob({ ...job, prComments: pr.comments });
@@ -914,7 +916,7 @@ export class FactoryRunner {
 	 * Throws when it can't be read.
 	 */
 	private async baseMoved(job: Job): Promise<{ head: string; commits: number }> {
-		const cwd = this.cwdOf(job);
+		const cwd = await this.cwdOf(job);
 		const head = (await this.host.fetchBase(cwd, job.base!.branch)).trim();
 		const mine = job.ci?.head ?? job.pr?.head ?? "HEAD";
 		const commits = Number((await this.host.git(cwd, ["rev-list", "--count", `${mine}..${head}`])).trim()) || 0;
@@ -973,7 +975,7 @@ export class FactoryRunner {
 			if (others.some((j) => j.merging || this.mergingNow.has(j.id))) return "later";
 			let github: BeforeMerge;
 			try {
-				github = await this.host.beforeMerge(this.cwdOf(job), job.base!.branch, job.pr!.number);
+				github = await this.host.beforeMerge(await this.cwdOf(job), job.base!.branch, job.pr!.number);
 			} catch (error) {
 				this.host.log(`Factory job ${job.id}: what GitHub requires before a merge: ${(error as Error).message}`);
 				return "later";
@@ -1024,7 +1026,7 @@ export class FactoryRunner {
 			await this.shipGate(job);
 			throw new EngineError("CONFLICT", `The base moved ${moved.commits} commit${moved.commits === 1 ? "" : "s"} since this was shown: it's Update and merge now.`);
 		}
-		const cwd = this.cwdOf(job);
+		const cwd = await this.cwdOf(job);
 		const n = job.pr!.number;
 		try {
 			if (job.pr!.draft) {
@@ -1065,7 +1067,7 @@ export class FactoryRunner {
 	 */
 	private async updateAndMerge(job: Job, gate: Gate): Promise<Job> {
 		await this.mainPasses(job);
-		const head = (await this.host.fetchBase(this.cwdOf(job), job.base!.branch)).trim();
+		const head = (await this.host.fetchBase(await this.cwdOf(job), job.base!.branch)).trim();
 		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
 		await this.takeBase(job, head, gate.head!, ship);
 		void this.kick(job.factory);
@@ -1078,7 +1080,7 @@ export class FactoryRunner {
 	 * Implement, as one of the shared returns. `why`: what sent it here, when the base may not have moved.
 	 */
 	private async takeBase(job: Job, head: string, reviewed: string, ship: Station, o: { stands?: boolean; why?: string } = {}): Promise<void> {
-		const cwd = this.cwdOf(job);
+		const cwd = await this.cwdOf(job);
 		const base = job.base!;
 		const again = this.proving(job.config.playbook.stations);
 		const commits = Number((await this.host.git(cwd, ["rev-list", "--count", `HEAD..${head}`]).catch(() => "0")).trim()) || 0;
@@ -1168,9 +1170,15 @@ export class FactoryRunner {
 
 	// ── A job ──
 
-	/** Where the job's git and GitHub calls run: its worktree, or the project once the worktree is gone. */
-	private cwdOf(job: Job): string {
-		return job.worktree ?? this.repoOf(job);
+	/**
+	 * Where the job's git and GitHub calls run: its worktree, or the project when it has none. A worktree whose folder
+	 * went before the job ended (a cleanup, a restore from a backup) is put back from the job's branch first: a job at
+	 * the Ship gate otherwise could neither read its pull request nor take its base (found in FA-0b's run, 2026-12-31).
+	 */
+	private async cwdOf(job: Job): Promise<string> {
+		if (!job.worktree) return this.repoOf(job);
+		await this.host.restoreWorktree?.(job);
+		return job.worktree;
 	}
 
 	private repoOf(job: Job): string {

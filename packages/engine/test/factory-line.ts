@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Job, Preset } from "../src/factories/model.js";
 import { FactoryRunner, type RunnerHost, type Turn } from "../src/factories/runner.js";
 import { Factories } from "../src/factories/service.js";
+import { restoreWorktree } from "../src/worktree-setup.js";
 
 /**
  * A factory's line for tests (docs/spec/56): a repository, a factory on it and its runner. The stations' models and
@@ -168,6 +169,10 @@ export function setup(script: Script = {}) {
 			if (fail.comment) throw new Error("Piopio quit");
 		},
 		commentThere: async (_repo, issue, marker) => comments.some((c) => c.issue === issue && c.body.includes(marker)),
+		async restoreWorktree(job) {
+			if (!job.worktree || !job.branch) return;
+			if (await restoreWorktree({ repo, branch: job.branch, path: job.worktree }, { scripts: () => ({ trusted: true }), commandLine: (c) => c, shell: "/bin/sh" })) calls.push(`restored:${job.id}`);
+		},
 		async endWorktree(job) {
 			calls.push(`end:${job.status}`);
 			if (job.worktree && existsSync(job.worktree)) git(repo, "worktree", "remove", "--force", job.worktree);
