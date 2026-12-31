@@ -59,7 +59,7 @@ What runs on a plan shows its use, not a price, because your plan already covers
 
 How much of Claude Code’s or Codex’s plan is left shows in Settings, the model picker and Overview: see [Work with Claude Code, Codex or Antigravity](coding-agents.md#how-much-of-the-plan-is-left).
 
-Piopio also makes small requests of its own, for titles, summaries and suggestions. They use a cheaper model from the same provider. You can choose another one, or turn them off, under **Background work**.
+Piopio also makes small requests of its own, for titles, summaries and suggestions. They use a cheaper model from the same provider. You can choose another one, or turn them off, under **Background work**. With no provider of Piopio's connected, they use Apple's model on your Mac; and if all you have is Codex, Codex writes commit messages and pull requests on its cheapest model, on your plan. Each one uses a fair amount of the plan, so suggestions don't come from Codex.
 
 ## If it doesn’t answer
 

@@ -35,7 +35,8 @@ export interface PullRequestHost {
 	youWrote(ref: ContainerRef): void;
 	touch(ref: ContainerRef): void;
 	/** The utility model's answer, charged to `scope`; undefined when there's none. */
-	utility(system: string, prompt: string, scope: string): Promise<string | undefined>;
+	/** `purpose` names the job ("pull_request"): some fallbacks take only some jobs (docs/spec/70 CX11). */
+	utility(system: string, prompt: string, scope: string, purpose?: string): Promise<string | undefined>;
 	github(): GitHub | undefined;
 	/** What the conversation's project wants told about its pull request. */
 	prEventsFor(path: string): "off" | "tell" | "act";
@@ -108,6 +109,7 @@ export class PullRequests {
 				"You write a GitHub pull request for a change. Answer with JSON only: {\"title\": \"...\", \"body\": \"...\"}. The title: under 70 characters, imperative, no trailing period. The body: what changed and why in a few short paragraphs or a short list, then how it was checked if the commits or the request say so. Plain Markdown, no headings for a small change.",
 				`What was asked:\n${asked}\n\nCommits:\n${commits}\n\nFiles:\n${stat}\n\nDiff:\n${diff}`,
 				ref.id,
+				"pull_request",
 			)
 			.catch(() => undefined);
 		try {

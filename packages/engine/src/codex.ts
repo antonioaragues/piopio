@@ -288,10 +288,10 @@ export class CodexAgent {
 	 * thread is ephemeral, read-only and never asks, with the user's MCP servers off by name (`config/read`): a question
 	 * needs no tools, and a thread would otherwise start them (P0 §7).
 	 */
-	async complete(prompt: string, model?: string, timeoutMs = 60_000): Promise<string> {
+	async complete(prompt: string, model?: string, timeoutMs = 60_000, options: { instructions?: string; effort?: string } = {}): Promise<string> {
 		const config = await this.server.request<{ config?: { mcp_servers?: Record<string, unknown> } }>("config/read", {}, 20_000).catch(() => ({ config: {} }) as { config?: { mcp_servers?: Record<string, unknown> } });
 		const off = Object.fromEntries(Object.keys(config.config?.mcp_servers ?? {}).map((name) => [name, { enabled: false }]));
-		const started = await this.server.request<{ thread?: { id?: string } }>("thread/start", { cwd: tmpdir(), ...(model ? { model } : {}), sandbox: "read-only", approvalPolicy: "never", ephemeral: true, config: { mcp_servers: off } }, 30_000);
+		const started = await this.server.request<{ thread?: { id?: string } }>("thread/start", { cwd: tmpdir(), ...(model ? { model } : {}), sandbox: "read-only", approvalPolicy: "never", ephemeral: true, ...(options.instructions ? { developerInstructions: options.instructions } : {}), config: { mcp_servers: off } }, 30_000);
 		const threadId = started.thread?.id;
 		if (!threadId) throw new Error("Codex didn't start a thread.");
 		let text = "";
@@ -317,12 +317,23 @@ export class CodexAgent {
 			});
 		});
 		try {
-			await this.server.request("turn/start", { threadId, input: [{ type: "text", text: prompt, text_elements: [] }] }, 30_000);
+			await this.server.request("turn/start", { threadId, input: [{ type: "text", text: prompt, text_elements: [] }], ...(options.effort ? { effort: options.effort } : {}) }, 30_000);
 			await done;
 			return text.trim();
 		} finally {
 			this.server.leave(threadId);
 		}
+	}
+
+	/**
+	 * Its cheapest model, for work in the background (docs/spec/70 CX11): the one it describes as affordable or for easy
+	 * tasks (`gpt-6-luna`: "Fast and affordable model for easier tasks"), else a mini or luna by name, else its default.
+	 * Its effort levels, so the caller asks for "low" only where there is one.
+	 */
+	async cheapestModel(): Promise<{ id: string; levels: string[] } | undefined> {
+		const { models } = await this.status();
+		const pick = models.find((m) => /affordable|cheap|easier tasks|lightweight/i.test(m.description ?? "")) ?? models.find((m) => /luna|mini|nano/i.test(m.value)) ?? models[0];
+		return pick && { id: pick.value, levels: pick.levels };
 	}
 
 	/** Deletes one of its threads (a deleted chat's). */

@@ -39,7 +39,7 @@ export function gitHandlers(engine: Engine): Handlers<"git"> {
 		},
 		"git.message": async (params, _call) => {
 			const p = params as Params<"git.message">;
-			return { message: await gitOps.commitMessage(engine.folder(p), p.paths, (system, prompt) => engine.hub.utility(system, prompt)) } satisfies Result<"git.message">;
+			return { message: await gitOps.commitMessage(engine.folder(p), p.paths, (system, prompt) => engine.hub.utility(system, prompt, undefined, { purpose: "commit_message" })) } satisfies Result<"git.message">;
 		},
 		"git.sync": async (params, _call) => {
 			const p = params as Params<"git.sync">;

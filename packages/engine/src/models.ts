@@ -20,6 +20,9 @@ import { CLAUDE_CODE, ClaudeCodeAgent } from "./coding-agents.js";
 import { ACP_AGENTS, AcpAgent } from "./acp.js";
 import { CodexAgent, CODEX_PROVIDER, codexOverAppServer } from "./codex.js";
 
+/** The background jobs Codex does when nothing else can (docs/spec/70 CX11): not follow-ups, which come after every answer. */
+const CODEX_UTILITY: ReadonlySet<string> = new Set(["commit_message", "pull_request"]);
+
 export const DEFAULT_MODEL: ModelRef = { provider: "openrouter", id: "anthropic/claude-haiku-5.5" };
 
 type FauxHandle = ReturnType<typeof fauxProvider>;
@@ -547,7 +550,8 @@ export class ModelHub {
 			return text ?? this.onDeviceUtility(systemPrompt, prompt, scope);
 		}
 		const ref = choice === "auto" ? await this.automaticUtility(request.model) : choice;
-		if (!ref) return this.onDeviceUtility(systemPrompt, prompt, scope);
+		// Nothing of Piopio's connected: Apple's model, and then, for the jobs that need one, Codex (docs/spec/70 CX11).
+		if (!ref) return (await this.onDeviceUtility(systemPrompt, prompt, scope)) ?? (await this.codexUtility(systemPrompt, prompt, request.purpose, scope));
 		// A picked model whose provider was disconnected: skipped (titles and the like are optional work).
 		if (choice !== "auto" && !(await this.connected()).has(ref.provider)) return undefined;
 		const rt = await this.ready();
@@ -558,6 +562,23 @@ export class ModelHub {
 		this.recordOneShot(ref, model, reply, systemPrompt, prompt, request.purpose ?? "utility", scope);
 		if (reply.stopReason === "error" || reply.stopReason === "aborted") throw new EngineError("MODEL_ERROR", reply.errorMessage ?? "The utility model failed.");
 		return reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
+	}
+
+	/**
+	 * On a Mac with only Codex (no provider of Piopio's, no Apple model), a commit message or a pull request's text from
+	 * Codex itself (docs/spec/70 CX11): its cheapest model at low effort, in a thread of its own with the user's MCP servers
+	 * off. Only these jobs: one answer costs about 15,000 tokens of the plan (P0 §7), too much for follow-ups. It's on the
+	 * plan, so it's use, not spending (31 CA6).
+	 */
+	private async codexUtility(systemPrompt: string, prompt: string, purpose: string | undefined, scope?: string): Promise<string | undefined> {
+		if (!purpose || !CODEX_UTILITY.has(purpose)) return undefined;
+		const codex = this.acpAgents.find((a): a is CodexAgent => a instanceof CodexAgent);
+		if (!codex || !(await codex.status().catch(() => undefined))?.signedIn) return undefined;
+		const model = await codex.cheapestModel();
+		const text = await codex.complete(prompt, model?.id, 120_000, { instructions: systemPrompt, ...(model?.levels.includes("low") ? { effort: "low" } : {}) }).catch(() => undefined);
+		if (!text) return undefined;
+		this.ledger.recordCost("utility", `${codex.spec.id}/${model?.id ?? "default"}`, 0, scope);
+		return text;
 	}
 
 	/** A one-shot request's cost and its row in the request log (performance plan 2026-12); `purpose` names the job. */

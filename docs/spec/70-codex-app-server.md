@@ -1,6 +1,6 @@
 # 70 · Codex por `codex app-server`
 
-**En construcción: de la P0 a la P3 se hicieron el 2026-12-31 (§6); quedan la P4 y la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
+**En construcción: de la P0 a la P4 se hicieron el 2026-12-31 (§6); queda la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer) que dio lugar a la [spec 67](67-claude-code-plan-and-steering.md), y
 cierra lo que esta dejó fuera para Codex (QP8, MT8). T3 Code y upcomputer hablan con Codex así desde el principio.
 
@@ -126,7 +126,7 @@ antes de la P5.
 | **P1** ✓ | `CodexRuntime` con lo de hoy: hilos, turnos, transcript, aprobaciones, modos, instrucciones, herramientas, reabrir y borrar (CX1–CX7, CX12, CX13), y el falso a partir de las grabaciones. Un interruptor oculto (`PIOPIO_CODEX=acp`) vuelve a codex-acp durante una versión | Los tests de Codex que hoy pasan por ACP pasan por app-server, y una conversación real escribe un fichero en Ask tras el permiso |
 | **P2** ✓ | El plan (CX8), sobre lo de la spec 67 | Settings › Models enseña las ventanas del Codex real, y con el falso al 100 % el mensaje salta al siguiente de la lista |
 | **P3** ✓ | ⌥↩ (CX9); las preguntas (CX10) esperan a que app-server pueda cambiar al modo "plan" | Con el Codex real, un mensaje enviado con ⌥↩ entra en el turno en marcha y Codex lo lee en su siguiente paso |
-| **P4** | Títulos y sugerencias de Codex en un Mac sin otro proveedor (CX11), con sus servidores MCP apagados, e instalar solo Codex (CX14). Las conversaciones de antes siguen sin hacer nada (CX15) | Un Mac con solo Codex pone títulos sin otro proveedor y sin arrancar servidores MCP |
+| **P4** ✓ | Títulos y sugerencias de Codex en un Mac sin otro proveedor (CX11), con sus servidores MCP apagados, e instalar solo Codex (CX14). Las conversaciones de antes siguen sin hacer nada (CX15) | Un Mac con solo Codex pone títulos sin otro proveedor y sin arrancar servidores MCP |
 | **P5** | Se quitan codex-acp y el interruptor; la guía (`coding-agents.md`) dice lo que cambia para Codex | `corepack pnpm web` pasa |
 
 ## 5. Preguntas abiertas
@@ -208,4 +208,25 @@ antes de la P5.
   del cual se lee lo enviado. Hay tests de que el mensaje entra en el transcript mientras el turno sigue y Codex lo lee
   en el mismo turno, y de "Send now" frente a una orden con `/`.
 - La guía (`coding-agents.md`) dice cómo lee Codex lo enviado con ⌥↩, y que solo Antigravity espera al final del turno.
+
+**P4 (2026-12-31), Codex en un Mac sin otro proveedor:**
+
+- **Lo que cambió del plan:** los títulos de las conversaciones no los escribe ningún modelo. Salen de las primeras
+  palabras del primer mensaje (`titleFrom`), así que un Mac con solo Codex ya los tenía. Con lo que decidió el usuario
+  (títulos y commits, sin sugerencias), CX11 queda en los mensajes de commit y el título y texto de las pull requests,
+  que eran lo que se quedaba sin hacer.
+- `ModelHub.utility`: sin proveedor de Piopio conectado, primero el modelo de Apple y después, solo para los trabajos
+  `commit_message` y `pull_request` (`CODEX_UTILITY`), Codex. Las sugerencias no, porque llegan tras cada respuesta y
+  cada una gasta unos 15.000 tokens del plan. Lo hace `codexUtility`: el modelo más barato de la cuenta
+  (`CodexAgent.cheapestModel`, el que Codex describe como asequible o para tareas fáciles), con esfuerzo bajo, las
+  instrucciones del trabajo en `developerInstructions` y los servidores MCP del usuario apagados (`CodexAgent.complete`).
+  Queda en el registro como uso del plan, sin gasto (31 CA6). El mensaje de commit (`git.message`) y el texto de la pull
+  request dicen su trabajo con `purpose`.
+- CX14 ya estaba hecho desde la P1. CX15 no necesitó nada.
+- Tests en `utility.test.ts`: sin nada más, Codex escribe commits y pull requests en `gpt-6-luna`; las sugerencias y lo
+  que no dice su trabajo, no; con el modelo de Apple disponible, va primero.
+- Probado con el Codex real: eligió `gpt-6-luna`, escribió un buen mensaje de commit en 4,2 s y gastó unos 18.400 tokens
+  de entrada (unos 8.200 de caché) y 17 de salida. Arrancaron dos procesos, los dos del plugin de uso del ordenador de
+  ChatGPT; ninguno de los servidores MCP de la configuración del usuario.
+- La guía (`connect-a-model.md`) dice qué hace Codex cuando es lo único conectado.
 

@@ -290,7 +290,7 @@ export class Sessions {
 		changed: (entry) => this.changed(entry),
 		youWrote: (ref) => this.youWrote(ref),
 		touch: (ref) => this.touch(ref),
-		utility: (system, prompt, scope) => this.hub.utility(system, prompt, scope),
+		utility: (system, prompt, scope, purpose) => this.hub.utility(system, prompt, scope, purpose ? { purpose } : {}),
 		github: () => this.github,
 		prEventsFor: (path) => this.policy.prEventsFor?.(path) ?? "tell",
 		notify: (entry, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "notify", message }),
