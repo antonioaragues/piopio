@@ -16,6 +16,8 @@ Nothing is sent until you press **↩**. If you press it while Piopio is still l
 
 Only one box listens at a time. Starting in another box stops the first.
 
+A message you dictated keeps a small microphone after its time, in the line that shows under it when you point at it. Only this Mac shows it.
+
 ## What happens to your words
 
 When you stop, Piopio tidies what you said, if your Mac has Apple Intelligence turned on: it takes out filler words and false starts, fixes punctuation and capitals, and writes file names as they're typed. The box says **Tidied** for a few seconds. If you'd rather have the words exactly as heard, press **⌘Z**.

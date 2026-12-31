@@ -96,6 +96,7 @@ struct Composer: View {
             suggest(for: value)
             thread.composing = !value.isEmpty
             if !dictation.busy { dictation.clearNote() }
+            if value.isEmpty, !dictation.busy { dictation.contributed = false }
         }
         .onChange(of: thread.draft) { _, draft in
             guard let draft else { return }
@@ -111,9 +112,13 @@ struct Composer: View {
             guard let cwd = thread.cwd else { return }
             projectFiles = await Task.detached(priority: .utility) { DictationVocabulary.files(in: cwd) }.value
         }
-        .onReceive(NotificationCenter.default.publisher(for: .dictate)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .dictate)) { note in
             // ⌥⌘D: the box that listens stops; otherwise the box you're in (or were last) starts.
-            if BoxDictation.active === dictation || (BoxDictation.active == nil && BoxDictation.lastFocused === dictation) { toggleDictation() }
+            guard BoxDictation.active === dictation || (BoxDictation.active == nil && BoxDictation.lastFocused === dictation) else { return }
+            let starting = !dictation.busy
+            toggleDictation()
+            // "send" (PIOPIO_DEMO_DICTATE_SEND): the words go once they're in, as ↩ while listening does.
+            if starting, note.object as? String == "send" { dictation.afterFinish = { send(steer: false) } }
         }
         .onChange(of: focused) { _, now in if now { BoxDictation.lastFocused = dictation } }
         .onChange(of: thread.editing?.itemId) { _, id in
@@ -803,7 +808,8 @@ struct Composer: View {
         }
         let files = attachments.map(\.attachment)
         attachError = nil
-        Task { await thread.send(message, attachments: files, steer: steer && thread.isRunning) }
+        let dictated = dictation.contributed
+        Task { await thread.send(message, attachments: files, steer: steer && thread.isRunning, dictated: dictated) }
     }
 }
 

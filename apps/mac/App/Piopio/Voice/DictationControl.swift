@@ -29,6 +29,8 @@ final class BoxDictation {
     private(set) var language: String
     /// Run once the words are in the box and tidied: a send asked for while listening (↩, Send when I let go).
     var afterFinish: (() -> Void)?
+    /// Words were dictated into the box since it was last empty: the message, once sent, gets its microphone.
+    var contributed = false
 
     private var bridge: TextViewDictation?
     private var files: [String] = []
@@ -125,6 +127,7 @@ final class BoxDictation {
             if failure == nil, let find { begin(find); return }
         }
         guard failure == nil, !finals.isEmpty, let bridge else { finishUp(); return }
+        contributed = true
         tidying = true
         let files = files
         Task {

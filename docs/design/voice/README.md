@@ -20,4 +20,5 @@ time; and Settings › Voice under Abilities (language, Tidy, Send when I let go
 **The user chose A** (2026-12-31), built in `apps/mac/App/Piopio/Voice/` (spec 42 §14) with §12's keys as proposed
 (⌥⌘D, holding the button, holding ⌥Space). As built: the listening hint under the box isn't there (the capsule's help
 says the keys, and nothing moves); "Tidied · ⌘Z for the words as heard" sits in the box's bottom row; the download
-capsule says only "ES · 62 %" with a ring, its full words in its help; the glyph on a dictated message (5b) isn't built.
+capsule says only "ES · 62 %" with a ring, its full words in its help; the microphone of a dictated message (5b) is in
+the row that shows under your bubble on hover, after the time, as the sent mark is.

@@ -141,7 +141,8 @@ enum DebugAutomation {
         if let raw = env["PIOPIO_DEMO_DICTATE"], let delay = Double(raw) {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(delay))
-                NotificationCenter.default.post(name: .dictate, object: nil)
+                // PIOPIO_DEMO_DICTATE_SEND=1: and sends it once it's in the box.
+                NotificationCenter.default.post(name: .dictate, object: env["PIOPIO_DEMO_DICTATE_SEND"] == "1" ? "send" : nil)
             }
         }
         // PIOPIO_DEMO_ITEM=<sidebar item> (home, index:projects, project:<id>…): select it after the demo set-up

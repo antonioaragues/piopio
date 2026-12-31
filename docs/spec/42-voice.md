@@ -5,7 +5,7 @@ accepted)**; the questions in §12 other than 2 are still open; nothing here is 
 **2026-12-31:** the user chose to start with dictation only (VC0, VC1). VC0's probe is built and tried with system
 voices ([docs/spikes/vc0](../spikes/vc0/README.md)), waiting for the user's own recordings. **VC1 is built the same
 day (§14)** with design A of [docs/design/voice](../design/voice/README.md), the capsule in the box's bottom row, and
-§12's keys as proposed; the microphone glyph on a dictated message isn't built yet.
+§12's keys as proposed; the microphone after a dictated message's time came later the same day (§14).
 It develops backlog D5 ("voice input in the composers, dictation, push to talk") and AQ10's "voice", both parked until
 now (09 § Parked), and shares its transcription with 40's narrated demonstrations.
 
@@ -245,9 +245,14 @@ Sources: [Claude Code voice dictation](https://code.claude.com/docs/en/voice-dic
 - **Settings › Voice** (`VoiceSettingsPane.swift`), under Abilities: Language (the Mac's first preferred language by
   default, not `Locale.current`, which follows the app's English), Also, Tidy, Send when I let go, ⌥⌘D, holding the
   Quick Chat key, Words. Kept in the Mac's defaults, not the engine's settings.
-- **Not built:** the microphone glyph on a dictated message and `input: "voice"` in `sessions.send` (§11), which wait
-  for the protocol to be free of another change in progress; spoken `@mentions` beyond what the transcriber writes
-  itself ("arroba Contable" came out as `@Contable` in VC0).
+- **The mark** (`PiopioKit/DictatedMessages.swift`): a dictated message shows a small microphone after its time, in the
+  row under your bubble. Kept on this Mac, not in the protocol as §11 proposed: the box says the message was dictated,
+  `ThreadModel.send` expects it, and the first message of yours with the same words that comes back within half an
+  hour (a queued one goes later) is marked, by id, for good; a renamed item keeps it. The engine's runtimes each make
+  your message their own way (pi, Claude Code, Codex, agents), so a field there would go through all of them for a
+  mark; the phone doesn't show it. `input: "voice"` stays for talk mode (VC3), where the engine needs it for VO5.
+- **Not built:** spoken `@mentions` beyond what the transcriber writes itself ("arroba Contable" came out as
+  `@Contable` in VC0).
 - **Tests:** `DictationTextTests` (vocabulary, spoken file names, the leading space, Tidy's guard). `PIOPIO_DEMO_DICTATE`
   with `PIOPIO_DEMO_DICTATION_FILE` dictates a file in a local build for captures: a system voice's sentence went
   through the capsule, grey words and Tidy into the box.

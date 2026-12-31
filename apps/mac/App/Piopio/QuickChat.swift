@@ -235,6 +235,8 @@ final class QuickChatModel {
             return
         }
         let previous = lastQuestion
+        let dictated = dictation.contributed
+        dictation.contributed = false
         text = ""
         lastQuestion = message
         problem = nil
@@ -249,7 +251,7 @@ final class QuickChatModel {
                 thread = t
                 await t.open()
             }
-            guard let thread, await thread.send(message) else {
+            guard let thread, await thread.send(message, dictated: dictated) else {
                 return giveBack(message, previous, "It couldn't be sent. Your message is back; press Return to try again.")
             }
         }

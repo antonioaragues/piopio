@@ -89,6 +89,15 @@ public final class TranscriptDocument {
             scrollView.contentInsets.bottom = bottomInset
         }
     }
+    /// Your messages you dictated (docs/spec/42 §3): their row says so with a microphone after the time.
+    public var dictated: Set<String> = [] {
+        didSet {
+            guard dictated != oldValue else { return }
+            let changed = dictated.symmetricDifference(oldValue)
+            renderer.dictated = dictated
+            for item in items { if case .user(let u) = item, changed.contains(u.id) { replace(item) } }
+        }
+    }
     /// Widest the reading column gets (`DS.column`), with at least 32 on each side.
     public var maxColumnWidth: CGFloat = DS.column
     private let minimumInset: CGFloat = 32

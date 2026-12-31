@@ -36,6 +36,8 @@ public final class MessageActions: @unchecked Sendable {
     var at: Date?
     /// Your messages: the model that took it up ("Haiku 5.5"); nil while it waits (sent, not read yet).
     var readBy: String?
+    /// Your messages: you dictated it (docs/spec/42 §3), shown as a small microphone after the time.
+    var dictated = false
     var visible = false
     var copied = false
     /// Remember this was used on this answer (the button shows a check).
@@ -111,6 +113,10 @@ struct ActionsRow: View {
             }
             if actions.at != nil, actions.role == .user || !actions.meta.isEmpty { Text("·").foregroundStyle(Color(nsColor: DS.fg3)) }
             if let at = actions.at { MessageTime(date: at) }
+            if actions.dictated {
+                Image(systemName: "mic").font(.system(size: 10)).foregroundStyle(Color(nsColor: DS.fg3))
+                    .help("Dictated").accessibilityLabel("Dictated")
+            }
         }
         .font(.system(size: 12))
         .lineLimit(1)

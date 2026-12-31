@@ -50,6 +50,8 @@ nonisolated struct ItemRenderer: Sendable {
     var reviewing: Set<String> = []
     /// Your "Do it here." messages that answered those offers: the offer's box shows the answer, so no bubble.
     var hereReplies: Set<String> = []
+    /// Your messages you dictated (docs/spec/42 §3): a microphone after their time.
+    var dictated: Set<String> = []
     /// The automations that exist now (docs/spec/27); nil until the app says. A card for one that's gone reads
     /// "Removed".
     var automations: Set<String>?
@@ -1145,6 +1147,7 @@ nonisolated struct ItemRenderer: Sendable {
         actions.canRewind = build
         actions.branch = versions ? u.branch : nil
         actions.at = Self.date(u.at)
+        actions.dictated = dictated.contains(u.id)
         return actions
     }
 

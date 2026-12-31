@@ -227,6 +227,7 @@ final class ThreadModel {
             state = sub.snapshot.state
             // On a new engine (a restart, a reconnect) the sidebar's "running" follows what this one says.
             if notifies { setLiveStatus(sub.snapshot.state.status) }
+            document.dictated = DictatedMessages.shared.ids(for: dictationKey)
             await document.load(sub.snapshot)
             loaded = true
             revision += 1 // the items are there: views that read them refresh
@@ -306,6 +307,7 @@ final class ThreadModel {
     }
 
     private func apply(_ events: [SessionEvent]) {
+        noteDictated(events)
         document.apply(events)
         revision += 1
         tickFiles()
@@ -334,10 +336,33 @@ final class ThreadModel {
     /// What waits on Home that the message being sent is about (docs/spec/59 §4.5): kept until it goes, so a retry has it too.
     @ObservationIgnored private var about: [AboutWaiting] = []
 
+    /// Where this conversation's dictated messages are kept (`DictatedMessages`).
+    var dictationKey: String { ref.conversationId.map { "\(ref.id)/\($0)" } ?? ref.id }
+
+    /// Your messages as they arrive: the ones you dictated get their microphone (docs/spec/42 §3).
+    private func noteDictated(_ events: [SessionEvent]) {
+        let store = DictatedMessages.shared, key = dictationKey
+        var changed = false
+        for event in events {
+            switch event {
+            case .itemAdded(.user(let u), _), .itemUpdated(.user(let u)):
+                if store.arrived(key, id: u.id, text: u.text), !document.dictated.contains(u.id) { changed = true }
+            case .itemReplaced(let old, .user(let u)):
+                store.replaced(key, old: old, new: u.id)
+                if store.arrived(key, id: u.id, text: u.text), !document.dictated.contains(u.id) { changed = true }
+            default: break
+            }
+        }
+        if changed {
+            document.dictated = store.ids(for: key)
+            if DebugAutomation.demoDictation { FileHandle.standardError.write(Data("dictated message marked: \(document.dictated.sorted())\n".utf8)) }
+        }
+    }
+
     /// Sends a message: a new version of the edited message when editing; otherwise a new message
     /// (queued after the current answer, or steering it with `steer`).
     @discardableResult
-    func send(_ text: String, attachments: [Attachment] = [], about: [AboutWaiting]? = nil, steer: Bool = false) async -> Bool {
+    func send(_ text: String, attachments: [Attachment] = [], about: [AboutWaiting]? = nil, steer: Bool = false, dictated: Bool = false) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isSubmitting else { return false }
         if let about { self.about = about }
@@ -353,6 +378,8 @@ final class ThreadModel {
         persistDraft()
         isSubmitting = true
         defer { isSubmitting = false }
+        // Before it goes: the message can come back in the transcript before the call returns.
+        if dictated, input.editItemId == nil { DictatedMessages.shared.expect(dictationKey, text: trimmed) }
         do {
             try await flushDraft()
             guard let client = engine?.client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Piopio is reconnecting. Your message is saved; retry when connected.") }
@@ -370,7 +397,11 @@ final class ThreadModel {
             error = nil; errorIsAuth = false
             do { try await flushDraft() } catch { self.error = "Message sent, but the local draft couldn't be updated: \(error.localizedDescription)" }
             return true
-        } catch { report(error); return false }
+        } catch {
+            if dictated { DictatedMessages.shared.forget(dictationKey, text: trimmed) }
+            report(error)
+            return false
+        }
     }
 
     var webEnabled: Bool { state?.tools?.web ?? true }
