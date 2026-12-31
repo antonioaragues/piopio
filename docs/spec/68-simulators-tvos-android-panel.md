@@ -375,6 +375,43 @@ Dentro del diseño B ya elegido (PN2 ya preveía Atrás solo en Android), sin bo
   compilaba.
 - **Sin probar:** tocar y escribir con tu ratón y tu teclado en el panel (los mismos comandos de adb sí se probaron).
 
+### 4.8 La segunda ronda del panel, hecha el 2026-12-31
+
+De los bocetos [Round2.html](../design/simulator-panel/Round2.html): eligió 1A, 2A y 3.
+
+- **1A, la pantalla arriba.** La pantalla va con su propia forma (`aspectRatio`) bajo la cabecera, nunca a más de la
+  mitad de sus píxeles. El mando del Apple TV va justo debajo, y lo que sobra queda para el log. La cabecera muestra el
+  nombre sin lo que lleva entre paréntesis ("Apple TV 4K"); el menú lo mantiene.
+- **2A, el log de la app** ([SimulatorLog.swift](../../apps/mac/App/Piopio/SimulatorLog.swift)), en un cajón bajo la
+  pantalla.
+  - **De dónde sale:** en los simuladores de Xcode, de los archivos donde `simulator_run` manda el stdout y el stderr de
+    la app, leídos cada medio segundo. En Android, de `adb logcat --pid` del proceso de la app, que vuelve a empezar si
+    la app cambia de proceso.
+  - **Qué app:** la última que lanzó `simulator_run` en la conversación.
+  - **Cerrado,** es una línea con el último mensaje y cuántos llegaron. **Abierto,** tiene App, Errors y Everything,
+    Copiar y Limpiar.
+  - **Si la app se cuelga** (un "Fatal error", una excepción sin capturar o un FATAL EXCEPTION), el cajón se abre solo
+    en Errors y el título dice "<App> quit". Send pone esas líneas en tu mensaje.
+- **3A, en la pantalla:** un aro donde tocó el agente, durante unos segundos tras cada toque o deslizamiento, y un rótulo
+  con el paso mientras conduce. Los puntos llegan en píxeles de la foto que vio el agente (el lado largo a 1400 como
+  mucho), y se pasan a fracciones con el tamaño del dispositivo.
+- **3B, en la conversación:**
+  - `ToolWords` dice "Tapped 322, 350", "Swiped …", "Typed “…”" y "Pressed home", y la línea plegada dice "built the
+    app" y "used the simulator · iPhone 18 Pro (6 steps)".
+  - Cada paso del simulador tiene en su fila la foto que devolvió, con el aro donde tocó (`CardImage.markX`/`markY`). Una
+    foto alta se muestra entera, estrecha. Al hacer clic se abre en grande.
+- **Probado en real** con un turno del modelo de pruebas que usa el simulador (`call: simulator_* | {…}`):
+  - el panel se abrió solo, con la barra y el rótulo;
+  - el cajón contó "4 new · birds: 3";
+  - los pasos salieron con sus palabras, sus fotos con el aro y su duración;
+  - un "Fatal error" escrito en el stderr de la app abrió el cajón en Errors con "Birds quit".
+
+  Hay tests de Swift para las palabras, la línea plegada y el aro.
+- **Lo que se vio de PN6:** una conversación de una prueba anterior seguía teniendo el iPhone, así que la siguiente
+  recibió el rechazo, como debe. El archivo de reservas es de todo el Mac, también entre carpetas de Piopio distintas.
+- **Sin hacer:** arrastrar la altura del cajón, agrupar los pasos repetidos ("· 3 times") y nombrar el elemento tocado
+  en vez del punto.
+
 ## 5. Preguntas abiertas
 
 - **¿watchOS y visionOS?** Propuesta: fuera hasta que alguien lo pida. El reloj no tiene mando ni toques útiles por

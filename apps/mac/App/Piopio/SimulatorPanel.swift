@@ -205,6 +205,10 @@ struct SimulatorPanel: View {
     @State private var youDriving = false
     @State private var booting = false
     @State private var note: String?
+    /// The running app's log under the screen (round 2, 2A).
+    @State private var log = AppLog()
+    /// An Android device's screen in pixels, for its shape and the agent's touches.
+    @State private var androidSize: CGSize?
 
     var body: some View {
         let device = center.device(for: refID)
@@ -212,28 +216,23 @@ struct SimulatorPanel: View {
             header(device)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 drivingBar(agentUsing: agentUsing(at: context.date))
-                    .onChange(of: context.date) { _, _ in followAgent() }
+                    .onChange(of: context.date) { _, _ in
+                        followAgent()
+                        log.follow(device: center.device(for: refID), bundle: runningApp)
+                    }
             }
             if let failure = center.failure, device?.isAndroid != true {
                 message(symbol: "iphone.slash", title: "The simulator can't be shown here", detail: "\(failure.prefix(1).uppercased())\(failure.dropFirst()). Pictures in the chat still work.") {
                     if let device { Button("Open in Simulator") { center.openInSimulator(device) }.buttonStyle(PillStyle(kind: .primary)) }
                 }
             } else if let device {
-                if device.booted, device.isAndroid, let serial = device.serial {
-                    // Android (68 S6): screenrecord's stream, and adb for your hands.
-                    AndroidScreen(serial: serial) { tookOver() }
-                        .padding([.horizontal, .bottom], 8)
-                } else if device.booted {
-                    switch center.screen(device) {
-                    case .success(let screen):
-                        SimulatorScreen(screen: screen) { tookOver() }
-                            .padding([.horizontal, .bottom], 8)
-                        // An Apple TV isn't touched: its remote, as the arrow keys, Return, Esc and Space also are here.
-                        if device.platform == "tvOS" { remote }
-                    case .failure(let error):
-                        message(symbol: "iphone.slash", title: "The simulator can't be shown here", detail: error.message) {
-                            Button("Open in Simulator") { center.openInSimulator(device) }.buttonStyle(PillStyle(kind: .primary))
-                        }
+                if device.booted {
+                    screen(device)
+                    // The screen sits under the header and what's left goes to the log (round 2, 1A).
+                    Spacer(minLength: 0)
+                    LogDrawer(log: log, app: runningApp.map(Self.appName)) { errors in
+                        let text = session.composerText
+                        session.composerText = (text.isEmpty ? "" : text + "\n\n") + "The app crashed:\n```\n\(errors)\n```"
                     }
                 } else {
                     message(symbol: device.isAndroid ? "candybarphone" : "iphone", title: "\(device.name) is off", detail: "Start it to see your app here, or ask in the chat.") {
@@ -252,6 +251,71 @@ struct SimulatorPanel: View {
             }
         }
         .onAppear { center.load() }
+        .onDisappear { log.stop() }
+    }
+
+    /// A running device's screen, at its own shape, as wide as the panel allows and never more than half its pixels;
+    /// an Apple TV's remote right under it (round 2, 1A). The agent's touches show on it (3A).
+    @ViewBuilder
+    private func screen(_ device: PanelDevice) -> some View {
+        if device.isAndroid, let serial = device.serial {
+            let size = androidSize ?? CGSize(width: 1080, height: 2400)
+            // Android (68 S6): screenrecord's stream, and adb for your hands.
+            AndroidScreen(serial: serial) { tookOver() }
+                .aspectRatio(size.width / size.height, contentMode: .fit)
+                .frame(maxWidth: size.width / 2)
+                .overlay { marks(size: androidSize) }
+                .layoutPriority(1)
+                .padding([.horizontal, .bottom], 8)
+                .task(id: serial) { androidSize = await AndroidTools.size(serial) }
+        } else {
+            switch center.screen(device) {
+            case .success(let screen):
+                let size = screen.size.width > 0 ? screen.size : CGSize(width: 1206, height: 2622)
+                SimulatorScreen(screen: screen) { tookOver() }
+                    .aspectRatio(size.width / size.height, contentMode: .fit)
+                    .frame(maxWidth: size.width / 2)
+                    .overlay { marks(size: size) }
+                    .layoutPriority(1)
+                    .padding([.horizontal, .bottom], 8)
+                // An Apple TV isn't touched: its remote, as the arrow keys, Return, Esc and Space also are here.
+                if device.platform == "tvOS" { remote }
+            case .failure(let error):
+                message(symbol: "iphone.slash", title: "The simulator can't be shown here", detail: error.message) {
+                    Button("Open in Simulator") { center.openInSimulator(device) }.buttonStyle(PillStyle(kind: .primary))
+                }
+            }
+        }
+    }
+
+    /// While the agent drives (round 2, 3A): a ring where it touched, for a moment, and a caption with the step.
+    private func marks(size: CGSize?) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            GeometryReader { geo in
+                let mark = tapMark(at: context.date, size: size)
+                ZStack {
+                    if let p = mark.point {
+                        Circle().fill(Color.white.opacity(0.25))
+                            .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                            .shadow(color: Color.dsLink.opacity(0.6), radius: 3)
+                            .frame(width: 26, height: 26)
+                            .position(x: p.x * geo.size.width, y: p.y * geo.size.height)
+                    }
+                    if let caption = mark.caption {
+                        Text(caption)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white)
+                            .lineLimit(1).truncationMode(.tail)
+                            .padding(.horizontal, 8).padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .padding(8)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private func header(_ device: PanelDevice?) -> some View {
@@ -305,7 +369,7 @@ struct SimulatorPanel: View {
                 }
             }
         } label: {
-            Text(device?.name ?? "Simulator").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+            Text(device.map { Self.short($0.name) } ?? "Simulator").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("Choose the simulator")
@@ -426,6 +490,48 @@ struct SimulatorPanel: View {
         } else if last.tool == "simulator_boot" || last.tool == "simulator_run" {
             center.refresh()
         }
+    }
+
+    /// The app the agent ran last: simulator_run says "<bundle> is running on <device>." (or names its bundle_id).
+    private var runningApp: String? {
+        for t in simulatorTools.reversed() where t.tool == "simulator_run" && t.status == .done {
+            if let out = t.output, let m = out.firstMatch(of: #/^(\S+) is running on /#) { return String(m.1) }
+            if let id = t.args["bundle_id"]?.stringValue { return id }
+        }
+        return nil
+    }
+
+    /// "dev.piopio.sample.Birds" as "Birds".
+    static func appName(_ bundle: String) -> String { bundle.split(separator: ".").last.map(String.init) ?? bundle }
+
+    /// A device's name without its parenthesised details ("Apple TV 4K (4th generation)" as "Apple TV 4K"), for the
+    /// header; the menu keeps them.
+    static func short(_ name: String) -> String {
+        let trimmed = name.replacingOccurrences(of: #"\s*\([^)]*\)"#, with: "", options: .regularExpression)
+        return trimmed.isEmpty ? name : trimmed
+    }
+
+    /// The ring's point (fractions of the screen) and the caption, from the agent's newest simulator step. Points come in
+    /// pixels of the picture the agent saw: the screen scaled so its longer side is at most 1400 (simulator-tools.ts).
+    private func tapMark(at now: Date, size: CGSize?) -> (point: CGPoint?, caption: String?) {
+        guard let last = simulatorTools.last else { return (nil, nil) }
+        let acts: Set<String> = ["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press", "simulator_run", "simulator_open_url"]
+        let started = ISO8601DateFormatter().date(from: last.at)
+        let fresh = last.status == .running || started.map { now.timeIntervalSince($0) < 4 } ?? false
+        var point: CGPoint?
+        if fresh, let size, size.width > 0, ["simulator_tap", "simulator_swipe"].contains(last.tool) {
+            let scale = min(1, 1400 / max(size.width, size.height))
+            let w = (size.width * scale).rounded(), h = (size.height * scale).rounded()
+            let x = last.args[last.tool == "simulator_swipe" ? "to_x" : "x"]?.numberValue, y = last.args[last.tool == "simulator_swipe" ? "to_y" : "y"]?.numberValue
+            if let x, let y, w > 0, h > 0 { point = CGPoint(x: min(max(x / w, 0), 1), y: min(max(y / h, 0), 1)) }
+        }
+        var caption: String?
+        if acts.contains(last.tool), agentUsing(at: now) {
+            let said = (last.output ?? "").split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            caption = said.replacingOccurrences(of: #" on [^.]+\.$"#, with: "", options: .regularExpression)
+            if caption?.isEmpty ?? true { caption = last.status == .running ? "Working…" : nil }
+        }
+        return (point, caption)
     }
 
     /// You touched or typed in the panel: Piopio's turn stops, as when you take over the Browser.

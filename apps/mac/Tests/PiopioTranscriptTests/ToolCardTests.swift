@@ -426,6 +426,41 @@ private func pngFile(width: Int, height: Int) -> String {
     #expect(ItemRenderer.glyph("simulator_build") == "hammer")
 }
 
+/// Using the app in the simulator (docs/design/simulator-panel round 2, 3B): each touch and key says what it did, and
+/// the folded line says the simulator was used, on which device and in how many steps.
+@Test func simulatorTouchesReadAsSentencesAndFold() {
+    func step(_ tool: String, _ args: [String: JSONValue], output: String? = nil, _ status: ToolStatus = .done) -> ToolItem {
+        ToolItem(id: tool + (output ?? ""), at: "", callId: tool, tool: tool, args: .object(args), status: status, output: output)
+    }
+    #expect(ItemRenderer.toolTitle(step("simulator_tap", ["x": .number(322), "y": .number(350)])) == ("Tapped", "322, 350"))
+    #expect(ItemRenderer.toolTitle(step("simulator_tap", ["x": .number(1), "y": .number(1)], .running)) == ("Tapping", "1, 1"))
+    #expect(ItemRenderer.toolTitle(step("simulator_swipe", ["from_x": .number(300), "from_y": .number(1000), "to_x": .number(300), "to_y": .number(200)])) == ("Swiped", "300, 1000 → 300, 200"))
+    #expect(ItemRenderer.toolTitle(step("simulator_type", ["text": .string("Ana Ñu")])) == ("Typed", "“Ana Ñu”"))
+    #expect(ItemRenderer.toolTitle(step("simulator_press", ["key": .string("home")], .error)) == ("Couldn't press", "home"))
+    let used = ToolWords.activitySummary([
+        step("simulator_build", ["scheme": .string("Birds")]),
+        step("simulator_run", [:], output: "dev.piopio.sample.Birds is running on iPhone 18 Pro."),
+        step("simulator_tap", ["x": .number(1), "y": .number(1)], output: "Tapped at 1, 1 on iPhone 18 Pro."),
+        step("simulator_tap", ["x": .number(2), "y": .number(2)], output: "Tapped at 2, 2 on iPhone 18 Pro."),
+    ])
+    #expect(used == ["built the app", "used the simulator · iPhone 18 Pro (3 steps)"])
+    #expect(ToolWords.activitySummary([step("simulator_screenshot", [:], output: "iPhone 18 Pro's screen.")]) == ["looked at the simulator"])
+}
+
+/// A simulator step's picture gets a ring where the tap landed, as fractions of the picture it returned.
+@Test func aSimulatorTapsPictureIsMarkedWhereItTouched() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "piopio-tap-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 644, pixelsHigh: 1400, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    try rep.representation(using: .png, properties: [:])!.write(to: dir.appending(path: "s1.png"))
+    let tap = ToolItem(id: "t", at: "", callId: "t", tool: "simulator_tap", args: .object(["x": .number(322), "y": .number(350)]), status: .done, images: [AttachmentInfo(name: "screen.png", kind: .image, mimeType: "image/png", size: 1, stored: "s1.png")])
+    let images = ItemRenderer.simulatorImages(tap, attachments: dir)
+    #expect(images.count == 1)
+    #expect(images[0].markX == 0.5)
+    #expect(images[0].markY == 0.25)
+}
+
 /// A factory's draft made by asking (docs/spec/56 §5.4): Review Draft and Undo while it's a draft; on, or gone, after.
 @MainActor @Test func aFactorysDraftCardFollowsTheFactory() throws {
     let draft = FactoryDraft(id: "f1", name: "Bugs", project: "shop", playbook: "Bug fixer", stations: ["Triage", "Fix", "Ship"], label: "bug", matches: 7, atOnce: 2, perJobUsd: 3, perDayUsd: 15)

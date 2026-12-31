@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulator panel round 2</title>
+<meta name="claude:search" content="Mock-ups of improvements to a live device simulator panel beside a chat app's conversation: the screen moved to the top with its controls right under it, the app's log in a drawer or a tab under the screen, and ways to see what the agent does (a tap ring and a caption on the screen, folded steps with thumbnails in the conversation). Each shows today's panel beside the proposal, light and dark.">
+<style>
+/* Piopio's grey ink tokens (docs/design/grey), as in Options.html next to this file. */
+:root {
+  --win:#fcfcfb; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --link:#2f6fde; --links:rgba(47,111,222,.10); --page:#e9e9e6;
+  --bubble:#f0f0ed; --card:#ffffff; --track:rgba(0,0,0,.06); --seg:#ffffff; --red:#c0392b; --reds:rgba(192,57,43,.08);
+  --code:#f4f4f2; --shadow:0 12px 36px rgba(0,0,0,.14);
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --mono:ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --win:#1e1e1d; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --links:rgba(110,160,255,.12); --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --track:rgba(255,255,255,.08); --seg:#3a3a38; --red:#ff7b6b; --reds:rgba(255,123,107,.1);
+  --code:#252524; --shadow:0 12px 36px rgba(0,0,0,.5); color-scheme:dark;
+} }
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --links:rgba(110,160,255,.12); --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --track:rgba(255,255,255,.08); --seg:#3a3a38; --red:#ff7b6b; --reds:rgba(255,123,107,.1);
+  --code:#252524; --shadow:0 12px 36px rgba(0,0,0,.5); color-scheme:dark;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 var(--font); -webkit-font-smoothing:antialiased; overflow-x:clip; }
+main { max-width:1320px; margin:0 auto; padding:36px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px)); }
+header h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header p { color:var(--fg2); margin:0 0 4px; max-width:880px; font-size:14px; }
+header .small { font-size:12px; color:var(--fg3); }
+h2.sec { font-size:17px; margin:48px 0 4px; font-weight:600; }
+.sub { color:var(--fg2); margin:0 0 16px; font-size:13.5px; max-width:880px; }
+.row { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:22px; align-items:start; }
+.row.three { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+.row.two { grid-template-columns:minmax(0, 1.7fr) minmax(0, 1fr); }
+@media (max-width:1180px) { .row, .row.three { grid-template-columns:repeat(2, minmax(0, 1fr)); } .row.two { grid-template-columns:minmax(0, 1fr); } }
+@media (max-width:600px) { .row, .row.three { grid-template-columns:minmax(0, 1fr); } }
+.label { display:flex; gap:8px; align-items:baseline; margin:0 0 8px; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; }
+.label h3 { font-size:14px; margin:0; font-weight:600; }
+.label .now { font-size:11px; color:var(--fg3); border:.5px solid var(--line); border-radius:999px; padding:0 7px; }
+.note { color:var(--fg2); margin:10px 0 0; padding-left:18px; font-size:12.5px; }
+.note li { margin:3px 0; }
+.note b { color:var(--fg); font-weight:600; }
+
+/* A panel: the right column of the conversation. */
+.panel { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); height:620px; display:flex; flex-direction:column; overflow:hidden; }
+.bar { height:44px; display:flex; align-items:center; gap:6px; padding:0 10px; flex:none; }
+.bar .dot { width:7px; height:7px; border-radius:50%; background:#34c759; }
+.bar b { font-size:12.5px; }
+.bar .rt { color:var(--fg3); font-size:12px; }
+.bar .sp { flex:1; }
+.ico { width:24px; height:24px; border-radius:6px; display:grid; place-items:center; color:var(--fg2); }
+.ico svg { width:15px; height:15px; }
+.drive { margin:0 8px 6px; padding:5px 10px; border-radius:8px; background:var(--links); display:flex; align-items:center; gap:8px; font-size:11.5px; flex:none; }
+.drive .sp { flex:1; }
+.drive a { color:var(--fg); font-weight:600; text-decoration:none; }
+.spin { width:9px; height:9px; border-radius:50%; border:1.5px solid var(--fg3); border-top-color:transparent; }
+.stage { flex:1; display:flex; justify-content:center; padding:4px 8px 8px; min-height:0; }
+.stage.center { align-items:center; }
+.stage.top { align-items:flex-start; }
+
+/* The device's screen. */
+.screen { position:relative; width:min(100%, 200px); aspect-ratio:9/19.5; border-radius:7px; overflow:hidden; box-shadow:0 0 0 .5px var(--line); display:flex; flex-direction:column; background:#fff; color:#111; flex:none; }
+.screen.small { width:min(100%, 150px); }
+.screen .sb { position:absolute; inset:0 0 auto 0; display:flex; justify-content:space-between; padding:6px 12px 0; font-size:8px; font-weight:600; color:#fff; }
+.screen .island { position:absolute; top:5px; left:50%; translate:-50% 0; width:44px; height:13px; border-radius:8px; background:#000; }
+.a1 { flex:1; background:#0a84ff; color:#fff; display:grid; place-items:center; font-weight:700; font-size:14px; }
+.a2 { height:22%; background:#fff3c4; display:grid; place-items:center; font-size:13px; }
+.a3 { flex:1; display:flex; justify-content:center; padding-top:8px; font-size:11px; }
+.ring { position:absolute; width:26px; height:26px; border-radius:50%; border:2px solid #fff; background:rgba(255,255,255,.25); box-shadow:0 0 0 3px rgba(10,132,255,.35); left:calc(50% - 13px); top:calc(25% - 13px); }
+.ring.fade { opacity:.45; transform:scale(1.5); }
+.caption { position:absolute; left:8px; right:8px; bottom:8px; background:rgba(20,20,20,.78); color:#fff; border-radius:8px; padding:5px 8px; font-size:10.5px; display:flex; gap:6px; align-items:center; }
+.caption i { font-style:normal; opacity:.7; }
+.tv { position:relative; width:100%; aspect-ratio:16/9; border-radius:7px; background:linear-gradient(160deg, #2a3d66, #0e1628); box-shadow:0 0 0 .5px var(--line); display:flex; gap:8px; align-items:center; justify-content:center; flex:none; }
+.tv span { border-radius:6px; padding:4px 9px; background:rgba(255,255,255,.18); color:#fff; font-size:11px; }
+.tv span.f { background:rgba(255,255,255,.92); color:#111; transform:scale(1.08); }
+.col { display:flex; flex-direction:column; align-items:center; gap:10px; width:100%; }
+.remote { display:flex; gap:14px; align-items:center; justify-content:center; padding:2px 0 6px; }
+.pad { display:grid; grid-template-columns:repeat(3, 22px); grid-template-rows:repeat(3, 22px); place-items:center; color:var(--fg2); font-size:11px; }
+.keys { display:grid; gap:4px; }
+.keys span { border:.5px solid var(--line); border-radius:7px; padding:2px 9px; font-size:11px; color:var(--fg2); text-align:center; background:var(--card); }
+.gap { flex:1; }
+.empty { color:var(--fg3); font-size:11px; text-align:center; padding:8px; }
+
+/* The log. */
+.drawer { flex:none; border-top:.5px solid var(--line); background:var(--win); }
+.drawer.open { flex:1; }
+.drawer.open .lines { max-height:none; }
+.drawer .head { display:flex; align-items:center; gap:6px; padding:7px 10px; font-size:11.5px; color:var(--fg2); }
+.drawer .head b { color:var(--fg); font-weight:600; }
+.drawer .head .sp { flex:1; }
+.drawer .head .new { font-size:10.5px; color:var(--fg3); }
+.chev { color:var(--fg3); font-size:10px; }
+.lines { font:10.5px/1.5 var(--mono); padding:0 10px 8px; color:var(--fg2); max-height:170px; overflow:hidden; }
+.lines div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lines .t { color:var(--fg3); }
+.lines .err { color:var(--red); background:var(--reds); border-radius:4px; padding:0 3px; margin:0 -3px; white-space:normal; }
+.filter { display:flex; gap:4px; padding:0 10px 6px; }
+.filter span { font-size:10.5px; color:var(--fg2); border:.5px solid var(--line); border-radius:999px; padding:0 7px; }
+.filter span.on { background:var(--chip); color:var(--fg); }
+.seg { display:inline-flex; background:var(--track); border-radius:7px; padding:2px; font-size:11px; }
+.seg span { padding:1px 9px; border-radius:5px; color:var(--fg2); }
+.seg span.on { background:var(--seg); color:var(--fg); box-shadow:0 0 0 .5px var(--line); }
+.loglarge { flex:1; margin:0 8px 8px; border-radius:7px; box-shadow:0 0 0 .5px var(--line); background:var(--code); font:10.5px/1.55 var(--mono); padding:8px 10px; color:var(--fg2); overflow:hidden; }
+.loglarge div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.loglarge .t { color:var(--fg3); }
+.loglarge .err { color:var(--red); white-space:normal; }
+.thumbstrip { display:flex; gap:4px; justify-content:center; padding:6px 0 0; }
+
+/* The conversation, for the steps in the transcript. */
+.window { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); height:620px; display:flex; flex-direction:column; overflow:hidden; }
+.tx { flex:1; padding:18px 22px; display:flex; flex-direction:column; gap:12px; overflow:hidden; }
+.me { align-self:flex-end; background:var(--bubble); border-radius:12px; padding:8px 12px; max-width:80%; font-size:13px; }
+.fold { color:var(--fg3); font-size:12.5px; display:flex; gap:8px; align-items:center; }
+.fold .mini { display:flex; gap:3px; }
+.th { width:14px; aspect-ratio:9/19.5; border-radius:2px; background:linear-gradient(#0a84ff 55%, #fff3c4 55% 72%, #fff 72%); box-shadow:0 0 0 .5px var(--line); position:relative; }
+.th.big { width:30px; border-radius:4px; }
+.th.home { background:linear-gradient(160deg, #6a8caf, #c9b28f); }
+.th .tapdot { position:absolute; width:6px; height:6px; border-radius:50%; border:1.5px solid #fff; left:calc(50% - 3px); top:calc(25% - 3px); box-shadow:0 0 0 1px rgba(10,132,255,.6); }
+.steps { display:grid; gap:6px; padding-left:14px; border-left:1.5px solid var(--line); }
+.step { display:grid; grid-template-columns:30px minmax(0, 1fr) auto; gap:10px; align-items:center; color:var(--fg2); font-size:12.5px; }
+.step .tm { color:var(--fg3); font-size:11px; }
+.step.err { color:var(--red); }
+.ans { font-size:13.5px; line-height:1.55; }
+.ans code { font:12px var(--mono); background:var(--code); padding:1px 4px; border-radius:4px; }
+.composer { margin:0 18px 16px; border:.5px solid var(--line); border-radius:16px; padding:10px 12px; color:var(--fg3); background:var(--card); display:flex; justify-content:space-between; align-items:center; font-size:12.5px; }
+.send { width:22px; height:22px; border-radius:50%; background:var(--inv); }
+.large { position:relative; margin:4px 0 0 44px; width:120px; }
+.large .screen { width:120px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Simulator panel, round 2</h1>
+  <p>Three improvements to the Simulator view as built (option B of <a href="Options.html">Options.html</a>, spec 68 §4.3–4.7): use the panel's height, show the app's log under the screen, and show what the agent does, on the screen and in the conversation. Each is drawn beside today's panel; where there's a choice, the options are lettered.</p>
+  <p class="small">Sample app and log (the real tests' Birds app). App copy in English.</p>
+</header>
+
+<h2 class="sec">1 · The screen at the top, its controls right under it</h2>
+<p class="sub">Today the screen is centred in the panel's height: an Apple TV floats in the middle with its remote at the very bottom, and a phone leaves bands above and below. The proposal puts the screen up against the header and what belongs to it right under it; what's left is for the log (2).</p>
+<div class="row">
+  <section>
+    <div class="label"><b>Now</b><h3>Apple TV</h3><span class="now">as built</span></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>Apple TV 4K (4th generation)</b><span class="rt">tvOS 27…</span><span class="sp"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage center"><div class="tv"><span class="f">One</span><span>Two</span><span>Three</span></div></div>
+      <div class="remote"><div class="pad"><span></span><span>▲</span><span></span><span>◀</span><span>○</span><span>▶</span><span></span><span>▼</span><span></span></div><div class="keys"><span>Menu</span><span>Play/Pause</span><span>Home</span></div></div>
+    </div>
+  </section>
+  <section>
+    <div class="label"><b>1A</b><h3>Apple TV, top and together</h3></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>Apple TV 4K</b><span class="rt">tvOS 27.3</span><span class="sp"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage top"><div class="col">
+        <div class="tv"><span class="f">One</span><span>Two</span><span>Three</span></div>
+        <div class="remote"><div class="pad"><span></span><span>▲</span><span></span><span>◀</span><span>○</span><span>▶</span><span></span><span>▼</span><span></span></div><div class="keys"><span>Menu</span><span>Play/Pause</span><span>Home</span></div></div>
+      </div></div>
+      <div class="drawer"><div class="head"><span class="chev">›</span><b>Log</b><span>Remote</span><span class="sp"></span><span class="new">pressed: Two</span></div></div>
+    </div>
+  </section>
+  <section>
+    <div class="label"><b>Now</b><h3>iPhone</h3><span class="now">as built</span></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>iPhone 18 Pro</b><span class="rt">iOS 27.3</span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage center"><div class="screen"><div class="island"></div><div class="sb"><span>9:41</span><span>●●</span></div><div class="a1">Add a bird</div><div class="a2">Name</div><div class="a3">3 birds</div></div></div>
+    </div>
+  </section>
+  <section>
+    <div class="label"><b>1A</b><h3>iPhone, top, the rest for the log</h3></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>iPhone 18 Pro</b><span class="rt">iOS 27.3</span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage top"><div class="screen"><div class="island"></div><div class="sb"><span>9:41</span><span>●●</span></div><div class="a1">Add a bird</div><div class="a2">Name</div><div class="a3">3 birds</div></div></div>
+      <div class="drawer"><div class="head"><span class="chev">›</span><b>Log</b><span>Birds</span><span class="sp"></span><span class="new">3 new · birds: 3</span></div></div>
+    </div>
+  </section>
+</div>
+<ul class="note">
+  <li><b>The screen sits under the header</b> and is as large as the panel's width allows, as now; the space it doesn't use goes to the bottom, where the log's line sits.</li>
+  <li><b>An Apple TV's remote</b> follows the screen, not the panel's foot.</li>
+  <li><b>Shorter names in the header</b> ("Apple TV 4K", the generation in the menu), so the version always fits.</li>
+</ul>
+
+<h2 class="sec">2 · The app's log, under the screen</h2>
+<p class="sub">What the app prints and its crashes, live, filtered to the app as simulator_logs does (stdout and stderr since the launch, its own os_log or logcat lines, faults). Today only the agent sees it.</p>
+<div class="row">
+  <section>
+    <div class="label"><b>2A</b><h3>A drawer, closed</h3></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>iPhone 18 Pro</b><span class="rt">iOS 27.3</span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage top"><div class="screen"><div class="island"></div><div class="sb"><span>9:41</span><span>●●</span></div><div class="a1">Add a bird</div><div class="a2">Name</div><div class="a3">3 birds</div></div></div>
+      <div class="drawer"><div class="head"><span class="chev">›</span><b>Log</b><span>Birds</span><span class="sp"></span><span class="new">3 new · birds: 3</span></div></div>
+    </div>
+  </section>
+  <section>
+    <div class="label"><b>2A</b><h3>The drawer open</h3></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>iPhone 18 Pro</b><span class="rt">iOS 27.3</span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage top"><div class="screen small"><div class="island"></div><div class="sb"><span>9:41</span><span>●●</span></div><div class="a1">Add a bird</div><div class="a2">Ana Ñu</div><div class="a3">3 birds</div></div></div>
+      <div class="drawer open">
+        <div class="head"><span class="chev">⌄</span><b>Log</b><span>Birds</span><span class="sp"></span><span class="ico" data-i="copy"></span><span class="ico" data-i="trash"></span></div>
+        <div class="filter"><span class="on">App</span><span>Errors</span><span>Everything</span></div>
+        <div class="lines">
+          <div><span class="t">9:41:02</span> Birds started</div>
+          <div><span class="t">9:41:05</span> birds: 1</div>
+          <div><span class="t">9:41:06</span> birds: 2</div>
+          <div><span class="t">9:41:07</span> birds: 3</div>
+          <div><span class="t">9:41:12</span> name: Ana Ñu</div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="label"><b>2A</b><h3>A crash, open by itself</h3></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>iPhone 18 Pro</b><span class="rt">iOS 27.3</span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage top"><div class="screen small"><div class="island"></div><div class="sb" style="color:#111"><span>9:42</span><span>●●</span></div><div class="a3" style="align-items:center;color:#777">Home screen</div></div></div>
+      <div class="drawer open">
+        <div class="head"><span class="chev">⌄</span><b>Log</b><span style="color:var(--red)">Birds quit</span><span class="sp"></span><span class="ico" data-i="send"></span><span class="ico" data-i="copy"></span></div>
+        <div class="filter"><span>App</span><span class="on">Errors</span><span>Everything</span></div>
+        <div class="lines">
+          <div><span class="t">9:42:30</span> birds: 4</div>
+          <div class="err"><span class="t">9:42:31</span> Fatal error: Index out of range · Flock.swift:12</div>
+          <div class="err"><span class="t">9:42:31</span> Birds crashed (EXC_BREAKPOINT)</div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="label"><b>2B</b><h3>Screen or Log, a tab each</h3></div>
+    <div class="panel">
+      <div class="bar"><span class="dot"></span><b>iPhone 18 Pro</b><span class="sp"></span><span class="seg"><span>Screen</span><span class="on">Log</span></span><span class="ico" data-i="more"></span></div>
+      <div class="filter" style="padding:2px 10px 8px"><span class="on">App</span><span>Errors</span><span>Everything</span></div>
+      <div class="loglarge">
+        <div><span class="t">9:41:02</span> Birds started</div>
+        <div><span class="t">9:41:05</span> birds: 1</div>
+        <div><span class="t">9:41:06</span> birds: 2</div>
+        <div><span class="t">9:41:07</span> birds: 3</div>
+        <div><span class="t">9:41:12</span> name: Ana Ñu</div>
+        <div><span class="t">9:42:30</span> birds: 4</div>
+        <div class="err"><span class="t">9:42:31</span> Fatal error: Index out of range · Flock.swift:12</div>
+      </div>
+    </div>
+  </section>
+</div>
+<ul class="note">
+  <li><b>2A, a drawer:</b> the screen and the log at once. Closed, one line: the app and its newest line. Open, it takes the space under the screen and the screen shrinks to fit; its height is yours to drag.</li>
+  <li><b>A crash opens it</b> on Errors with the line that says why, and the panel's title says "Birds quit". <b>Send</b> puts those lines in your message.</li>
+  <li><b>App, Errors, Everything:</b> what simulator_logs gives with and without the bundle id, and only the faults. Copy and Clear in the drawer's header.</li>
+  <li><b>2B, a tab:</b> the log gets the whole panel, but you lose the screen while you read it. Better for long logs, worse for watching a tap and its line together.</li>
+</ul>
+
+<h2 class="sec">3 · What the agent does</h2>
+<p class="sub">Today the panel only says "Piopio is using the simulator", and the conversation folds the steps into "Used the simulator" like any other tool. The proposal marks each touch on the screen and gives the steps a line of their own with what each one looked like.</p>
+<div class="row two">
+  <section>
+    <div class="label"><b>3B</b><h3>In the conversation: the steps, folded and opened</h3></div>
+    <div class="window">
+      <div class="tx">
+        <div class="me">Check that tapping Add a bird counts, and that a name with an ñ goes in.</div>
+        <div class="fold">Built Birds, ran it on iPhone 18 Pro · 31 s ›</div>
+        <div class="fold"><span>Used the simulator · iPhone 18 Pro · 6 steps · 41 s</span><span class="mini"><span class="th"></span><span class="th"><span class="tapdot"></span></span><span class="th"></span><span class="th"></span></span><span>›</span></div>
+        <div class="fold" style="color:var(--fg2)">Used the simulator · iPhone 18 Pro · 6 steps · 41 s ⌄</div>
+        <div class="steps">
+          <div class="step"><span class="th big"><span class="tapdot"></span></span><span>Tapped Add a bird · 3 times</span><span class="tm">6 s</span></div>
+          <div class="step"><span class="th big" style="background:linear-gradient(#0a84ff 55%, #ffe27a 55% 72%, #fff 72%)"><span class="tapdot" style="top:calc(63% - 3px)"></span></span><span>Tapped the name field</span><span class="tm">2 s</span></div>
+          <div class="step"><span class="th big"></span><span>Typed "Ana Ñu" · pressed Return</span><span class="tm">4 s</span></div>
+          <div class="step"><span class="th big home"></span><span>Pressed Home</span><span class="tm">1 s</span></div>
+        </div>
+        <div class="large"><div class="screen"><div class="island"></div><div class="sb"><span>9:41</span><span>●●</span></div><div class="a1">Add a bird</div><div class="a2">Ana Ñu</div><div class="a3">3 birds</div><div class="ring"></div></div></div>
+        <div class="ans">Three taps count three birds, and "Ana Ñu" goes in as typed: the log shows <code>birds: 3</code> and <code>name: Ana Ñu</code>.</div>
+      </div>
+      <div class="composer">Reply… <span class="send"></span></div>
+    </div>
+    <ul class="note">
+      <li><b>Folded:</b> one line, as the Browser's ("Browsed 4 pages…"), with the step count, the time and the first pictures as a strip.</li>
+      <li><b>Opened:</b> a sentence per step in plain words ("Tapped the name field", taken from what's under the point when it can be told, else "Tapped at 322, 784"), its picture with the ring where it touched, and how long it took. Repeats fold ("· 3 times").</li>
+      <li><b>A picture opens large</b> in place, as above, with its ring; a second click closes it.</li>
+    </ul>
+  </section>
+  <section>
+    <div class="label"><b>3A</b><h3>On the screen, while it drives</h3></div>
+    <div class="panel" style="height:auto;min-height:620px">
+      <div class="bar"><span class="dot"></span><b>iPhone 18 Pro</b><span class="rt">iOS 27.3</span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="drive"><span class="spin"></span>Piopio is using the simulator<span class="sp"></span><a href="#3a">Stop</a></div>
+      <div class="stage top"><div class="screen"><div class="island"></div><div class="sb"><span>9:41</span><span>●●</span></div><div class="a1">Add a bird</div><div class="a2">Name</div><div class="a3">3 birds</div><div class="ring"></div><div class="caption"><span>Tapped Add a bird</span><i>3 of 3</i></div></div></div>
+      <div class="gap"></div>
+      <div class="drawer"><div class="head"><span class="chev">›</span><b>Log</b><span>Birds</span><span class="sp"></span><span class="new">birds: 3</span></div></div>
+    </div>
+    <ul class="note">
+      <li><b>A ring where it touches,</b> for a second, then gone; a drag leaves a short trail; a key or a button shows only the caption.</li>
+      <li><b>A caption at the foot of the screen</b> with the step's words, while Piopio drives; it goes when the turn ends or you take over.</li>
+      <li>Both come from the same steps the conversation shows (3B), so the words match.</li>
+    </ul>
+  </section>
+</div>
+</main>
+<script>
+{
+  const paths = {
+    home: '<path d="M3.5 9.5L10 4l6.5 5.5"/><path d="M5.5 8.5V16h9V8.5"/>',
+    camera: '<rect x="3" y="6" width="14" height="10" rx="2"/><circle cx="10" cy="11" r="3"/><path d="M7.5 6l1-2h3l1 2"/>',
+    more: '<circle cx="5" cy="10" r="1.2" fill="currentColor"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/>',
+    copy: '<rect x="7" y="7" width="9" height="9" rx="2"/><path d="M4 13V5a1 1 0 0 1 1-1h8"/>',
+    trash: '<path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/>',
+    send: '<path d="M4 10l12-6-4 12-2-5z"/>'
+  };
+  for (const el of document.querySelectorAll('[data-i]')) {
+    el.innerHTML = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths[el.dataset.i] || ''}</svg>`;
+  }
+}
+</script>
+</body>
+</html>

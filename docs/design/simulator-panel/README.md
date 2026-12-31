@@ -17,3 +17,24 @@ not understood), and the steps opened in the transcript.
 device's state dot and version sit beside its menu, since a menu draws only its label's text; Rotate isn't there yet.
 The Apple TV's remote (state S3) is built under the screen: arrows round Select, then Menu, Play/Pause and Home.
 Android (spec 68 S6) takes the same layout with Back before Home in the header; the device menu groups it as Android.
+
+## Round 2 (2026-12-31)
+
+`Round2.html` ([artifact](https://claude.ai/artifact/22XCi4adg3RB5BvvGquvBh)), after the user saw the panel as built and asked how
+to improve it, for the three changes chosen to mock first:
+
+- **1A, the screen at the top:** up against the header, an Apple TV's remote right under it, shorter device names; the
+  space left goes to the log.
+- **2, the app's log under the screen:** **2A** a drawer (closed: one line with the newest; open: App / Errors /
+  Everything, Copy, Clear; a crash opens it on Errors and Send puts the lines in your message) or **2B** a Screen / Log
+  tab.
+- **3, what the agent does:** **3A** a ring where it touches and a caption with the step on the screen while it drives;
+  **3B** the steps in the conversation, folded with a strip of pictures and opened with a sentence, a picture (its
+  ring) and a time per step.
+
+**The user chose 1A, 2A and 3** (2026-12-31), built the same day (spec 68 §4.8): `SimulatorPanel.swift` (layout and the
+ring and caption), `SimulatorLog.swift` (the drawer), and the transcript's step rows (`Cards.swift`, `ItemRenderer`,
+`ToolWords`). As built: the drawer's height is fixed at 170 pt (not dragged yet); repeated steps aren't folded into
+"· 3 times"; a step's words give the point ("Tapped 322, 350"), not the element under it; the folded line says
+"Worked for…" once the turn ends, as every turn's does, and "Used the simulator · iPhone 18 Pro (6 steps)" while it
+works or when a step failed.

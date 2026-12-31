@@ -374,10 +374,26 @@ public enum ToolWords {
             let acted = steps.contains { !computerReads.contains($0.tool) }
             out.append("\(acted ? "used" : "looked at") \(app)\(steps.count > 1 ? " (\(steps.count) steps)" : "")")
         }
+        // The simulator (docs/spec/68; round 2, 3B): "built the app", then "used the simulator · iPhone 18 Pro (6 steps)",
+        // its device as the steps name it ("… on iPhone 18 Pro.").
+        let builds = tools.filter { $0.tool == "simulator_build" }
+        if !builds.isEmpty { out.append(builds.contains { $0.status == .error } ? "the build failed" : "built the app") }
+        let simulator = tools.filter { $0.tool.hasPrefix("simulator_") && $0.tool != "simulator_build" }
+        if !simulator.isEmpty {
+            let device = simulator.reversed().lazy.compactMap { $0.output?.firstMatch(of: /on ([^.\n]+)\.(\n|$)/).map { String($0.1) } }.first
+            let acted = simulator.contains { !["simulator_screenshot", "simulator_logs", "simulator_devices"].contains($0.tool) }
+            out.append("\(acted ? "used" : "looked at") the simulator\(device.map { " · \($0)" } ?? "")\(simulator.count > 1 ? " (\(simulator.count) steps)" : "")")
+        }
         let known = Set(["read", "edit", "write", "bash", "web_search", "web_fetch", "todo"]).union(apps.flatMap { $0.0 })
-        let others = tools.filter { !known.contains($0.tool) && !$0.tool.hasPrefix("computer_") }.count
+        let others = tools.filter { !known.contains($0.tool) && !$0.tool.hasPrefix("computer_") && !$0.tool.hasPrefix("simulator_") }.count
         if others > 0 { out.append(out.isEmpty ? "\(others) step\(others == 1 ? "" : "s")" : "\(others) more") }
         return out
+    }
+
+    /// A point of a simulator step's picture, "322, 350", or "" when the call didn't give one.
+    static func point(_ t: ToolItem, _ x: String, _ y: String) -> String {
+        guard let px = t.args[x]?.numberValue, let py = t.args[y]?.numberValue else { return "" }
+        return "\(Int(px.rounded())), \(Int(py.rounded()))"
     }
 
     /// A path inside the project, relative to it ("src/app.ts"); anything else as given.
@@ -505,6 +521,16 @@ public enum ToolWords {
             return (running ? "Reading the simulator's log" : "Read the simulator's log", t.args["bundle_id"]?.stringValue ?? "")
         case "simulator_devices":
             return (running ? "Listing simulators" : "Listed simulators", "")
+        // Using the app (docs/spec/68 S3; docs/design/simulator-panel round 2, 3B).
+        case "simulator_tap":
+            return (running ? "Tapping" : failed ? "Couldn't tap" : "Tapped", point(t, "x", "y"))
+        case "simulator_swipe":
+            return (running ? "Swiping" : failed ? "Couldn't swipe" : "Swiped", point(t, "from_x", "from_y").isEmpty ? "" : "\(point(t, "from_x", "from_y")) → \(point(t, "to_x", "to_y"))")
+        case "simulator_type":
+            let typed = t.args["text"]?.stringValue ?? ""
+            return (running ? "Typing" : failed ? "Couldn't type" : "Typed", typed.isEmpty ? "" : "“\(typed.count > 40 ? String(typed.prefix(40)) + "…" : typed)”")
+        case "simulator_press":
+            return (running ? "Pressing" : failed ? "Couldn't press" : "Pressed", t.args["key"]?.stringValue ?? "")
         case "task" where TaskAgents.name(t) != nil:
             let who = TaskAgents.name(t) ?? "Subagent"
             return (running ? "\(who) working" : who, t.args["description"]?.stringValue ?? "")

@@ -29,7 +29,19 @@ At the top:
 - **The camera** adds a picture of the screen to your message.
 - **More** switches the simulator between light and dark, shuts it down, or opens it in Xcode's Simulator app.
 
-While Piopio uses the simulator, a bar says **Piopio is using the simulator**. **Stop** ends its turn and leaves the app as it is, for you.
+While Piopio uses the simulator, a bar says **Piopio is using the simulator**, a ring shows where it touches, and a caption on the screen says each step. **Stop** ends its turn and leaves the app as it is, for you.
+
+## Read the app's log
+
+Under the screen, the **Log** line shows the newest thing the app printed, for the app Piopio ran last. Click it to open the log:
+
+- **App** shows what the app printed and its own errors; **Errors** only the errors; **Everything** adds what the system said about the app too.
+- The buttons beside it copy the log or clear it.
+- If the app crashes, the log opens by itself on **Errors** and says the app quit. The paper plane puts those lines in your message, so you can ask Piopio about them.
+
+## See what it did
+
+In the conversation, the steps Piopio took in the simulator fold into one line. Open it to see each one in plain words ("Tapped 322, 350", "Typed “Ana”", "Pressed home"), with the picture of the screen after it, a ring where it touched, and how long it took. Click a picture to see it large.
 
 ## Apple TV
 

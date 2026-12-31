@@ -300,6 +300,9 @@ public struct CardImage: Sendable, Hashable {
     public var url: URL
     public var stored: String
     public var name: String
+    /// Where a simulator step touched, as fractions of the picture (docs/design/simulator-panel round 2, 3B): a ring.
+    public var markX: Double? = nil
+    public var markY: Double? = nil
 }
 
 /// Model behind an expandable card. Built on any thread; mutated on the main thread.
@@ -456,7 +459,8 @@ public final class DisclosureCard: @unchecked Sendable {
         measuredWidth = width
         if case .plan(let plan) = content { return plan.height(width: width, folded: plan.answered && !expanded) }
         if kind == .divider { return 24 }
-        let header = kind == .tool ? Self.collapsedHeight : lineHeight
+        // A simulator step with its picture is as tall as an activity line with pictures (round 2, 3B).
+        let header = kind == .tool ? (images.isEmpty ? Self.collapsedHeight : Self.imageLineHeight) : lineHeight
         var total = header
         if kind == .activity, stepsExpanded, !todos.isEmpty {
             total += 6 + checklistHeight(width: width)
@@ -1078,6 +1082,8 @@ struct LogStepView: View {
                     }
                     if card.added > 0 { Text("+\(card.added)").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color(nsColor: DS.green)) }
                     if card.removed > 0 { Text("−\(card.removed)").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color(nsColor: DS.red)) }
+                    // A simulator step's picture, with a ring where it touched (round 2, 3B); a click opens it large.
+                    if !card.images.isEmpty { StepImagesView(images: card.images) { card.onAction?($0) } }
                     if !card.trailing.isEmpty {
                         Text(card.trailing).font(.system(size: 12)).foregroundStyle(Color(nsColor: card.failed ? DS.red : DS.fg3)).monospacedDigit().fixedSize()
                     }
@@ -1086,7 +1092,7 @@ struct LogStepView: View {
                             .frame(width: 10)
                     }
                 }
-                .frame(height: DisclosureCard.collapsedHeight)
+                .frame(height: card.images.isEmpty ? DisclosureCard.collapsedHeight : DisclosureCard.imageLineHeight)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1371,7 +1377,7 @@ struct StepImagesView: View {
                 Text("+\(hidden)").font(.system(size: 12)).foregroundStyle(Color(nsColor: DS.fg3)).monospacedDigit()
             }
             ForEach(images.suffix(Self.shown), id: \.self) { image in
-                Button { open(.openAttachment(stored: image.stored, among: images.map(\.stored))) } label: { StepThumbnail(url: image.url) }
+                Button { open(.openAttachment(stored: image.stored, among: images.map(\.stored))) } label: { StepThumbnail(url: image.url, markX: image.markX, markY: image.markY) }
                     .buttonStyle(.plain)
                     .help("Open \(image.name)")
                     .accessibilityLabel("Image \(image.name)")
@@ -1383,8 +1389,16 @@ struct StepImagesView: View {
 /// One thumbnail, read small from the kept file (cached across re-renders).
 struct StepThumbnail: View {
     let url: URL
+    var markX: Double? = nil
+    var markY: Double? = nil
     @State private var image: NSImage?
     static let size = CGSize(width: 52, height: 34)
+
+    /// A tall picture (a phone's screen) is shown whole, as tall as the box and as narrow as it needs; a wide one fills it.
+    private var frame: CGSize {
+        guard let image, image.size.height > image.size.width, image.size.height > 0 else { return Self.size }
+        return CGSize(width: max(12, Self.size.height * image.size.width / image.size.height), height: Self.size.height)
+    }
     nonisolated(unsafe) private static let cache = NSCache<NSString, NSImage>()
 
     var body: some View {
@@ -1392,12 +1406,18 @@ struct StepThumbnail: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(nsColor: DS.chip))
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-                    .frame(width: Self.size.width, height: Self.size.height)
+                    .frame(width: frame.width, height: frame.height)
             } else {
                 Image(systemName: "photo").font(.system(size: 11)).foregroundStyle(Color(nsColor: DS.fg3))
             }
+            if let markX, let markY, image != nil {
+                Circle().strokeBorder(Color.white, lineWidth: 1.5)
+                    .shadow(color: Color(nsColor: DS.accent).opacity(0.8), radius: 1.5)
+                    .frame(width: 7, height: 7)
+                    .position(x: markX * frame.width, y: markY * frame.height)
+            }
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: frame.width, height: frame.height)
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color(nsColor: DS.line), lineWidth: 0.5))
         .contentShape(Rectangle())

@@ -651,6 +651,8 @@ nonisolated struct ItemRenderer: Sendable {
             case .tool(let t):
                 let step = toolCard(t, root: root)
                 if TurnFold.isBackgroundCommand(t) { step.trailing = backgroundStatus(t, processes: processes).line }
+                // A simulator step shows what it saw, with a ring where it touched (docs/design/simulator-panel round 2, 3B).
+                if t.tool.hasPrefix("simulator_"), let attachments { step.images = Self.simulatorImages(t, attachments: attachments) }
                 return step
             }
         }
@@ -680,6 +682,30 @@ nonisolated struct ItemRenderer: Sendable {
             if let failure = line.failure, line.worked != nil || failure.background { card.failure = failure.words }
         }
         return card
+    }
+
+    /// A simulator step's pictures, the touched point marked: a tap's x and y (a swipe's end) are pixels of the picture
+    /// the agent was shown before, the same size as the one the step returned.
+    static func simulatorImages(_ t: ToolItem, attachments: URL) -> [CardImage] {
+        let swipe = t.tool == "simulator_swipe"
+        let x = t.args[swipe ? "to_x" : "x"]?.numberValue, y = t.args[swipe ? "to_y" : "y"]?.numberValue
+        return (t.images ?? []).compactMap { image -> CardImage? in
+            guard let stored = image.stored else { return nil }
+            let url = attachments.appending(path: stored)
+            var card = CardImage(url: url, stored: stored, name: image.name)
+            if let x, let y, t.tool == "simulator_tap" || swipe, let size = pixelSize(url), size.width > 0, size.height > 0 {
+                card.markX = min(max(x / size.width, 0), 1)
+                card.markY = min(max(y / size.height, 0), 1)
+            }
+            return card
+        }
+    }
+
+    /// A picture's size in pixels, from its header.
+    static func pixelSize(_ url: URL) -> CGSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Double, let h = props[kCGImagePropertyPixelHeight] as? Double else { return nil }
+        return CGSize(width: w, height: h)
     }
 
     /// Where a background command stands: "running · localhost:3000", "finished · 15s", "failed · exit 1".
