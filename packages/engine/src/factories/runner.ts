@@ -218,6 +218,8 @@ export class FactoryRunner {
 	private readonly mergingNow = new Set<string>();
 	/** When each factory's merges were last looked for on its base branch. */
 	private readonly revertsAt = new Map<string, number>();
+	/** How long Check waits before it runs again after failing on its way. */
+	checkAgainMs = 60_000;
 
 	constructor(
 		private readonly factories: Factories,
@@ -441,7 +443,25 @@ export class FactoryRunner {
 		if (job.initiative) this.endParts(jobId);
 		// Its initiative asks what to do without it.
 		if (job.item.part) this.advance(job.factory);
-		return job;
+		return this.closeLeftPr(job.id);
+	}
+
+	/**
+	 * A job that ended with its draft pull request still open, cancelled or re-queued: the pull request is closed, since
+	 * nothing will push to it again and a job queued again opens its own (they stayed open, found in FA-0b's run,
+	 * 2026-12-31). What a failure to close it says is logged; the job has ended either way.
+	 */
+	async closeLeftPr(jobId: string): Promise<Job> {
+		const job = this.factories.job(jobId);
+		if (!job.pr || job.trial || job.status === "shipped" || !FINISHED.has(job.status) || job.ops.some((o) => o.what === "close" && o.result)) return job;
+		try {
+			const repo = this.repoOf(job);
+			if ((await this.host.prStatus(repo, job.pr.number)).state !== "open") return job;
+			return await this.write(job, "close", async (j) => (await this.host.closePr(repo, j.pr!.number), `#${j.pr!.number} closed`));
+		} catch (error) {
+			this.host.log(`Factory job ${job.id}: closing #${job.pr.number}: ${(error as Error).message}`);
+			return this.factories.job(jobId);
+		}
 	}
 
 	/** An initiative ended before its parts did (SF50): they're cancelled; what's merged stays merged. */
@@ -676,6 +696,7 @@ export class FactoryRunner {
 				job = this.factories.saveJob(job);
 				job = this.factories.cancel(job.id);
 				if (job.initiative) this.endParts(job.id);
+				job = await this.closeLeftPr(job.id);
 				break;
 			case "returns_used:requeue":
 			case "limit:requeue":
@@ -683,6 +704,7 @@ export class FactoryRunner {
 				job = this.factories.saveJob(job);
 				job = this.factories.cancel(job.id, "Re-queued by you.");
 				this.factories.requeue(job.id);
+				job = await this.closeLeftPr(job.id);
 				break;
 			case "unsure:it_is_there":
 			case "unsure:it_is_not": {
@@ -892,9 +914,15 @@ export class FactoryRunner {
 		job = this.settleMerge(job, pr);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
 		job = this.factories.saveJob({ ...job, prComments: pr.comments });
-		if (!job.gate?.answers.includes("merge")) return;
+		const gate = job.gate;
+		if (gate?.kind !== "ship" || !(gate.answers.includes("merge") || gate.answers.includes("update_merge"))) return;
 		const moved = await this.baseMoved(job).catch(() => undefined);
-		if (moved?.commits) await this.shipGate(job);
+		if (!moved?.commits) return;
+		if (gate.answers.includes("merge")) return this.shipGate(job);
+		// Counted again in place: a new gate would change its id under a click (it said 14 for 65, found in FA-0b's run).
+		if (moved.commits === job.baseMoved?.commits) return;
+		const title = gate.title.replace(/^Base moved · \d+ commits?/, `Base moved · ${moved.commits} commit${moved.commits === 1 ? "" : "s"}`);
+		this.factories.saveJob({ ...this.factories.job(job.id), baseMoved: moved, gate: { ...gate, title } });
 	}
 
 	/**
@@ -1272,8 +1300,12 @@ export class FactoryRunner {
 			// Its issue ended in its tracker (SF35): you say whether it goes on. Once it's at Ship nothing there changes it.
 			if (job.itemEnded && !job.itemKept && !job.initiative && job.item.issue && job.config.playbook.stations.find((s) => s.id === job.station)?.kind !== "ship") return void this.wait(job, { kind: "item_ended", station: job.station, title: `${issueName(job.item.issue)} ${job.itemEnded}`, answers: ["cancel", "keep_going"] });
 			const limits = effectiveLimits(job, factory);
-			// Checking an initiative runs no model, and what planning it took doesn't count against that.
-			const over = job.initiative ? undefined : overLimit(job, limits);
+			// Checking an initiative runs no model, and what planning it took doesn't count against that. Nor do Check, a
+			// review that stands, and Ship: a job past its limit with only those left waited at the limit with its work done
+			// (found in FA-0b's run, 2026-12-31).
+			const kind = job.config.playbook.stations.find((s) => s.id === job.station)?.kind;
+			const free = kind === "check" || kind === "ship" || (kind === "review" && job.reviewStands);
+			const over = job.initiative || free ? undefined : overLimit(job, limits);
 			if (over) return void this.wait(job, { kind: "limit", station: job.station, title: `${over} Its diff is kept.`, answers: ["cancel", "requeue"] });
 			const { bind, out } = this.factories.modelFor(job);
 			if (out && job.trial) return void this.wait(job, { kind: "limit", station: job.station, title: `${outWords(out)}.`, answers: ["go_on", "cancel"] });
@@ -1341,7 +1373,7 @@ export class FactoryRunner {
 			case "implement":
 				return station.reproduces ? this.reproduce(job, station, w, signal) : this.implement(job, station, w, signal);
 			case "check":
-				return job.initiative ? this.checkWhole(job, station, signal) : this.check(job, station, signal);
+				return job.initiative ? this.checkWhole(job, station, signal) : this.checkAgainOnError(job, station, signal);
 			case "review":
 				return this.review(job, station, w, signal);
 			case "ship":
@@ -1634,12 +1666,20 @@ export class FactoryRunner {
 		return { path: copy.path, done: () => copy.remove().catch(() => undefined) };
 	}
 
-	/** The commit a job starts from: the branch as it is here or, for a part, as GitHub has it unless this one has that too. */
+	/**
+	 * The commit a job starts from: the branch as GitHub has it, where its pull request will go. This Mac's own copy can
+	 * hold commits nobody pushed, and a pull request from it carried them (one showed 18 files for a 2-file change, found
+	 * in FA-0b's run, 2026-12-31). Without a remote to read, the branch as it is here.
+	 */
 	private async baseOf(job: Job, project: { path: string; branch: string }): Promise<string> {
 		const here = await this.host.tip(project.path, project.branch);
-		if (!job.item.part) return here;
-		const there = (await this.host.fetchBase(project.path, project.branch)).trim();
-		return (await this.contains(project.path, there, here)) ? here : there;
+		try {
+			return (await this.host.fetchBase(project.path, project.branch)).trim() || here;
+		} catch (error) {
+			if (job.item.part) throw error;
+			this.host.log(`Factory job ${job.id}: ${project.branch} as GitHub has it couldn't be read, so it starts from this Mac's: ${(error as Error).message}`);
+			return here;
+		}
 	}
 
 	private contains(repo: string, commit: string, tip: string): Promise<boolean> {
@@ -1989,6 +2029,28 @@ export class FactoryRunner {
 			output,
 			attempts: attempts.length,
 		};
+	}
+
+	/**
+	 * Check runs no model, so one that failed on its way (git couldn't write an index, a checkout cut at its time, found in
+	 * FA-0b's run, 2026-12-31) waits and runs once more before the job fails; a failing command isn't one of these.
+	 */
+	private async checkAgainOnError(job: Job, station: Station, signal: AbortSignal): Promise<"next" | "again" | "wait"> {
+		try {
+			return await this.check(job, station, signal);
+		} catch (error) {
+			if (signal.aborted) throw error;
+			const why = firstLine((error as Error).message);
+			this.host.log(`Factory job ${job.id}: Check failed on its way, trying again: ${(error as Error).stack ?? error}`);
+			const last = this.factories.job(job.id).steps.at(-1);
+			if (last?.station === station.id && last.status === "working") this.end(job.id, { status: "failed", summary: `${why} · tried again` });
+			await new Promise<void>((resolve) => {
+				const timer = setTimeout(resolve, this.checkAgainMs);
+				signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+			});
+			if (signal.aborted) throw new Error("Stopped.");
+			return this.check(this.factories.job(job.id), station, signal);
+		}
 	}
 
 	private async check(job: Job, station: Station, signal: AbortSignal): Promise<"next" | "again" | "wait"> {

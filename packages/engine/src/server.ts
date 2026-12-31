@@ -423,6 +423,7 @@ export class Engine {
 			signedIn: async () => Boolean(await this.github.token()),
 			kick: (factory) => void this.factoryRunner.kick(factory),
 			cancel: (job, why) => this.factoryRunner.cancel(job, why),
+			closeLeftPr: (job) => this.factoryRunner.closeLeftPr(job),
 			finishedTrial: (factory) => this.factoryRunner.finishedTrial(factory),
 			changedSinceTrial: (job, item) => this.factoryRunner.changedSinceTrial(job, item),
 			carry: (job, item) => this.factoryRunner.carry(job, item),

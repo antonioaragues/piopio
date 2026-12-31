@@ -51,6 +51,8 @@ export type IntakeHost = {
 	kick(factory: string): void;
 	/** Cancel job: stops it if it's working, and keeps its evidence. */
 	cancel(job: string, why: string): Promise<unknown>;
+	/** Closes the draft pull request a job that ended left open (`FactoryRunner.closeLeftPr`). */
+	closeLeftPr?(job: string): Promise<unknown>;
 	/** Its finished trial, and what changed since; and the trial made one of the line's jobs (the runner's, SF21). */
 	finishedTrial(factory: string): Job;
 	changedSinceTrial(job: Job, item?: Pick<QueueItem, "title" | "body">): Promise<string[]>;
@@ -458,6 +460,8 @@ export class FactoryIntake {
 		}
 		if (live()) await this.host.cancel(jobId, "Re-queued by you.");
 		const item = this.factories.requeue(jobId, now);
+		// Cancel closed it if the job was live; one that had failed still has its own open.
+		await this.host.closeLeftPr?.(jobId);
 		let next: Job | undefined;
 		// What an automation found and you never accepted waits for you again.
 		if (job.item.automation && !job.steps.length) next = this.askAccept(job.factory, item);

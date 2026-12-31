@@ -34,7 +34,7 @@ A draft opens on its full **Setup** page, with the essentials first and finer co
 
 - **Where work comes from:** turn on GitHub issues and give the label they carry, take [issues from Linear or Jira](#take-issues-from-linear-or-jira), or leave them off and add changes to the queue yourself.
 - **Asks you:** **Only before merging** (`Hands-off`) by default, **The brief, and before merging** (`Supervised`), or **Never: it merges by itself** (`Lights out`).
-- **Limits:** how many jobs run at once, and the most a job and a day may spend.
+- **Limits:** how many jobs run at once, and the most a job and a day may spend. A job that reaches its own limit waits for you with **Cancel Job** or **Re-queue**, unless all it has left is checking and merging, which spend nothing.
 - **Advanced:** the line’s steps and models, the base check, scenarios, review rules, paths worth a closer look, and fine-grained limits.
 
 **Try One Issue…** does a real run that sends nothing to GitHub. It does spend, within the same limits.
@@ -111,6 +111,8 @@ By default, a new factory starts in **Hands-off**: it writes its brief internall
 When any factory has something waiting for you, **Home** shows a single grouped row under **Waiting on you** that opens **Factories** directly in **Review**, so pull requests never crowd your Home page. Opening **Factories** in the sidebar does the same when something waits; otherwise it shows all your factories. Inside **Review**, each pull request starts with what changed and what was checked in plain words, with **Show code diff** and **Technical details, commands and full review** expandable right below, and **Merge (`⌘↩`)** moving straight to the next item.
 
 **Merge** merges what you reviewed straight away, in **Review** and on the job’s page alike. **Update and Merge…**, for a pull request whose base moved, asks first: it brings the base in, runs the project’s **Setup** again (what it builds may have changed), runs Check again and merges only if it passes. **Decline…** asks too, wherever you find it: the job ends, and the factory won’t take that issue again unless you take it back from **Left out**.
+
+Each job starts from the base branch as GitHub has it, so commits you haven’t pushed don’t end up in its pull request. If a check fails because of git itself rather than a command, Check waits a minute and runs once more before the job fails. **Cancel Job** and **Re-queue** close the job’s pull request if it’s still open: a job queued again opens its own.
 
 A new test counts as proof when it fails without the change and passes with it, each time in a clean copy of the project. If yours has to be built before its tests run, put that command in **Setup**, under **Code** in the project’s settings. Without it, those tests can’t run in a clean copy and the job says they prove nothing.
 

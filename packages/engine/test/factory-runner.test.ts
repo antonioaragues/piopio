@@ -254,6 +254,19 @@ test("a job past its dollars waits with its diff kept (SF17, SF28)", async () =>
 	expect(job.gate!.title).toMatch(/spent its \$0\.15/);
 });
 
+test("a job past its limit with only Check, a review that stands and Ship left gets to the Ship gate: they run no model", async () => {
+	const s = setup({ check: "test -f README.md" });
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	expect(job.gate?.kind).toBe("ship");
+	s.factories.update(s.factory.id, { limits: { perJobUsd: 0.1 } });
+	onMain(s.repo, "other.txt", "elsewhere\n");
+	await s.runner.watchPullRequests();
+	job = await s.answer(s.factories.job(job.id), "update_merge");
+	// The review stands (its diff didn't change), so Check and Ship were all that was left.
+	expect(job).toMatchObject({ status: "waiting_you", gate: { kind: "ship", answers: ["merge", "send_back", "close_pr"] } });
+});
+
 test("Stop the line stops the job in flight; nothing is pushed, and it goes back to the queue at its station (SF16)", async () => {
 	const s = setup();
 	let job = await s.start();
@@ -313,6 +326,88 @@ test("after a quit during Implement's first turn, the next start goes on in its 
 	expect(job.worktree).toBe(join(s.home, "worktrees", job.id));
 	expect(s.calls.filter((c) => c === "start:implement")).toHaveLength(1);
 	expect(s.calls).toContain("continue:c-implement:Go on with the brief (job.md) where you left off.");
+});
+
+test("a job starts from the base as GitHub has it, not from commits this Mac hasn't pushed; with no remote to read, from here", async () => {
+	const s = setup({ check: "test -f README.md" });
+	let job = await s.start();
+	const pushed = git(s.repo, "rev-parse", "main").trim();
+	const unpushed = onMain(s.repo, "local.txt", "not pushed\n");
+	s.host.fetchBase = async () => pushed;
+	job = await s.answer(job, "approve");
+	expect(job).toMatchObject({ station: "ship", gate: { kind: "ship" }, base: { branch: "main", commit: pushed } });
+	expect(job.diff).toEqual([{ path: "feature.txt", added: 1, removed: 0 }]);
+	expect(existsSync(join(job.worktree!, "local.txt"))).toBe(false);
+
+	const t = setup({ check: "test -f README.md" });
+	const logged: string[] = [];
+	t.host.log = (line) => void logged.push(line);
+	let other = await t.start();
+	const here = onMain(t.repo, "local.txt", "not pushed\n");
+	t.host.fetchBase = async () => {
+		throw new Error("This repository has no origin on GitHub.");
+	};
+	other = await t.answer(other, "approve");
+	expect(other.base).toEqual({ branch: "main", commit: here });
+	expect(logged.join("\n")).toContain("couldn't be read, so it starts from this Mac's");
+	expect(unpushed).not.toBe(pushed);
+});
+
+test("Check that fails on its way (a git error, not a failing command) waits and runs once more before the job fails", async () => {
+	const s = setup({ check: "test -f README.md" });
+	s.runner.checkAgainMs = 0;
+	let job = await s.start();
+	const { baseWorktree } = s.host;
+	let refusals = 1;
+	s.host.baseWorktree = async (...a) => {
+		if (refusals-- > 0) throw new Error("git worktree: fatal: Could not write new index file.");
+		return baseWorktree(...a);
+	};
+	job = await s.answer(job, "approve");
+	expect(job.gate?.kind).toBe("ship");
+	expect(job.steps.filter((st) => st.station === "check").map((st) => [st.status, st.summary])).toEqual([
+		["failed", "git worktree: fatal: Could not write new index file. · tried again"],
+		["done", expect.stringMatching(/proved on/)],
+	]);
+
+	// Twice is the job's failure, with what git said.
+	const t = setup({ check: "test -f README.md" });
+	t.runner.checkAgainMs = 0;
+	let other = await t.start();
+	t.host.baseWorktree = async () => {
+		throw new Error("git checkout: exit null");
+	};
+	other = await t.answer(other, "approve");
+	expect(other).toMatchObject({ status: "failed", why: "git checkout: exit null" });
+});
+
+test("Cancel and Re-queue close the draft pull request the job left open; one already closed is left as it is", async () => {
+	const s = setup({ check: "test -f README.md" });
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	expect(s.prs[0]).toMatchObject({ number: 1, state: "open" });
+	job = await s.runner.cancel(job.id);
+	expect(job.status).toBe("cancelled");
+	expect(s.prs[0]!.state).toBe("closed");
+	expect(job.ops.filter((o) => o.what === "close").map((o) => o.result)).toEqual(["#1 closed"]);
+	await s.runner.closeLeftPr(job.id);
+	expect(s.factories.job(job.id).ops.filter((o) => o.what === "close")).toHaveLength(1);
+
+	// One that failed with its pull request open: re-queued, it's closed (what the intake asks after the requeue).
+	const t = setup({ check: "test -f README.md" });
+	let other = await t.start();
+	other = await t.answer(other, "approve");
+	t.factories.saveJob({ ...t.factories.job(other.id), status: "failed", why: "git checkout: exit null" });
+	t.factories.requeue(other.id);
+	await t.runner.closeLeftPr(other.id);
+	expect(t.prs[0]!.state).toBe("closed");
+	// Closed on GitHub already: nothing is written.
+	const u = setup({ check: "test -f README.md" });
+	let third = await u.start();
+	third = await u.answer(third, "approve");
+	u.prs[0]!.state = "closed";
+	third = await u.runner.cancel(third.id);
+	expect(third.ops.some((o) => o.what === "close")).toBe(false);
 });
 
 test("two jobs work at once (SF17); with one at a time, the second waits for the first's place", async () => {
@@ -761,6 +856,21 @@ test("when main moves, Merge becomes Update and merge: main merged in, Check aga
 	expect(job.diff).toEqual([{ path: "feature.txt", added: 1, removed: 0 }]);
 	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "merge", head: job.gate!.head! });
 	expect(s.factories.job(job.id).status).toBe("shipped");
+});
+
+test("while the gate offers Update and merge, the commits the base moved are counted again in place", async () => {
+	const s = setup({ check: "test -f README.md" });
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	onMain(s.repo, "one.txt", "1\n");
+	await s.runner.watchPullRequests();
+	const gate = s.factories.job(job.id).gate!;
+	expect(gate).toMatchObject({ answers: ["update_merge", "send_back", "close_pr"], title: "Base moved · 1 commit · PR #1 · CI passed" });
+	onMain(s.repo, "two.txt", "2\n");
+	onMain(s.repo, "three.txt", "3\n");
+	await s.runner.watchPullRequests();
+	job = s.factories.job(job.id);
+	expect(job).toMatchObject({ gate: { id: gate.id, hash: gate.hash, title: "Base moved · 3 commits · PR #1 · CI passed" }, baseMoved: { commits: 3 } });
 });
 
 test("a conflict with main is one of the shared returns: Implement resolves it, and Review runs again (SF13)", async () => {
