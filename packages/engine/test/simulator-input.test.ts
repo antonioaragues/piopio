@@ -192,3 +192,30 @@ describe("piopio-sim's process", () => {
 		expect(await helperInput(join(folder(), "missing"), async () => undefined)("NEW-1")).toMatch(/^piopio-sim isn't at /);
 	});
 });
+
+// 68 S2: an Apple TV's remote, checked on tvOS 27.3.
+describe("an Apple TV", () => {
+	function appleTV() {
+		const calls: string[] = [];
+		const exec: Exec = async (file, args) => {
+			calls.push([file, ...args].join(" "));
+			if (file === "xcrun" && args[1] === "list") {
+				return { code: 0, stderr: "", stdout: JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.tvOS-27-3": [{ udid: "TV-1", name: "Apple TV 4K (4th generation)", state: "Booted", isAvailable: true }] } }) };
+			}
+			if (file === "xcrun" && args[1] === "io") writeFileSync(args[args.length - 1]!, png(1920, 1080));
+			return { code: 0, stdout: "", stderr: "" };
+		};
+		return { exec, calls };
+	}
+
+	it("takes the remote's keys and isn't touched", async () => {
+		const { input, sent } = fakeInput();
+		const tools = simulatorTools({ cwd: folder(), exec: appleTV().exec, settleMs: 0, input });
+		for (const key of ["right", "select", "menu", "play_pause", "home"]) await tools.simulator_press({ key, device: "Apple TV 4K (4th generation)" });
+		expect(sent).toEqual(["key 79", "key 40", "key 41", "key 44", "button home"]);
+		const tap = await tools.simulator_tap({ x: 10, y: 10, device: "Apple TV 4K (4th generation)" });
+		expect(tap.isError).toBe(true);
+		expect(tap.content[0]).toMatchObject({ text: expect.stringContaining("An Apple TV isn't touched") });
+		expect(sent).toHaveLength(5);
+	});
+});

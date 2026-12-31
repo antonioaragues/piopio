@@ -150,12 +150,17 @@ export function textRuns(text: string): { typed: boolean; text: string }[] {
 	return runs;
 }
 
-/** The keys simulator_press knows: HID usages, and the buttons that aren't keys. */
+/** The keys simulator_press knows: HID usages, and the buttons that aren't keys (the Apple TV remote's too). */
 export const PRESS_KEYS: Record<string, { usage: number } | { button: string }> = {
 	home: { button: "home" },
 	lock: { button: "lock" },
 	return: { usage: 40 },
 	escape: { usage: 41 },
+	// The Apple TV remote, as the simulator maps a keyboard (checked on tvOS 27.3, 68 S2): Return selects, Esc is
+	// Menu, Space is Play/Pause; the arrows move the focus and Home is the TV button.
+	select: { usage: 40 },
+	menu: { usage: 41 },
+	play_pause: { usage: 44 },
 	delete: { usage: 42 },
 	tab: { usage: 43 },
 	space: { usage: 44 },

@@ -41,13 +41,13 @@ final class SimulatorCenter {
         for udid in screens.keys where devices.first(where: { $0.udid == udid })?.booted != true { screens[udid] = nil }
     }
 
-    /// The device a conversation shows: the one picked or followed, else the one it holds, else the booted iPhone, else
-    /// the first iPhone listed (as the engine's `pickDevice`).
+    /// The device a conversation shows: the one picked or followed, else the one it holds, else the booted iPhone or
+    /// Apple TV, else the first iPhone listed (as the engine's `pickDevice`).
     func device(for ref: String) -> PSDevice? {
         if let udid = chosen[ref], let d = devices.first(where: { $0.udid == udid }) { return d }
         if let udid = holders.first(where: { $0.value == ref })?.key, let d = devices.first(where: { $0.udid == udid }) { return d }
         let phones = devices.filter { $0.platform == "iOS" }
-        return phones.first { $0.booted } ?? phones.first { $0.name.hasPrefix("iPhone") } ?? phones.first
+        return phones.first { $0.booted } ?? devices.first { $0.booted } ?? phones.first { $0.name.hasPrefix("iPhone") } ?? phones.first
     }
 
     /// You picked a device for this conversation: it stays until you pick another.
@@ -130,7 +130,7 @@ final class SimulatorCenter {
     }
 
     /// A project that builds for iOS or tvOS, here or one folder down: the engine gives such a Build session the
-    /// simulator tools (packages/engine/src/tools/simulator-tools.ts `isIosProject`), so the panel shows there.
+    /// simulator tools (packages/engine/src/tools/simulator-tools.ts `projectPlatforms`), so the panel shows there.
     nonisolated static func isAppleProject(_ folder: String) -> Bool {
         let fm = FileManager.default
         let top = URL(fileURLWithPath: folder)
@@ -141,9 +141,9 @@ final class SimulatorCenter {
             for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] {
                 let url = dir.appending(path: name)
                 func read(_ u: URL) -> String { (try? String(contentsOf: u, encoding: .utf8)) ?? "" }
-                if name.hasSuffix(".xcodeproj"), read(url.appending(path: "project.pbxproj")).contains("SDKROOT = iphoneos") { return true }
-                if name == "project.yml" || name == "project.yaml", read(url).range(of: #"\biOS\b"#, options: .regularExpression) != nil { return true }
-                if name == "Package.swift", read(url).contains(".iOS(") { return true }
+                if name.hasSuffix(".xcodeproj"), let p = Optional(read(url.appending(path: "project.pbxproj"))), p.contains("SDKROOT = iphoneos") || p.contains("SDKROOT = appletvos") { return true }
+                if name == "project.yml" || name == "project.yaml", read(url).range(of: #"\b(iOS|tvOS)\b"#, options: .regularExpression) != nil { return true }
+                if name == "Package.swift", let p = Optional(read(url)), p.contains(".iOS(") || p.contains(".tvOS(") { return true }
             }
         }
         return false
@@ -185,6 +185,8 @@ struct SimulatorPanel: View {
                     case .success(let screen):
                         SimulatorScreen(screen: screen) { tookOver() }
                             .padding([.horizontal, .bottom], 8)
+                        // An Apple TV isn't touched: its remote, as the arrow keys, Return, Esc and Space also are here.
+                        if device.platform == "tvOS" { remote }
                     case .failure(let error):
                         message(symbol: "iphone.slash", title: "The simulator can't be shown here", detail: error.message) {
                             Button("Open in Simulator") { center.openInSimulator(device) }.buttonStyle(PillStyle(kind: .primary))
@@ -266,6 +268,29 @@ struct SimulatorPanel: View {
                 .offset(x: -12)
         }
         .padding(.leading, 12)
+    }
+
+    /// The Apple TV remote (docs/design/simulator-panel S3): the arrows and select, then Menu, Play/Pause and Home.
+    private var remote: some View {
+        let key = { (usage: UInt32) in { tookOver(); send { $0.pressKey(usage, modifier: 0) } } }
+        return HStack(spacing: 18) {
+            Grid(horizontalSpacing: 2, verticalSpacing: 2) {
+                GridRow { Color.clear.frame(width: 28, height: 28); remoteButton("chevron.up", "Up", key(82)); Color.clear.frame(width: 28, height: 28) }
+                GridRow { remoteButton("chevron.left", "Left", key(80)); remoteButton("circle", "Select", key(40)); remoteButton("chevron.right", "Right", key(79)) }
+                GridRow { Color.clear.frame(width: 28, height: 28); remoteButton("chevron.down", "Down", key(81)); Color.clear.frame(width: 28, height: 28) }
+            }
+            VStack(spacing: 4) {
+                Button("Menu", action: key(41)).buttonStyle(PillStyle(kind: .outline, compact: true)).help("Menu: back")
+                Button("Play/Pause", action: key(44)).buttonStyle(PillStyle(kind: .outline, compact: true))
+                Button("Home") { tookOver(); send { $0.button("home") } }.buttonStyle(PillStyle(kind: .outline, compact: true))
+            }
+        }
+        .padding(.bottom, 10)
+    }
+
+    private func remoteButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(IconButtonStyle()).help(label).accessibilityLabel(label)
     }
 
     @ViewBuilder

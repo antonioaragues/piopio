@@ -1,0 +1,16 @@
+# A small Apple TV app for the simulator tools' real test (test/simulator-real.test.ts, docs/spec/68 S2).
+# Regenerate Remote.xcodeproj with `xcodegen generate` after changing this file.
+name: Remote
+options:
+  bundleIdPrefix: dev.piopio.sample
+targets:
+  Remote:
+    type: application
+    platform: tvOS
+    deploymentTarget: "17.0"
+    sources: [Remote]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      CODE_SIGNING_ALLOWED: NO
+      SWIFT_VERSION: "5.0"

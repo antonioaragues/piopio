@@ -133,6 +133,8 @@ menus, then checks the result before it answers. It asks before using each app, 
   tap and type in it yourself.
 - Each conversation keeps its own simulator, and Piopio turns off the simulators it started once the conversation is
   deleted or hasn't used them for 30 minutes.
+- Apple TV apps too: Piopio builds them for the tvOS simulator and moves through them with the remote, and the
+  Simulator view shows a remote under the screen.
 
 ## 0.1.1 · 2026-12-12
 
