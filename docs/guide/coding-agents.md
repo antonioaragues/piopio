@@ -11,16 +11,18 @@ While it's working, the message box still takes what you write.
 
 Claude Code reads a message sent with ⌥↩ at its next step, without finishing the whole task first. If a long command or a subagent is keeping it busy, that work moves to the background so Claude Code can read your message, and it keeps running. Its line in the conversation says **in the background, so it could read your message**, and then how it ended. Claude Code may still decide to wait for that work if it needs the result.
 
+Codex takes a message sent with ⌥↩ right away, so it moves into the conversation at once, and reads it when the step it's on ends. It can't move a long command to the background, so with one running it reads your message once that command finishes.
+
 Some messages wait for the turn to end even with ⌥↩, and their line says why:
 
-- **A command that starts with /** goes after the turn, because Claude Code runs those on their own.
-- **Codex and Antigravity** read it when their turn ends. They can't take a message halfway through yet.
+- **A command that starts with /** goes after the turn, because Claude Code and Codex run those on their own.
+- **Antigravity** reads it when its turn ends. It can't take a message halfway through yet.
 
 Piopio's own agent also reads a ⌥↩ message at its next step.
 
 If you scroll up while it works, a round button over the box takes you back to the newest message. While an answer is still coming in, it shows three pulsing dots instead of the arrow, and the number on it is how many of your messages are queued.
 
-Changed your mind about one in the queue? **Send now** on its line sends it as ⌥↩ would have. It's there only when the agent can read it before its turn ends, so not for a command that starts with / or for Codex and Antigravity. Until a message is read, **Edit** puts it back in the box and **Remove** takes it back. A message the agent already read stays in the conversation. **Stop** (esc or ⌘.) stops the turn, empties the queue and takes back what you sent with ⌥↩.
+Changed your mind about one in the queue? **Send now** on its line sends it as ⌥↩ would have. It's there only when the agent can read it before its turn ends, so not for a command that starts with / or for Antigravity. Until a message is read, **Edit** puts it back in the box and **Remove** takes it back. A message the agent already read stays in the conversation, and so does one Codex already took. **Stop** (esc or ⌘.) stops the turn, empties the queue and takes back what you sent with ⌥↩.
 
 ## How much of the plan is left
 

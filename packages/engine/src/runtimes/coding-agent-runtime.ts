@@ -469,7 +469,7 @@ export abstract class CodingAgentRuntime implements Runtime {
 	}
 
 	/** Between turns: the next message that waited goes, or the agent may rest. Not while it still has one sent to go now. */
-	private next(): void {
+	protected next(): void {
 		if (this.steering.length) return;
 		const next = this.followUps.shift();
 		if (next) {

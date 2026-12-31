@@ -1,6 +1,6 @@
 # 70 · Codex por `codex app-server`
 
-**En construcción: de la P0 a la P2 se hicieron el 2026-12-31 (§6); quedan de la P3 a la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
+**En construcción: de la P0 a la P3 se hicieron el 2026-12-31 (§6); quedan la P4 y la P5. La P0 ([nota](../research/codex-app-server-p0-2026-12-31.md)).** Escrita el 2026-12-31. Es la segunda propuesta del análisis de
 [upcomputer](https://github.com/krl-gr/upcomputer) que dio lugar a la [spec 67](67-claude-code-plan-and-steering.md), y
 cierra lo que esta dejó fuera para Codex (QP8, MT8). T3 Code y upcomputer hablan con Codex así desde el principio.
 
@@ -125,7 +125,7 @@ antes de la P5.
 | **P0** ✓ | Prueba con el Codex real: un hilo con las herramientas de Piopio por `config`; los cuatro modos y si `untrusted` pide permiso antes de editar; `turn/steer` durante un comando largo y cómo vuelve el mensaje; `turn/plan/updated`; una pregunta que no bloquea; un título con un hilo `ephemeral` y lo que gasta; si `thread/resume` acepta un id de codex-acp; si `initialize` arranca servidores MCP. Se graban los mensajes para el falso | Hecho el 2026-12-31: [nota](../research/codex-app-server-p0-2026-12-31.md), con las grabaciones |
 | **P1** ✓ | `CodexRuntime` con lo de hoy: hilos, turnos, transcript, aprobaciones, modos, instrucciones, herramientas, reabrir y borrar (CX1–CX7, CX12, CX13), y el falso a partir de las grabaciones. Un interruptor oculto (`PIOPIO_CODEX=acp`) vuelve a codex-acp durante una versión | Los tests de Codex que hoy pasan por ACP pasan por app-server, y una conversación real escribe un fichero en Ask tras el permiso |
 | **P2** ✓ | El plan (CX8), sobre lo de la spec 67 | Settings › Models enseña las ventanas del Codex real, y con el falso al 100 % el mensaje salta al siguiente de la lista |
-| **P3** | ⌥↩ (CX9); las preguntas (CX10) esperan a que app-server pueda cambiar al modo "plan" | Con el Codex real, un mensaje enviado con ⌥↩ entra en el turno en marcha y Codex lo lee en su siguiente paso |
+| **P3** ✓ | ⌥↩ (CX9); las preguntas (CX10) esperan a que app-server pueda cambiar al modo "plan" | Con el Codex real, un mensaje enviado con ⌥↩ entra en el turno en marcha y Codex lo lee en su siguiente paso |
 | **P4** | Títulos y sugerencias de Codex en un Mac sin otro proveedor (CX11), con sus servidores MCP apagados, e instalar solo Codex (CX14). Las conversaciones de antes siguen sin hacer nada (CX15) | Un Mac con solo Codex pone títulos sin otro proveedor y sin arrancar servidores MCP |
 | **P5** | Se quitan codex-acp y el interruptor; la guía (`coding-agents.md`) dice lo que cambia para Codex | `corepack pnpm web` pasa |
 
@@ -195,4 +195,17 @@ antes de la P5.
 - La guía (`coding-agents.md`, `connect-a-model.md`) dice que Codex también da su plan, y la ventana mensual. La
   captura de Settings con el Codex falso no salió: con el agente ACP falso, el gancho de demo no llega a abrir Settings.
   La fila es la misma vista que la de Claude Code, capturada en la P3 de la spec 67.
+
+**P3 (2026-12-31), ⌥↩ con Codex:**
+
+- `CodexRuntime` implementa `steerable` y `steer` de `CodingAgentRuntime`, así que ⌥↩ y el botón "Send now" de la cola
+  le valen a Codex igual que a Claude Code. Con un turno en marcha, el mensaje va con `turn/steer`, el turno en curso
+  (`expectedTurnId`) y un id propio (`clientUserMessageId`). Cuando Codex lo devuelve como `userMessage` con ese
+  `clientId`, pasa al transcript (`steerRead`), en el punto donde está el turno. Si el turno acabó entre medias, el
+  mensaje vuelve a la cola, el primero. Lo aceptado no se puede retirar. Las órdenes con `/` siguen esperando al final
+  del turno, con su motivo. Las preguntas (CX10) siguen esperando a que app-server pueda cambiar al modo "plan".
+- El falso acepta `turn/steer` y lo devuelve al momento como hace el real, y tiene un paso largo (`wait: <ms>`) al final
+  del cual se lee lo enviado. Hay tests de que el mensaje entra en el transcript mientras el turno sigue y Codex lo lee
+  en el mismo turno, y de "Send now" frente a una orden con `/`.
+- La guía (`coding-agents.md`) dice cómo lee Codex lo enviado con ⌥↩, y que solo Antigravity espera al final del turno.
 

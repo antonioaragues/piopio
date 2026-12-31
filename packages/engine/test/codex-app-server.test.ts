@@ -222,3 +222,54 @@ describe("how much of Codex's plan is left (docs/spec/70 CX8)", () => {
 	});
 });
 
+describe("writing to Codex while it works (docs/spec/70 CX9)", () => {
+	type Q = { id: string; mode: string; text?: string; waits?: string; now?: boolean };
+	const queue = async (a: Ctx, ref: unknown) => (((await a.client.call("sessions.open", { ref })) as Snapshot).state.queue ?? []) as Q[];
+	const users = (s: Snapshot) => s.items.flatMap((i) => (i.kind === "user" ? [i.text] : []));
+	async function working(a: Ctx, text: string) {
+		const { ref } = await a.client.call("sessions.create", { kind: "thread", model: CODEX });
+		const sub = (await a.client.call("sessions.subscribe", { ref })).subscriptionId as string;
+		await a.client.call("sessions.submit", { ref, input: { text } });
+		await stateWhere(a, sub, (s) => s.status === "running");
+		// The long step has begun, so a message now comes halfway through the turn.
+		await new Promise((r) => setTimeout(r, 150));
+		return { ref, sub };
+	}
+
+	test("⌥↩ goes into the running turn with turn/steer: in the transcript once accepted, read when the step ends", { timeout: 30_000 }, async () => {
+		const a = await start();
+		const { ref, sub } = await working(a, "wait: 1500");
+		expect(await a.client.call("sessions.submit", { ref, input: { text: "stop, the API stays" }, whenBusy: "steer" })).toMatchObject({ disposition: "queued" });
+		// Accepted at once: in the transcript while the turn still runs, and not waiting in the queue.
+		const during: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(during.state.status).toBe("running");
+		expect(users(during)).toEqual(["wait: 1500", "stop, the API stays"]);
+		expect(during.state.queue ?? []).toEqual([]);
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		const after: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(answers(after).at(-1)).toBe("Echo: wait: 1500\nRead: stop, the API stays");
+		// One turn: the steered message didn't start another.
+		expect(after.items.filter((i) => i.kind === "assistant" && i.parts.some((p) => p.type === "text" && p.text.startsWith("Echo"))).length).toBe(1);
+	});
+
+	test("a follow-up can be sent now; a slash command waits for the turn and says why", { timeout: 30_000 }, async () => {
+		const a = await start();
+		const { ref, sub } = await working(a, "wait: 1500");
+		await a.client.call("sessions.submit", { ref, input: { text: "/compact" }, whenBusy: "steer" });
+		await a.client.call("sessions.submit", { ref, input: { text: "and also this" } });
+		const waiting = await queue(a, ref);
+		expect(waiting.map((q) => [q.text, q.waits, q.now])).toEqual([
+			["/compact", "commands go after the turn", undefined],
+			["and also this", undefined, true],
+		]);
+		await a.client.call("sessions.queue.steer", { ref, queueId: waiting[1]!.id });
+		expect((await queue(a, ref)).map((q) => q.text)).toEqual(["/compact"]);
+		// After the turn, the command goes in a turn of its own.
+		for (let i = 0; i < 150 && users((await a.client.call("sessions.open", { ref })) as Snapshot).length < 3; i++) await new Promise((r) => setTimeout(r, 60));
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		const after: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(users(after)).toEqual(["wait: 1500", "and also this", "/compact"]);
+		expect(answers(after).find((t) => t.startsWith("Echo: wait"))).toContain("Read: and also this");
+	});
+});
+

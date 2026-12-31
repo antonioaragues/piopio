@@ -5,6 +5,7 @@
  * transcript is kept as Piopio's own copy (pi-shaped messages, as for Claude Code and ACP agents) with the thread's id,
  * which resumes without replaying it (CX12). Sessions codex-acp kept resume the same way (CX15, P0 §2).
  */
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { readsOnly } from "@piopio/pi-extensions";
@@ -204,12 +205,47 @@ export class CodexRuntime extends CodingAgentRuntime {
 
 	// ── Turns ────────────────────────────────────────────────────────────────
 
+	/** The message as Codex reads it: text files inline, images as data URLs, then the words (and what the agent reads with them). */
+	private inputOf(input: Input, withNote = true): Record<string, unknown>[] {
+		return [
+			...input.attachments.map((a): Record<string, unknown> => (a.kind === "image" ? { type: "image", url: `data:${a.mimeType ?? "image/png"};base64,${a.data}` } : { type: "text", text: `${a.path ?? a.name}:\n\n${a.text}`, text_elements: [] })),
+			{ type: "text", text: [input.text, ...(withNote && input.note ? [input.note] : [])].join("\n\n"), text_elements: [] },
+		];
+	}
+
+	/** ⌥↩ with a turn running: Codex takes it within the turn (CX9); a slash command waits for the turn (67 MT6). */
+	protected steerable(input: Input): true | string {
+		if (/^\s*\//.test(input.text)) return "commands go after the turn";
+		return this.threadId && this.turnId ? true : super.steerable(input);
+	}
+
+	/**
+	 * `turn/steer` with the running turn and an id of its own. Codex accepts it at once and echoes it as a `userMessage`
+	 * with that id: it goes into the transcript then (`steerRead`), though Codex reads it only when the step it's on ends
+	 * (P0 §4). If the turn ended in between, it waits for the next turn instead, first in the queue.
+	 */
+	protected async steer(input: Input): Promise<void> {
+		const id = randomUUID();
+		this.steering.push({ id, input, queued: false });
+		try {
+			await this.options.agent.server.request("turn/steer", { threadId: this.threadId, expectedTurnId: this.turnId, clientUserMessageId: id, input: this.inputOf(input) }, 30_000);
+		} catch {
+			if (!this.steering.some((x) => x.id === id)) return;
+			this.steering = this.steering.filter((x) => x.id !== id);
+			this.followUps.unshift(input);
+			this.showQueue();
+			this.emit();
+			if (!this.busy) this.next();
+		}
+	}
+
+	/** Codex has it as soon as it accepts it: there is nothing to take back. */
+	protected async withdrawSteer(): Promise<void> {}
+
 	protected async send(input: Input): Promise<void> {
 		await this.ensureThread();
-		const items: Record<string, unknown>[] = [
-			...input.attachments.map((a): Record<string, unknown> => (a.kind === "image" ? { type: "image", url: `data:${a.mimeType ?? "image/png"};base64,${a.data}` } : { type: "text", text: `${a.path ?? a.name}:\n\n${a.text}`, text_elements: [] })),
-			{ type: "text", text: input.text, text_elements: [] },
-		];
+		// The note is already in the words here (CodingAgentRuntime.start).
+		const items = this.inputOf(input, false);
 		this.usage = undefined;
 		const effort = this.thinking && this.thinking !== "default" ? this.thinking : undefined;
 		const started = await this.options.agent.server.request<{ turn?: { id?: string } }>("turn/start", { threadId: this.threadId, input: items, model: this.model.id, ...(effort ? { effort } : {}) }, 60_000);
@@ -273,6 +309,8 @@ export class CodexRuntime extends CodingAgentRuntime {
 
 	private itemStarted(item: CodexItem): void {
 		this.items.set(item.id, item);
+		// A message sent with ⌥↩, accepted: into the transcript where the turn is now (CX9).
+		if (item.type === "userMessage" && typeof item.clientId === "string" && this.steering.some((x) => x.id === item.clientId)) return this.steerRead(item.clientId);
 		if (item.type === "agentMessage" || item.type === "reasoning" || item.type === "userMessage") return;
 		const tool = codexTool(item);
 		if (!tool || this.tools.has(item.id)) return;

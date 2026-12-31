@@ -8,6 +8,8 @@
  *   plan: <step> | <step>…       a turn/plan/updated, when the thread's config turns update_plan on
  *   call: <tool> | <JSON>        an mcpToolCall to the "piopio" server of the thread's config, by HTTP
  *   serve: <command>             a commandExecution that prints and never ends (a dev server)
+ *   wait: <ms>                   a commandExecution that takes that long; a turn/steer meanwhile is accepted and echoed at
+ *                                once, and read when the step ends ("Read: <message>" in the answer), as the real one does
  *   effort? / mode? / model?     answers with the turn's setting
  *   instructions? / process?     answers with the thread's developer instructions, or this process's id
  *   limit!                       fails the turn as the real one does at its plan's limit
@@ -20,7 +22,7 @@
 import { writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-type Thread = { id: string; cwd: string; sandbox: string; approvalPolicy: string; model: string; instructions: string; config: any; cancelled: boolean };
+type Thread = { id: string; cwd: string; sandbox: string; approvalPolicy: string; model: string; instructions: string; config: any; cancelled: boolean; turn?: string; steers: string[] };
 const threads = new Map<string, Thread>();
 let counter = 0;
 let nextId = 5000;
@@ -82,6 +84,9 @@ async function callPiopio(url: string, name: string, args: unknown): Promise<any
 async function turn(t: Thread, turnId: string, text: string, effort: string | undefined, model: string) {
 	t.cancelled = false;
 	const base = { threadId: t.id, turnId };
+	const read: string[] = [];
+	/** A step ended: what was steered meanwhile is read now. */
+	const take = () => read.push(...t.steers.splice(0));
 	const item = (it: any) => {
 		notify("item/started", { ...base, item: it });
 	};
@@ -112,6 +117,16 @@ async function turn(t: Thread, turnId: string, text: string, effort: string | un
 			const url = t.config?.mcp_servers?.piopio?.url;
 			const r = url ? await callPiopio(url, call[1]!, args) : { content: [{ type: "text", text: "No piopio server." }], isError: true };
 			done({ ...it, status: r?.isError ? "failed" : "completed", result: r?.isError ? null : { content: r?.content ?? [], structuredContent: null, _meta: null }, error: r?.isError ? { message: (r?.content ?? []).map((c: any) => c.text).join("\n") } : null, durationMs: 5 });
+			continue;
+		}
+		const wait = /^wait:\s*(\d+)$/.exec(line);
+		if (wait) {
+			const id = `call_${uuid()}`;
+			const it = { type: "commandExecution", id, command: `sleep ${Number(wait[1]) / 1000}`, cwd: t.cwd, processId: null, status: "inProgress", commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null };
+			item(it);
+			await new Promise((r) => setTimeout(r, Number(wait[1])));
+			done({ ...it, status: "completed", aggregatedOutput: "", exitCode: 0, durationMs: Number(wait[1]) });
+			take();
 			continue;
 		}
 		const serve = /^serve:\s*(.+)$/.exec(line);
@@ -171,7 +186,9 @@ async function turn(t: Thread, turnId: string, text: string, effort: string | un
 		item({ type: "reasoning", id: reasoning, summary: [], content: [] });
 		notify("item/reasoning/summaryTextDelta", { ...base, itemId: reasoning, delta: "Thinking it over.", summaryIndex: 0 });
 		done({ type: "reasoning", id: reasoning, summary: ["Thinking it over."], content: [] });
-		say(q === "instructions?" ? `Instructions: ${t.instructions || "none"}` : q === "effort?" ? `Effort: ${effort ?? "medium"}` : q === "mode?" ? `Mode: ${t.sandbox} · ${t.approvalPolicy}` : q === "model?" ? `Model: ${model}` : q === "process?" ? `Process: ${process.pid}` : `Echo: ${text}`);
+		take();
+		const echo = `Echo: ${text}${read.length ? `\nRead: ${read.join(" | ")}` : ""}`;
+		say(q === "instructions?" ? `Instructions: ${t.instructions || "none"}` : q === "effort?" ? `Effort: ${effort ?? "medium"}` : q === "mode?" ? `Mode: ${t.sandbox} · ${t.approvalPolicy}` : q === "model?" ? `Model: ${model}` : q === "process?" ? `Process: ${process.pid}` : echo);
 	}
 	notify("thread/tokenUsage/updated", { ...base, tokenUsage: { total: { totalTokens: 1215, inputTokens: 1210, cachedInputTokens: 1000, cacheWriteInputTokens: 0, outputTokens: 5, reasoningOutputTokens: 0 }, last: { totalTokens: 15, inputTokens: 10, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 5, reasoningOutputTokens: 0 }, modelContextWindow: 200000 } });
 	return { id: turnId, status: "completed", error: null };
@@ -187,6 +204,7 @@ function settingsOf(p: any, t: Partial<Thread> = {}): Thread {
 		instructions: p.developerInstructions ?? t.instructions ?? "",
 		config: p.config ?? t.config ?? {},
 		cancelled: false,
+		steers: [],
 	};
 }
 
@@ -224,13 +242,26 @@ async function handle(m: any): Promise<unknown> {
 			const turnId = `fake-turn-${++counter}`;
 			const text = (p.input ?? []).filter((i: any) => i.type === "text").map((i: any) => i.text).join("\n");
 			if (p.model) t.model = p.model;
+			t.turn = turnId;
 			setTimeout(async () => {
 				notify("turn/started", { threadId: t.id, turn: { id: turnId, items: [], status: "inProgress", error: null } });
 				const result = await turn(t, turnId, text, p.effort, t.model);
+				t.turn = undefined;
 				notify("turn/completed", { threadId: t.id, turn: { ...result, items: [] } });
 				notify("account/rateLimits/updated", { rateLimits: rateLimits() });
 			}, 5);
 			return { turn: { id: turnId, items: [], status: "inProgress", error: null } };
+		}
+		case "turn/steer": {
+			// As the real one: accepted and echoed at once with the client's id, read when the step it's on ends.
+			const t = threads.get(p.threadId);
+			if (!t || !t.turn || t.turn !== p.expectedTurnId) throw Object.assign(new Error("no active turn to steer"), { code: -32600 });
+			const text = (p.input ?? []).filter((i: any) => i.type === "text").map((i: any) => i.text).join("\n");
+			const message = { type: "userMessage", id: uuid(), clientId: p.clientUserMessageId ?? null, content: [{ type: "text", text, text_elements: [] }] };
+			notify("item/started", { threadId: t.id, turnId: t.turn, item: message });
+			notify("item/completed", { threadId: t.id, turnId: t.turn, item: message });
+			t.steers.push(text);
+			return { turnId: t.turn };
 		}
 		case "turn/interrupt": {
 			const t = threads.get(p.threadId);
