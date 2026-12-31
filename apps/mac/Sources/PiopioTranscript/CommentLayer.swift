@@ -490,10 +490,17 @@ public enum ScreenAnchors {
     public struct Box: Equatable, Sendable {
         public var text: String
         public var rect: CGRect
+        /// An Android element's resource-id and kind ("Button"), from uiautomator; nil from text recognition.
+        public var id: String?
+        public var role: String?
+        public var clickable: Bool
 
-        public init(text: String, rect: CGRect) {
+        public init(text: String, rect: CGRect, id: String? = nil, role: String? = nil, clickable: Bool = false) {
             self.text = text
             self.rect = rect
+            self.id = id
+            self.role = role
+            self.clickable = clickable
         }
     }
 
@@ -501,19 +508,33 @@ public enum ScreenAnchors {
     public static func anchor(at point: CGPoint, size: CGSize? = nil, boxes: [Box]) -> CommentAnchor {
         var a = CommentAnchor(tag: "screen", x: Double(clamp(point.x)), y: Double(clamp(point.y)))
         if let size, size.width > 0, size.height > 0 { a.width = Double(size.width); a.height = Double(size.height) }
-        if let box = under(point, boxes) {
-            a.role = "text"
+        // On Android, the smallest control under the point: a label inside it is that control (its id, kind and box).
+        let control = boxes.filter { $0.clickable && $0.rect.contains(point) }.min(by: { area($0) < area($1) })
+        func frame(_ r: CGRect) -> CommentAnchor.Frame { .init(x: Double(r.minX), y: Double(r.minY), width: Double(r.width), height: Double(r.height)) }
+        if let box = under(point, boxes), control.map({ $0.rect.contains(box.rect) || !box.rect.insetBy(dx: -0.01, dy: -0.01).contains(point) }) != true {
+            a.role = box.role ?? "text"
             a.name = box.text
-            a.frame = .init(x: Double(box.rect.minX), y: Double(box.rect.minY), width: Double(box.rect.width), height: Double(box.rect.height))
+            a.selector = box.id
+            a.frame = frame(box.rect)
+        } else if let control {
+            // Its words are its own, or the labels inside it; with none (an icon), its id says which.
+            let inside = boxes.filter { !$0.text.isEmpty && control.rect.contains($0.rect) }.prefix(3).map(\.text).joined(separator: " ")
+            let words = control.text.isEmpty ? inside : control.text
+            a.role = control.role ?? "control"
+            if !words.isEmpty { a.name = words }
+            a.selector = control.id
+            a.frame = frame(control.rect)
         }
         return a
     }
 
-    /// The words under a point, or the nearest within 8% of the screen (as `textAtX` does).
+    /// The words under a point: the smallest with words that holds it (an Android label rather than the row around it),
+    /// or the nearest within 8% of the screen (as `textAtX` does).
     public static func under(_ point: CGPoint, _ boxes: [Box]) -> Box? {
-        if let hit = boxes.first(where: { $0.rect.insetBy(dx: -0.01, dy: -0.01).contains(point) }) { return hit }
+        let holding = boxes.filter { !$0.text.isEmpty && $0.rect.insetBy(dx: -0.01, dy: -0.01).contains(point) }
+        if let hit = holding.min(by: { area($0) < area($1) }) { return hit }
         var best: (Box, CGFloat)?
-        for b in boxes {
+        for b in boxes where !b.text.isEmpty {
             let dx = max(0, b.rect.minX - point.x, point.x - b.rect.maxX), dy = max(0, b.rect.minY - point.y, point.y - b.rect.maxY)
             let d = (dx * dx + dy * dy).squareRoot()
             if d < 0.08, d < (best?.1 ?? .infinity) { best = (b, d) }
@@ -525,7 +546,14 @@ public enum ScreenAnchors {
     /// a pin with no words stays at its point. Nil when its words aren't on the screen any more (Unplaced).
     public static func place(_ a: CommentAnchor, boxes: [Box]) -> CGPoint? {
         let point = CGPoint(x: a.x, y: a.y)
-        guard let name = a.name, !name.isEmpty else { return point }
+        // An Android element: by its id first, the one nearest where it was.
+        if let id = a.selector, let was = a.frame {
+            let origin = CGPoint(x: was.x, y: was.y)
+            if let box = boxes.filter({ $0.id == id }).min(by: { distance($0.rect.origin, origin) < distance($1.rect.origin, origin) }) {
+                return CGPoint(x: box.rect.minX + (point.x - origin.x), y: box.rect.minY + (point.y - origin.y))
+            }
+        }
+        guard let name = a.name, !name.isEmpty else { return a.selector == nil ? point : nil }
         let same = boxes.filter { $0.text == name }
         let matches = same.isEmpty ? boxes.filter { $0.text.localizedCaseInsensitiveCompare(name) == .orderedSame } : same
         let was = a.frame.map { CGPoint(x: $0.x, y: $0.y) } ?? point
@@ -534,5 +562,33 @@ public enum ScreenAnchors {
     }
 
     private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+    private static func area(_ b: Box) -> CGFloat { b.rect.width * b.rect.height }
     private static func clamp(_ v: CGFloat) -> CGFloat { min(1, max(0, v)) }
+}
+
+/// An Android screen's layout, from `uiautomator dump` (docs/spec/71 C5, as the engine's `elementAt` reads it): every
+/// element with words (text or content-desc) or that takes a click, as boxes in fractions of the screen `size` (in
+/// pixels, as the screen shows, turned). A control's own box has no words when its label is an element of its own.
+public enum AndroidLayout {
+    public static func boxes(_ xml: String, size: CGSize) -> [ScreenAnchors.Box] {
+        guard size.width > 0, size.height > 0 else { return [] }
+        struct Node { var words: String; var id: String?; var role: String?; var clickable: Bool; var box: CGRect }
+        var nodes: [Node] = []
+        for m in xml.matches(of: /<node\b([^>]*)>?/) {
+            let attrs = String(m.1)
+            func attr(_ name: String) -> String {
+                guard let r = attrs.firstMatch(of: try! Regex("\\b\(name)=\"([^\"]*)\"")), let v = r.output[1].substring else { return "" }
+                return String(v).replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&amp;", with: "&")
+            }
+            guard let b = attr("bounds").wholeMatch(of: /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/), let x1 = Double(b.1), let y1 = Double(b.2), let x2 = Double(b.3), let y2 = Double(b.4) else { continue }
+            let words = (attr("text").isEmpty ? attr("content-desc") : attr("text")).trimmingCharacters(in: .whitespacesAndNewlines)
+            let id = attr("resource-id"), kind = attr("class").split(separator: ".").last.map(String.init)
+            nodes.append(Node(words: words, id: id.isEmpty ? nil : id, role: kind, clickable: attr("clickable") == "true", box: CGRect(x: x1, y: y1, width: x2 - x1, height: y2 - y1)))
+        }
+        return nodes.compactMap { n in
+            guard !n.words.isEmpty || n.clickable else { return nil }
+            let r = CGRect(x: n.box.minX / size.width, y: n.box.minY / size.height, width: n.box.width / size.width, height: n.box.height / size.height)
+            return ScreenAnchors.Box(text: n.words, rect: r, id: n.id, role: n.role, clickable: n.clickable)
+        }
+    }
 }

@@ -270,10 +270,12 @@ struct SimulatorPanel: View {
         if device.isAndroid, let serial = device.serial {
             let size = Self.turned(androidSize ?? CGSize(width: 1080, height: 2400), turn)
             // Android (68 S6): screenrecord's stream, and adb for your hands.
-            AndroidScreen(serial: serial, turn: turn) { tookOver() }
-                .aspectRatio(size.width / size.height, contentMode: .fit)
-                .frame(maxWidth: size.width / 2)
-                .overlay { marks(size: androidSize.map { Self.turned($0, turn) }) }
+            CommentableScreen(engine: engine, thread: session, device: device, source: .android(serial: serial, size: size), layer: screenComments, showList: $commentList) {
+                AndroidScreen(serial: serial, turn: turn) { tookOver() }
+                    .aspectRatio(size.width / size.height, contentMode: .fit)
+                    .frame(maxWidth: size.width / 2)
+                    .overlay { marks(size: androidSize.map { Self.turned($0, turn) }) }
+            }
                 .layoutPriority(1)
                 .padding([.horizontal, .bottom], 8)
                 .task(id: serial) { androidSize = await AndroidTools.size(serial) }
@@ -281,7 +283,7 @@ struct SimulatorPanel: View {
             switch center.screen(device) {
             case .success(let screen):
                 let size = Self.turned(screen.size.width > 0 ? screen.size : CGSize(width: 1206, height: 2622), turn)
-                CommentableScreen(engine: engine, thread: session, device: device, screen: screen, layer: screenComments, showList: $commentList) {
+                CommentableScreen(engine: engine, thread: session, device: device, source: .simulator(screen), layer: screenComments, showList: $commentList) {
                     SimulatorScreen(screen: screen, turn: turn) { tookOver() }
                         .aspectRatio(size.width / size.height, contentMode: .fit)
                         .frame(maxWidth: size.width / 2)
@@ -340,6 +342,11 @@ struct SimulatorPanel: View {
                 Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.home)]) } label: { Image(systemName: "house") }
                     .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
                 rotateButton(device)
+                // Comments on the screen (71 C5): pins on its elements.
+                if engine != nil {
+                    CommentButton(layer: screenComments, compact: true) { if screenComments.on { commentList = false } }
+                    BeforeButton(refID: refID, surface: CommentableScreen<EmptyView>.surface(device))
+                }
                 Button { picture(device) } label: { Image(systemName: "camera") }
                     .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
             } else if let device, device.booted {

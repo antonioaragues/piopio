@@ -66,11 +66,18 @@ describe("the store", () => {
 			{ text: "too much space here", anchor: { tag: "screen", x: 0.1, y: 0.2, width: 0.8, height: 0.15 } },
 			{ text: "a logo here", anchor: { tag: "screen", x: 0.5, y: 0.05 } },
 		]);
-		expect(m.text).toContain("3 comments on «iPhone 18 Pro» (the simulator's screen, the app as it shows there now):");
+		expect(m.text).toContain("3 comments on «iPhone 18 Pro» (the device's screen in the Simulator view, the app as it shows there now):");
 		expect(m.text).toContain("[c1] on «3 birds» on the screen, 52% across and 61% down, its words' box 40–60% across, 60–63% down: «this should count from one»");
 		expect(m.text).toContain("[c2] on an area 80% wide and 15% high of the screen, from 10% across and 20% down: «too much space here»");
 		expect(m.text).toContain("[c3] on the screen, 50% across and 5% down (no words there): «a logo here»");
-		expect(m.text).toContain("then build and run it again in the simulator");
+		expect(m.text).toContain("then build and run it again on the device");
+		// On Android the element says what it is: its kind and its id.
+		const android = c.compose(ref, { kind: "screen", key: "sim:android:Pixel", title: "Pixel 9" }, [
+			{ text: "count from one", anchor: { tag: "screen", role: "Button", selector: "com.birds:id/add", name: "Add a bird", x: 0.46, y: 0.45, frame: { x: 0.09, y: 0.42, width: 0.81, height: 0.07 } } },
+			{ text: "a bigger icon", anchor: { tag: "screen", role: "ImageButton", selector: "com.birds:id/settings", x: 0.93, y: 0.05, frame: { x: 0.89, y: 0.03, width: 0.09, height: 0.04 } } },
+		]);
+		expect(android.text).toContain("on «Add a bird» (a Button, id com.birds:id/add) on the screen, 46% across and 45% down, its box 9–90% across, 42–49% down: «count from one»");
+		expect(android.text).toContain("on an ImageButton with no words (id com.birds:id/settings) on the screen, 93% across and 5% down, its box 89–98% across, 3–7% down: «a bigger icon»");
 		// No CSS selector on a device's screen: Piopio asks in words there.
 		c.viewing(ref, screen, true);
 		expect(() => c.ask(ref, "button", "Which?")).toThrow("ask in your answer instead, naming what's on the screen");

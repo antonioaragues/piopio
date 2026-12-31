@@ -180,3 +180,42 @@ To change it, edit /p/docs/design/settings/b.html. Then answer each one with com
     let area = ScreenAnchors.anchor(at: CGPoint(x: 0.1, y: 0.2), size: CGSize(width: 0.8, height: 0.15), boxes: boxes)
     #expect(area.width == 0.8 && area.height == 0.15)
 }
+
+@Test func onAndroidAPinTakesTheControlItsWordsAreIn() throws {
+    // uiautomator's layout (71 C5 on Android): a button whose label is a node of its own, an image with only a
+    // description, and a clickable icon with no words; bounds in pixels of a 1080 × 2400 screen.
+    let xml = """
+    <?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">
+    <node index="0" text="" resource-id="" class="android.widget.FrameLayout" clickable="false" bounds="[0,0][1080,2400]">
+    <node index="0" text="" resource-id="com.birds:id/add" class="android.widget.Button" clickable="true" bounds="[100,1000][980,1160]">
+    <node index="0" text="Add a bird" resource-id="com.birds:id/add_label" class="android.widget.TextView" clickable="false" bounds="[300,1040][780,1120]" /></node>
+    <node index="1" text="" content-desc="Ana &amp; Ñu" resource-id="com.birds:id/photo" class="android.widget.ImageView" clickable="false" bounds="[100,400][980,900]" />
+    <node index="2" text="" resource-id="com.birds:id/settings" class="android.widget.ImageButton" clickable="true" bounds="[960,80][1060,180]" />
+    </node></hierarchy>
+    """
+    let boxes = AndroidLayout.boxes(xml, size: CGSize(width: 1080, height: 2400))
+    #expect(boxes.map(\.text) == ["", "Add a bird", "Ana & Ñu", ""])
+    #expect(boxes[1].role == "TextView" && boxes[0].role == "Button" && boxes[0].clickable)
+
+    // A click on the label: the button it's in, with its id, its kind, its box and the label's words.
+    let a = ScreenAnchors.anchor(at: CGPoint(x: 500.0 / 1080, y: 1080.0 / 2400), boxes: boxes)
+    #expect(a.name == "Add a bird" && a.selector == "com.birds:id/add" && a.role == "Button")
+    let f = try #require(a.frame)
+    #expect(abs(f.x - 100.0 / 1080) < 1e-9 && abs(f.width - 880.0 / 1080) < 1e-9)
+    // Inside the button but off its label: the same button.
+    let off = ScreenAnchors.anchor(at: CGPoint(x: 150.0 / 1080, y: 1010.0 / 2400), boxes: boxes)
+    #expect(off.name == "Add a bird" && off.selector == "com.birds:id/add")
+    // The button moves down: the pin goes with it, by its id.
+    let down = boxes.map { b in var b = b; if b.id?.hasPrefix("com.birds:id/add") == true { b.rect.origin.y += 0.1 }; return b }
+    #expect(abs((ScreenAnchors.place(a, boxes: down)?.y ?? 0) - (1080.0 / 2400 + 0.1)) < 1e-9)
+    // Only a description: that's its words.
+    #expect(ScreenAnchors.anchor(at: CGPoint(x: 0.5, y: 600.0 / 2400), boxes: boxes).name == "Ana & Ñu")
+    // An icon with no words: by its id, followed when it moves.
+    let icon = ScreenAnchors.anchor(at: CGPoint(x: 1000.0 / 1080, y: 120.0 / 2400), boxes: boxes)
+    #expect(icon.name == nil && icon.selector == "com.birds:id/settings" && icon.role == "ImageButton")
+    let moved = [ScreenAnchors.Box(text: "", rect: CGRect(x: 0.1, y: 0.05, width: 0.09, height: 0.04), id: "com.birds:id/settings", role: "ImageButton", clickable: true)]
+    let p = try #require(ScreenAnchors.place(icon, boxes: moved))
+    #expect(abs(p.x - (0.1 + (1000.0 - 960) / 1080)) < 1e-9)
+    // Gone: Unplaced.
+    #expect(ScreenAnchors.place(icon, boxes: []) == nil)
+}

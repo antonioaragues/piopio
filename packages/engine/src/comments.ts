@@ -99,7 +99,7 @@ export class Comments {
 				: surface.kind === "page"
 					? "To change it, change the app's code: the preview reloads with the dev server. Check the page with the browser if you need to."
 					: surface.kind === "screen"
-						? "To change it, change the app's code, then build and run it again in the simulator, and look at the screen."
+						? "To change it, change the app's code, then build and run it again on the device, and look at the screen."
 						: `To change it, edit ${surface.path ?? surface.key}.`;
 		const text = [
 			head,
@@ -191,7 +191,7 @@ export class Comments {
 	ask(ref: ContainerRef, selector: string, question: string, at = new Date()): CommentInfo {
 		const surface = this.opened(ref);
 		if (!surface) throw new Error("The user has nothing open to comment on in Piopio now (a visual or page in the View tab, or the app in the Browser's preview). Ask in your answer instead.");
-		if (surface.kind === "screen") throw new Error("The user has the simulator's screen open, where there's no CSS selector to pin on: ask in your answer instead, naming what's on the screen.");
+		if (surface.kind === "screen") throw new Error("The user has a device's screen open in the Simulator view, where there's no CSS selector to pin on: ask in your answer instead, naming what's on the screen.");
 		const css = selector.trim();
 		if (!css) throw new Error("Which element? Give a CSS selector of it in the page, like footer > button.save.");
 		const text = clip(question.trim(), TEXT_MAX);
@@ -273,19 +273,24 @@ export class Comments {
 function surfaceIs(surface: CommentSurface): string {
 	if (surface.kind === "file") return surface.path ?? surface.key;
 	if (surface.kind === "page") return `${surface.key}, a page of the app in the preview`;
-	if (surface.kind === "screen") return "the simulator's screen, the app as it shows there now";
+	if (surface.kind === "screen") return "the device's screen in the Simulator view, the app as it shows there now";
 	return "a visual in this conversation";
 }
 
 /** Where a comment is, in words: "h1.title «Settings» (heading)", "an area 412×120 in section#accounts". */
 export function where(a: CommentAnchor): string {
-	// A simulator's screen (71 C5): the words under the pin and their box, in percent of the screen.
+	// A device's screen (71 C5): the words under the pin and their box, in percent of the screen; on Android also the
+	// element's kind and id, from its layout.
 	if (a.tag === "screen") {
 		const pct = (n: number) => `${Math.round(n * 100)}%`;
 		const range = (from: number, size: number) => `${Math.round(from * 100)}–${pct(from + size)}`;
-		const box = a.frame ? `, its words' box ${range(a.frame.x, a.frame.width)} across, ${range(a.frame.y, a.frame.height)} down` : "";
+		const article = (w: string) => `${/^[aeiou]/i.test(w) ? "an" : "a"} ${w}`;
+		const element = a.selector ? ` (${a.role && a.role !== "text" ? `${article(a.role)}, ` : ""}id ${a.selector})` : "";
+		const box = a.frame ? `, its ${a.selector ? "" : "words' "}box ${range(a.frame.x, a.frame.width)} across, ${range(a.frame.y, a.frame.height)} down` : "";
 		if (a.width && a.height) return `an area ${pct(a.width)} wide and ${pct(a.height)} high of the screen, from ${pct(a.x)} across and ${pct(a.y)} down${a.name ? `, starting at «${clip(a.name, 80)}»` : ""}`;
-		return a.name ? `«${clip(a.name, 80)}» on the screen, ${pct(a.x)} across and ${pct(a.y)} down${box}` : `the screen, ${pct(a.x)} across and ${pct(a.y)} down (no words there)`;
+		if (a.name) return `«${clip(a.name, 80)}»${element} on the screen, ${pct(a.x)} across and ${pct(a.y)} down${box}`;
+		if (a.selector) return `${a.role ? article(a.role) : "an element"} with no words (id ${a.selector}) on the screen, ${pct(a.x)} across and ${pct(a.y)} down${box}`;
+		return `the screen, ${pct(a.x)} across and ${pct(a.y)} down (no words there)`;
 	}
 	const el = a.selector || a.tag || "the page";
 	const label = a.name || a.text;

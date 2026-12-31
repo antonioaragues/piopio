@@ -5,9 +5,11 @@ import PiopioSimulator
 import PiopioTranscript
 import SwiftUI
 
-// Comments on a simulator's screen (docs/spec/71 C5): the same pins, bubble and tray as on a page (CommentCanvas), on
-// the Simulator panel's live screen. A screen is pixels: what's under a pin is read with text recognition (the words
-// a tap there would hit, as simulator_tap says), and each pin finds its words again as the app changes.
+// Comments on a device's screen (docs/spec/71 C5): the same pins, bubble and tray as on a page (CommentCanvas), on the
+// Simulator panel's live screen. An iPhone simulator's screen is pixels: what's under a pin is read with text
+// recognition (the words a tap there would hit, as simulator_tap says). An Android device says its layout
+// (uiautomator): a pin holds the element, its words, its id and its kind. Each pin finds its element again as the app
+// changes.
 
 /// The comment layer of a simulator's screen. Points are the screen's, as it shows in the panel (`size`).
 @MainActor @Observable final class ScreenCommentLayer: CommentPage {
@@ -23,7 +25,21 @@ import SwiftUI
     @ObservationIgnored var onEscape: (() -> Void)?
     @ObservationIgnored var onToggle: (() -> Void)?
 
-    @ObservationIgnored private(set) var screen: PSScreen?
+    /// Where the screen comes from: an Xcode simulator's surface, or an Android device by adb, with its screen's size in
+    /// pixels as it shows (turned).
+    enum Source {
+        case simulator(PSScreen)
+        case android(serial: String, size: CGSize)
+
+        var id: String {
+            switch self {
+            case .simulator(let s): "sim:\(ObjectIdentifier(s).hashValue)"
+            case .android(let serial, let size): "android:\(serial):\(Int(size.width))x\(Int(size.height))"
+            }
+        }
+    }
+
+    @ObservationIgnored private(set) var source: Source?
     @ObservationIgnored private var anchors: [String: CommentAnchor] = [:]
     @ObservationIgnored private var boxes: [ScreenAnchors.Box] = []
     /// The screen's size in the panel: fractions of the screen become points with it.
@@ -31,9 +47,9 @@ import SwiftUI
         didSet { if size != oldValue { place() } }
     }
 
-    func show(_ screen: PSScreen?) {
-        guard screen !== self.screen else { return }
-        self.screen = screen
+    func show(_ source: Source) {
+        guard source.id != self.source?.id else { return }
+        self.source = source
         boxes = []
         ready = false
         place()
@@ -50,25 +66,35 @@ import SwiftUI
         place()
     }
 
-    /// Reads the words on the screen as it is now, off the main thread, and places the pins by them.
+    /// Reads what's on the screen as it is now, off the main thread, and places the pins by it.
     func read() async {
-        guard let screen else { return }
-        let box = Box(screen)
-        boxes = await Task.detached { () -> [ScreenAnchors.Box] in
-            box.screen.textBoxes().compactMap { d in
-                guard let text = d["text"] as? String, let x = d["x"] as? Double, let y = d["y"] as? Double, let w = d["width"] as? Double, let h = d["height"] as? Double else { return nil }
-                return ScreenAnchors.Box(text: text, rect: CGRect(x: x, y: y, width: w, height: h))
-            }
-        }.value
+        switch source {
+        case .simulator(let screen)?:
+            let box = Box(screen)
+            boxes = await Task.detached { () -> [ScreenAnchors.Box] in
+                box.screen.textBoxes().compactMap { d in
+                    guard let text = d["text"] as? String, let x = d["x"] as? Double, let y = d["y"] as? Double, let w = d["width"] as? Double, let h = d["height"] as? Double else { return nil }
+                    return ScreenAnchors.Box(text: text, rect: CGRect(x: x, y: y, width: w, height: h))
+                }
+            }.value
+        case .android(let serial, let size)?:
+            // The layout as the device says it; a dump that fails (the screen changing as it's taken) keeps the last.
+            let dump = await AndroidTools.adb(serial, ["exec-out", "uiautomator", "dump", "/dev/tty"])
+            guard dump.status == 0, dump.output.contains("<hierarchy") else { return }
+            boxes = AndroidLayout.boxes(dump.output, size: size)
+        case nil:
+            return
+        }
         ready = true
         place()
     }
 
-    /// While the panel shows: the words again every two seconds, while there are pins or you comment.
+    /// While the panel shows: the screen again every two seconds (three for Android, whose dump takes longer), while
+    /// there are pins or you comment.
     func keepReading() async {
         while !Task.isCancelled {
             if on || !anchors.isEmpty { await read() }
-            try? await Task.sleep(for: .seconds(2))
+            if case .android? = source { try? await Task.sleep(for: .seconds(3)) } else { try? await Task.sleep(for: .seconds(2)) }
         }
     }
 
@@ -115,7 +141,7 @@ import SwiftUI
     // MARK: Pictures
 
     func crop(_ pick: CommentLayer.Pick, number: Int) async -> Data? {
-        guard let image = seenImage(), size.width > 0 else { return nil }
+        guard let image = await seenImage(), size.width > 0 else { return nil }
         let frame = CommentLayer.cropRect(around: pick.rect, point: pick.point, in: size)
         let k = CGFloat(image.width) / size.width
         guard frame.width >= 4, frame.height >= 4, let part = image.cropping(to: CGRect(x: frame.minX * k, y: frame.minY * k, width: frame.width * k, height: frame.height * k)) else { return nil }
@@ -124,14 +150,19 @@ import SwiftUI
     }
 
     func picture() async -> Data? {
-        guard let image = seenImage() else { return nil }
+        guard let image = await seenImage() else { return nil }
         return CommentLayer.jpeg(NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height)), maxWidth: 1280, pin: nil)
     }
 
     /// The screen as it's seen, turned with the device (as its text is read).
-    private func seenImage() -> CGImage? {
-        guard let surface = screen?.surface() else { return nil }
-        let orientation: CGImagePropertyOrientation = switch screen?.orientation {
+    private func seenImage() async -> CGImage? {
+        if case .android(let serial, _)? = source {
+            // screencap: the screen as it shows, already turned.
+            guard let png = await AndroidTools.picture(serial), let image = NSImage(data: png) else { return nil }
+            return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        }
+        guard case .simulator(let screen)? = source, let surface = screen.surface() else { return nil }
+        let orientation: CGImagePropertyOrientation = switch screen.orientation {
         case 2: .down
         case 3: .left
         case 4: .right
@@ -183,7 +214,7 @@ struct CommentableScreen<Screen: View>: View {
     let engine: EngineController?
     let thread: ThreadModel
     let device: PanelDevice
-    let screen: PSScreen
+    let source: ScreenCommentLayer.Source
     let layer: ScreenCommentLayer
     @Binding var showList: Bool
     @ViewBuilder let content: () -> Screen
@@ -197,9 +228,9 @@ struct CommentableScreen<Screen: View>: View {
             CommentCanvas(engine: engine, thread: thread, surface: Self.surface(device), layer: layer, showList: $showList, trayWhenIdle: false) {
                 content().overlay { ScreenCommentInput(layer: layer) }
             }
-            .onAppear { layer.show(screen) }
-            .onChange(of: ObjectIdentifier(screen)) { _, _ in layer.show(screen) }
-            .task(id: ObjectIdentifier(screen)) { await layer.keepReading() }
+            .onAppear { layer.show(source) }
+            .onChange(of: source.id) { _, _ in layer.show(source) }
+            .task(id: source.id) { await layer.keepReading() }
         } else {
             content()
         }
