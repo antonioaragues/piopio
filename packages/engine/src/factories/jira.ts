@@ -66,14 +66,15 @@ export class JiraIssues implements TrackerAdapter {
 		const { key } = split(s.team.id);
 		const { estimate } = s.maxEstimate === undefined ? {} : await this.fields(a, key);
 		if (s.maxEstimate !== undefined && !estimate) throw new Error(`Jira has no story points for ${s.team.name}. Clear “Leave out estimates over” in Setup.`);
-		const jql = [
+		// Your own query is used as you typed it; what's done there is left out after, as for any.
+		const jql = s.jql ?? [
 			`project = ${quoted(key)}`,
 			...(s.label ? [`labels = ${quoted(s.label)}`] : []),
 			...(s.state ? [`status = ${/^\d+$/.test(s.state.id) ? s.state.id : quoted(s.state.name)}`] : []),
 			...(s.assignee ? [`assignee = ${quoted(s.assignee.id)}`] : []),
 			"statusCategory != Done",
 		].join(" AND ");
-		const found = await this.all(a, "searchJiraIssuesUsingJql", ["issues"], { jql: `${jql} ORDER BY created ASC`, fields: [...FIELDS, ...(estimate ? [estimate] : [])] });
+		const found = await this.all(a, "searchJiraIssuesUsingJql", ["issues"], { jql: /\border\s+by\b/i.test(jql) ? jql : `${jql} ORDER BY created ASC`, fields: [...FIELDS, ...(estimate ? [estimate] : [])] });
 		const out: TrackerIssue[] = [];
 		for (const raw of found) out.push(await this.issueOf(a, raw, estimate));
 		return out.filter((i) => !isEnded(i.stateType)).sort((x, y) => x.number - y.number);

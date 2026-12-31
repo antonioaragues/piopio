@@ -266,7 +266,7 @@ type Named = { id: string; name: string };
  * big for one job. `move`: the state the issue goes to when its job starts, when its pull request opens and when it's
  * merged; `comment`: one comment kept with where the job is. Both write in the tracker, and both are off unless you turn them on (SF34).
  */
-export type TrackerSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
+export type TrackerSource = { since: string; account?: string; team: Named; label?: string; state?: Named; assignee?: Named; /** Jira: your own query, in place of label, state and person. */ jql?: string; maxEstimate?: number; move?: { started?: Named; review?: Named; done?: Named }; comment?: true };
 
 /** Where an item came from (SF4): typed or pasted, sent from a conversation, a phase of a spec ("56 FA-0a"), its schedule, an automation's run, or an issue. */
 export type ItemSource = "queue" | "initiative" | "schedule" | "automation" | "conversation" | "spec" | "github" | Tracker;

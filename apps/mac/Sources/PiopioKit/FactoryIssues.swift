@@ -100,17 +100,18 @@ public extension FactoryTrackerSource {
     init(_ s: FactoryTrackerOn) {
         self.init(
             account: s.account, team: .init(id: s.team.id, name: s.team.name), label: s.label,
-            state: s.state.map { .init(id: $0.id, name: $0.name) }, assignee: s.assignee.map { .init(id: $0.id, name: $0.name) }, maxEstimate: s.maxEstimate,
+            state: s.state.map { .init(id: $0.id, name: $0.name) }, assignee: s.assignee.map { .init(id: $0.id, name: $0.name) }, jql: s.jql, maxEstimate: s.maxEstimate,
             move: s.move.map { m in .init(started: m.started.map { .init(id: $0.id, name: $0.name) }, review: m.review.map { .init(id: $0.id, name: $0.name) }, done: m.done.map { .init(id: $0.id, name: $0.name) }) },
             comment: s.comment
         )
     }
 
     /// "Engineering, labeled factory, in Todo": what it takes.
-    var filter: String { [team.name, label.map { "labeled \($0)" }, state.map { "in \($0.name)" }, assignee.map { "assigned to \($0.name)" }].compactMap { $0 }.joined(separator: ", ") }
+    var filter: String { jql.map { "JQL: \($0)" } ?? [team.name, label.map { "labeled \($0)" }, state.map { "in \($0.name)" }, assignee.map { "assigned to \($0.name)" }].compactMap { $0 }.joined(separator: ", ") }
 
     /// Setup's row: "Engineering · labeled `factory` · moves the issue as the job goes".
     var row: String {
+        if let jql { return ["\(team.name) · JQL `\(jql)`", writes ?? "nothing is written there"].joined(separator: " · ") }
         return ([team.name, label.map { "labeled `\($0)`" }, state.map { "in \($0.name)" }, assignee.map { "assigned to \($0.name)" }].compactMap { $0 } + [writes ?? "nothing is written there"]).joined(separator: " · ")
     }
 
@@ -137,6 +138,9 @@ public struct TrackerDraft: Equatable, Sendable {
     public var review = ""
     public var done = ""
     public var comment = false
+    /// Jira: a query of your own in place of the label, the status and the person.
+    public var ownQuery = false
+    public var jql = ""
 
     public init() {}
 
@@ -151,6 +155,8 @@ public struct TrackerDraft: Equatable, Sendable {
         review = s.move?.review?.id ?? ""
         done = s.move?.done?.id ?? ""
         comment = s.comment ?? false
+        ownQuery = s.jql != nil
+        jql = s.jql ?? ""
     }
 
     /// What a team's workflow suggests for what's still empty; a state of another team's goes.
@@ -168,10 +174,13 @@ public struct TrackerDraft: Equatable, Sendable {
     /// The source to save, or what's missing in words.
     public func source(_ c: FactoriesTrackerResult, account: String?, tracker: FactoryTracker = .linear) -> Result<FactoryTrackerSource, Problem> {
         guard let t = c.teams.first(where: { $0.id == team }) else { return .failure(Problem("Pick a \(FactoryIssues.team(tracker)).")) }
-        let label = label.trimmingCharacters(in: .whitespaces)
-        let state = c.states.first { $0.id == state }
-        let person = c.people.first { $0.id == assignee }
-        if label.isEmpty, state == nil, person == nil { return .failure(Problem("Pick a label, a state or a person: without one it would take every issue of the \(FactoryIssues.team(tracker)).")) }
+        let own = tracker == .jira && ownQuery
+        let query = jql.trimmingCharacters(in: .whitespacesAndNewlines)
+        if own, query.isEmpty { return .failure(Problem("Type the JQL, or pick a label, a status or a person instead.")) }
+        let label = own ? "" : label.trimmingCharacters(in: .whitespaces)
+        let state = own ? nil : c.states.first { $0.id == state }
+        let person = own ? nil : c.people.first { $0.id == assignee }
+        if !own, label.isEmpty, state == nil, person == nil { return .failure(Problem("Pick a label, a state or a person: without one it would take every issue of the \(FactoryIssues.team(tracker)).")) }
         let size = estimate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         let most = Double(size)
         if !size.isEmpty, most == nil || most! <= 0 { return .failure(Problem("The largest estimate is a number above 0.")) }
@@ -182,7 +191,7 @@ public struct TrackerDraft: Equatable, Sendable {
             if m.started == nil, m.review == nil, m.done == nil { return .failure(Problem("Pick a state to move it to, or turn that off.")) }
             move = m
         }
-        return .success(FactoryTrackerSource(account: account, team: .init(id: t.id, name: t.name), label: label.isEmpty ? nil : label, state: state.map { .init(id: $0.id, name: $0.name) }, assignee: person.map { .init(id: $0.id, name: $0.name) }, maxEstimate: most, move: move, comment: comment ? true : nil))
+        return .success(FactoryTrackerSource(account: account, team: .init(id: t.id, name: t.name), label: label.isEmpty ? nil : label, state: state.map { .init(id: $0.id, name: $0.name) }, assignee: person.map { .init(id: $0.id, name: $0.name) }, jql: own ? query : nil, maxEstimate: most, move: move, comment: comment ? true : nil))
     }
 
     public struct Problem: Error, Equatable, Sendable {

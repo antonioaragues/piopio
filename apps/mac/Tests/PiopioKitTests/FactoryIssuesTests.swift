@@ -64,6 +64,23 @@ import Testing
         #expect(try d.source(c, account: nil, tracker: .jira).get().label == "factory")
     }
 
+    @Test func jirasOwnQueryTakesThePlaceOfLabelStatusAndPerson() throws {
+        let c = FactoriesTrackerResult(workspace: "a@example.com", canWrite: true, teams: [.init(id: "s/APP", name: "App")], states: [], labels: [], people: [])
+        var d = TrackerDraft()
+        d.team = "s/APP"
+        d.label = "factory"
+        d.ownQuery = true
+        guard case .failure(let p) = d.source(c, account: nil, tracker: .jira) else { Issue.record("an empty query was taken"); return }
+        #expect(p.text.hasPrefix("Type the JQL"))
+        d.jql = "  project = APP AND sprint in openSprints()\n"
+        let s = try d.source(c, account: nil, tracker: .jira).get()
+        #expect(s.jql == "project = APP AND sprint in openSprints()" && s.label == nil)
+        #expect(s.row == "App · JQL `project = APP AND sprint in openSprints()` · nothing is written there")
+        #expect(TrackerDraft(s).ownQuery && TrackerDraft(s).jql == s.jql)
+        // Linear has no JQL: the choice isn't there, and a draft that had it still asks for a label.
+        #expect(try d.source(c, account: nil, tracker: .linear).get().jql == nil)
+    }
+
     @Test func anotherTeamsStatesGo() {
         var d = TrackerDraft()
         d.started = "other"

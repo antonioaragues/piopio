@@ -31463,6 +31463,9 @@
 													}
 												}
 											},
+											"jql": {
+												"type": "string"
+											},
 											"maxEstimate": {
 												"type": "number"
 											},
@@ -31583,6 +31586,9 @@
 														"type": "string"
 													}
 												}
+											},
+											"jql": {
+												"type": "string"
 											},
 											"maxEstimate": {
 												"type": "number"
@@ -32918,6 +32924,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -33038,6 +33047,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -36541,6 +36553,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -36661,6 +36676,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -37279,6 +37297,9 @@
 										}
 									}
 								},
+								"jql": {
+									"type": "string"
+								},
 								"maxEstimate": {
 									"type": "number"
 								},
@@ -37402,6 +37423,9 @@
 											"type": "string"
 										}
 									}
+								},
+								"jql": {
+									"type": "string"
 								},
 								"maxEstimate": {
 									"type": "number"
@@ -38223,6 +38247,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -38343,6 +38370,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -38854,6 +38884,9 @@
 								}
 							}
 						},
+						"jql": {
+							"type": "string"
+						},
 						"maxEstimate": {
 							"type": "number"
 						},
@@ -38970,6 +39003,9 @@
 									"type": "string"
 								}
 							}
+						},
+						"jql": {
+							"type": "string"
 						},
 						"maxEstimate": {
 							"type": "number"
@@ -39846,6 +39882,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -39966,6 +40005,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -45236,6 +45278,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -45356,6 +45401,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -46476,6 +46524,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -46596,6 +46647,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -47713,6 +47767,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -47833,6 +47890,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -48950,6 +49010,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -49070,6 +49133,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -59776,6 +59842,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -59896,6 +59965,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -61277,6 +61349,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -61397,6 +61472,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -63078,6 +63156,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -63198,6 +63279,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -64315,6 +64399,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -64435,6 +64522,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"
@@ -65552,6 +65642,9 @@
 												}
 											}
 										},
+										"jql": {
+											"type": "string"
+										},
 										"maxEstimate": {
 											"type": "number"
 										},
@@ -65672,6 +65765,9 @@
 													"type": "string"
 												}
 											}
+										},
+										"jql": {
+											"type": "string"
 										},
 										"maxEstimate": {
 											"type": "number"

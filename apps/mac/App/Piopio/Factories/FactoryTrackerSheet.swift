@@ -15,6 +15,10 @@ struct FactoryTrackerSheet: View {
     @State private var reading = false
     @State private var previewing: FactoryTrackerSource?
     @State private var error: String?
+    /// Your own JQL as Jira last answered it: how many match, or what it said.
+    @State private var matched: Int?
+    @State private var queryError: String?
+    @State private var checking = false
 
     private var place: String { FactoryIssues.place(tracker) }
 
@@ -27,16 +31,30 @@ struct FactoryTrackerSheet: View {
             }
             if let c = choices {
                 VStack(spacing: 0) {
-                    row(tracker == .jira ? "Project" : "Team") { menu($draft.team, c.teams.map { ($0.id, $0.name) }, label: tracker == .jira ? "Project" : "Team") }
+                    row(tracker == .jira ? "Project" : "Team", note: tracker == .jira && draft.ownQuery ? "its site, and the statuses it moves to" : "") { menu($draft.team, c.teams.map { ($0.id, $0.name) }, label: tracker == .jira ? "Project" : "Team") }
                     Divider()
-                    row("Label") {
-                        // Jira doesn't list its labels, so it's typed.
-                        if tracker == .jira { field($draft.label, "Label", width: 140) } else { menu($draft.label, any: "Any", labels(c), label: "Label") }
+                    if tracker == .jira {
+                        row("Filter") {
+                            Picker("Filter", selection: $draft.ownQuery) {
+                                Text("Project, label, status, person").tag(false)
+                                Text("My own JQL").tag(true)
+                            }
+                            .labelsHidden().pickerStyle(.radioGroup).horizontalRadioGroupLayout()
+                        }
+                        Divider()
                     }
-                    Divider()
-                    row("State") { menu($draft.state, any: "Any open", c.states.filter { !["completed", "canceled", "duplicate"].contains($0.type) }.map { ($0.id, $0.name) }, label: "State") }
-                    Divider()
-                    row("Assigned to") { menu($draft.assignee, any: "Anyone", c.people.map { ($0.id, $0.name) }, label: "Assigned to") }
+                    if tracker == .jira && draft.ownQuery {
+                        ownQuery
+                    } else {
+                        row("Label") {
+                            // Jira doesn't list its labels, so it's typed.
+                            if tracker == .jira { field($draft.label, "Label", width: 140) } else { menu($draft.label, any: "Any", labels(c), label: "Label") }
+                        }
+                        Divider()
+                        row("State") { menu($draft.state, any: "Any open", c.states.filter { !["completed", "canceled", "duplicate"].contains($0.type) }.map { ($0.id, $0.name) }, label: "State") }
+                        Divider()
+                        row("Assigned to") { menu($draft.assignee, any: "Anyone", c.people.map { ($0.id, $0.name) }, label: "Assigned to") }
+                    }
                     // A project without story points has nothing to compare; one that was set can still be cleared.
                     if c.estimates != false || !draft.estimate.isEmpty {
                         Divider()
@@ -74,7 +92,7 @@ struct FactoryTrackerSheet: View {
                     .help("The open issues it would take now, and what it would do with each. Free: no model reads them")
                 Spacer()
                 Button("Cancel") { done(nil) }.buttonStyle(PillStyle()).keyboardShortcut(.cancelAction)
-                Button("Done") { take(done) }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction).disabled(choices == nil || reading)
+                Button("Done") { finish() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction).disabled(choices == nil || reading || checking)
             }
         }
         .padding(20)
@@ -84,7 +102,61 @@ struct FactoryTrackerSheet: View {
             await read()
         }
         .onChange(of: draft.team) { old, _ in if !old.isEmpty, choices != nil { Task { await read() } } }
+        .onChange(of: draft.jql) { _, _ in matched = nil; queryError = nil }
         .sheet(item: $previewing) { s in FactoryPreviewSheet(engine: engine, factory: factory, source: .tracker(tracker, s)) { previewing = nil } }
+    }
+
+    /// Your own JQL (Jira), used as you type it, and what Jira answers to it now.
+    private var ownQuery: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("", text: $draft.jql, prompt: Text("project = APP AND sprint in openSprints()").foregroundStyle(Color.dsFg3), axis: .vertical)
+                .textFieldStyle(.plain).font(.system(size: 12.5, design: .monospaced)).lineLimit(2...5)
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .accessibilityLabel("JQL")
+            HStack(spacing: 6) {
+                if checking {
+                    ProgressView().controlSize(.mini)
+                    Text("Asking Jira…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                } else if let queryError {
+                    Text(queryError).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true)
+                } else if let matched {
+                    Text("\(matched) \(matched == 1 ? "issue matches" : "issues match") right now").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                } else {
+                    Text("Used as you type it. What's done in Jira is left out.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
+                if !checking {
+                    Text("·").font(.system(size: 12)).foregroundStyle(Color.dsFg3)
+                    Button(matched == nil && queryError == nil ? "Look" : "Look Again") { Task { _ = await check() } }.buttonStyle(.link).font(.system(size: 12))
+                        .disabled(draft.jql.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+    }
+
+    /// Asks Jira what the query matches now; the source, if it can be read.
+    private func check() async -> FactoryTrackerSource? {
+        guard let choices else { return nil }
+        guard case .success(let s) = draft.source(choices, account: source?.account, tracker: tracker) else { take { _ in }; return nil }
+        checking = true
+        defer { checking = false }
+        do {
+            let r = try await engine.previewFactory(factory.id, jira: s)
+            if let e = r.error { queryError = e; matched = nil; return nil }
+            queryError = nil
+            matched = r.matches.count
+            return s
+        } catch {
+            queryError = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Done: your own JQL is kept only once Jira can read it.
+    private func finish() {
+        guard tracker == .jira, draft.ownQuery else { return take(done) }
+        Task { if let s = await check() { error = nil; done(s) } }
     }
 
     /// The team's labels, with the one it has even when it isn't there any more.

@@ -240,6 +240,8 @@ const trackerFields = {
 	label: Type.Optional(Type.String()),
 	state: Type.Optional(Named),
 	assignee: Type.Optional(Named),
+	/** Jira only: a query of your own, used as you typed it, in place of the label, the state and the person. The project still gives the site and its statuses. */
+	jql: Type.Optional(Type.String()),
 	maxEstimate: Type.Optional(Type.Number()),
 	move: Type.Optional(Type.Object({ started: Type.Optional(Named), review: Type.Optional(Named), done: Type.Optional(Named) })),
 	comment: Type.Optional(Type.Literal(true)),

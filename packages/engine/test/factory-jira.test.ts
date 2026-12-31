@@ -78,6 +78,28 @@ test("a filter's text can't leave its quotes, and a sign-in's sites are told apa
 	await expect(j.jira.issue("APP-1", "#site-9")).rejects.toThrow(/doesn't reach that Jira site any more/);
 });
 
+test("a query of your own is used as you typed it, in place of label, status and person; what's done is still left out", async () => {
+	const s = await setup({ source: { team: APP, jql: "key in (APP-1, APP-3, APP-4)" } });
+	for (const n of [1, 2, 3, 4]) s.jira.add(n, n === 4 ? { status: "Done" } : {});
+	await s.intake.scan(s.id);
+	expect(s.queue().map((i) => i.issue!.key)).toEqual(["APP-1", "APP-3"]);
+	expect(s.jira.used("searchJiraIssuesUsingJql").at(-1)!.args).toMatchObject({ jql: "key in (APP-1, APP-3, APP-4) ORDER BY created ASC" });
+	expect(s.factories.get(s.id).sources!.jira).toMatchObject({ jql: "key in (APP-1, APP-3, APP-4)" });
+	expect(s.factories.get(s.id).sources!.jira!.label).toBeUndefined();
+	// Its own order stays.
+	s.factories.update(s.id, { jira: { team: APP, jql: "key in (APP-1) order by priority DESC", label: "ignored" } });
+	await s.intake.scan(s.id);
+	expect(s.jira.used("searchJiraIssuesUsingJql").at(-1)!.args).toMatchObject({ jql: "key in (APP-1) order by priority DESC" });
+	expect(s.factories.get(s.id).sources!.jira!.label).toBeUndefined();
+
+	// Preview says what Jira said about one it can't read; an empty one, or one for Linear, isn't saved.
+	const preview = await s.intake.preview(s.id, undefined, { jira: { team: APP, jql: "nonsense here" } });
+	expect(preview.error).toMatch(/Error in the JQL Query/);
+	expect(preview.label).toBe("JQL: nonsense here");
+	expect(() => s.factories.update(s.id, { jira: { team: APP, jql: "  " } })).toThrow(/Type the JQL/);
+	expect(() => s.factories.update(s.id, { linear: { team: TEAM, jql: "key = 1" } })).toThrow(/only for Jira/);
+});
+
 test("a customer, an app, a reporter written by an integration and everyone in a service project wait for Accept (SF33)", async () => {
 	const s = await setup();
 	const { ana, bo, cus, bot } = s.jira;

@@ -89,16 +89,21 @@ export function trackerSource(s: Omit<TrackerSource, "since">, tracker: Tracker 
 	};
 	const team = pair(s.team, team1);
 	if (!team) throw new EngineError("INVALID", `Pick ${team1} from ${name}.`);
-	const label = s.label?.trim();
-	const state = pair(s.state, "a state");
-	const assignee = pair(s.assignee, "a person");
+	const jql = s.jql?.trim();
+	if (jql !== undefined && tracker !== "jira") throw new EngineError("INVALID", `A query of your own is only for Jira.`);
+	if (jql !== undefined && !jql) throw new EngineError("INVALID", "Type the JQL, or pick a label, a status or a person instead.");
+	if (jql && jql.length > 2_000) throw new EngineError("INVALID", "That query is longer than 2,000 characters.");
+	// Your own query says what it takes, in place of the three.
+	const label = jql ? undefined : s.label?.trim();
+	const state = jql ? undefined : pair(s.state, "a state");
+	const assignee = jql ? undefined : pair(s.assignee, "a person");
 	// A whole team's issues is more than anyone means to hand over.
-	if (!label && !state && !assignee) throw new EngineError("INVALID", `Narrow it down with a label, a state or a person: without one it would take every issue of the ${tracker === "jira" ? "project" : "team"}.`);
+	if (!jql && !label && !state && !assignee) throw new EngineError("INVALID", `Narrow it down with a label, a state or a person: without one it would take every issue of the ${tracker === "jira" ? "project" : "team"}.`);
 	if (s.maxEstimate !== undefined && !(s.maxEstimate > 0 && s.maxEstimate <= 1000)) throw new EngineError("INVALID", "The largest estimate is a number above 0.");
 	const move = s.move && { started: pair(s.move.started, "a state"), review: pair(s.move.review, "a state"), done: pair(s.move.done, "a state") };
 	const moves = move && Object.fromEntries(Object.entries(move).filter(([, v]) => v));
-	return { team, ...(label ? { label } : {}), ...(state ? { state } : {}), ...(assignee ? { assignee } : {}), ...(s.maxEstimate !== undefined ? { maxEstimate: s.maxEstimate } : {}), ...(s.account ? { account: s.account } : {}), ...(moves && Object.keys(moves).length ? { move: moves } : {}), ...(s.comment ? { comment: true as const } : {}) };
+	return { team, ...(jql ? { jql } : {}), ...(label ? { label } : {}), ...(state ? { state } : {}), ...(assignee ? { assignee } : {}), ...(s.maxEstimate !== undefined ? { maxEstimate: s.maxEstimate } : {}), ...(s.account ? { account: s.account } : {}), ...(moves && Object.keys(moves).length ? { move: moves } : {}), ...(s.comment ? { comment: true as const } : {}) };
 }
 
 /** The filter as a line: what Preview and the intake say they looked for. A change of it starts a fresh intake. */
-export const trackerFilter = (s: Omit<TrackerSource, "since">): string => [s.team.name, s.label ? `labeled ${s.label}` : undefined, s.state ? `in ${s.state.name}` : undefined, s.assignee ? `assigned to ${s.assignee.name}` : undefined].filter(Boolean).join(", ");
+export const trackerFilter = (s: Omit<TrackerSource, "since">): string => (s.jql ? `JQL: ${s.jql}` : [s.team.name, s.label ? `labeled ${s.label}` : undefined, s.state ? `in ${s.state.name}` : undefined, s.assignee ? `assigned to ${s.assignee.name}` : undefined].filter(Boolean).join(", "));

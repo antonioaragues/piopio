@@ -5298,11 +5298,12 @@ public struct FactoryTrackerOn: Codable, Sendable, Hashable {
     public var label: String?
     public var state: State?
     public var assignee: Assignee?
+    public var jql: String?
     public var maxEstimate: Double?
     public var move: Move?
     public var comment: Bool?
     public var since: String
-    public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil, since: String) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment; self.since = since }
+    public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, jql: String? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil, since: String) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.jql = jql; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment; self.since = since }
 }
 
 public struct FactoryTrackerSource: Codable, Sendable, Hashable {
@@ -5347,10 +5348,11 @@ public struct FactoryTrackerSource: Codable, Sendable, Hashable {
     public var label: String?
     public var state: State?
     public var assignee: Assignee?
+    public var jql: String?
     public var maxEstimate: Double?
     public var move: Move?
     public var comment: Bool?
-    public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment }
+    public init(account: String? = nil, team: Team, label: String? = nil, state: State? = nil, assignee: Assignee? = nil, jql: String? = nil, maxEstimate: Double? = nil, move: Move? = nil, comment: Bool? = nil) { self.account = account; self.team = team; self.label = label; self.state = state; self.assignee = assignee; self.jql = jql; self.maxEstimate = maxEstimate; self.move = move; self.comment = comment }
 }
 
 public struct FactoryTrial: Codable, Sendable, Hashable {

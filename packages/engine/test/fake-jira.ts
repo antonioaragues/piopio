@@ -80,8 +80,12 @@ export function fakeJira() {
 		getJiraIssueTypeMetaWithFields: () => ({ fields: [{ fieldId: "summary", name: "Summary" }, { fieldId: "customfield_10016", name: "Story point estimate" }, { fieldId: "customfield_10050", name: "Acceptance Criteria" }] }),
 		searchJiraIssuesUsingJql: (a) => {
 			const jql = String(a.jql);
+			// Jira's own words for a query it can't read.
+			if (/\bnonsense\b/.test(jql)) throw new Error("Error in the JQL Query: The character 'n' is a reserved JQL character.");
 			const label = jql.match(/labels = "([^"]+)"/)?.[1];
-			const all = issues.filter((i) => jql.includes(`project = "${i.key.split("-")[0]}"`) && (!label || i.labels.includes(label)) && i.status !== "Done");
+			// A query of your own: `key in (APP-1, APP-3)`, which may name what's done too.
+			const keys = jql.match(/key in \(([^)]*)\)/)?.[1]?.split(",").map((k) => k.trim());
+			const all = keys ? issues.filter((i) => keys.includes(i.key)) : issues.filter((i) => jql.includes(`project = "${i.key.split("-")[0]}"`) && (!label || i.labels.includes(label)) && i.status !== "Done");
 			const from = Number(a.nextPageToken ?? 0);
 			const to = from + state.page;
 			return { issues: all.slice(from, to).map((i) => raw(i, a.fields as string[])), isLast: to >= all.length, ...(to < all.length ? { nextPageToken: String(to) } : {}) };
