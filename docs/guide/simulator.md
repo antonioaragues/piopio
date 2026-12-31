@@ -1,0 +1,40 @@
+# Try your iPhone app in the simulator
+
+In a project that builds an iPhone app, Piopio can build it, run it in Xcode's simulator and use it as a person would: it looks at the screen, taps, swipes and types, and reads what the app printed. The **Simulator** view beside the conversation shows the simulator live while Piopio works, and you can take over at any moment.
+
+## What you need
+
+- Xcode on your Mac, with an iOS simulator (Xcode › Settings › Components adds one).
+- A project whose app builds for iPhone: an Xcode project, an XcodeGen `project.yml` or a `Package.swift` that names iOS, in the project's folder or one folder down.
+
+## Ask Piopio to try it
+
+Ask in a conversation of the project, as you would ask someone to check your app:
+
+> Run the app and check that tapping Add a bird counts, and that a name with an ñ goes in.
+
+Piopio builds the app, starts a simulator, installs and runs it, and looks at the screen before it says a change works. It taps, swipes and types by itself, without moving your pointer and without computer use. What the app printed, and any crash, comes back to it too.
+
+Tapping and typing in the simulator is allowed in every mode except **Read only**, where Piopio asks first. Building, starting a simulator and running the app ask in **Ask**, like other commands.
+
+## Watch it in the Simulator view
+
+The **Simulator** view (the iPhone icon at the top of the conversation) opens by itself when Piopio starts a simulator, runs the app or opens a link in it. It shows the screen live, as large as the panel allows.
+
+At the top:
+
+- **The device:** the simulator Piopio used last. Click its name to pick another, and the view stays on it instead of following Piopio.
+- **Home** goes to the home screen.
+- **The camera** adds a picture of the screen to your message.
+- **More** switches the simulator between light and dark, shuts it down, or opens it in Xcode's Simulator app.
+
+While Piopio uses the simulator, a bar says **Piopio is using the simulator**. **Stop** ends its turn and leaves the app as it is, for you.
+
+## Take over
+
+Click to tap, drag to swipe, and type with the panel selected. As soon as you do, Piopio's turn stops and the bar says **You're using it**. **Hand back** lets Piopio use it again in your next message.
+
+## When it can't show
+
+- **The simulator is off:** **Start** turns it on.
+- **The simulator can't be shown here:** Piopio shows the simulator through parts of Xcode that can change with a new version. If yours isn't one it understands, it says why and offers **Open in Simulator**. Piopio still builds, runs and looks at the app in the conversation, and taps through computer use if you turned it on.

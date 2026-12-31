@@ -1,0 +1,4 @@
+module PiopioSimulator {
+    umbrella header "PiopioSimulator.h"
+    export *
+}

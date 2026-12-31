@@ -1,7 +1,8 @@
 # 68 · Simuladores: tvOS, Android y el panel del simulador
 
 **Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
-([nota](../research/simulator-s1-2026-12-31.md)) y S3 en iOS (§4.2), el 2026-12-31; el resto, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2) y el panel S4 en iOS (§4.3), el 2026-12-31; el resto,
+sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
 `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
@@ -168,7 +169,7 @@ rectángulo redondeado propio.
 | S1 | Prueba SP0: los dos caminos de iOS y el gRPC de Android | Un informe con latencia, fiabilidad de los toques y permisos, y el camino elegido. **iOS hecho el 2026-12-31** ([nota](../research/simulator-s1-2026-12-31.md)); Android espera al SDK |
 | S2 | tvOS: PL2, TV1–TV3 (`simulator_press` con teclas) | Un proyecto solo de tvOS compila, se lanza y se navega con el mando |
 | S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado. **iOS hecho el 2026-12-31** (§4.2); tvOS con S2 |
-| S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control |
+| S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control. **iOS hecho el 2026-12-31** con la opción B (§4.3) |
 | S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca |
 | S6 | Android en el panel, con gRPC | Igual que S4 con un Pixel |
 | S7 | Artículo de la guía (`docs/guide/`) sobre probar apps en simuladores | Listado en `docs/guide/README.md` y `corepack pnpm web` pasa |
@@ -225,6 +226,38 @@ Con el camino privado de SP0, sin dar por hecha ninguna versión de Xcode ni de 
 - **La prueba real** (`test/simulator-real.test.ts`, con la app de ejemplo `test/fixtures/simulator-birds`) toca su
   botón tres veces, escribe "Ana Ñu" y pulsa Retorno. Comprueba en el log de la app "birds: 3" y "name: Ana Ñu". Pasó en
   Xcode 27.3. Es la que avisa si un Xcode nuevo rompe los toques.
+
+### 4.3 S4 en iOS, hecha el 2026-12-31
+
+Opción **B** de los bocetos ([docs/design/simulator-panel](../design/simulator-panel/README.md)), elegida ese día.
+
+- **`PiopioSimulator`** ([apps/mac/Sources/PiopioSimulator](../../apps/mac/Sources/PiopioSimulator/include/PiopioSimulator.h)),
+  una biblioteca en Objective-C del paquete Swift, guarda todo lo que no da por hecha ninguna versión de Xcode (§4.2):
+  los dispositivos, la superficie de la pantalla con aviso de cada fotograma (la llamada de Xcode 27 o las dos
+  antiguas), y toques, teclas y botones. La usan el panel y `piopio-sim`, que se queda en el bucle de órdenes.
+- **El panel** ([SimulatorPanel.swift](../../apps/mac/App/Piopio/SimulatorPanel.swift)) es una vista más de la columna
+  derecha (`SessionPanel.simulator`, icono `iphone`). Solo aparece en sesiones de Build de un proyecto de iOS, la misma
+  regla que da las herramientas al motor. Se abre sola cuando aparece un paso nuevo que arranca, lanza o abre un
+  enlace en un simulador.
+  - **La pantalla:** la superficie de SimulatorKit va directa a una capa, de borde a borde, con radio 7 y una línea fina
+    como la página del Navegador, y nunca más grande que la mitad de los píxeles del dispositivo. Solo se transmite con
+    la vista en una ventana (PN4).
+  - **La cabecera:** el dispositivo como texto con su menú agrupado por tipo, su estado y su versión; Inicio, Foto al
+    mensaje (la añade al composer como una imagen pegada), Más (claro u oscuro, apagar, abrir en Simulator) y cerrar.
+  - **Quién lo usa:** "Piopio is using the simulator · Stop" mientras el turno corre y su último paso es del simulador,
+    con el tinte del Navegador. Un clic o una tecla en el panel para el turno y pone "You're using it · Hand back".
+  - **El dispositivo:** sigue al último que nombran los pasos del agente ("… on iPhone 18 Pro."), hasta que eliges otro.
+    Sin ninguno, el iPhone encendido o el primero de la lista, como el motor.
+  - **Estados:** apagado (Start), sin simuladores y no se puede mostrar (con el motivo y Abrir en Simulator).
+- **Probado en real** con la app de ejemplo: la pantalla se ve en vivo, y tres toques de `piopio-sim` con la app
+  abierta pasaron a "3 birds" en el panel sin hacer nada. También se probó el estado apagado.
+- **Falta:**
+  - tocar y escribir con tu ratón y tu teclado en el panel, y la barra con un agente real: el modelo de pruebas no llama
+    herramientas;
+  - Girar, que no está en SimulatorKit por la misma vía;
+  - reservar el dispositivo por conversación (PN6) y apagar lo que encendió Piopio (PN7);
+  - los pasos plegados con miniaturas en el transcript (PN5);
+  - tvOS y su mando (con S2).
 
 ## 5. Preguntas abiertas
 

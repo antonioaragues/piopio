@@ -1,0 +1,544 @@
+import AppKit
+import CoreImage
+import PiopioKit
+import PiopioSimulator
+import PiopioTranscript
+import SwiftUI
+
+/// The Mac's simulators for the Simulator panel (docs/spec/68 S4, design docs/design/simulator-panel option B):
+/// Xcode's SimulatorKit loaded once, the devices it lists, and one screen per running device that every panel shares.
+/// Nothing here assumes an Xcode or macOS version: PiopioSimulator refuses what it doesn't understand, with the reason.
+@MainActor @Observable
+final class SimulatorCenter {
+    static let shared = SimulatorCenter()
+
+    private(set) var devices: [PSDevice] = []
+    /// Why the simulators can't be shown here (no Xcode, a SimulatorKit Piopio doesn't understand).
+    private(set) var failure: String?
+    /// The device each conversation shows, by its ref id: followed from the agent's steps until you pick one.
+    private(set) var chosen: [String: String] = [:]
+    private var picked: Set<String> = []
+    @ObservationIgnored private var simulator: PSSimulator?
+    @ObservationIgnored private var loaded = false
+    @ObservationIgnored private var screens: [String: PSScreen] = [:]
+    @ObservationIgnored private(set) var developerDir = "/Applications/Xcode.app/Contents/Developer"
+
+    func load() {
+        guard !loaded else { return refresh() }
+        loaded = true
+        developerDir = Self.developerDir()
+        var why: NSString?
+        simulator = PSSimulator(developerDir: developerDir, error: &why)
+        failure = simulator == nil ? (why as String?) ?? "Xcode's simulators can't be reached." : nil
+        refresh()
+    }
+
+    func refresh() {
+        devices = simulator?.devices() ?? []
+        for udid in screens.keys where devices.first(where: { $0.udid == udid })?.booted != true { screens[udid] = nil }
+    }
+
+    /// The device a conversation shows: the one picked or followed, else the booted iPhone, else the first iPhone listed
+    /// (as the engine's `pickDevice`).
+    func device(for ref: String) -> PSDevice? {
+        if let udid = chosen[ref], let d = devices.first(where: { $0.udid == udid }) { return d }
+        let phones = devices.filter { $0.platform == "iOS" }
+        return phones.first { $0.booted } ?? phones.first { $0.name.hasPrefix("iPhone") } ?? phones.first
+    }
+
+    /// You picked a device for this conversation: it stays until you pick another.
+    func pick(_ udid: String, for ref: String) {
+        chosen[ref] = udid
+        picked.insert(ref)
+    }
+
+    /// The device the agent used last, unless you picked one.
+    func follow(_ udid: String, for ref: String) {
+        guard !picked.contains(ref), chosen[ref] != udid else { return }
+        chosen[ref] = udid
+    }
+
+    /// A running device's screen, or why there's none.
+    func screen(_ device: PSDevice) -> Result<PSScreen, SimulatorError> {
+        if let s = screens[device.udid] { return .success(s) }
+        guard let simulator else { return .failure(SimulatorError(failure ?? "Xcode's simulators can't be reached.")) }
+        var why: NSString?
+        guard let s = simulator.screen(for: device.udid, error: &why) else { return .failure(SimulatorError((why as String?) ?? "The simulator can't be reached.")) }
+        screens[device.udid] = s
+        return .success(s)
+    }
+
+    /// Starts a device and waits until it can run apps.
+    func boot(_ device: PSDevice) async {
+        _ = await Self.run("/usr/bin/xcrun", ["simctl", "bootstatus", device.udid, "-b"])
+        refresh()
+    }
+
+    func shutDown(_ device: PSDevice) async {
+        screens[device.udid] = nil
+        _ = await Self.run("/usr/bin/xcrun", ["simctl", "shutdown", device.udid])
+        refresh()
+    }
+
+    func appearance(_ dark: Bool, on device: PSDevice) async {
+        _ = await Self.run("/usr/bin/xcrun", ["simctl", "ui", device.udid, "appearance", dark ? "dark" : "light"])
+    }
+
+    func openInSimulator(_ device: PSDevice) {
+        Task { _ = await Self.run("/usr/bin/open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", device.udid]) }
+    }
+
+    /// DEVELOPER_DIR, else xcode-select's, else /Applications/Xcode.app (as the engine and build-app.sh).
+    private static func developerDir() -> String {
+        if let dir = ProcessInfo.processInfo.environment["DEVELOPER_DIR"], !dir.isEmpty { return dir }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
+        p.arguments = ["-p"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        try? p.run()
+        p.waitUntilExit()
+        let dir = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !dir.isEmpty, !dir.hasPrefix("/Library/Developer/CommandLineTools") { return dir }
+        return "/Applications/Xcode.app/Contents/Developer"
+    }
+
+    private nonisolated static func run(_ tool: String, _ args: [String]) async -> Int32 {
+        await withCheckedContinuation { done in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: tool)
+            p.arguments = args
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            p.terminationHandler = { done.resume(returning: $0.terminationStatus) }
+            do { try p.run() } catch { done.resume(returning: -1) }
+        }
+    }
+
+    /// A project that builds for iOS or tvOS, here or one folder down: the engine gives such a Build session the
+    /// simulator tools (packages/engine/src/tools/simulator-tools.ts `isIosProject`), so the panel shows there.
+    nonisolated static func isAppleProject(_ folder: String) -> Bool {
+        let fm = FileManager.default
+        let top = URL(fileURLWithPath: folder)
+        let below = ((try? fm.contentsOfDirectory(atPath: folder)) ?? [])
+            .filter { !$0.hasPrefix(".") && !$0.contains(".") && $0 != "node_modules" && $0 != "build" }
+            .map { top.appending(path: $0) }
+        for dir in [top] + below {
+            for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] {
+                let url = dir.appending(path: name)
+                func read(_ u: URL) -> String { (try? String(contentsOf: u, encoding: .utf8)) ?? "" }
+                if name.hasSuffix(".xcodeproj"), read(url.appending(path: "project.pbxproj")).contains("SDKROOT = iphoneos") { return true }
+                if name == "project.yml" || name == "project.yaml", read(url).range(of: #"\biOS\b"#, options: .regularExpression) != nil { return true }
+                if name == "Package.swift", read(url).contains(".iOS(") { return true }
+            }
+        }
+        return false
+    }
+}
+
+struct SimulatorError: Error {
+    let message: String
+    init(_ message: String) { self.message = message }
+}
+
+/// A conversation's Simulator panel (option B): the device's screen edge to edge, inset like the Browser's page, with
+/// every control in the header. You can tap, swipe and type in it; doing so stops the agent's turn, as in the Browser.
+struct SimulatorPanel: View {
+    let session: ThreadModel
+    let refID: String
+    var onStop: (() -> Void)?
+    var onClose: (() -> Void)?
+    @State private var center = SimulatorCenter.shared
+    @State private var youDriving = false
+    @State private var booting = false
+    @State private var note: String?
+
+    var body: some View {
+        let device = center.device(for: refID)
+        VStack(spacing: 0) {
+            header(device)
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                drivingBar(agentUsing: agentUsing(at: context.date))
+                    .onChange(of: context.date) { _, _ in followAgent() }
+            }
+            if let failure = center.failure {
+                message(symbol: "iphone.slash", title: "The simulator can't be shown here", detail: "\(failure.prefix(1).uppercased())\(failure.dropFirst()). Pictures in the chat still work.") {
+                    if let device { Button("Open in Simulator") { center.openInSimulator(device) }.buttonStyle(PillStyle(kind: .primary)) }
+                }
+            } else if let device {
+                if device.booted {
+                    switch center.screen(device) {
+                    case .success(let screen):
+                        SimulatorScreen(screen: screen) { tookOver() }
+                            .padding([.horizontal, .bottom], 8)
+                    case .failure(let error):
+                        message(symbol: "iphone.slash", title: "The simulator can't be shown here", detail: error.message) {
+                            Button("Open in Simulator") { center.openInSimulator(device) }.buttonStyle(PillStyle(kind: .primary))
+                        }
+                    }
+                } else {
+                    message(symbol: "iphone", title: "\(device.name) is off", detail: "Start it to see your app here, or ask in the chat.") {
+                        Button(booting ? "Starting…" : "Start") {
+                            booting = true
+                            Task { await center.boot(device); booting = false }
+                        }
+                        .buttonStyle(PillStyle(kind: .primary)).disabled(booting)
+                    }
+                }
+            } else {
+                message(symbol: "iphone", title: "No simulators on this Mac", detail: "Add one in Xcode › Settings › Components.") { EmptyView() }
+            }
+            if let note {
+                Text(note).font(.system(size: 11)).foregroundStyle(Color.dsFg3).padding(.bottom, 8)
+            }
+        }
+        .onAppear { center.load() }
+    }
+
+    private func header(_ device: PSDevice?) -> some View {
+        HStack(spacing: 4) {
+            devicePicker(device)
+            if let device { Text(device.runtime).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
+            Spacer(minLength: 4)
+            if let device, device.booted {
+                Button { send { $0.button("home") } } label: { Image(systemName: "house") }
+                    .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
+                Button { picture(device) } label: { Image(systemName: "camera") }
+                    .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
+            }
+            Menu {
+                if let device, device.booted {
+                    Button("Light Appearance") { Task { await center.appearance(false, on: device) } }
+                    Button("Dark Appearance") { Task { await center.appearance(true, on: device) } }
+                    Divider()
+                    Button("Shut Down \(device.name)") { Task { await center.shutDown(device) } }
+                }
+                if let device { Button("Open in Simulator") { center.openInSimulator(device) } }
+            } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
+                .help("More")
+            if let onClose {
+                Button(action: onClose) { Image(systemName: "xmark").font(.system(size: 12)) }
+                    .buttonStyle(IconButtonStyle()).help("Close the simulator").accessibilityLabel("Close simulator")
+            }
+        }
+        .padding(.leading, 10).padding(.trailing, 8)
+        .frame(height: 48)
+    }
+
+    /// The device as plain text, a menu of the Mac's simulators by kind (grey rule 6: no chevron).
+    private func devicePicker(_ device: PSDevice?) -> some View {
+        Menu {
+            ForEach(Self.groups(center.devices), id: \.0) { group in
+                Section(group.0) {
+                    ForEach(group.1, id: \.udid) { d in
+                        Toggle(isOn: Binding(get: { d.udid == device?.udid }, set: { _ in center.pick(d.udid, for: refID) })) {
+                            Text("\(d.name) · \(d.runtime)\(d.booted ? " · on" : "")")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Text(device?.name ?? "Simulator").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Choose the simulator")
+        .simultaneousGesture(TapGesture().onEnded { center.refresh() })
+        // A menu draws only its label's text: the state and the version sit beside it.
+        .background(alignment: .leading) {
+            Circle().fill(device?.booted == true ? Color.green : Color.clear)
+                .overlay(Circle().strokeBorder(device?.booted == true ? Color.clear : Color.dsFg3, lineWidth: 1))
+                .frame(width: 7, height: 7)
+                .offset(x: -12)
+        }
+        .padding(.leading, 12)
+    }
+
+    @ViewBuilder
+    private func drivingBar(agentUsing: Bool) -> some View {
+        if youDriving {
+            HStack(spacing: 8) {
+                Circle().fill(Color.dsFg3).frame(width: 7, height: 7)
+                Text("You're using it").font(.system(size: 12, weight: .medium))
+                Spacer()
+                Button("Hand back") { youDriving = false }.controlSize(.small)
+                    .help("Let Piopio use the simulator again")
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color.dsChip, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
+            .padding(.horizontal, 8).padding(.bottom, 8)
+        } else if agentUsing {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.mini)
+                Text("Piopio is using the simulator").font(.system(size: 12, weight: .medium))
+                Spacer()
+                if let onStop {
+                    Button("Stop") { onStop() }.controlSize(.small)
+                        .help("Stop the model here; the app stays as it is, for you")
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Color.dsLink.opacity(0.10), in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
+            .padding(.horizontal, 8).padding(.bottom, 8)
+        }
+    }
+
+    private func message(symbol: String, title: String, detail: String, @ViewBuilder action: () -> some View) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 22)).foregroundStyle(Color.dsFg3)
+            Text(title).font(.system(size: 13.5, weight: .semibold)).multilineTextAlignment(.center)
+            Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).multilineTextAlignment(.center)
+            action().padding(.top, 4)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: What the agent does
+
+    /// The simulator steps of this conversation, newest last (its tools, folded into steps or alone).
+    private var simulatorTools: [ToolItem] {
+        var found: [ToolItem] = []
+        for item in session.document.items.suffix(200) {
+            switch item {
+            case .tool(let t) where t.tool.hasPrefix("simulator_"): found.append(t)
+            case .steps(let s): found.append(contentsOf: s.tools.filter { $0.tool.hasPrefix("simulator_") })
+            default: break
+            }
+        }
+        return found
+    }
+
+    /// Piopio drives while its turn runs and its last step was the simulator's, and a few seconds after.
+    private func agentUsing(at now: Date) -> Bool {
+        guard session.state?.status == .running, let last = lastTool(), last.tool.hasPrefix("simulator_") else { return false }
+        if last.status == .running { return true }
+        guard let at = ISO8601DateFormatter().date(from: last.at) else { return true }
+        return now.timeIntervalSince(at) < 20
+    }
+
+    private func lastTool() -> ToolItem? {
+        for item in session.document.items.reversed() {
+            switch item {
+            case .tool(let t): return t
+            case .steps(let s): if let t = s.tools.last { return t }
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    /// The panel shows the device the agent used last: its steps' words name it ("… on iPhone 18 Pro.").
+    private func followAgent() {
+        guard let last = simulatorTools.last else { return }
+        let said = [last.output ?? "", last.args["device"]?.stringValue ?? ""].joined(separator: " ")
+        if let d = center.devices.filter({ said.contains($0.udid) || said.contains($0.name) }).max(by: { $0.name.count < $1.name.count }) {
+            center.follow(d.udid, for: refID)
+        } else if last.tool == "simulator_boot" || last.tool == "simulator_run" {
+            center.refresh()
+        }
+    }
+
+    /// You touched or typed in the panel: Piopio's turn stops, as when you take over the Browser.
+    private func tookOver() {
+        if agentUsing(at: .now) { onStop?() }
+        youDriving = true
+    }
+
+    private func send(_ action: @escaping @Sendable (PSScreen) -> String?) {
+        guard let device = center.device(for: refID), case .success(let screen) = center.screen(device) else { return }
+        SimulatorInput.shared.run(screen, action)
+    }
+
+    /// The screen as a picture in the composer, as if you'd pasted it.
+    private func picture(_ device: PSDevice) {
+        guard case .success(let screen) = center.screen(device), let surface = screen.surface() else { return }
+        let image = CIImage(ioSurface: surface)
+        guard let png = CIContext().pngRepresentation(of: image, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return }
+        do {
+            session.composerAttachments.append(try AttachmentLoader.load(imageData: png, name: "\(device.name).png"))
+            note = nil
+        } catch {
+            note = error.localizedDescription
+        }
+    }
+
+    /// The menu's groups: iPhone, iPad, Apple TV and the rest by platform, in the order CoreSimulator lists them.
+    static func groups(_ devices: [PSDevice]) -> [(String, [PSDevice])] {
+        func kind(_ d: PSDevice) -> String {
+            switch d.platform {
+            case "iOS": d.name.hasPrefix("iPad") ? "iPad" : "iPhone"
+            case "tvOS": "Apple TV"
+            case "watchOS": "Apple Watch"
+            case "xrOS", "visionOS": "Apple Vision"
+            default: d.platform
+            }
+        }
+        var order: [String] = []
+        var byKind: [String: [PSDevice]] = [:]
+        for d in devices {
+            let k = kind(d)
+            if byKind[k] == nil { order.append(k) }
+            byKind[k, default: []].append(d)
+        }
+        return order.map { ($0, byKind[$0]!) }
+    }
+}
+
+/// Touches and keys go out on one queue: sending waits for the simulator, never on the main thread.
+final class SimulatorInput: @unchecked Sendable {
+    static let shared = SimulatorInput()
+    private let queue = DispatchQueue(label: "app.piopio.simulator-input", qos: .userInitiated)
+
+    func run(_ screen: PSScreen, _ action: @escaping @Sendable (PSScreen) -> String?) {
+        let box = ScreenBox(screen)
+        queue.async { _ = action(box.screen) }
+    }
+
+    private struct ScreenBox: @unchecked Sendable {
+        let screen: PSScreen
+        init(_ screen: PSScreen) { self.screen = screen }
+    }
+}
+
+/// The device's screen, live while it shows: frames from SimulatorKit straight into a layer (no capture, no
+/// permission), streamed only while the view is in a window.
+private struct SimulatorScreen: NSViewRepresentable {
+    let screen: PSScreen
+    let onInput: () -> Void
+
+    func makeNSView(context: Context) -> SimulatorScreenView {
+        let view = SimulatorScreenView()
+        view.screen = screen
+        view.onInput = onInput
+        return view
+    }
+
+    func updateNSView(_ view: SimulatorScreenView, context: Context) {
+        view.onInput = onInput
+        if view.screen !== screen { view.screen = screen }
+    }
+
+    static func dismantleNSView(_ view: SimulatorScreenView, coordinator: ()) { view.screen = nil }
+}
+
+final class SimulatorScreenView: NSView {
+    var onInput: (() -> Void)?
+    var screen: PSScreen? {
+        didSet {
+            oldValue?.stopWatching()
+            watch()
+        }
+    }
+    private let screenLayer = CALayer()
+    private var polling: Timer?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        screenLayer.cornerRadius = 7
+        screenLayer.cornerCurve = .continuous
+        screenLayer.masksToBounds = true
+        screenLayer.borderWidth = 1
+        screenLayer.contentsGravity = .resize
+        layer?.addSublayer(screenLayer)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        watch()
+    }
+
+    override func updateLayer() {
+        super.updateLayer()
+        screenLayer.borderColor = DS.cardEdge.cgColor
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        screenLayer.frame = fitted
+        CATransaction.commit()
+    }
+
+    /// The screen's rectangle: as large as the view allows at the device's shape, never larger than the device in points.
+    private var fitted: CGRect {
+        guard let size = screen?.size, size.width > 0, size.height > 0 else { return bounds }
+        // A device's pixels are two or three to its point: half its pixels is as large as it ever needs to be.
+        let fit = min(bounds.width / size.width, bounds.height / size.height, 0.5)
+        let w = size.width * fit, h = size.height * fit
+        return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h).integral
+    }
+
+    private func watch() {
+        polling?.invalidate()
+        polling = nil
+        guard let screen, window != nil else {
+            screen?.stopWatching()
+            return
+        }
+        needsLayout = true
+        show()
+        // Each new frame as SimulatorKit says so; ten a second when this Xcode can't say.
+        if !screen.watchFrames(on: .main, onFrame: { [weak self] in MainActor.assumeIsolated { self?.show() } }) {
+            polling = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.show() } }
+        }
+    }
+
+    private func show() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // The same surface, drawn into: set again so the layer shows its new pixels.
+        screenLayer.contents = nil
+        screenLayer.contents = screen?.surface()
+        CATransaction.commit()
+    }
+
+    // MARK: Your hands
+
+    private func fraction(_ event: NSEvent) -> CGPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        let r = screenLayer.frame
+        return CGPoint(x: (p.x - r.minX) / max(r.width, 1), y: (p.y - r.minY) / max(r.height, 1))
+    }
+
+    private func touch(_ phase: PSTouchPhase, _ event: NSEvent) {
+        guard let screen else { return }
+        let at = fraction(event)
+        SimulatorInput.shared.run(screen) { $0.touch(phase, x: at.x, y: at.y) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        guard screenLayer.frame.contains(convert(event.locationInWindow, from: nil)) else { return }
+        onInput?()
+        touch(.down, event)
+    }
+
+    override func mouseDragged(with event: NSEvent) { touch(.move, event) }
+    override func mouseUp(with event: NSEvent) { touch(.up, event) }
+
+    override func keyDown(with event: NSEvent) {
+        guard let screen, let usage = Self.usages[event.keyCode] else { return super.keyDown(with: event) }
+        onInput?()
+        let flags = event.modifierFlags
+        let modifier: UInt32 = flags.contains(.command) ? 0xE3 : flags.contains(.option) ? 0xE2 : flags.contains(.control) ? 0xE0 : flags.contains(.shift) ? 0xE1 : 0
+        SimulatorInput.shared.run(screen) { $0.pressKey(usage, modifier: modifier) }
+    }
+
+    /// The Mac's key codes (by position) as HID usages: the device's own keyboard layout turns them into letters.
+    private static let usages: [UInt16: UInt32] = [
+        0: 4, 11: 5, 8: 6, 2: 7, 14: 8, 3: 9, 5: 10, 4: 11, 34: 12, 38: 13, 40: 14, 37: 15, 46: 16, 45: 17, 31: 18,
+        35: 19, 12: 20, 15: 21, 1: 22, 17: 23, 32: 24, 9: 25, 13: 26, 7: 27, 16: 28, 6: 29,
+        18: 30, 19: 31, 20: 32, 21: 33, 23: 34, 22: 35, 26: 36, 28: 37, 25: 38, 29: 39,
+        36: 40, 53: 41, 51: 42, 48: 43, 49: 44, 27: 45, 24: 46, 33: 47, 30: 48, 42: 49, 41: 51, 39: 52, 50: 53,
+        43: 54, 47: 55, 44: 56, 117: 76, 124: 79, 123: 80, 125: 81, 126: 82,
+    ]
+}

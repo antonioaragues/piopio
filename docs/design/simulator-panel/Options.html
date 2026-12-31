@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulator panel options</title>
+<meta name="claude:search" content="Mock-ups of a live iOS simulator panel beside a chat app's conversation: two directions, a framed device with a toolbar below and an edge-to-edge screen with controls in the header. Also shows who is driving, the device menu, an Apple TV with an on-screen remote, a device that is off, and how the steps fold in the transcript. Light and dark.">
+<style>
+/* Piopio's grey ink tokens (docs/design/grey), as in docs/design/model-picker/Options.html. */
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --link:#2f6fde; --page:#e9e9e6;
+  --bubble:#f0f0ed; --card:#ffffff; --yolk:#e0a100; --yolks:#fbf1d2; --track:rgba(0,0,0,.06); --seg:#ffffff;
+  --bezel:#1c1c1e; --shadow:0 12px 36px rgba(0,0,0,.14);
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --yolk:#e8b23a; --yolks:rgba(232,178,58,.14); --track:rgba(255,255,255,.08); --seg:#3a3a38;
+  --bezel:#0a0a0a; --shadow:0 12px 36px rgba(0,0,0,.5); color-scheme:dark;
+} }
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --yolk:#e8b23a; --yolks:rgba(232,178,58,.14); --track:rgba(255,255,255,.08); --seg:#3a3a38;
+  --bezel:#0a0a0a; --shadow:0 12px 36px rgba(0,0,0,.5); color-scheme:dark;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 var(--font); -webkit-font-smoothing:antialiased; overflow-x:clip; }
+main { max-width:1320px; margin:0 auto; padding:36px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px)); }
+header h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header p { color:var(--fg2); margin:0 0 4px; max-width:860px; font-size:14px; }
+header .small { font-size:12px; color:var(--fg3); }
+h3 { font-size:15px; margin:44px 0 4px; font-weight:600; }
+.sub { color:var(--fg2); margin:0 0 14px; font-size:13px; max-width:860px; }
+.grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:32px 28px; margin-top:28px; }
+.grid3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px; }
+@media (max-width:1180px) { .grid { grid-template-columns:minmax(0, 1fr); max-width:720px; } .grid3 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:640px) { .grid3 { grid-template-columns:minmax(0, 1fr); } }
+.label { display:flex; gap:10px; align-items:baseline; margin:0 0 10px; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; }
+.label h2 { font-size:15px; margin:0; font-weight:600; }
+.note { color:var(--fg2); margin:12px 0 0; padding-left:18px; font-size:13px; }
+.note li { margin:4px 0; }
+.note b { color:var(--fg); font-weight:600; }
+
+/* The window: conversation on the left, the panel on the right. */
+.window { background:var(--win); border-radius:12px; box-shadow:var(--shadow); overflow:hidden; display:grid; grid-template-columns:minmax(0, 1fr) 318px; height:640px; border:.5px solid var(--line); }
+@media (max-width:560px) { .window { grid-template-columns:minmax(0, 1fr); height:auto; } .window .chat { display:none; } }
+.chat { display:flex; flex-direction:column; border-right:.5px solid var(--line); }
+.bar { height:46px; display:flex; align-items:center; gap:8px; padding:0 12px; border-bottom:.5px solid var(--line); }
+.bar .t { font-weight:600; font-size:13px; }
+.bar .s { color:var(--fg3); font-size:12px; }
+.bar .sp { flex:1; }
+.ico { width:26px; height:26px; border-radius:6px; display:grid; place-items:center; color:var(--fg2); }
+.ico.on { background:var(--chip); color:var(--fg); }
+.ico svg { width:16px; height:16px; }
+.tx { flex:1; padding:16px 18px; display:flex; flex-direction:column; gap:12px; overflow:hidden; }
+.me { align-self:flex-end; background:var(--bubble); border-radius:12px; padding:8px 12px; max-width:85%; font-size:13px; }
+.fold { color:var(--fg3); font-size:12.5px; }
+.ans { font-size:13.5px; line-height:1.55; }
+.composer { margin:0 14px 14px; border:.5px solid var(--line); border-radius:16px; padding:10px 12px; color:var(--fg3); background:var(--card); display:flex; justify-content:space-between; align-items:center; font-size:12.5px; }
+.send { width:24px; height:24px; border-radius:50%; background:var(--inv); }
+
+/* The panel. */
+.panel { display:flex; flex-direction:column; background:var(--win); }
+.drive { margin:0 10px 8px; padding:6px 10px; border-radius:8px; background:var(--yolks); display:flex; align-items:center; gap:8px; font-size:12px; }
+.drive .dot { width:7px; height:7px; border-radius:50%; background:var(--yolk); }
+.drive .sp { flex:1; }
+.drive a { color:var(--fg); font-weight:600; text-decoration:none; }
+.drive.you { background:var(--chip); }
+.drive.you .dot { background:var(--fg3); }
+.pick { display:flex; align-items:center; gap:6px; padding:3px 6px; border-radius:6px; }
+.pick b { font-weight:600; font-size:12.5px; }
+.pick span { color:var(--fg3); font-size:12px; }
+.state { width:7px; height:7px; border-radius:50%; background:#34c759; }
+.stage { flex:1; display:grid; place-items:center; padding:8px 10px; overflow:hidden; }
+.tools { display:flex; justify-content:center; gap:2px; padding:8px 10px 12px; }
+.seg { display:inline-flex; background:var(--track); border-radius:7px; padding:2px; font-size:11.5px; }
+.seg span { padding:2px 8px; border-radius:5px; color:var(--fg2); }
+.seg span.on { background:var(--seg); color:var(--fg); box-shadow:0 0 0 .5px var(--line); }
+
+/* A phone: the bezel for A, none for B. */
+.phone { width:190px; aspect-ratio:9/19.5; background:var(--bezel); border-radius:32px; padding:7px; box-shadow:0 6px 18px rgba(0,0,0,.18); }
+.screen { width:100%; height:100%; border-radius:26px; overflow:hidden; display:flex; flex-direction:column; background:#fff; color:#111; position:relative; }
+.flat .screen, .screen.flat { border-radius:9px; box-shadow:0 0 0 .5px var(--line); }
+.sb { display:flex; justify-content:space-between; padding:7px 16px 0; font-size:9px; font-weight:600; position:absolute; inset:0 0 auto 0; color:#fff; }
+.island { position:absolute; top:6px; left:50%; translate:-50% 0; width:52px; height:15px; border-radius:9px; background:#000; }
+.app1 { flex:1; background:#0a84ff; color:#fff; display:grid; place-items:center; font-weight:700; font-size:15px; }
+.app2 { height:22%; background:#fff3c4; display:grid; place-items:center; font-size:14px; }
+.app3 { flex:1; display:flex; justify-content:center; padding-top:10px; font-size:12px; }
+.tap { position:absolute; width:26px; height:26px; border-radius:50%; border:2px solid rgba(255,255,255,.95); background:rgba(255,255,255,.25); left:calc(50% - 13px); top:calc(25% - 13px); }
+
+/* B: the screen fills the panel's width. */
+.wide { width:100%; height:100%; display:grid; place-items:center; }
+.wide .screen { width:min(100%, 270px); height:auto; aspect-ratio:9/19.5; }
+
+/* Small state cards. */
+.card { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); overflow:hidden; display:flex; flex-direction:column; min-height:360px; }
+.card .stage { padding:12px; }
+.empty { text-align:center; color:var(--fg2); font-size:12.5px; display:grid; gap:10px; justify-items:center; }
+.empty b { color:var(--fg); font-size:13.5px; }
+.btn { background:var(--inv); color:var(--invfg); border-radius:8px; padding:6px 14px; font-weight:600; font-size:12.5px; }
+.menu { margin:0 10px; border:.5px solid var(--line); border-radius:10px; background:var(--card); box-shadow:var(--shadow); padding:6px; font-size:12.5px; }
+.menu .h { color:var(--fg3); font-size:11px; padding:6px 8px 2px; }
+.menu .r { display:flex; gap:8px; align-items:center; padding:5px 8px; border-radius:6px; }
+.menu .r.on { background:var(--chip); }
+.menu .r em { font-style:normal; color:var(--fg3); margin-left:auto; font-size:11.5px; }
+.menu .sep { height:.5px; background:var(--line); margin:5px 4px; }
+.tv { width:100%; aspect-ratio:16/9; border-radius:8px; background:linear-gradient(160deg, #2a3d66, #0e1628); box-shadow:0 0 0 .5px var(--line); padding:12px; display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; align-content:center; }
+.tv i { aspect-ratio:16/10; border-radius:6px; background:rgba(255,255,255,.18); }
+.tv i.f { background:rgba(255,255,255,.9); transform:scale(1.08); box-shadow:0 6px 14px rgba(0,0,0,.35); }
+.remote { display:flex; gap:14px; align-items:center; justify-content:center; padding:4px 0 12px; }
+.pad { width:84px; height:84px; border-radius:50%; background:var(--chip); position:relative; display:grid; place-items:center; color:var(--fg2); font-size:11px; }
+.pad::after { content:""; width:30px; height:30px; border-radius:50%; background:var(--card); box-shadow:0 0 0 .5px var(--line); position:absolute; }
+.pad b { position:absolute; font-weight:400; }
+.keys { display:grid; gap:6px; }
+.keys span { border-radius:8px; background:var(--chip); padding:4px 10px; font-size:11.5px; color:var(--fg2); text-align:center; }
+.steps { padding:12px 14px; display:grid; gap:7px; font-size:12.5px; }
+.steps .row { display:grid; grid-template-columns:30px minmax(0, 1fr); gap:10px; align-items:center; color:var(--fg2); }
+.steps .th { width:30px; aspect-ratio:9/19.5; border-radius:4px; background:linear-gradient(#0a84ff 55%, #fff3c4 55% 72%, #fff 72%); box-shadow:0 0 0 .5px var(--line); }
+.steps .th.h { background:linear-gradient(160deg, #6a8caf, #c9b28f); }
+.steps .top { color:var(--fg3); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Simulator panel</h1>
+  <p>Two directions for the conversation's <b>Simulator</b> tab (docs/spec/68 PN1–PN8): the iPhone live beside the chat while Piopio uses it, and yours to tap when you take over. It sits with Summary, Files and Browser, follows the Browser's width rules and opens by itself the first time the agent starts or runs something in a simulator.</p>
+  <p class="small">Sample conversation and app (the real test's Birds app). App copy in English. Frames are streamed only while the panel shows.</p>
+</header>
+
+<div class="grid">
+  <section>
+    <div class="label"><b>A</b><h2>A framed device, tools below</h2></div>
+    <div class="window">
+      <div class="chat">
+        <div class="bar"><span class="t">Make beds draggable</span><span class="s">garden-planner</span><span class="sp"></span><span class="ico" data-i="summary"></span><span class="ico" data-i="files"></span><span class="ico" data-i="globe"></span><span class="ico on" data-i="phone"></span></div>
+        <div class="tx">
+          <div class="me">Check that tapping Add a bird counts, and that a name with a ñ goes in.</div>
+          <div class="fold">Built Birds, ran it · 2 steps ›</div>
+          <div class="fold">Used the simulator · iPhone 18 Pro · 6 steps · 41 s ›</div>
+          <div class="ans">Three taps count three birds, and "Ana Ñu" goes in as typed; the log shows <code>birds: 3</code> and <code>name: Ana Ñu</code>.</div>
+        </div>
+        <div class="composer">Reply… <span class="send"></span></div>
+      </div>
+      <div class="panel">
+        <div class="bar"><span class="pick"><span class="state"></span><b>iPhone 18 Pro</b><span>iOS 27.3</span></span><span class="sp"></span><span class="ico" data-i="power"></span><span class="ico" data-i="close"></span></div>
+        <div class="drive" style="margin-top:8px"><span class="dot"></span>Piopio is using the simulator<span class="sp"></span><a href="#a">Stop</a></div>
+        <div class="stage"><div class="phone"><div class="screen"><div class="island"></div><div class="sb"><span>9:41</span><span>●●●</span></div><div class="app1">Add a bird</div><div class="app2">Ana Ñu</div><div class="app3">3 birds</div><div class="tap"></div></div></div></div>
+        <div class="tools"><span class="seg"><span class="on">Fit</span><span>50%</span><span>100%</span></span></div>
+        <div class="tools" style="padding-top:0"><span class="ico" data-i="home"></span><span class="ico" data-i="rotate"></span><span class="ico" data-i="contrast"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      </div>
+    </div>
+    <ul class="note">
+      <li><b>Like the reference:</b> the phone in a plain frame of Piopio's own (no device art), centered, with zoom: Fit, 50 % and 100 %.</li>
+      <li>A row of icon buttons under it: <b>Home</b>, <b>Rotate</b>, <b>Light or dark</b>, <b>Picture to the composer</b>, and <b>More</b> (shut down, open in Simulator).</li>
+      <li>Reads as "a device", and fits an iPad or an Apple TV with the same frame idea. Costs height: at 318 pt the phone is about 190 pt wide.</li>
+      <li>A white ring shows where Piopio last tapped, for a second.</li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="label"><b>B</b><h2>Edge to edge, controls in the header</h2></div>
+    <div class="window">
+      <div class="chat">
+        <div class="bar"><span class="t">Make beds draggable</span><span class="s">garden-planner</span><span class="sp"></span><span class="ico" data-i="summary"></span><span class="ico" data-i="files"></span><span class="ico" data-i="globe"></span><span class="ico on" data-i="phone"></span></div>
+        <div class="tx">
+          <div class="me">Check that tapping Add a bird counts, and that a name with a ñ goes in.</div>
+          <div class="fold">Built Birds, ran it · 2 steps ›</div>
+          <div class="fold">Used the simulator · iPhone 18 Pro · 6 steps · 41 s ›</div>
+          <div class="ans">Three taps count three birds, and "Ana Ñu" goes in as typed; the log shows <code>birds: 3</code> and <code>name: Ana Ñu</code>.</div>
+        </div>
+        <div class="composer">Reply… <span class="send"></span></div>
+      </div>
+      <div class="panel">
+        <div class="bar"><span class="pick"><span class="state"></span><b>iPhone 18 Pro</b></span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="rotate"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span><span class="ico" data-i="close"></span></div>
+        <div class="drive" style="margin-top:8px"><span class="dot"></span>Piopio is using the simulator<span class="sp"></span><a href="#b">Stop</a></div>
+        <div class="stage"><div class="wide"><div class="screen flat"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="app1">Add a bird</div><div class="app2">Ana Ñu</div><div class="app3">3 birds</div><div class="tap"></div></div></div></div>
+      </div>
+    </div>
+    <ul class="note">
+      <li><b>Like the Browser:</b> the screen inset in the card with radius 7 and a hairline (card-layout F4), as wide as the panel allows, never larger than the device.</li>
+      <li>Every control in the header: the device, <b>Home</b>, <b>Rotate</b>, <b>Picture to the composer</b> and <b>More</b> (light or dark, shut down, open in Simulator).</li>
+      <li>The biggest screen for the space: at 318 pt the phone is about 270 pt wide, so its text stays readable without zoom. Less "device", more "view".</li>
+      <li>The same bar says who drives, so the Browser and the Simulator read as one family.</li>
+    </ul>
+  </section>
+</div>
+
+<h3>States, for either direction</h3>
+<p class="sub">Drawn in B's layout; A takes the same pieces under its frame.</p>
+<div class="grid3">
+  <section>
+    <div class="label"><b>S1</b><h2>You take over</h2></div>
+    <div class="card">
+      <div class="bar"><span class="pick"><span class="state"></span><b>iPhone 18 Pro</b></span><span class="sp"></span><span class="ico" data-i="home"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="drive you" style="margin-top:8px"><span class="dot"></span>You're using it<span class="sp"></span><a href="#s1">Hand back</a></div>
+      <div class="stage"><div class="wide"><div class="screen flat" style="width:170px"><div class="sb"><span>9:41</span><span>●●●</span></div><div class="app1">Add a bird</div><div class="app2">Ana Ñu</div><div class="app3">4 birds</div></div></div></div>
+    </div>
+    <ul class="note"><li>A click or a key in the panel stops Piopio's turn, as in the Browser. Click is tap, drag is swipe, typing goes to the device.</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S2</b><h2>The device menu</h2></div>
+    <div class="card">
+      <div class="bar"><span class="pick" style="background:var(--chip)"><span class="state"></span><b>iPhone 18 Pro</b></span><span class="sp"></span></div>
+      <div class="menu" style="margin-top:8px">
+        <div class="h">iPhone</div>
+        <div class="r on"><span class="state"></span>iPhone 18 Pro<em>iOS 27.3 · on</em></div>
+        <div class="r"><span class="state" style="background:var(--fg3)"></span>iPhone 17<em>in another conversation</em></div>
+        <div class="h">Apple TV</div>
+        <div class="r"><span class="state" style="background:transparent;box-shadow:0 0 0 1px var(--fg3)"></span>Apple TV 4K<em>tvOS 27.3 · off</em></div>
+        <div class="h">Android</div>
+        <div class="r"><span class="state" style="background:transparent;box-shadow:0 0 0 1px var(--fg3)"></span>Pixel 9<em>Android 16 · off</em></div>
+        <div class="sep"></div>
+        <div class="r">Shut down iPhone 18 Pro</div>
+      </div>
+    </div>
+    <ul class="note"><li>Grouped by platform, with its state. A device another conversation holds says so (PN6). No chevron on the selector (grey rule 6).</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S3</b><h2>Apple TV, with a remote</h2></div>
+    <div class="card">
+      <div class="bar"><span class="pick"><span class="state"></span><b>Apple TV 4K</b></span><span class="sp"></span><span class="ico" data-i="camera"></span><span class="ico" data-i="more"></span></div>
+      <div class="drive" style="margin-top:8px"><span class="dot"></span>Piopio is using the simulator<span class="sp"></span><a href="#s3">Stop</a></div>
+      <div class="stage" style="flex:none"><div class="tv"><i></i><i class="f"></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="remote"><div class="pad"><b style="top:6px">▲</b><b style="bottom:6px">▼</b><b style="left:9px">◀</b><b style="right:9px">▶</b></div><div class="keys"><span>Menu</span><span>Play</span><span>Home</span></div></div>
+    </div>
+    <ul class="note"><li>tvOS isn't touched: an on-screen remote, and the arrow keys, Return and Esc when the panel has focus (spec 68 TV3).</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S4</b><h2>Off</h2></div>
+    <div class="card">
+      <div class="bar"><span class="pick"><span class="state" style="background:transparent;box-shadow:0 0 0 1px var(--fg3)"></span><b>iPhone 18 Pro</b></span><span class="sp"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage"><div class="empty"><span class="ico" data-i="phone" style="width:32px;height:32px"></span><b>iPhone 18 Pro is off</b>Start it to see your app here, or ask in the chat.<span class="btn">Start</span></div></div>
+    </div>
+    <ul class="note"><li>One black action. Piopio shuts down what it started when the conversation lets go of the device (PN7).</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S5</b><h2>Can't show it</h2></div>
+    <div class="card">
+      <div class="bar"><span class="pick"><span class="state"></span><b>iPhone 18 Pro</b></span><span class="sp"></span><span class="ico" data-i="more"></span></div>
+      <div class="stage"><div class="empty"><span class="ico" data-i="phone" style="width:32px;height:32px"></span><b>This Xcode's simulator can't be shown here</b>Xcode 28.0 changed what Piopio uses to see and touch the screen. Piopio uses the Simulator app instead.<span class="btn">Open in Simulator</span></div></div>
+    </div>
+    <ul class="note"><li>When SimulatorKit doesn't load or isn't understood (spec 68 §4.2), the reason, and the way round. Pictures in the chat still work through simctl.</li></ul>
+  </section>
+
+  <section>
+    <div class="label"><b>S6</b><h2>The steps, opened</h2></div>
+    <div class="card">
+      <div class="steps">
+        <div class="top">Used the simulator · iPhone 18 Pro · 6 steps · 41 s ⌄</div>
+        <div class="row"><span class="th"></span>Ran dev.piopio.sample.Birds</div>
+        <div class="row"><span class="th"></span>Tapped Add a bird · 3 times</div>
+        <div class="row"><span class="th"></span>Tapped the name field</div>
+        <div class="row"><span class="th"></span>Typed "Ana Ñu"</div>
+        <div class="row"><span class="th"></span>Pressed Return</div>
+        <div class="row"><span class="th h"></span>Pressed Home</div>
+      </div>
+    </div>
+    <ul class="note"><li>In the transcript (PN5), like the Browser's: one folded line per stretch; opened, a sentence and a thumbnail per step. Clicking a thumbnail shows it large.</li></ul>
+  </section>
+</div>
+</main>
+<script>
+{
+  const paths = {
+    summary: '<rect x="3" y="4" width="14" height="12" rx="2"/><path d="M6 8h8M6 11h5"/>',
+    files: '<path d="M5 3h6l4 4v10H5z"/><path d="M11 3v4h4"/>',
+    globe: '<circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.5 2.5 2.5 11.5 0 14M10 3c-2.5 2.5-2.5 11.5 0 14"/>',
+    phone: '<rect x="6" y="2.5" width="8" height="15" rx="2"/><path d="M9 15h2"/>',
+    power: '<path d="M10 3v7"/><path d="M6 5.5a6 6 0 1 0 8 0"/>',
+    close: '<path d="M5 5l10 10M15 5L5 15"/>',
+    home: '<path d="M3.5 9.5L10 4l6.5 5.5"/><path d="M5.5 8.5V16h9V8.5"/>',
+    rotate: '<path d="M15 7a6 6 0 1 0 1 5"/><path d="M15 3v4h-4"/>',
+    contrast: '<circle cx="10" cy="10" r="7"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/>',
+    camera: '<rect x="3" y="6" width="14" height="10" rx="2"/><circle cx="10" cy="11" r="3"/><path d="M7.5 6l1-2h3l1 2"/>',
+    more: '<circle cx="5" cy="10" r="1.2" fill="currentColor"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/>'
+  };
+  for (const el of document.querySelectorAll('[data-i]')) {
+    el.innerHTML = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths[el.dataset.i] || ''}</svg>`;
+  }
+}
+</script>
+</body>
+</html>

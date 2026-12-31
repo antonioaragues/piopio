@@ -129,6 +129,8 @@ menus, then checks the result before it answers. It asks before using each app, 
   has drawn, and the app's log shows what it printed.
 - In a project conversation, Piopio taps, swipes and types in the iPhone simulator by itself to try your app, without
   computer use and without moving your pointer.
+- A Simulator view beside an iPhone project's conversation shows the simulator live while Piopio uses it, and you can
+  tap and type in it yourself.
 
 ## 0.1.1 · 2026-12-12
 

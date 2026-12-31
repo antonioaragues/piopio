@@ -98,13 +98,18 @@ struct BuildSessionView: View {
     /// Each panel's width as you last dragged it (every session shares them; the Browser's also with chats).
     @AppStorage("filesWidth") private var filesPreferred = 280.0
     @AppStorage("browserWidth") private var browserPreferred = 440.0
+    @AppStorage("simulatorWidth") private var simulatorPreferred = 340.0
+    /// A project that builds for iOS: the session has the simulator tools, and the toolbar the Simulator view (spec 68 S4).
+    @State private var appleProject = false
+    /// The simulator step that last opened the Simulator view, so only a new one opens it again.
+    @State private var simulatorSeen: String?
     @AppStorage("inspectorWidth") private var inspectorPreferred = 300.0
     /// The narrowest each panel goes; below that line the window hides it instead.
-    private var panelMin: Double { subagentOpen != nil ? 340 : threadsUp ? (threadOpen != nil ? 340 : 280) : inspectorTab == .browser ? 320 : inspectorTab == .files ? 240 : 280 }
+    private var panelMin: Double { subagentOpen != nil ? 340 : threadsUp ? (threadOpen != nil ? 340 : 280) : inspectorTab == .browser ? 320 : inspectorTab == .simulator ? 260 : inspectorTab == .files ? 240 : 280 }
     /// The widest the panel may be: the conversation keeps at least `minConversation`.
     private var panelMax: Double { max(panelMin, sessionWidth - CardLayout.margin - Self.minConversation) }
     private var panelPreferred: Double {
-        get { subagentOpen != nil ? subagentPreferred : threadsUp ? (threadOpen != nil ? threadPreferred : threadsPreferred) : inspectorTab == .browser ? browserPreferred : inspectorTab == .files ? filesPreferred : inspectorPreferred }
+        get { subagentOpen != nil ? subagentPreferred : threadsUp ? (threadOpen != nil ? threadPreferred : threadsPreferred) : inspectorTab == .browser ? browserPreferred : inspectorTab == .simulator ? simulatorPreferred : inspectorTab == .files ? filesPreferred : inspectorPreferred }
         nonmutating set {
             if subagentOpen != nil { subagentPreferred = newValue; return }
             if threadsUp {
@@ -113,6 +118,7 @@ struct BuildSessionView: View {
             }
             switch inspectorTab {
             case .browser: browserPreferred = newValue
+            case .simulator: simulatorPreferred = newValue
             case .files: filesPreferred = newValue
             case .inspector: inspectorPreferred = newValue
             }
@@ -213,6 +219,9 @@ struct BuildSessionView: View {
                     case .browser:
                         BrowserPanel(refID: summary.ref.id, onStop: { Task { await session.stop() } },
                                      onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } })
+                    case .simulator:
+                        SimulatorPanel(session: session, refID: summary.ref.id, onStop: { Task { await session.stop() } },
+                                       onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } })
                     case .inspector:
                         InspectorPanel(engine: engine, session: session, summary: summary, project: project, git: git, chatLens: chatLens,
                                        committing: $committing, onReview: review, onOpenFile: openFile, onShowInFiles: {
@@ -225,7 +234,7 @@ struct BuildSessionView: View {
                 }
                 .frame(width: panelWidth)
                 .frame(maxHeight: .infinity, alignment: .top)
-                .contentCard(subagentOpen != nil || (threadsUp ? threadOpen != nil : inspectorTab == .browser))
+                .contentCard(panelCarded)
                 .overlay(alignment: .leading) { panelResizeHandle }
             }
         }
@@ -250,10 +259,10 @@ struct BuildSessionView: View {
             threadsOn = !Self.threadsHidden.contains(summary.ref.id)
             // The panel opens when you ask for it: what a turn changed shows under its answer.
             showInspector = Self.inspectorChoice(summary.ref.id) ?? false
-            // PIOPIO_DEMO_PANEL=files | files:touched | files:<path> | inspector: captures open on that panel.
+            // PIOPIO_DEMO_PANEL=files | files:touched | files:<path> | inspector | simulator: captures open on that panel.
             if let demo = ProcessInfo.processInfo.environment["PIOPIO_DEMO_PANEL"] {
                 let parts = demo.split(separator: ":", maxSplits: 1).map(String.init)
-                inspectorTab = parts[0] == "files" ? .files : .inspector
+                inspectorTab = parts[0] == "files" ? .files : parts[0] == "simulator" ? .simulator : .inspector
                 if parts.count == 2 { if parts[1] == "touched" { filesFilter = .touched } else { previewing = parts[1] } }
                 showInspector = true
             }
@@ -496,6 +505,39 @@ struct BuildSessionView: View {
         panelAutoHidden = false
     }
 
+    /// The Browser and the Simulator show their page as a card in the column, as an open subagent or thread does.
+    private var panelCarded: Bool {
+        subagentOpen != nil || (threadsUp ? threadOpen != nil : inspectorTab == .browser || inspectorTab == .simulator)
+    }
+
+    /// Whether this session has the simulator, and the Simulator view opened when a new step starts, runs or opens a link.
+    private func watchSimulator() async {
+        let folder = summary.cwd ?? summary.projectPath
+        let apple = await Task.detached { folder.map(SimulatorCenter.isAppleProject) ?? false }.value
+        appleProject = apple && !chatLens
+        guard appleProject else { return }
+        simulatorSeen = Self.simulatorStart(session)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let latest = Self.simulatorStart(session), latest != simulatorSeen else { continue }
+            simulatorSeen = latest
+            if !(panelShown && inspectorTab == .simulator) { withAnimation(.easeOut(duration: 0.15)) { reveal(.simulator) } }
+        }
+    }
+
+    /// The newest step that started, ran or opened a link in a simulator: these open the Simulator view.
+    private static func simulatorStart(_ session: ThreadModel) -> String? {
+        let opens: Set<String> = ["simulator_boot", "simulator_run", "simulator_open_url"]
+        for item in session.document.items.suffix(200).reversed() {
+            switch item {
+            case .tool(let t) where opens.contains(t.tool): return t.id
+            case .steps(let s): if let t = s.tools.last(where: { opens.contains($0.tool) }) { return t.id }
+            default: continue
+            }
+        }
+        return nil
+    }
+
     /// The Threads icon: shows them (all of them, with one open), or hides the column.
     private func toggleThreads() {
         withAnimation(.easeOut(duration: 0.15)) {
@@ -613,6 +655,13 @@ struct BuildSessionView: View {
     /// views as icons (Summary, Changes, Files, Terminal), a divider and ··· (with Open in <editor>). Git lives in Summary's branch
     /// row. Status and cost aren't here: status is in the sidebar, cost in the column's footer.
     private var header: some View {
+        headerBar
+            // An iOS project's Build session has the simulator (spec 68 S4): its view in the toolbar, opened by itself
+            // when the agent starts, runs or opens a link in a simulator, as the Browser opens for a page.
+            .task(id: summary.cwd ?? summary.projectPath ?? "") { await watchSimulator() }
+    }
+
+    private var headerBar: some View {
         PageHeader {
             if let at = summary.factory, let factory = engine.factories.first(where: { $0.id == at.factory }) {
                 FactoryTrail(factory: factory, at: at, title: summary.title)
@@ -625,6 +674,7 @@ struct BuildSessionView: View {
                 viewButton(.inspector)
                 viewButton(.files)
                 viewButton(.browser)
+                if appleProject { viewButton(.simulator) }
                 if !chatLens {
                     Button { showTerminal.toggle() } label: { Image(systemName: "apple.terminal") }
                         .buttonStyle(IconButtonStyle(on: showTerminal))
@@ -713,7 +763,7 @@ struct BuildSessionView: View {
 /// The right column's panels, each an icon in the session toolbar (docs/design/inspector, option 5a). The raw value
 /// is what's saved; the Inspector is called Summary, as in chats (2026-11-15).
 enum SessionPanel: String, CaseIterable {
-    case inspector = "Inspector", files = "Files", browser = "Browser"
+    case inspector = "Inspector", files = "Files", browser = "Browser", simulator = "Simulator"
 
     var title: String { self == .inspector ? "Summary" : rawValue }
 
@@ -723,6 +773,7 @@ enum SessionPanel: String, CaseIterable {
         case .inspector: "list.bullet.rectangle"
         case .files: "folder"
         case .browser: "globe"
+        case .simulator: "iphone"
         }
     }
 
@@ -731,6 +782,7 @@ enum SessionPanel: String, CaseIterable {
         case .inspector: "Summary: setup, what it read and changed, and the plan (⌘I)"
         case .files: "Files: the project, with what it touched (⌘P)"
         case .browser: "Browser: the pages this session opened, and yours"
+        case .simulator: "Simulator: the device this session tries the app on, live, and yours to use"
         }
     }
 }

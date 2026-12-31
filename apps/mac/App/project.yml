@@ -56,6 +56,8 @@ targets:
         product: PiopioTranscript
       - package: PiopioPackage
         product: PiopioComputer
+      - package: PiopioPackage
+        product: PiopioSimulator
       - package: Sparkle
       - package: SwiftTerm
       - target: piopio-engine
@@ -147,6 +149,9 @@ targets:
     type: tool
     platform: macOS
     sources: [SimulatorInput]
+    dependencies:
+      - package: PiopioPackage
+        product: PiopioSimulator
     settings:
       base:
         PRODUCT_NAME: piopio-sim

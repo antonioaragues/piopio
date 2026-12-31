@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "PiopioPhoneKit", targets: ["PiopioPhoneKit"]),
         .library(name: "PiopioTranscript", targets: ["PiopioTranscript"]),
         .library(name: "PiopioComputer", targets: ["PiopioComputer"]),
+        .library(name: "PiopioSimulator", targets: ["PiopioSimulator"]),
         .executable(name: "piopio-cli", targets: ["piopio-cli"]),
     ],
     targets: [
@@ -25,6 +26,8 @@ let package = Package(
         .executableTarget(name: "ComputerUseProbe", dependencies: ["PiopioComputer"]),
         // Computer use (docs/spec/23): reading other apps through Accessibility and ScreenCaptureKit.
         .target(name: "PiopioComputer"),
+        // The iOS simulator through Xcode's SimulatorKit (docs/spec/68 S3, S4): the Simulator panel and piopio-sim.
+        .target(name: "PiopioSimulator", cSettings: [.unsafeFlags(["-fobjc-arc"])], linkerSettings: [.linkedFramework("AppKit"), .linkedFramework("IOSurface")]),
         .testTarget(name: "PiopioKitTests", dependencies: ["PiopioKit"]),
         .testTarget(name: "PiopioPhoneKitTests", dependencies: ["PiopioPhoneKit"]),
         .testTarget(name: "PiopioTranscriptTests", dependencies: ["PiopioTranscript"]),

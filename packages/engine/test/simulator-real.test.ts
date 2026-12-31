@@ -8,7 +8,7 @@
  *   PIOPIO_REAL_SIMULATOR=<a simulator's name or UDID>   runs it (otherwise it's skipped)
  *   PIOPIO_REAL_SIMULATOR_OUT=<folder>                   keeps the pictures
  *   PIOPIO_REAL_SIMULATOR_PROJECT=<folder>               builds another iOS project; then only the tools that need no map of the app run
- *   PIOPIO_SIM=<piopio-sim>                              the helper; else it's compiled from apps/mac/App/SimulatorInput
+ *   PIOPIO_SIM=<piopio-sim>                              the helper; else it's compiled from apps/mac/App/SimulatorInput and PiopioSimulator
  *
  * It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md). The simulator is shut down at the end if
  * it wasn't running before.
@@ -34,8 +34,9 @@ type Result = Awaited<ReturnType<ReturnType<typeof simulatorTools>["simulator_de
 function helper(): string {
 	if (process.env.PIOPIO_SIM) return process.env.PIOPIO_SIM;
 	const path = join(mkdtempSync(join(tmpdir(), "piopio-sim-")), "piopio-sim");
-	const source = resolve(import.meta.dirname, "../../../apps/mac/App/SimulatorInput/main.m");
-	execFileSync("xcrun", ["clang", "-fobjc-arc", "-framework", "Foundation", "-framework", "AppKit", "-o", path, source], { stdio: "inherit" });
+	const mac = resolve(import.meta.dirname, "../../../apps/mac");
+	const sources = [join(mac, "App/SimulatorInput/main.m"), join(mac, "Sources/PiopioSimulator/PiopioSimulator.m")];
+	execFileSync("xcrun", ["clang", "-fobjc-arc", "-fmodules", "-I", join(mac, "Sources/PiopioSimulator/include"), "-framework", "Foundation", "-framework", "AppKit", "-framework", "IOSurface", "-o", path, ...sources], { stdio: "inherit" });
 	return path;
 }
 
