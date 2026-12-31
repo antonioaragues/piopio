@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dictation in the composer</title>
+<meta name="claude:search" content="Mock-ups of dictation in a chat app's message box on the Mac: a microphone button beside Send, two ways to show that it is listening (a capsule in the box's bottom row or a strip above the text), words appearing in grey while they may still change, a tidy pass after you stop with undo, the language menu, first-use and error states, Quick Chat listening, the mark on a dictated message, and the Voice settings page. Light and dark.">
+<style>
+/* Piopio's grey ink tokens (docs/design/grey), as in docs/design/simulator-panel. */
+:root {
+  --win:#fcfcfb; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --link:#2f6fde; --links:rgba(47,111,222,.10); --page:#e9e9e6;
+  --bubble:#f0f0ed; --card:#ffffff; --track:rgba(0,0,0,.06); --seg:#ffffff; --rec:#d93a2f; --recs:rgba(217,58,47,.09);
+  --code:#f4f4f2; --shadow:0 12px 36px rgba(0,0,0,.14); --pop:0 8px 28px rgba(0,0,0,.16);
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --mono:ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --win:#1e1e1d; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --links:rgba(110,160,255,.12); --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --track:rgba(255,255,255,.08); --seg:#3a3a38; --rec:#ff6b5e; --recs:rgba(255,107,94,.12);
+  --code:#2b2b29; --shadow:0 12px 36px rgba(0,0,0,.5); --pop:0 8px 28px rgba(0,0,0,.5); color-scheme:dark;
+} }
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --links:rgba(110,160,255,.12); --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --track:rgba(255,255,255,.08); --seg:#3a3a38; --rec:#ff6b5e; --recs:rgba(255,107,94,.12);
+  --code:#2b2b29; --shadow:0 12px 36px rgba(0,0,0,.5); --pop:0 8px 28px rgba(0,0,0,.5); color-scheme:dark;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 var(--font); -webkit-font-smoothing:antialiased; overflow-x:clip; }
+main { max-width:1240px; margin:0 auto; padding:36px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px)); }
+header h1 { font-size:24px; font-weight:600; margin:0 0 6px; line-height:1.1; }
+header p { color:var(--fg2); margin:0 0 4px; max-width:860px; font-size:14px; }
+header .small { font-size:12px; color:var(--fg3); }
+h2 { font-size:17px; margin:48px 0 4px; font-weight:600; }
+.sub { color:var(--fg2); margin:0 0 16px; font-size:13.5px; max-width:880px; }
+.grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:28px 24px; }
+.grid3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px; }
+@media (max-width:1000px) { .grid3 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:760px) { .grid, .grid3 { grid-template-columns:minmax(0, 1fr); } }
+.label { display:flex; gap:8px; align-items:baseline; margin:0 0 8px; flex-wrap:wrap; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; }
+.label h3 { font-size:14px; margin:0; font-weight:600; }
+.label .tag { font-size:11px; color:var(--fg3); border:.5px solid var(--line); border-radius:999px; padding:0 7px; }
+.note { color:var(--fg2); margin:10px 0 0; padding-left:18px; font-size:12.5px; }
+.note li { margin:3px 0; }
+.note b { color:var(--fg); font-weight:600; }
+
+/* A slice of the conversation window: the end of the transcript and the composer. */
+.win { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); padding:16px 16px 14px; position:relative; }
+.msg { color:var(--fg2); font-size:13px; margin:0 4px 14px; }
+.cmp { border:.5px solid var(--line); border-radius:16px; background:var(--card); padding:12px 12px 10px 14px; position:relative; }
+.cmp.on { border-color:var(--rec); box-shadow:0 0 0 3px var(--recs); }
+.field { font-size:14px; line-height:1.45; min-height:22px; color:var(--fg); word-wrap:break-word; }
+.field .ph { color:var(--fg2); }
+.vol { color:var(--fg3); }
+.caret { display:inline-block; width:1.5px; height:16px; background:var(--link); vertical-align:-3px; margin:0 1px; }
+code, .code { font-family:var(--mono); font-size:12.5px; background:var(--code); border-radius:4px; padding:0 4px; }
+.mention { background:var(--links); color:var(--link); border-radius:5px; padding:0 4px; font-weight:500; }
+.row { display:flex; align-items:center; gap:4px; margin-top:10px; }
+.sp { flex:1; }
+.ib { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:var(--fg2); }
+.ib svg { width:15px; height:15px; }
+.chip { font-size:12px; color:var(--fg2); background:var(--chip); border-radius:999px; padding:3px 9px; white-space:nowrap; }
+.send { width:28px; height:28px; border-radius:50%; background:var(--chip); color:var(--fg3); display:grid; place-items:center; font-weight:700; font-size:14px; }
+.send.ready { background:var(--inv); color:var(--invfg); }
+.mic { width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:var(--fg2); }
+.mic.hover { background:var(--chip); color:var(--fg); }
+.mic svg { width:15px; height:15px; }
+/* Option A: the microphone grows into a capsule in the bottom row. */
+.cap { display:flex; align-items:center; gap:7px; height:28px; border-radius:999px; background:var(--recs); color:var(--rec); padding:0 4px 0 10px; font-size:12px; font-variant-numeric:tabular-nums; }
+.cap .lang { color:var(--fg2); background:var(--card); border-radius:999px; padding:1px 7px; font-size:11px; font-weight:600; }
+.cap .stop { width:22px; height:22px; border-radius:50%; background:var(--rec); display:grid; place-items:center; }
+.cap .stop i { width:8px; height:8px; border-radius:2px; background:#fff; display:block; }
+.meter { display:inline-flex; align-items:center; gap:2px; height:14px; }
+.meter i { display:block; width:2.5px; border-radius:2px; background:currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .meter.live i { animation:lvl .9s ease-in-out infinite alternate; }
+  .meter.live i:nth-child(2) { animation-delay:-.3s; } .meter.live i:nth-child(3) { animation-delay:-.6s; }
+  .meter.live i:nth-child(4) { animation-delay:-.15s; } .meter.live i:nth-child(5) { animation-delay:-.45s; }
+}
+@keyframes lvl { from { transform:scaleY(.45); } to { transform:scaleY(1); } }
+/* Option B: a strip above the text. */
+.strip { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--rec); margin:-4px 0 8px; font-variant-numeric:tabular-nums; flex-wrap:wrap; }
+.strip .dot { width:7px; height:7px; border-radius:50%; background:var(--rec); }
+.strip .k { color:var(--fg3); }
+.strip .langb { color:var(--fg2); }
+.mic.rec { background:var(--rec); color:#fff; }
+.hint { color:var(--fg3); font-size:11.5px; margin:7px 4px 0; display:flex; gap:6px; align-items:center; }
+.hint kbd, kbd { font-family:var(--font); font-size:11px; border:.5px solid var(--line); background:var(--card); border-radius:4px; padding:0 4px; color:var(--fg2); }
+.spin { width:12px; height:12px; border-radius:50%; border:1.5px solid var(--track); border-top-color:var(--fg2); display:inline-block; }
+@media (prefers-reduced-motion: no-preference) { .spin { animation:sp 0.8s linear infinite; } }
+@keyframes sp { to { transform:rotate(360deg); } }
+.tip { position:absolute; background:var(--inv); color:var(--invfg); font-size:11.5px; border-radius:6px; padding:3px 8px; white-space:nowrap; }
+.pop { position:absolute; background:var(--card); border:.5px solid var(--line); border-radius:10px; box-shadow:var(--pop); padding:12px 14px; font-size:12.5px; z-index:2; }
+.pop h4 { margin:0 0 4px; font-size:13px; }
+.pop p { margin:0 0 10px; color:var(--fg2); }
+.btn { display:inline-block; font-size:12px; border-radius:6px; padding:3px 10px; background:var(--chip); color:var(--fg); }
+.btn.pri { background:var(--inv); color:var(--invfg); }
+.menu { position:absolute; background:var(--card); border:.5px solid var(--line); border-radius:8px; box-shadow:var(--pop); padding:5px; font-size:12.5px; min-width:200px; z-index:2; }
+.menu div { padding:3px 10px 3px 24px; border-radius:5px; position:relative; }
+.menu div.sel::before { content:"✓"; position:absolute; left:8px; color:var(--fg); }
+.menu div.hl { background:var(--link); color:#fff; }
+.menu hr { border:0; border-top:.5px solid var(--line); margin:4px 6px; }
+.menu .dim { color:var(--fg3); font-size:11.5px; }
+.bubble { margin-left:auto; max-width:85%; background:var(--bubble); border-radius:14px; padding:8px 12px; font-size:14px; }
+.meta { text-align:right; color:var(--fg3); font-size:11px; margin:4px 4px 0; display:flex; justify-content:flex-end; gap:5px; align-items:center; }
+.meta svg { width:11px; height:11px; }
+.qc { background:var(--card); border-radius:14px; box-shadow:var(--shadow); border:.5px solid var(--line); padding:14px 14px 10px; }
+/* Settings. */
+.set { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); display:grid; grid-template-columns:180px minmax(0, 1fr); overflow:hidden; }
+@media (max-width:760px) { .set { grid-template-columns:minmax(0, 1fr); } .set nav { display:none; } }
+.set nav { background:var(--chip); padding:14px 8px; font-size:12.5px; color:var(--fg2); }
+.set nav div { padding:4px 10px; border-radius:6px; }
+.set nav .g { font-size:11px; color:var(--fg3); padding:10px 10px 2px; }
+.set nav .cur { background:var(--card); color:var(--fg); font-weight:500; }
+.set section { padding:20px 24px 24px; }
+.set h3 { margin:0 0 2px; font-size:16px; }
+.set .lead { color:var(--fg2); margin:0 0 14px; font-size:12.5px; }
+.group { background:var(--card); border:.5px solid var(--line); border-radius:10px; margin-bottom:16px; }
+.line { display:flex; gap:12px; align-items:center; padding:10px 14px; border-top:.5px solid var(--line); }
+.line:first-child { border-top:0; }
+.line .t { flex:1; }
+.line .t div:first-child { font-size:13px; }
+.line .t div + div { color:var(--fg2); font-size:12px; }
+.sw { width:32px; height:19px; border-radius:999px; background:var(--track); position:relative; flex:none; }
+.sw::after { content:""; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); }
+.sw.on { background:#34c759; }
+.sw.on::after { left:15px; }
+.pick { font-size:12.5px; border:.5px solid var(--line); border-radius:6px; padding:2px 8px; background:var(--seg); white-space:nowrap; }
+.words { display:flex; gap:6px; flex-wrap:wrap; padding:10px 14px 12px; }
+.words span { font-size:12px; background:var(--chip); border-radius:999px; padding:2px 9px; }
+.words .add { background:none; color:var(--link); }
+.foot { color:var(--fg3); font-size:12px; margin:-6px 2px 0; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Dictation in the composer</h1>
+  <p>Spec 42, phase VC1: a microphone beside Send in every composer. You speak, the words land in the box, you read them and press ↩. Talk mode (VC3) isn't here.</p>
+  <p class="small">2026-12-31 · Sample text is invented. Two ways to show that it listens: <b>A</b>, a capsule in the box's bottom row, or <b>B</b>, a strip above the text. Everything else is shared.</p>
+</header>
+
+<h2>1 · Listening: A or B</h2>
+<p class="sub">You've said "Arregla el bug del OAuth en sessions punto ts…" and are still speaking. Final words are in ink. The last few are grey: they can still change. The cursor stays where you dictate, and you can type at the same time.</p>
+<div class="grid">
+  <div>
+    <div class="label"><b>A</b><h3>A capsule in the bottom row</h3><span class="tag">recommended</span></div>
+    <div class="win">
+      <p class="msg">Build · piopio · main</p>
+      <div class="cmp on">
+        <div class="field">Arregla el bug del OAuth en sessions.ts, <span class="vol">el token caduca antes de</span><span class="caret"></span></div>
+        <div class="row">
+          <span class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+          <span class="chip">Ask before edits</span>
+          <span class="sp"></span>
+          <span class="chip">Opus 5.5</span>
+          <span class="cap"><span class="meter live"><i style="height:6px"></i><i style="height:12px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:7px"></i></span>0:07<span class="lang">ES</span><span class="stop"><i></i></span></span>
+          <span class="send ready">↑</span>
+        </div>
+      </div>
+      <div class="hint"><kbd>⌥⌘D</kbd> or <kbd>esc</kbd> stops · nothing is sent until you press <kbd>↩</kbd></div>
+    </div>
+    <ul class="note">
+      <li>The microphone becomes the capsule: the level, the time, the language (<b>ES</b> opens its menu, §3) and Stop. Send stays where it was.</li>
+      <li>The box gets a thin red ring, like the macOS microphone indicator, so you can tell from across the window that it's listening.</li>
+      <li>Nothing moves in the text area, so typing while you dictate doesn't jump.</li>
+    </ul>
+  </div>
+  <div>
+    <div class="label"><b>B</b><h3>A strip above the text</h3></div>
+    <div class="win">
+      <p class="msg">Build · piopio · main</p>
+      <div class="cmp">
+        <div class="strip"><span class="dot"></span>Listening <span class="meter live"><i style="height:6px"></i><i style="height:12px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:7px"></i></span> 0:07 · <span class="langb">Español ▾</span> <span class="k">· ⌥⌘D or esc to stop</span></div>
+        <div class="field">Arregla el bug del OAuth en sessions.ts, <span class="vol">el token caduca antes de</span><span class="caret"></span></div>
+        <div class="row">
+          <span class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+          <span class="chip">Ask before edits</span>
+          <span class="sp"></span>
+          <span class="chip">Opus 5.5</span>
+          <span class="mic rec"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></span>
+          <span class="send ready">↑</span>
+        </div>
+      </div>
+    </div>
+    <ul class="note">
+      <li>More room for words: the full language name and the keys are written out.</li>
+      <li>But the box grows by a line when it starts and shrinks when it stops, so the transcript above moves twice per dictation.</li>
+      <li>The microphone turns solid red; clicking it stops.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>2 · From the button to the text you send</h2>
+<p class="sub">With A. Click to start and click again to stop, or hold the button and let go. <kbd>⌥⌘D</kbd> does the same from the keyboard.</p>
+<div class="grid3">
+  <div>
+    <div class="label"><b>2a</b><h3>Before</h3></div>
+    <div class="win">
+      <div class="cmp">
+        <div class="field"><span class="ph">Ask for a change, or ⌥⌘D to dictate…</span></div>
+        <div class="row"><span class="ib"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="mic hover"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></span><span class="send">↑</span></div>
+        <span class="tip" style="right:30px; bottom:-26px">Dictate (⌥⌘D) · hold to talk</span>
+      </div>
+      <div style="height:22px"></div>
+    </div>
+    <ul class="note"><li>The microphone is a plain icon left of Send, like Attach on the other side. Its help says both ways.</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>2b</b><h3>Holding</h3></div>
+    <div class="win">
+      <div class="cmp on">
+        <div class="field">@Contable, apunta la factura de Telegram <span class="vol">de diciembre</span><span class="caret"></span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="cap"><span class="meter live"><i style="height:9px"></i><i style="height:13px"></i><i style="height:6px"></i><i style="height:11px"></i><i style="height:8px"></i></span>0:03<span class="lang">ES</span><span class="stop"><i></i></span></span><span class="send ready">↑</span></div>
+        <span class="tip" style="right:30px; bottom:-26px">Let go to stop</span>
+      </div>
+      <div style="height:22px"></div>
+    </div>
+    <ul class="note"><li>Held for more than half a second, it's push to talk: letting go stops. With <b>Send when I let go</b> on (§6), the tip says "Let go to send".</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>2c</b><h3>Tidying</h3></div>
+    <div class="win">
+      <div class="cmp">
+        <div class="field">@Contable apunta la factura de Telegram de diciembre en gastos</div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="cap" style="background:var(--chip); color:var(--fg2)"><span class="spin"></span>Tidying</span><span class="send">↑</span></div>
+      </div>
+      <div class="hint">&nbsp;</div>
+    </div>
+    <ul class="note"><li>A beat after you stop (under a second on the Mac's own model). Send waits for it, so ↩ never sends half-tidied text.</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>2d</b><h3>Ready to read and send</h3></div>
+    <div class="win">
+      <div class="cmp">
+        <div class="field"><span class="mention">@Contable</span> apunta la factura de Telegram de diciembre en gastos.<span class="caret"></span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="mic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></span><span class="send ready">↑</span></div>
+      </div>
+      <div class="hint">Tidied · <kbd>⌘Z</kbd> for the words as heard</div>
+    </div>
+    <ul class="note"><li>"Arroba Contable" became the agent's chip because you have that agent. The hint goes away when you type or after a few seconds.</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>2e</b><h3>File names as code</h3></div>
+    <div class="win">
+      <div class="cmp">
+        <div class="field">Arregla el bug del OAuth en <span class="code">sessions.ts</span>: el token caduca antes de tiempo.<span class="caret"></span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="mic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></span><span class="send ready">↑</span></div>
+      </div>
+      <div class="hint">Tidied · <kbd>⌘Z</kbd> for the words as heard</div>
+    </div>
+    <ul class="note"><li>"sessions punto ts" is written <code>sessions.ts</code> only because that file is in the project. Otherwise the words stay as you said them.</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>2f</b><h3>While an answer runs</h3></div>
+    <div class="win">
+      <div class="cmp">
+        <div class="field">y de paso mira también el refresh<span class="caret"></span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="mic"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></span><span class="send ready">↑</span></div>
+      </div>
+      <div class="hint"><kbd>↩</kbd> queues · <kbd>⌥↩</kbd> steers now</div>
+    </div>
+    <ul class="note"><li>Dictated text follows the box's own rules. Nothing about voice changes how it goes out.</li></ul>
+  </div>
+</div>
+
+<h2>3 · Language</h2>
+<p class="sub">One language per dictation. The capsule's <b>ES</b> opens the menu, even while it listens: switching starts again in the new language, keeping the words already final.</p>
+<div class="grid">
+  <div>
+    <div class="win" style="min-height:220px">
+      <div class="cmp on" style="margin-top:128px">
+        <div class="field">Refactor the session store so that <span class="vol">it writes</span><span class="caret"></span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="cap"><span class="meter live"><i style="height:6px"></i><i style="height:12px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:7px"></i></span>0:04<span class="lang" style="outline:2px solid var(--link)">EN</span><span class="stop"><i></i></span></span><span class="send ready">↑</span></div>
+        <div class="menu" style="right:34px; bottom:44px">
+          <div>Español (España)</div>
+          <div class="sel hl">English (US)</div>
+          <hr>
+          <div class="dim">Kept for this conversation</div>
+          <div>Voice settings…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <ul class="note" style="margin-top:0">
+      <li>The list shows the languages in Settings › Voice: yours first, then the ones you've used. Others are added there.</li>
+      <li>The choice is <b>kept per conversation</b>: a conversation you speak to in English stays in English next time.</li>
+      <li>Spanish with English terms ("pull request", "worktree") stays on Spanish. The project's words do the work there. The VC0 numbers will say whether that's enough.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>4 · Before it can listen</h2>
+<p class="sub">The first press, a language that isn't on the Mac yet, and a microphone that's been refused.</p>
+<div class="grid3">
+  <div>
+    <div class="label"><b>4a</b><h3>First time</h3></div>
+    <div class="win" style="min-height:250px">
+      <div class="pop" style="right:16px; top:16px; width:270px">
+        <h4>Dictate to Piopio</h4>
+        <p>macOS will ask for the microphone. Piopio listens only while the red capsule shows, hears you on this Mac and doesn't keep the audio.</p>
+        <span class="btn pri">Continue</span> <span class="btn">Not now</span>
+      </div>
+      <div class="cmp" style="margin-top:150px">
+        <div class="field"><span class="ph">Ask anything…</span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span><span class="mic hover"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></span><span class="send">↑</span></div>
+      </div>
+    </div>
+    <ul class="note"><li>One line on why before the system's own alert. Speech Recognition isn't asked (VC0: the analyzer doesn't need it).</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>4b</b><h3>Getting a language ready</h3></div>
+    <div class="win" style="min-height:250px">
+      <div class="cmp" style="margin-top:150px">
+        <div class="field"><span class="ph">Ask anything…</span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span>
+          <span class="cap" style="background:var(--chip); color:var(--fg2); padding-right:10px"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--track)" stroke-width="2.2"/><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="23.4 37.7" transform="rotate(-90 8 8)"/></svg>ES · 62 %</span><span class="send">↑</span></div>
+        <span class="tip" style="right:26px; bottom:-26px">Getting Spanish ready for dictation…</span>
+      </div>
+      <div style="height:22px"></div>
+    </div>
+    <ul class="note"><li>The first dictation in a language downloads Apple's model once (about 15 s in VC0). The capsule only says the language and how far along it is, with a ring that fills; the full words are in its help. It starts listening by itself when it's done.</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>4c</b><h3>The microphone is off</h3></div>
+    <div class="win" style="min-height:250px">
+      <div class="pop" style="right:16px; top:16px; width:270px">
+        <h4>Piopio can't hear you</h4>
+        <p>The microphone is off for Piopio in System Settings › Privacy &amp; Security › Microphone.</p>
+        <span class="btn pri">Open System Settings</span>
+      </div>
+      <div class="cmp" style="margin-top:150px">
+        <div class="field"><span class="ph">Ask anything…</span></div>
+        <div class="row"><span class="sp"></span><span class="chip">Opus 5.5</span><span class="mic hover"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg><span style="position:absolute"></span></span><span class="send">↑</span></div>
+      </div>
+    </div>
+    <ul class="note"><li>Shown on the press, not as a warning beforehand. The button stays, so you can try again once it's on.</li></ul>
+  </div>
+</div>
+
+<h2>5 · Quick Chat and the transcript</h2>
+<div class="grid">
+  <div>
+    <div class="label"><b>5a</b><h3>Hold ⌥Space</h3></div>
+    <div class="win" style="background:var(--page)">
+      <div class="qc">
+        <div class="field">¿Qué tiempo va a hacer mañana en Madrid? <span class="vol">Quiero salir a correr</span><span class="caret"></span></div>
+        <div class="row"><span class="chip">+ This · Safari</span><span class="sp"></span><span class="cap"><span class="meter live"><i style="height:6px"></i><i style="height:12px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:7px"></i></span>0:05<span class="lang">ES</span><span class="stop"><i></i></span></span><span class="send ready">↑</span></div>
+      </div>
+      <div class="hint" style="justify-content:center">Let go of <kbd>⌥Space</kbd> to stop</div>
+    </div>
+    <ul class="note"><li>Holding the Quick Chat key opens it already listening, and letting go stops. Tapping it opens Quick Chat as today.</li><li>The "This" chip is spec 53, not built. It's here only to show the row as it will be.</li></ul>
+  </div>
+  <div>
+    <div class="label"><b>5b</b><h3>A dictated message</h3></div>
+    <div class="win">
+      <div class="bubble"><span class="mention">@Contable</span> apunta la factura de Telegram de diciembre en gastos.</div>
+      <div class="meta">13:42 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-label="Dictated"><rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></svg></div>
+      <p class="msg" style="margin:14px 4px 0">Apuntada: 23,40 € en Gastos › Software, diciembre.</p>
+    </div>
+    <ul class="note"><li>A small microphone after the time, with "Dictated" as its help. Nothing else marks it, and the model only sees the text.</li></ul>
+  </div>
+</div>
+
+<h2>6 · Settings › Voice</h2>
+<p class="sub">A page of its own under Abilities, as spec 45's map has it. Talk mode's voices join it in VC3.</p>
+<div class="set">
+  <nav>
+    <div class="g">Thinking</div><div>Models</div><div>Memory</div>
+    <div class="g">Abilities</div><div>Tools</div><div class="cur">Voice</div><div>Extensions</div>
+    <div class="g">System</div><div>Permissions</div><div>Appearance</div>
+  </nav>
+  <section>
+    <h3>Voice</h3>
+    <p class="lead">Dictate in any message box. Heard on this Mac; the audio isn't kept.</p>
+    <div class="group">
+      <div class="line"><div class="t"><div>Language</div><div>The one each dictation starts in. You can switch from the box.</div></div><span class="pick">Español (España) ▾</span></div>
+      <div class="line"><div class="t"><div>Also</div><div>Offered in the box's language menu.</div></div><span class="pick">English (US) ▾</span></div>
+      <div class="line"><div class="t"><div>Tidy what I say</div><div>Takes out filler words, fixes punctuation and writes file names as code. It never changes what you said. Uses Apple Intelligence.</div></div><span class="sw on"></span></div>
+      <div class="line"><div class="t"><div>Send when I let go</div><div>Holding the microphone and letting go sends at once, without reading it first.</div></div><span class="sw"></span></div>
+    </div>
+    <div class="group">
+      <div class="line"><div class="t"><div>Dictate</div><div>Starts and stops in the box you're in.</div></div><span class="pick">⌥⌘D</span></div>
+      <div class="line"><div class="t"><div>Hold ⌥Space to dictate in Quick Chat</div></div><span class="sw on"></span></div>
+    </div>
+    <div class="group">
+      <div class="line"><div class="t"><div>Words</div><div>Piopio already passes the project's files, your agents and the people it knows. Add the rest here.</div></div></div>
+      <div class="words"><span>pi-durable</span><span>Piopio</span><span>piopio-fm</span><span>Contable</span><span class="add">+ Add a word</span></div>
+    </div>
+    <p class="foot">Microphone: allowed · Spanish and English ready on this Mac</p>
+  </section>
+</div>
+<ul class="note">
+  <li><b>Open question (spec 42 §12, 1):</b> ⌥⌘D to toggle, holding the button, and holding ⌥Space for Quick Chat. Or a single key to hold while the box has focus, as Claude Code does with space?</li>
+  <li>Choosing a cloud transcriber (VC4) would add a row here, with "Heard by OpenAI" beside the capsule. Not in VC1.</li>
+</ul>
+</main>
+</body>
+</html>

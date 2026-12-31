@@ -12,17 +12,21 @@ import SwiftUI
 final class GlobalHotKey {
     static let shared = GlobalHotKey()
     var action: (() -> Void)?
+    /// The key let go: holding it dictates in Quick Chat (docs/spec/42 §3).
+    var released: (() -> Void)?
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
 
     func register(keyCode: UInt32, modifiers: UInt32) {
         unregister()
         if handler == nil {
-            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-            InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-                DispatchQueue.main.async { MainActor.assumeIsolated { GlobalHotKey.shared.action?() } }
+            var specs = [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+                         EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
+            InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+                let pressed = event.map { GetEventKind($0) == UInt32(kEventHotKeyPressed) } ?? true
+                DispatchQueue.main.async { MainActor.assumeIsolated { pressed ? GlobalHotKey.shared.action?() : GlobalHotKey.shared.released?() } }
                 return noErr
-            }, 1, &spec, nil, &handler)
+            }, 2, &specs, nil, &handler)
         }
         let id = EventHotKeyID(signature: OSType(0x5050_4F50), id: 1) // 'PPOP'
         RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &hotKey)
@@ -79,8 +83,39 @@ final class QuickChatController {
         model = QuickChatModel(engine: engine)
         model.hide = { [weak self] in self?.hide() }
         Self.shared = self
-        GlobalHotKey.shared.action = { [weak self] in self?.toggle() }
+        GlobalHotKey.shared.action = { [weak self] in self?.pressed() }
+        GlobalHotKey.shared.released = { [weak self] in self?.released() }
+        model.findTextView = { [weak self] in self?.panel?.firstResponder as? NSTextView }
         applyShortcut()
+    }
+
+    private var pressedAt: Date?
+    private var holding: Task<Void, Never>?
+    private var dictatingByHold = false
+
+    /// The shortcut pressed: Quick Chat opens or closes as before; still held after a moment, it listens (docs/spec/42
+    /// §3, holding ⌥Space).
+    private func pressed() {
+        if panel?.isVisible == true, !dictatingByHold { hide(); return }
+        if panel?.isVisible != true { show() }
+        pressedAt = Date()
+        holding?.cancel()
+        guard VoiceSettings.holdQuickChat else { return }
+        holding = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let self, self.pressedAt != nil, !self.model.dictation.busy else { return }
+            self.dictatingByHold = true
+            self.model.toggleDictation()
+        }
+    }
+
+    private func released() {
+        pressedAt = nil
+        holding?.cancel()
+        if dictatingByHold {
+            dictatingByHold = false
+            model.dictation.stop()
+        }
     }
 
     func applyShortcut() {
@@ -105,6 +140,7 @@ final class QuickChatController {
     }
 
     func hide() {
+        if model.dictation.busy { model.dictation.stop() }
         panel?.orderOut(nil)
     }
 
@@ -135,7 +171,15 @@ final class QuickChatController {
 
 private final class QuickPanel: NSPanel {
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { orderOut(nil) } // Esc
+    override func cancelOperation(_ sender: Any?) { // Esc: stops dictating first, then closes.
+        if let shared = QuickChatController.shared, shared.dictating { shared.stopDictating(); return }
+        orderOut(nil)
+    }
+}
+
+extension QuickChatController {
+    var dictating: Bool { model.dictation.busy }
+    func stopDictating() { model.dictation.stop() }
 }
 
 @Observable @MainActor
@@ -149,6 +193,20 @@ final class QuickChatModel {
     var problem: String?
     var focusToken = 0
     @ObservationIgnored var hide: (() -> Void)?
+    /// Dictation in the panel's field (docs/spec/42 §3). Quick Chat has no project, so only your words and agents.
+    let dictation = BoxDictation(conversation: nil)
+    @ObservationIgnored var findTextView: (() -> NSTextView?)?
+
+    func toggleDictation() {
+        focusToken += 1
+        let expected = text
+        dictation.toggle(find: { [weak self] in
+            guard let view = self?.findTextView?(), view.string == expected || view.string == self?.text else { return nil }
+            return view
+        }, words: { [engine] in
+            (DictationText.vocabulary(words: VoiceSettings.words, agents: engine.agents.map(\.title), people: [], files: [], models: []), [])
+        })
+    }
 
     /// Follow-ups within this window continue the same quick thread.
     static let continueWindow: TimeInterval = 10 * 60
@@ -165,6 +223,11 @@ final class QuickChatModel {
     }
 
     func send() {
+        if dictation.busy {
+            dictation.afterFinish = { [weak self] in self?.send() }
+            dictation.stop()
+            return
+        }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return }
         guard engine.status == .ready else {
@@ -239,7 +302,7 @@ struct QuickChatView: View {
                         // The question stays in the header; typing asks a follow-up.
                         Text(question).font(.system(size: 15)).foregroundStyle(Color.dsFg).lineLimit(3).allowsHitTesting(false)
                     }
-                    TextField(model.lastQuestion == nil ? "Ask anything…" : "", text: Bindable(model).text, axis: .vertical)
+                    TextField(model.lastQuestion == nil && !model.dictation.busy ? "Ask anything…" : "", text: Bindable(model).text, axis: .vertical)
                         .textFieldStyle(.plain)
                         .font(.system(size: 15))
                         .lineLimit(1...6)
@@ -250,6 +313,8 @@ struct QuickChatView: View {
                         return .handled
                     }
                 }
+                DictationControl(box: model.dictation, toggle: model.toggleDictation, send: model.send)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
             }
             .padding(.horizontal, 18)
             .frame(minHeight: 52)
@@ -280,7 +345,8 @@ struct QuickChatView: View {
         }
         .frame(width: 620)
         .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.quickChat, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: DS.Radius.quickChat, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.quickChat, style: .continuous)
+            .strokeBorder(model.dictation.isListening ? Color.dsRed.opacity(0.75) : Color.dsLine, lineWidth: model.dictation.isListening ? 1 : 0.5))
         .clipShape(RoundedRectangle(cornerRadius: DS.Radius.quickChat, style: .continuous))
         .onAppear { focused = true }
         .onChange(of: model.focusToken) { _, _ in focused = true }

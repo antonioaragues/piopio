@@ -5,7 +5,7 @@ import SwiftUI
 // Where Settings opens (docs/spec/45 §3 SR5, SA9): a page and, optionally, a thing inside it. Every link into Settings
 // goes through `SettingsLink`, so renaming a page is a compile error, never a link that silently lands on Models.
 
-/// The Settings sidebar (docs/spec/45 §4): four groups, ten pages. Backup is a card on This Mac, and Outside agents
+/// The Settings sidebar (docs/spec/45 §4): four groups, eleven pages (Voice since docs/spec/42 VC1). Backup is a card on This Mac, and Outside agents
 /// (docs/spec/41 §7) a page pushed from Permissions, since 2026-12-13 (SR3: thin pages fold into a neighbour).
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general = "General"
@@ -15,6 +15,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case memory = "Memory"
     case connectors = "Connectors"
     case tools = "Tools"
+    case voice = "Voice"
     case skills = "Skills & extensions"
     case permissions = "Permissions"
     case mac = "This Mac"
@@ -25,7 +26,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     static let groups: [(title: String?, pages: [SettingsPage])] = [
         (nil, [.general, .appearance, .conversations]),
         ("Thinking", [.models, .memory]),
-        ("Abilities", [.connectors, .tools, .skills, .permissions]),
+        ("Abilities", [.connectors, .tools, .voice, .skills, .permissions]),
         ("System", [.mac, .cloud]),
     ]
 
@@ -39,6 +40,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .memory: "brain.head.profile"
         case .connectors: "app.connected.to.app.below.fill"
         case .tools: "wrench.and.screwdriver"
+        case .voice: "mic"
         case .skills: "shippingbox"
         case .permissions: "checkmark.shield"
         case .mac: "laptopcomputer"

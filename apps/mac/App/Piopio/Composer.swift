@@ -30,9 +30,14 @@ struct Composer: View {
     /// one line.
     @State private var trayIndex = 0
     @State private var trayCollapsed = false
+    /// Dictation in this box (docs/spec/42 VC1, docs/design/voice A).
+    @State private var dictation: BoxDictation
+    /// The project's file names, for the transcriber's words and spoken file names (docs/spec/42 §5).
+    @State private var projectFiles: (names: [String], files: [String]) = ([], [])
 
     init(engine: EngineController, thread: ThreadModel) {
         self.engine = engine; self.thread = thread
+        _dictation = State(initialValue: BoxDictation(conversation: thread.ref.id))
         _text = Binding(get: { thread.composerText }, set: { thread.composerText = $0 })
         _attachments = Binding(get: { thread.composerAttachments }, set: { thread.composerAttachments = $0 })
     }
@@ -90,6 +95,7 @@ struct Composer: View {
             if let chip, !value.hasPrefix("/\(chip.name) ") { self.chip = nil }
             suggest(for: value)
             thread.composing = !value.isEmpty
+            if !dictation.busy { dictation.clearNote() }
         }
         .onChange(of: thread.draft) { _, draft in
             guard let draft else { return }
@@ -101,6 +107,15 @@ struct Composer: View {
         }
         // Build: pi's commands. Chat: prompt templates and skills from pi's folder and packages.
         .task(id: thread.ref.id) { sessionCommands = await thread.commands(); adoptChip() }
+        .task(id: thread.cwd) {
+            guard let cwd = thread.cwd else { return }
+            projectFiles = await Task.detached(priority: .utility) { DictationVocabulary.files(in: cwd) }.value
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .dictate)) { _ in
+            // ⌥⌘D: the box that listens stops; otherwise the box you're in (or were last) starts.
+            if BoxDictation.active === dictation || (BoxDictation.active == nil && BoxDictation.lastFocused === dictation) { toggleDictation() }
+        }
+        .onChange(of: focused) { _, now in if now { BoxDictation.lastFocused = dictation } }
         .onChange(of: thread.editing?.itemId) { _, id in
             guard id != nil, let original = thread.editing?.original else { return }
             text = original
@@ -407,6 +422,9 @@ struct Composer: View {
         }
         .composerBox()
         .overlay(RoundedRectangle(cornerRadius: DS.Radius.composer, style: .continuous).strokeBorder(Color.dsFg3, lineWidth: dropTargeted ? 1 : 0))
+        // Listening: a thin red ring, so it shows from across the window (docs/design/voice A).
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.composer, style: .continuous)
+            .strokeBorder(Color.dsRed.opacity(0.75), lineWidth: dictation.isListening ? 1 : 0).allowsHitTesting(false))
         .composerMorph()
         .background {
             Button("") { if thread.canStop { stop() } }.keyboardShortcut(".", modifiers: .command).hidden()
@@ -446,7 +464,8 @@ struct Composer: View {
                 CommandChipView(chip: chip) { removeChip() }.padding(.top, 0.5)
             }
             ZStack(alignment: .topLeading) {
-                if fieldText.wrappedValue.isEmpty {
+                // Dictating: the grey words are in the text view but not yet in the box's text, so no placeholder.
+                if fieldText.wrappedValue.isEmpty, !dictation.busy {
                     Text(placeholder).foregroundStyle(Color.dsFg2).lineLimit(1).padding(.top, 1).padding(.leading, 5).allowsHitTesting(false)
                 }
                 TextEditor(text: fieldText).accessibilityLabel(boxName)
@@ -510,6 +529,7 @@ struct Composer: View {
                         return .handled
                     }
                     .onKeyPress(.escape) {
+                        if dictation.busy { dictation.stop(); return .handled }
                         if !suggestions.isEmpty { suggestions = []; return .handled }
                         if chip != nil, fieldText.wrappedValue.isEmpty { removeChip(); return .handled }
                         if thread.editing != nil { cancelEdit(); return .handled }
@@ -525,8 +545,10 @@ struct Composer: View {
                     AttachButton(pick: pickFiles, help: isBuild ? "Mention files or folders (⌘U)" : "Add files, photos or folders (⌘U)")
                 }
                 if isBuild { EditModeChip(engine: engine, thread: thread) }
+                DictationNote(box: dictation).padding(.leading, 6)
                 Spacer(minLength: 6)
                 ModelChip(engine: engine, thread: thread)
+                DictationControl(box: dictation, toggle: toggleDictation, send: { send(steer: false) })
                 // esc and ⌥↩ are in the button's help and the placeholder, not a label beside it.
                 let stopping = thread.canStop && text.isEmpty
                 Button { stopping ? stop() : send(steer: false) } label: {
@@ -731,7 +753,30 @@ struct Composer: View {
         text += (text.isEmpty || text.hasSuffix(" ") ? "" : " ") + "@" + path + " "
     }
 
+    /// The microphone and ⌥⌘D (docs/spec/42 §3): the box takes the keyboard, and dictation goes where its cursor is.
+    private func toggleDictation() {
+        focused = true
+        let expected = fieldText
+        dictation.toggle(find: {
+            // The key window's text view, if it's this box's (it holds this box's words).
+            guard let view = TextViewDictation.focusedTextView(), view.string == expected.wrappedValue else { return nil }
+            return view
+        }, words: {
+            let agents = engine.agents.map(\.title)
+            let model = thread.state?.model.flatMap { engine.model($0) }.map { ModelPicker.shortName($0) }
+            let words = DictationText.vocabulary(words: VoiceSettings.words, agents: agents, people: [],
+                                                 files: projectFiles.names, models: model.map { [$0] } ?? [])
+            return (words, projectFiles.files)
+        })
+    }
+
     private func send(steer: Bool) {
+        // ↩ while dictating: the words settle and are tidied first, then they go.
+        if dictation.busy {
+            dictation.afterFinish = { send(steer: steer) }
+            dictation.stop()
+            return
+        }
         let message = text
         guard !(leading?.rest ?? message).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if !steer, answerTray() { return }

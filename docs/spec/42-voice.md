@@ -2,6 +2,10 @@
 
 Status: draft 2026-11-23 from a request by the user; **decided by the user the same day (§9, VO1–VO9, every proposal
 accepted)**; the questions in §12 other than 2 are still open; nothing here is built.
+**2026-12-31:** the user chose to start with dictation only (VC0, VC1). VC0's probe is built and tried with system
+voices ([docs/spikes/vc0](../spikes/vc0/README.md)), waiting for the user's own recordings. **VC1 is built the same
+day (§14)** with design A of [docs/design/voice](../design/voice/README.md), the capsule in the box's bottom row, and
+§12's keys as proposed; the microphone glyph on a dictated message isn't built yet.
 It develops backlog D5 ("voice input in the composers, dictation, push to talk") and AQ10's "voice", both parked until
 now (09 § Parked), and shares its transcription with 40's narrated demonstrations.
 
@@ -209,3 +213,42 @@ Sources: [Claude Code voice dictation](https://code.claude.com/docs/en/voice-dic
 [Apple `DictationTranscriber`](https://developer.apple.com/documentation/speech/dictationtranscriber),
 [WWDC25 session 277](https://developer.apple.com/videos/play/wwdc2025/277/),
 [Wispr Flow vs Superwhisper (Flow's own comparison)](https://wisprflow.ai/post/wispr-flow-vs-superwhisper).
+
+## 14. VC1, as built (2026-12-31)
+
+**Built in the app, tried with a demo file in place of the microphone; not yet with the user's voice.**
+
+- **Hearing** (`App/Piopio/Voice/Dictation.swift`): `DictationTranscriber` with `.volatileResults` and
+  `.frequentFinalization`, the box's words as `AnalysisContext.contextualStrings`, fed from `AVAudioEngine` through a
+  converter (macOS 26's way, so 27's capture provider isn't needed). On stop, 0.8 s of silence goes in before
+  `finalizeAndFinishThroughEndOfInput`, since without it the last words are dropped (VC0). A language's model is
+  downloaded on first use, with its share shown in the capsule. Only the microphone is asked for.
+- **In the box** (`TextViewDictation.swift`): the final words are inserted at the cursor of the box's own `NSTextView`
+  (the one under SwiftUI's `TextEditor`, or Quick Chat's field editor); the words that may change are its marked text,
+  drawn grey, so the SwiftUI text holds only final words and typing at the same time works. Tidy's version replaces
+  what was dictated in one undo step, so ⌘Z gives back the words as heard; if the dictated range was edited
+  meanwhile, Tidy leaves it.
+- **Tidy** (`VoiceSettings.swift`): Apple's on-device model, in the app rather than through `piopio-fm`, with
+  `DictationText.tidyInstructions`, a 4 s limit, and `DictationText.tidyIsFaithful` as VO7's guard (no more than two
+  words longer, at most a quarter changed). Before it, `DictationText.joinSpokenFiles` writes "sessions punto ts" as
+  `sessions.ts` when the project has that file. Without Apple Intelligence neither Tidy nor its hint runs.
+- **Words** (`DictationVocabulary.swift`, `DictationText.vocabulary`): yours from Settings › Voice, the agents' names,
+  the project's top-level names and file names down to three levels, and the model's name; 300 at most. Quick Chat has
+  no project, so only yours and the agents'. People from About me and memory aren't passed yet.
+- **The control** (`DictationControl.swift`, design A): the microphone left of Send; listening, a capsule with the
+  level, the time, the language (its menu switches, kept per conversation) and Stop in the microphone's place, and a
+  red ring on the box. Click toggles; held half a second it's push to talk; ⌥⌘D (Edit › Dictate) and esc; ↩ while
+  listening waits for the last words and Tidy, then sends. One box listens at a time. The first press shows one line
+  before macOS's alert; a refused microphone says where to turn it on.
+- **Quick Chat:** the same control in its field; holding its shortcut for 350 ms opens it listening, and letting go
+  stops (the Carbon hot key's released event).
+- **Settings › Voice** (`VoiceSettingsPane.swift`), under Abilities: Language (the Mac's first preferred language by
+  default, not `Locale.current`, which follows the app's English), Also, Tidy, Send when I let go, ⌥⌘D, holding the
+  Quick Chat key, Words. Kept in the Mac's defaults, not the engine's settings.
+- **Not built:** the microphone glyph on a dictated message and `input: "voice"` in `sessions.send` (§11), which wait
+  for the protocol to be free of another change in progress; spoken `@mentions` beyond what the transcriber writes
+  itself ("arroba Contable" came out as `@Contable` in VC0).
+- **Tests:** `DictationTextTests` (vocabulary, spoken file names, the leading space, Tidy's guard). `PIOPIO_DEMO_DICTATE`
+  with `PIOPIO_DEMO_DICTATION_FILE` dictates a file in a local build for captures: a system voice's sentence went
+  through the capsule, grey words and Tidy into the box.
+

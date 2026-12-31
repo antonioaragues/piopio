@@ -136,6 +136,14 @@ enum DebugAutomation {
                 try? lines.joined(separator: "\n").write(toFile: out, atomically: true, encoding: .utf8)
             }
         }
+        // PIOPIO_DEMO_DICTATE=<seconds> (docs/spec/42 VC1): ⌥⌘D after that many seconds, in the box that last had the
+        // keyboard; with PIOPIO_DEMO_DICTATION_FILE it hears that file instead of the microphone and stops at its end.
+        if let raw = env["PIOPIO_DEMO_DICTATE"], let delay = Double(raw) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                NotificationCenter.default.post(name: .dictate, object: nil)
+            }
+        }
         // PIOPIO_DEMO_ITEM=<sidebar item> (home, index:projects, project:<id>…): select it after the demo set-up
         // (PIOPIO_DEMO_ITEM_DELAY seconds, default 10).
         if let raw = env["PIOPIO_DEMO_ITEM"] {

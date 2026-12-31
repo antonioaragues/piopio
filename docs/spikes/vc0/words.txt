@@ -1,0 +1,42 @@
+# The project's words, as Vocabulary (spec 42 §5) would hand them to the transcriber: one word or phrase a line.
+# In the app they come from the project, the conversation, your agents and memory; here they're written by hand.
+Piopio
+pi-durable
+piopio-fm
+sessions.ts
+Composer.swift
+turns.json
+OAuth
+worktree
+pull request
+draft
+vitest
+engine
+Codex
+Claude Code
+provider order
+checkpoint
+merge
+endpoint
+API
+factories
+queue
+CI
+GitHub
+lint
+TypeScript
+sidebar
+thread
+handoff
+simulator panel
+session store
+Settings
+Voice
+Contable
+Rita
+Marta
+Toño
+Telegram
+Slack
+staging
+deploy

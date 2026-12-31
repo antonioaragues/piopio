@@ -1,0 +1,21 @@
+id	locale	kind	say	expected	terms
+b01	es-ES	build	Arregla el bug del OAuth en sessions punto ts, el token caduca antes de tiempo	Arregla el bug del OAuth en sessions.ts, el token caduca antes de tiempo	OAuth, sessions.ts, token
+b02	es-ES	build	Mira por qué falla el test de Composer punto swift cuando el thread está corriendo	Mira por qué falla el test de Composer.swift cuando el thread está corriendo	test, Composer.swift, thread
+b03	es-ES	build	Haz un worktree nuevo y abre una pull request en draft con los cambios	Haz un worktree nuevo y abre una pull request en draft con los cambios	worktree, pull request, draft
+b04	es-ES	build	Pasa los tests con vitest solo en el paquete engine, no hace falta el build entero	Pasa los tests con vitest solo en el paquete engine, no hace falta el build entero	vitest, engine, build
+b05	es-ES	build	Cambia el provider order para que Codex vaya antes que Claude Code	Cambia el provider order para que Codex vaya antes que Claude Code	provider order, Codex, Claude Code
+b06	es-ES	build	En pi durable el checkpoint no se guarda después del merge, revisa el log	En pi-durable el checkpoint no se guarda después del merge, revisa el log	pi-durable, checkpoint, merge, log
+b07	es-ES	build	Añade un endpoint en la API para listar las factories y su queue	Añade un endpoint en la API para listar las factories y su queue	endpoint, API, factories, queue
+b08	es-ES	build	El CI de GitHub está en rojo por un lint de TypeScript en el sidebar	El CI de GitHub está en rojo por un lint de TypeScript en el sidebar	CI, GitHub, lint, TypeScript, sidebar
+c01	es-ES	chat	¿Qué tiempo va a hacer mañana en Madrid? Quiero salir a correr por la mañana.	¿Qué tiempo va a hacer mañana en Madrid? Quiero salir a correr por la mañana.	Madrid
+c02	es-ES	chat	Resúmeme el correo de Marta sobre la reunión del jueves y dime qué tengo que preparar	Resúmeme el correo de Marta sobre la reunión del jueves y dime qué tengo que preparar	Marta, jueves
+c03	es-ES	chat	Busca un restaurante japonés cerca de casa para el sábado por la noche, para cuatro personas	Busca un restaurante japonés cerca de casa para el sábado por la noche, para cuatro personas	japonés, sábado
+c04	es-ES	chat	Explícame la diferencia entre una hipoteca fija y una variable, sin tecnicismos	Explícame la diferencia entre una hipoteca fija y una variable, sin tecnicismos	hipoteca, variable
+a01	es-ES	agent	Arroba Contable, apunta la factura de Telegram de diciembre en gastos	@Contable, apunta la factura de Telegram de diciembre en gastos	Contable, Telegram
+a02	es-ES	agent	Arroba Rita, dile a Marta en Slack que el deploy de staging ya está listo	@Rita, dile a Marta en Slack que el deploy de staging ya está listo	Rita, Slack, deploy, staging
+a03	es-ES	agent	Recuérdame el lunes a las nueve revisar la pull request de Toño	Recuérdame el lunes a las nueve revisar la pull request de Toño	lunes, pull request, Toño
+a04	es-ES	agent	Pásale a Codex la tarea de pasar Settings a la nueva página de Voice	Pásale a Codex la tarea de pasar Settings a la nueva página de Voice	Codex, Settings, Voice
+e01	en-US	en	Refactor the session store so that it writes turns dot json only once per turn	Refactor the session store so that it writes turns.json only once per turn	session store, turns.json
+e02	en-US	en	Why does the simulator panel drop frames when the agent taps quickly?	Why does the simulator panel drop frames when the agent taps quickly?	simulator panel, frames
+e03	en-US	en	Add a test that checks the handoff brief keeps the user's messages word for word	Add a test that checks the handoff brief keeps the user's messages word for word	handoff, brief
+e04	en-US	en	Open a draft pull request and ask Codex to review it	Open a draft pull request and ask Codex to review it	draft, pull request, Codex

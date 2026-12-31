@@ -107,6 +107,8 @@ targets:
         NSCalendarsFullAccessUsageDescription: Your agents can read and change your calendar events when you allow it in their definition.
         NSContactsUsageDescription: Your agents can look people up in your contacts when you allow it in their definition.
         NSAppleEventsUsageDescription: Your agents can use Notes and Music when you allow it in their definition.
+        # Dictation (docs/spec/42 VC1): asked the first time you press the microphone in a message box.
+        NSMicrophoneUsageDescription: Piopio writes what you say in the message box. It listens only while the red capsule shows, and the audio stays on this Mac.
         # Dev builds run the engine from the repo; release builds bundle it (see the Bundle engine phase).
         PiopioEngineMain: $(PIOPIO_ENGINE_MAIN)
         # What the bundled engine reports in engine.hello; a background engine with another version is restarted.

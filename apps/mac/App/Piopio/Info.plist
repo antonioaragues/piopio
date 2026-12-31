@@ -30,6 +30,8 @@
 	<string>Your agents can look people up in your contacts when you allow it in their definition.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Piopio writes what you say in the message box. It listens only while the red capsule shows, and the audio stays on this Mac.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Your agents can read and change your reminders when you allow it in their definition.</string>
 	<key>PiopioEngineMain</key>

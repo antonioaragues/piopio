@@ -100,6 +100,9 @@ struct PiopioApp: App {
                 Divider()
             }
             CommandGroup(after: .textEditing) {
+                // Dictation in the box you're in (docs/spec/42 §3).
+                Button("Dictate") { NotificationCenter.default.post(name: .dictate, object: nil) }
+                    .keyboardShortcut("d", modifiers: [.command, .option])
                 Button("Command Palette") { NotificationCenter.default.post(name: .showPalette, object: false) }
                     .keyboardShortcut("k")
                 Button("Search Messages") { NotificationCenter.default.post(name: .showPalette, object: true) }

@@ -64,6 +64,7 @@ struct SettingsView: View {
                     case .memory: MemoryPane(engine: engine)
                     case .connectors: ConnectorsPane(engine: engine)
                     case .tools: McpPane(engine: engine)
+                    case .voice: VoicePane()
                     case .skills: SkillsExtensionsPane(engine: engine)
                     case .permissions: PermissionsPane(engine: engine)
                     case .mac: MacPane(engine: engine)
