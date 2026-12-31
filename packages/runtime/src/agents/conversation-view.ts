@@ -21,6 +21,7 @@ import type { AgentCore } from "./core.js";
 import { LEARN_ENTRY } from "./core.js";
 import type { AgentDefinition } from "./definition.js";
 import { AGENT_ENTRY, type Envelope } from "./peers.js";
+import { PROJECT_ENTRY } from "./projects.js";
 import { NOTICE_ENTRY, OUT_ENTRY, type RunRecord } from "./proactive.js";
 import { alwaysLabel, type Approval, type ResultCard, type UndoRecord } from "./safety.js";
 
@@ -325,6 +326,10 @@ export class AgentConversationView {
 			const data = entry.data as { changes: { action: string; text: string }[]; undo?: string; at: string };
 			this.learned.set(id, data);
 			this.builder.insert(this.learnedItem(id), live ? undefined : this.builder.firstAfter(data.at), live);
+		} else if (entry.kind === PROJECT_ENTRY) {
+			// A project's report (docs/spec/65 PA10): one grey line; the agent's answer to it follows.
+			const data = entry.data as { line: string; at: string };
+			this.builder.insert({ kind: "system", id: `project:${id}`, at: data.at, level: "info", text: data.line }, live ? undefined : this.builder.firstAfter(data.at), live);
 		} else if (entry.kind === NOTICE_ENTRY) {
 			const data = entry.data as { text: string; at: string };
 			const item: TimelineItem = { kind: "system", id: `notice:${id}`, at: data.at, level: "info", text: data.text };

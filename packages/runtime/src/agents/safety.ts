@@ -76,6 +76,12 @@ export const AGENT_TOOL_ACCESS: Readonly<Record<string, ToolAccess>> = {
 	cancel_automation: OWNER,
 	ask_agent: PEER,
 	tell_agent: PEER,
+	// Piopio's projects (docs/spec/65 PA5): who may ask depends on the project and on who wrote, so the tools decide it
+	// (`levelFor`) from what the channel brought, never from the model. Another agent never may: it'd ask with no one behind it.
+	project_ask: { contact: true, peer: false },
+	project_send: { contact: true, peer: false },
+	project_stop: { contact: true, peer: false },
+	project_list: { contact: true, peer: false },
 	apple_reminders_lists: PEER,
 	apple_reminders_list: PEER,
 	apple_reminders_create: PEER,

@@ -53,6 +53,17 @@ struct AgentDef: Codable, Equatable {
     /// Agents that may write to this one (unset: every agent), and partitions shared with other agents (06-agents §7).
     var acceptFrom: [String]?
     var shareMemory: [String: [String]]?
+    /// Projects it may ask Piopio about (docs/spec/65): who besides you may ask there, each at a level, and the month's
+    /// limit (unset: $20). Only "questions" so far.
+    struct Project: Codable, Equatable, Identifiable {
+        struct Other: Codable, Equatable { var who: String; var level: String }
+        var project: String
+        var level: String
+        var others: [Other]?
+        var budgetUsd: Double?
+        var id: String { project }
+    }
+    var projects: [Project]?
 
     init?(_ json: JSONValue) {
         guard let data = try? JSONEncoder().encode(json), let def = try? JSONDecoder().decode(AgentDef.self, from: data) else { return nil }

@@ -69,7 +69,7 @@ import type { ChatResources } from "./tools/chat-resources.js";
 import { AgentRuntime, type AgentOpenOptions } from "./runtimes/agent.js";
 import { writingExtension } from "./tools/writing.js";
 import { durableVisualsExtension, visualChecker, type VisualCheck } from "./tools/visuals.js";
-import { budgetIntro, fieldsText, placeExtension, reachedOn } from "@piopio/runtime";
+import { budgetIntro, fieldsText, placeExtension, reachedOn, type ProjectsBridge } from "@piopio/runtime";
 import type { AgentFiles } from "./agent-files.js";
 import { AgentFileStore } from "./agent-file-store.js";
 import type { AppServices } from "./app-services.js";
@@ -91,9 +91,10 @@ import { agentBridge, automationsExtension } from "./automations/tools.js";
 import type { FactoryMaker } from "./factories/tools.js";
 import { SCENARIO_STATION } from "./factories/scenarios.js";
 import { trialNetwork, TRIAL_TOOLS } from "./factories/trial.js";
+import { confinedExtension, QUESTION_TOOLS } from "./confined.js";
 import { turnError, type Automation } from "./automations/model.js";
 import type { Automations } from "./automations/service.js";
-import type { SessionEvent } from "@piopio/protocol";
+import type { SessionEvent, Snapshot } from "@piopio/protocol";
 import { CloudAgentView, type CloudLink } from "./cloud.js";
 import { committedSecrets, copyKept, filesUnder, snapshotCommit, workBranch } from "./sessions/remote-build.js";
 import { modelThere, sessionChecks } from "./sessions/move-review.js";
@@ -1304,6 +1305,34 @@ export class Sessions {
 		return ref;
 	}
 
+	/**
+	 * What asking Piopio through one of your agents needs of the catalog (docs/spec/65, agent-projects.ts): its
+	 * conversations are Build ones in the project, Read only, marked "from <agent>" (41 PM7's line and bar).
+	 */
+	askedThroughHost() {
+		return {
+			entries: () => this.entries.values(),
+			get: (id: string) => this.entries.get(id),
+			create: async (params: { cwd: string; title: string; model?: ModelRef; confined?: "questions"; askedThrough: NonNullable<CatalogEntry["askedThrough"]> }): Promise<ContainerRef> => {
+				const ref = await this.create({ kind: "build", cwd: params.cwd, title: params.title, approvalMode: "read_only", ...(params.model ? { model: params.model } : {}), ...(params.confined ? { confined: params.confined } : {}), askedThrough: params.askedThrough });
+				const entry = this.entry(ref);
+				entry.startedBy = { client: params.askedThrough.agent.name, grantId: `agent:${params.askedThrough.agent.id}`, access: "read_only" };
+				this.save();
+				this.changed(entry);
+				return ref;
+			},
+			submit: async (ref: ContainerRef, text: string): Promise<void> => {
+				const runtime = await this.runtime(ref);
+				const first = runtime.snapshot().items.length === 0;
+				await runtime.submit(text, { whenBusy: "followUp" });
+				this.touch(ref, first ? text : undefined);
+			},
+			abort: async (ref: ContainerRef): Promise<void> => (await this.runtime(ref)).abort(),
+			save: () => this.save(),
+			changed: (entry: CatalogEntry) => this.changed(entry),
+		};
+	}
+
 	/** A conversation's ref by its id. */
 	refFor(id: string): ContainerRef {
 		const e = this.entries.get(id);
@@ -1572,6 +1601,10 @@ export class Sessions {
 
 	/** A factory station's request guard (docs/spec/56 SF17), set by the engine: caps and reserves its model requests. */
 	factoryGuard?: (entry: CatalogEntry) => ExtensionFactory | undefined;
+	/** Asking Piopio for work in the projects an agent was given (docs/spec/65), set by the engine (agent-projects.ts). */
+	agentProjects?: (agentId: string) => ProjectsBridge | undefined;
+	/** A conversation one of your agents started moved on (docs/spec/65 PA10), set by the engine (agent-projects.ts). */
+	askedThroughEvents?: (entry: CatalogEntry, events: readonly SessionEvent[], snapshot: () => Snapshot) => void;
 	/** How a trial's commands run (docs/spec/56 SF21), set by the engine: for its worktree's Archive. */
 	trialHost?: (repo: string) => Promise<WorktreeHost>;
 
@@ -1602,7 +1635,7 @@ export class Sessions {
 	 * `startAt`: a worktree's first commit when it isn't its base's tip (a hand-off starts at the parent's work in progress, docs/spec/24 SD4).
 	 * `projectPath`: `cwd` is a worktree of this project that another conversation made (a factory's Fix, docs/spec/56 SF8).
 	 */
-	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean; startAt?: string; projectPath?: string; factory?: CatalogEntry["factory"] }): Promise<ContainerRef> {
+	async create(params: { kind: "thread" | "build"; instructions?: string; app?: string; cwd?: string; model?: ModelRef; thinking?: string; title?: string; workOn?: WorkOn; approvalMode?: ApprovalMode; planMode?: boolean; profile?: "build" | "chat"; temporary?: boolean; startAt?: string; projectPath?: string; factory?: CatalogEntry["factory"]; confined?: CatalogEntry["confined"]; askedThrough?: CatalogEntry["askedThrough"] }): Promise<ContainerRef> {
 		if (params.temporary && (params.kind !== "thread" || params.app)) throw new EngineError("INVALID", "Only a chat with no project can be temporary.");
 		if (params.kind === "build" && !params.cwd) throw new EngineError("INVALID", "Build sessions need a cwd.");
 		if (params.planMode && params.kind !== "build") throw new EngineError("INVALID", "Only folder conversations support Plan mode.");
@@ -1640,7 +1673,9 @@ export class Sessions {
 			...(params.thinking ? { thinking: params.thinking } : {}),
 			...(params.planMode ? { planMode: true } : {}),
 			...(params.factory ? { factory: params.factory } : {}),
-			...(params.kind === "build" ? buildMode(params.profile === "chat" ? "read_only" : this.modeAt(params.cwd!, params.approvalMode ?? this.policy.modeFor(params.cwd!))) : {}),
+			...(params.confined ? { confined: params.confined } : {}),
+			...(params.askedThrough ? { askedThrough: params.askedThrough } : {}),
+			...(params.kind === "build" ? buildMode(params.profile === "chat" || params.confined === "questions" ? "read_only" : this.modeAt(params.cwd!, params.approvalMode ?? this.policy.modeFor(params.cwd!))) : {}),
 			// An app's conversation works where the app is (docs/spec/35 §15): its project, or its own folder.
 			...(params.kind === "thread" ? { cwd: params.app && params.cwd ? params.cwd : this.scratch(ref.id) } : {}),
 			...(params.app ? { app: params.app } : {}),
@@ -2444,6 +2479,8 @@ export class Sessions {
 		this.live.set(entry.ref, runtime.snapshot().state.status);
 		runtime.onEvents((events) => {
 			this.live.observe(entry.ref, events);
+			// Asked through one of your agents (docs/spec/65 PA10): its report wakes that agent's conversation.
+			if (entry.askedThrough) this.askedThroughEvents?.(entry, events, () => runtime.snapshot());
 			if (waits) this.waiting.observe(entry, events);
 			this.searchReady.delete(entry.ref.id);
 			this.index(entry, events);
@@ -2550,6 +2587,8 @@ export class Sessions {
 				...this.agentBrowser(entry.ref),
 				...this.agentComputer(entry.ref),
 				peers: this.agents.peerHost(),
+				// Piopio's projects it was given (docs/spec/65), where the engine reaches them.
+				...(this.agentProjects ? { projects: () => this.agentProjects?.(id) } : {}),
 				...(this.connectors ? { connectors: this.connectors } : {}),
 				extraExtensions: () => this.agentExtras(),
 				...(this.agentAskTimeoutMs ? { askTimeoutMs: this.agentAskTimeoutMs } : {}),
@@ -2609,13 +2648,17 @@ export class Sessions {
 			await this.agents.handOverToAutomations(id, agent).catch((error: unknown) => this.log(`Automations: couldn't move ${entry.title}'s schedules: ${(error as Error).message}`));
 			return agent;
 		}
+		// For someone else (docs/spec/65 PA17): a coding agent's own tools and sign-ins are out of the confinement's reach.
+		if (entry.confined && isCodingAgent(model.provider)) throw new EngineError("INVALID", `“${entry.title}” was started for someone else, so it runs only on Piopio's own models, not ${model.provider}.`);
 		if (isCodingAgent(model.provider)) return this.openCodingAgent(entry, model);
 		if (entry.ref.kind === "thread") return this.openChat(entry, model);
 		// A factory's trial (docs/spec/56 SF21): confined whatever the project and Settings say (factories/trial.ts).
 		const trial = entry.factory?.trial === true;
+		// Started for someone else through one of your agents (docs/spec/65 PA16): confined the same way, Read only (confined.ts).
+		const questions = entry.confined === "questions";
 		const runtime = await BuildRuntime.open({
 			ref: entry.ref,
-			...(trial ? { signedOut: true, onlyTools: TRIAL_TOOLS } : {}),
+			...(trial ? { signedOut: true, onlyTools: TRIAL_TOOLS } : questions ? { signedOut: true, onlyTools: QUESTION_TOOLS, requestGuard: confinedExtension(entry.projectPath ?? entry.cwd!, entry.cwd!) } : {}),
 			hub: this.hub,
 			cwd: entry.cwd!,
 			model,
@@ -2624,6 +2667,7 @@ export class Sessions {
 			...this.piOverrides,
 			approvals: {
 				mode: () => {
+					if (questions) return "read_only";
 					const mode = this.modeAt(this.placeOf(entry), entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? entry.cwd!));
 					return trial && mode === "full_auto" ? "auto_edit" : mode;
 				},
@@ -2642,7 +2686,7 @@ export class Sessions {
 			network: {
 				mode: () => {
 					const mode = this.policy.networkFor?.(this.placeOf(entry)) ?? "open";
-					return trial ? trialNetwork(mode) : mode;
+					return trial || questions ? trialNetwork(mode) : mode;
 				},
 				rules: () => this.policy.rulesFor(this.placeOf(entry)).filter((r) => r.kind === "host").map((r) => r.pattern),
 				addRule: (pattern: string) => this.policy.addRule(this.placeOf(entry), { kind: "host", pattern }),
@@ -2661,7 +2705,7 @@ export class Sessions {
 			...this.appsFor(entry),
 			...this.imagesFor(entry),
 			...(inWorkshop(entry.cwd!) && this.workshop ? { workshop: this.workshop } : {}),
-			sandbox: () => trial || this.chat?.settings.get().build?.sandbox !== false,
+			sandbox: () => trial || questions || this.chat?.settings.get().build?.sandbox !== false,
 			// A factory's station (docs/spec/56): nobody watches it, so nothing it asks waits for a person.
 			...(entry.factory
 				? {

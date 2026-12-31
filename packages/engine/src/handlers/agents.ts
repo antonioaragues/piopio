@@ -33,7 +33,9 @@ export function agentsHandlers(engine: Engine): Handlers<"agents"> {
 		},
 		"agents.get": async (params, _call) => {
 			const p = params as Params<"agents.get">;
-			return (await engine.sessions.agents.getAgent(p.ref)) satisfies Result<"agents.get">;
+			const got = await engine.sessions.agents.getAgent(p.ref);
+			const spend = engine.agentProjects?.spend(p.ref.id);
+			return { ...got, ...(spend && Object.keys(spend).length ? { projectSpend: spend } : {}) } satisfies Result<"agents.get">;
 		},
 		"agents.save": async (params, _call) => {
 			const p = params as Params<"agents.save">;

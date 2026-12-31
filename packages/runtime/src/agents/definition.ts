@@ -40,6 +40,27 @@ export function contactFor(contacts: readonly Contact[], to: string): Contact | 
 export const Place = Type.Object({ id: Type.String({ pattern: "^[A-Za-z0-9_-]+$" }), name: Type.String({ minLength: 1 }), private: Type.Optional(Type.Boolean()), since: Type.String() });
 export type Place = Static<typeof Place>;
 
+/**
+ * What Piopio may do in a project for those who ask through the agent (docs/spec/65 PA1). Only `questions` so far
+ * (PA-0): Piopio answers in Read only. `changes` comes with PA-1.
+ */
+export const ProjectLevel = Type.Literal("questions");
+export type ProjectLevel = Static<typeof ProjectLevel>;
+
+/**
+ * A project the agent may ask Piopio for work in (docs/spec/65 PA1, PA5, PA13): the engine's project id and its level,
+ * which is the owner's. `others`: the contacts (by id) and channels (`place:slack_<id>`) that may ask there too, each at
+ * a level never above the project's; none by default. `budgetUsd`: what its conversations may spend in a month (default
+ * 20).
+ */
+export const AgentProject = Type.Object({
+	project: Type.String({ minLength: 1 }),
+	level: ProjectLevel,
+	others: Type.Optional(Type.Array(Type.Object({ who: Type.String({ minLength: 1 }), level: ProjectLevel }))),
+	budgetUsd: Type.Optional(Type.Number({ minimum: 0 })),
+});
+export type AgentProject = Static<typeof AgentProject>;
+
 export const Schedule = Type.Object({
 	id: Type.String({ pattern: "^[a-z0-9_-]+$" }),
 	cron: Type.String(),
@@ -152,6 +173,8 @@ export const AgentDefinition = Type.Object({
 	shareMemory: Type.Optional(Type.Record(Type.String(), Type.Array(Type.String()))),
 	/** Where long-term memory lives: "builtin" (default) or an MCP memory provider's id (07-shared §6.2). */
 	memory: Type.Optional(Type.Object({ provider: Type.String(), learn: Type.Optional(Type.Boolean({ description: "Learn facts from conversations by itself (docs/spec/14 M2); default on" })) })),
+	/** Projects it may ask Piopio for work in (docs/spec/65 PA1), none by default. */
+	projects: Type.Optional(Type.Array(AgentProject)),
 });
 export type AgentDefinition = Static<typeof AgentDefinition>;
 /** The channels an agent can be reached on besides Piopio (docs/spec/63). */
@@ -223,6 +246,17 @@ export function validate(value: unknown, options: { knownAgents?: readonly strin
 			else if (!options.knownAgents!.includes(a)) errors.push({ path: `/tools/agents/${i}`, message: `No agent “${a}”.` });
 		});
 	}
+	// Its projects (docs/spec/65 PA5): each once, and only contacts or channels it has may ask there besides the owner.
+	const projects = new Set<string>();
+	(def.projects ?? []).forEach((p, i) => {
+		if (projects.has(p.project)) errors.push({ path: `/projects/${i}/project`, message: `The project “${p.project}” is there twice.` });
+		projects.add(p.project);
+		(p.others ?? []).forEach((o, j) => {
+			const contact = def.contacts.find((c) => c.id === o.who);
+			if (contact?.role === "owner") errors.push({ path: `/projects/${i}/others/${j}/who`, message: "The owner asks at the project's level: leave them out of others." });
+			else if (!contact && !placeOf(def, o.who)) errors.push({ path: `/projects/${i}/others/${j}/who`, message: `No contact or channel “${o.who}”.` });
+		});
+	});
 	if (options.unsupported) errors.push(...unsupported(def));
 	if (options.knownModels && !options.knownModels(def.models.default)) errors.push({ path: "/models/default", message: `Unknown model “${def.models.default}”.` });
 	const utility = def.models.utility;

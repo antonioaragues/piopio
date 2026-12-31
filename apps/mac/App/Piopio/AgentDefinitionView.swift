@@ -36,6 +36,8 @@ struct AgentDefinitionView: View {
     @State private var fileCount: Int?
     /// Facts it learned with you (the owner's partition), for "14 things learned".
     @State private var learned: Int?
+    /// The project whose Who Can Ask sheet is open (docs/design/agent-projects, B).
+    @State private var askingFor: String?
 
     private var dirty: Bool { def != original || instructions != originalInstructions || (editingJSON && raw != rawText(original)) }
 
@@ -65,6 +67,7 @@ struct AgentDefinitionView: View {
                         } else if def != nil {
                             whoGroup.id("Who it is")
                             toolsGroup.id("What it can use")
+                            projectsGroup.id("Projects")
                             VStack(alignment: .leading, spacing: 22) {
                                 channelsGroup
                                 peopleGroup
@@ -104,6 +107,15 @@ struct AgentDefinitionView: View {
             ModelPicker(engine: engine, selected: modelRef(def?.models.default), role: .agent) { ref in
                 def?.models.default = modelString(ref)
                 pickingModel = false
+            }
+        }
+        .sheet(isPresented: Binding(get: { askingFor != nil }, set: { if !$0 { askingFor = nil } })) {
+            if let id = askingFor {
+                ProjectAccessSheet(agent: summary.title, project: projectName(id), people: projectPeople, spent: loaded?.projectSpend?[id] ?? 0, entry: projectBinding(id)) {
+                    def?.projects?.removeAll { $0.project == id }
+                    if def?.projects?.isEmpty == true { def?.projects = nil }
+                    askingFor = nil
+                }
             }
         }
         .sheet(isPresented: $showingFiles) { AgentFilesSheet(engine: engine, summary: summary) { fileCount = $0 } }
@@ -266,6 +278,64 @@ struct AgentDefinitionView: View {
             browserRows
             computerRows
         }
+    }
+
+    // MARK: Projects
+
+    /// Projects it can ask Piopio about (docs/spec/65, docs/design/agent-projects, B): one line each, who can ask in a sheet.
+    private var projectsGroup: some View {
+        let mine = def?.projects ?? []
+        let addable = engine.projects.filter { p in !mine.contains { $0.project == p.id } }
+        return SetupGroup("Projects", trailing: "\(summary.title) can ask Piopio about these", footer: "Piopio answers there in Read only. When someone else asks, it reads only that project's files: none of your apps, sign-ins or other files.", card: true) {
+            if mine.isEmpty {
+                SetupRow("No projects yet", subtitle: "\(summary.title) can't see any of your code until you add one here.") {
+                    if addable.isEmpty {
+                        Text("No projects in Piopio yet").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    } else {
+                        Menu("Add Project…") { ForEach(addable) { p in Button(p.name) { addProject(p.id) } } }
+                            .menuStyle(.borderlessButton).fixedSize().font(.system(size: 13)).foregroundStyle(Color.dsLink)
+                    }
+                }
+            }
+            ForEach(mine) { p in
+                SetupRow(projectName(p.project), subtitle: projectLine(p)) {
+                    Button("Who Can Ask…") { askingFor = p.project }.buttonStyle(PillStyle(kind: .outline, compact: true))
+                        .accessibilityLabel("Who can ask Piopio about \(projectName(p.project))")
+                }
+            }
+            if !mine.isEmpty, !addable.isEmpty {
+                Menu("+ Add a project") { ForEach(addable) { p in Button(p.name) { addProject(p.id) } } }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().font(.system(size: 13)).foregroundStyle(Color.dsLink)
+                    .padding(.horizontal, 14).frame(height: 40, alignment: .leading)
+            }
+        }
+    }
+
+    private func projectName(_ id: String) -> String { engine.projects.first { $0.id == id }?.name ?? "A project no longer in Piopio" }
+
+    /// Contacts and the channels it answers in, who may be let in: (id in the definition, name).
+    private var projectPeople: [(id: String, name: String, place: Bool)] {
+        let contacts = (def?.contacts ?? []).filter { $0.role != "owner" && !$0.name.isEmpty }.map { (id: $0.id, name: $0.name, place: false) }
+        let places = (engine.channels[summary.ref.id]?.channel(.slack)?.places ?? []).map { (id: "place:slack_\($0.id)", name: $0.name, place: true) }
+        return contacts + places
+    }
+
+    /// "Questions. You, Marta and #shop can ask · $3.20 of $20 this month"
+    private func projectLine(_ p: AgentDef.Project) -> String {
+        let names = (p.others ?? []).compactMap { o in projectPeople.first { $0.id == o.who }?.name }
+        let who = names.isEmpty ? "Only you can ask" : "You, " + ListFormatter.localizedString(byJoining: names).replacingOccurrences(of: ", and ", with: " and ") + " can ask"
+        let spent = loaded?.projectSpend?[p.project] ?? 0
+        return "Questions. \(who) · \(MainSidebar.money(spent)) of $\(Int(p.budgetUsd ?? 20)) this month"
+    }
+
+    private func addProject(_ id: String) {
+        def?.projects = (def?.projects ?? []) + [.init(project: id, level: "questions")]
+    }
+
+    private func projectBinding(_ id: String) -> Binding<AgentDef.Project> {
+        Binding(get: { def?.projects?.first { $0.project == id } ?? .init(project: id, level: "questions") }, set: { new in
+            if let i = def?.projects?.firstIndex(where: { $0.project == id }) { def?.projects?[i] = new }
+        })
     }
 
     /// Apps on your Mac (docs/spec/23 U4): Off hides them; Asks asks you before it sees or uses any app; Allowed runs
@@ -727,6 +797,100 @@ struct SetupRow<Control: View>: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: subtitle == nil ? 40 : 48)
+    }
+}
+
+/// Who can ask Piopio about one of an agent's projects (docs/spec/65 PA5, PA13; docs/design/agent-projects, B): you always;
+/// each contact and each channel it answers in, off until you turn it on; and the month's limit. Changes go into the
+/// definition, which saves itself.
+struct ProjectAccessSheet: View {
+    let agent: String
+    let project: String
+    let people: [(id: String, name: String, place: Bool)]
+    let spent: Double
+    @Binding var entry: AgentDef.Project
+    let remove: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var removing = false
+
+    private static let limits: [Double] = [5, 10, 20, 50, 100]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "folder").font(.system(size: 14)).foregroundStyle(Color.dsFg2)
+                    .frame(width: 30, height: 30).background(Color.dsFg2.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Who can ask Piopio about \(project)").font(.system(size: 16, weight: .semibold))
+                    Text("Through \(agent). Piopio answers in Read only, from \(project)'s files.").font(.system(size: 12.5)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    SetupGroup("", card: true) {
+                        line("You", "In Piopio and in your private messages. Always, at the project's level.") { Text("Always").font(.system(size: 12)).foregroundStyle(Color.dsFg2) }
+                        ForEach(people, id: \.id) { p in
+                            line(p.name, p.place ? "Everyone in it reads the answers, guests included" : "In their private messages, and when they mention \(agent) in a channel") {
+                                Toggle("", isOn: allowed(p.id)).toggleStyle(.switch).controlSize(.small).labelsHidden()
+                                    .accessibilityLabel("\(p.name) can ask")
+                            }
+                        }
+                        if people.isEmpty {
+                            line("Nobody else yet", "Add people in People it talks to, or let \(agent) answer in a Slack channel.") { EmptyView() }
+                        }
+                    }
+                    Label("Their conversations can't use your apps, your sign-ins or files outside \(project), and don't read files like .env.", systemImage: "lock")
+                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 2)
+                    SetupGroup("", card: true) {
+                        line("Monthly limit", "What \(agent)'s requests here may spend. \(MainSidebar.money(spent)) so far") {
+                            Picker("", selection: Binding(get: { entry.budgetUsd ?? 20 }, set: { entry.budgetUsd = $0 == 20 ? nil : $0 })) {
+                                ForEach(Self.limits, id: \.self) { Text("$\(Int($0))").tag($0) }
+                                if let own = entry.budgetUsd, !Self.limits.contains(own) { Text(MainSidebar.money(own)).tag(own) }
+                            }
+                            .labelsHidden().fixedSize()
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .padding(.horizontal, 22).padding(.vertical, 1)
+            }
+            .frame(maxHeight: 420).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Button("Remove \(project)…") { removing = true }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsLink)
+                Spacer()
+                Button("Done") { dismiss() }.buttonStyle(PillStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 22).padding(.vertical, 14)
+        }
+        .frame(width: 540)
+        .background(Color.dsWin)
+        .confirmationDialog("Remove \(project) from \(agent)'s projects?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { remove() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(agent) can't ask Piopio about \(project) any more. What it asked there stays in \(project)'s list.")
+        }
+    }
+
+    private func allowed(_ who: String) -> Binding<Bool> {
+        Binding(get: { entry.others?.contains { $0.who == who } ?? false }, set: { on in
+            var others = (entry.others ?? []).filter { $0.who != who }
+            if on { others.append(.init(who: who, level: "questions")) }
+            entry.others = others.isEmpty ? nil : others
+        })
+    }
+
+    private func line<Control: View>(_ name: String, _ detail: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 13))
+                Text(detail).font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            control()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
     }
 }
 

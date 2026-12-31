@@ -93773,6 +93773,14 @@
 							}
 						}
 					}
+				},
+				"projectSpend": {
+					"type": "object",
+					"patternProperties": {
+						"^.*$": {
+							"type": "number"
+						}
+					}
 				}
 			}
 		},

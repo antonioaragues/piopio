@@ -56,6 +56,7 @@ import { FINISHED } from "./factories/model.js";
 import { Factories } from "./factories/service.js";
 import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost, modelOf } from "./factories/engine-host.js";
+import { AgentProjects } from "./agent-projects.js";
 import { ModelsOut } from "./factories/models-out.js";
 import { FactoryIntake } from "./factories/intake.js";
 import { JiraIssues } from "./factories/jira.js";
@@ -207,6 +208,8 @@ export class Engine {
 	private factoryTimer?: ReturnType<typeof setInterval>;
 	/** What a factory's model requests have reserved (docs/spec/56 SF17). */
 	readonly factoryReservations: Reservations;
+	/** Your agents asking Piopio for work in their projects (docs/spec/65). */
+	readonly agentProjects?: AgentProjects;
 	/** Which stations' models are used up now (56 SF16). */
 	readonly factoryModels: ModelsOut;
 	/** Everything that waits for you, in one shape (docs/spec/57 PP6). */
@@ -444,6 +447,31 @@ export class Engine {
 		// Each model request of a factory's station is capped and reserved before it's sent (docs/spec/56 SF17).
 		this.factoryReservations = factoryReservations(this);
 		this.sessions.factoryGuard = factoryGuard(this, this.factoryReservations);
+		// Your agents ask Piopio for work in the projects you gave them (docs/spec/65).
+		const asked = this.sessions.askedThroughHost();
+		const agentProjects = ((this as { agentProjects?: AgentProjects }).agentProjects = new AgentProjects({
+			...asked,
+			projects: () => this.projects.list().filter((p) => p.missing !== true).map((p) => ({ id: p.id, name: p.name, path: p.path })),
+			definition: (agentId) => {
+				try {
+					return this.sessions.agents.agentDefinition(agentId).definition;
+				} catch {
+					return undefined;
+				}
+			},
+			spentUsd: (ids, from) => this.hub.ledger.spentUsd(ids, from),
+			// Piopio's own model, never a coding agent (PA17): the default, or the first of Piopio's own.
+			confinedModel: async () => {
+				const chosen = this.hub.defaultModel;
+				if (!isCodingAgent(chosen.provider)) return chosen;
+				const own = (await this.hub.listModels().catch(() => [])).find((m) => !isCodingAgent(m.provider));
+				return own ? { provider: own.provider, id: own.id } : undefined;
+			},
+			report: async (agentId, input) => (await this.sessions.agent({ kind: "agent", id: agentId })).core.projectReport(input),
+			log: (line) => this.log(line),
+		}));
+		this.sessions.agentProjects = (agentId) => agentProjects.bridge(agentId);
+		this.sessions.askedThroughEvents = (entry, events, snapshot) => agentProjects.observe(entry, events, snapshot);
 		const gates = factoryDecisions(this.factories, this.factoryRunner);
 		this.decisions.add({ ...gates, list: () => (this.factoriesOn() ? gates.list() : []) });
 		// What conversations, agents and side offers wait on you for, in the same list (docs/spec/57 PP6).

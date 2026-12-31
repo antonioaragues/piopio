@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piopio · Projects an agent can ask Piopio about</title>
+<style>
+:root {
+  color-scheme:light;
+  --win:#fcfcfb; --card:#fff; --chip:rgba(0,0,0,.06); --bubble:#ededec; --track:rgba(0,0,0,.05); --seg:#fff;
+  --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#85857f; --line:rgba(0,0,0,.08); --edge:rgba(0,0,0,.22); --inv:#1f1f1e; --invfg:#fff; --accent:#2f6fde; --page:#e9e9e6;
+  --green:#3a8a55; --gtint:#eef5ef; --red:#c2493f; --rtint:#faeeec;
+  --pop:0 0 0 .5px rgba(0,0,0,.12), 0 16px 44px rgba(0,0,0,.2); --back:#cfcfcb;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --win:#1e1e1d; --card:#252524; --chip:rgba(255,255,255,.07); --bubble:#2b2b29; --track:rgba(255,255,255,.06); --seg:#3a3a38;
+  --fg:#ececea; --fg2:#a6a6a1; --fg3:#8b8b84; --line:rgba(255,255,255,.09); --edge:rgba(255,255,255,.26); --inv:#ececea; --invfg:#1e1e1d; --accent:#6ea0ff; --page:#121211;
+  --green:#6cc28a; --gtint:#233026; --red:#ef7d72; --rtint:#3a2624;
+  --pop:0 0 0 .5px rgba(255,255,255,.14), 0 16px 44px rgba(0,0,0,.55); --back:#0e0e0d;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+svg { flex:none; display:block; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+p { margin:0; } b { font-weight:600; }
+main { max-width:1240px; margin:0 auto; padding:20px 20px 60px; }
+
+.doc { display:flex; flex-wrap:wrap; gap:8px 22px; align-items:center; position:sticky; top:0; z-index:5; background:var(--page); padding:10px 0; }
+.doc div { display:flex; align-items:center; gap:3px; } .doc span { color:var(--fg2); margin-right:5px; }
+.doc button { padding:5px 10px; border-radius:7px; color:var(--fg2); } .doc button[aria-pressed=true] { background:var(--inv); color:var(--invfg); }
+.doc .theme { margin-left:auto; }
+section { margin-top:26px; } section > h2 { font-size:17px; margin:0; } section > p { color:var(--fg2); font-size:13.5px; max-width:86ch; margin:2px 0 12px; }
+.pair { display:grid; grid-template-columns:minmax(0,1.32fr) minmax(0,1fr); gap:16px; }
+@media (max-width:980px) { .pair { grid-template-columns:minmax(0,1fr); } }
+.pane { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:20px 22px 22px; }
+.behind { background:var(--back); border-radius:12px; padding:26px 20px; display:grid; place-items:center; }
+
+.gh { font-size:13.5px; font-weight:600; margin:0 0 8px 2px; } .gh ~ .gh { margin-top:20px; } .gh small { display:inline; font-weight:400; font-size:12px; color:var(--fg2); margin-left:6px; }
+.list { background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); overflow:hidden; }
+.row { display:flex; align-items:center; gap:10px; min-height:48px; padding:8px 14px; position:relative; }
+.row + .row::before { content:""; position:absolute; top:0; right:0; left:14px; height:1px; background:var(--line); } .row.sub + .row.sub::before, .row + .row.sub::before { left:54px; }
+.row > .t { flex:1; } small { display:block; color:var(--fg2); font-size:12px; } .row small b { color:var(--fg); font-weight:500; }
+.sub { padding-left:54px; }
+.end { display:flex; align-items:center; gap:12px; white-space:nowrap; font-size:12px; color:var(--fg2); }
+.link { color:var(--accent); font-size:12px; white-space:nowrap; } .quiet { color:var(--fg2); font-size:12px; white-space:nowrap; } .link:hover, .quiet:hover { text-decoration:underline; }
+.pill { border-radius:8px; height:26px; padding:0 10px; font-size:12.5px; font-weight:500; background:var(--seg); box-shadow:0 0 0 1px var(--line); white-space:nowrap; color:var(--fg); }
+.main { border-radius:8px; height:28px; padding:0 13px; font-weight:500; background:var(--inv); color:var(--invfg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:260px; }
+.tile { width:30px; height:30px; border-radius:8px; background:var(--chip); color:var(--fg2); display:grid; place-items:center; flex:none; }
+.tile.on { background:var(--gtint); color:var(--green); } .tile.ink { background:var(--inv); color:var(--invfg); } .tile.hollow { background:none; box-shadow:inset 0 0 0 1px var(--edge); } .tile.warn { background:var(--rtint); color:var(--red); }
+.good { color:var(--green); display:flex; align-items:center; gap:5px; font-weight:500; } .yes { color:var(--fg); display:flex; align-items:center; gap:5px; font-weight:500; } .bad { color:var(--red); }
+.sw { width:32px; height:19px; border-radius:99px; background:var(--chip); box-shadow:inset 0 0 0 .5px var(--edge); position:relative; flex:none; } .sw::after { content:""; position:absolute; width:15px; height:15px; left:2px; top:2px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.3); }
+.sw[aria-checked=true] { background:var(--accent); } .sw[aria-checked=true]::after { left:15px; }
+.pop { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--fg); background:var(--chip); border-radius:7px; padding:4px 9px; white-space:nowrap; max-width:100%; }
+
+.sheet { width:100%; max-width:540px; background:var(--win); border-radius:14px; box-shadow:var(--pop); }
+.sheet header { display:flex; gap:12px; align-items:center; padding:20px 22px 0; } .sheet h1 { font-size:16px; margin:0; line-height:1.3; } .sheet header p { color:var(--fg2); font-size:12.5px; }
+.sheet footer { display:flex; align-items:center; justify-content:flex-end; gap:14px; padding:14px 22px; margin-top:18px; border-top:1px solid var(--line); } .sheet footer .link { margin-right:auto; font-size:13px; } .sheet footer .quiet { font-size:13px; }
+.mono { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:9px; background:var(--inv); color:var(--invfg); font-weight:700; font-size:16px; }
+.where { display:flex; align-items:center; gap:12px; margin:16px 22px 0; padding:12px 14px; border-radius:11px; background:var(--card); box-shadow:0 0 0 1px var(--line); } .where > div { flex:1; } .where b { font-size:15px; display:block; }
+.path { display:grid; grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr); align-items:start; text-align:center; margin:20px 22px 2px; }
+.path .big { width:52px; height:52px; border-radius:15px; font-size:23px; margin:0 auto 9px; } .path .face { background:#d9d2f3; color:#54468a; display:grid; place-items:center; font-weight:600; } .path b { font-size:14px; display:block; overflow-wrap:anywhere; }
+.path i { display:flex; align-items:center; justify-content:center; height:52px; color:var(--fg3); }
+.pick { padding:14px 22px 0; } .pick > p { font-weight:500; margin-bottom:8px; }
+.opt { display:flex; align-items:center; gap:11px; width:100%; padding:9px 12px; } .opt + .opt { border-top:1px solid var(--line); } .opt > span:nth-last-child(1) { flex:1; } .opt b { display:block; font-size:14px; } .opt .mono, .opt .plus { width:30px; height:30px; border-radius:8px; font-size:14px; } .opt .plus { display:grid; place-items:center; flex:none; color:var(--fg2); box-shadow:inset 0 0 0 1px var(--edge); }
+.radio { width:16px; height:16px; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--fg3); flex:none; } [aria-checked=true] > .radio { box-shadow:inset 0 0 0 5px var(--accent); }
+
+.two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:start; } @media (max-width:980px) { .two { grid-template-columns:minmax(0,1fr); } }
+.tag { display:block; color:var(--fg2); font-size:12.5px; margin:0 0 7px 2px; }
+.ask { background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:16px 18px; max-width:560px; } .ask h3 { font-size:15px; margin:0; } .ask > p { color:var(--fg2); font-size:12.5px; }
+.well { background:var(--track); border-radius:9px; padding:10px 12px; margin:11px 0; } .kv { display:grid; grid-template-columns:78px minmax(0,1fr); gap:6px 12px; font-size:12.5px; } .kv span { color:var(--fg2); }
+.btns { display:flex; gap:9px; margin-top:14px; align-items:center; } .btns .pill { height:28px; }
+.slack { background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); overflow:hidden; } .slack h4 { margin:0; padding:10px 16px; font-size:13.5px; border-bottom:1px solid var(--line); } .slack h4 span { color:var(--fg2); font-weight:400; }
+.msg { display:flex; gap:10px; padding:10px 16px; } .msg .av { width:30px; height:30px; border-radius:8px; background:var(--chip); display:grid; place-items:center; font-weight:600; flex:none; } .msg.bot .av { background:#d9d2f3; color:#54468a; } .msg em { font-style:normal; color:var(--fg2); font-size:12px; margin-left:6px; } .at { color:var(--accent); }
+.note { display:flex; gap:12px; align-items:center; background:var(--card); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:12px 14px; margin-bottom:14px; } .note > div { flex:1; }
+
+.chat { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:14px 18px; display:flex; flex-direction:column; gap:10px; }
+.chat .you { align-self:flex-end; background:var(--bubble); border-radius:16px 16px 4px 16px; padding:8px 12px; max-width:80%; }
+.chat .grey { display:flex; align-items:center; gap:8px; color:var(--fg2); font-size:12px; } .chat .grey::before, .chat .grey::after { content:""; flex:1; height:1px; background:var(--line); }
+.chat .it { max-width:92%; } .chat .steps { color:var(--fg2); font-size:12px; }
+.side { background:var(--win); border-radius:12px; box-shadow:0 0 0 1px var(--line); padding:8px; max-width:300px; }
+.side .r { padding:6px 10px; border-radius:8px; } .side .r.sel { background:var(--chip); } .side .r small { font-size:11px; }
+.bar { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:10px; box-shadow:0 0 0 1px var(--line); padding:9px 14px; font-size:12.5px; color:var(--fg2); } .bar b { color:var(--fg); } .bar > span:first-of-type { flex:1; }
+.lock { color:var(--fg2); font-size:12px; display:flex; gap:6px; align-items:center; margin-top:8px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="doc" id="doc"></div>
+  <div id="out"></div>
+</main>
+<script>
+const S = { theme:'light', st:'some' };
+const paths = { folder:'<path d="M3 7h6l2 2h10v10H3z"/>', hash:'<path d="M9 4L7 20M17 4l-2 16M4 9h16M3.500 15h16"/>', person:'<path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0"/>', plus:'<path d="M12 5v14M5 12h14"/>', lock:'<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3"/>', updown:'<path d="M8 10l4-4 4 4M8 14l4 4 4-4" stroke-width="2.200"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>' };
+const ic = (n, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${paths[n]}</svg>`;
+const tile = (n, k = '') => `<span class="tile ${k}">${ic(n)}</span>`;
+const row = (t, name, small, end = '', cls = '') => `<div class="row ${cls}">${t}<div class="t">${name}<small>${small}</small></div><div class="end">${end}</div></div>`;
+const btn = (t, k, act = '') => `<button class="${k}"${act ? ` data-act="${act}"` : ''}>${t}</button>`;
+const sw = (on, label) => `<button class="sw" role="switch" aria-label="${label}" aria-checked="${on}"></button>`;
+const gh = (t, s = '') => `<h3 class="gh">${t}${s ? `<small>${s}</small>` : ''}</h3>`;
+const pop = t => `<span class="pop">${t} ${ic('updown', 12)}</span>`;
+
+const FOOT = 'Piopio answers there in Read only. When someone else asks, it reads only that project’s files: none of your apps, sign-ins or other files.';
+const none = () => gh('Projects', 'Rita can ask Piopio about these') + `<div class="list">${row(tile('folder'), 'No projects yet', 'Rita can’t see any of your code until you add one here.', btn('Add Project…', 'pill'))}</div><p class="lock">${ic('lock', 13)}${FOOT}</p>`;
+const who = () => [
+  row(tile('person'), 'You', 'In Piopio and in your private messages. Always, at the project’s level.', '<span class="quiet">Always</span>'),
+  row(tile('person'), 'Marta', 'In her private messages, and when she mentions Rita in a channel', sw(true, 'Marta can ask')),
+  row(tile('person'), 'Pedro', 'Hasn’t asked anything', sw(false, 'Pedro can ask')),
+  row(tile('hash'), '#shop', 'Everyone in it reads the answers, guests included', sw(true, '#shop can ask')),
+];
+const shopLine = 'Questions. <b>You, Marta and #shop</b> can ask · $3.20 of $20 this month';
+const docsLine = 'Questions. Only <b>you</b> can ask · $0.40 of $20 this month';
+const A = () => S.st === 'none' ? none() : gh('Projects', 'Rita can ask Piopio about these') + `<div class="list">${row(tile('folder', 'on'), 'Shop', shopLine, btn('Remove…', 'quiet'))}${who().map((r) => r.replace('class="row ', 'class="row sub ')).join('')}${row(tile('folder', 'on'), 'Docs', docsLine, btn('Who Can Ask', 'link') + btn('Remove…', 'quiet'))}${row(tile('plus', 'hollow'), 'Add Project…', 'Your projects in Piopio', '')}</div><p class="lock">${ic('lock', 13)}${FOOT}</p>`;
+const B = () => S.st === 'none' ? none() : gh('Projects', 'Rita can ask Piopio about these') + `<div class="list">${row(tile('folder', 'on'), 'Shop', shopLine, btn('Who Can Ask…', 'pill'))}${row(tile('folder', 'on'), 'Docs', docsLine, btn('Who Can Ask…', 'pill'))}${row(tile('plus', 'hollow'), 'Add Project…', 'Your projects in Piopio', '')}</div><p class="lock">${ic('lock', 13)}${FOOT}</p>`;
+const sheet = () => `<div class="behind"><div class="sheet"><header>${tile('folder', 'on')}<div><h1>Who can ask Piopio about Shop</h1><p>Through Rita. Piopio answers in Read only, from Shop’s files.</p></div></header><div class="pick"><div class="list">${who().join('')}</div><p class="lock">${ic('lock', 13)}Their conversations can’t use your apps, your sign-ins or files outside Shop, and don’t read files like .env.</p></div><div class="pick"><div class="list">${row('', 'Monthly limit', 'What Rita’s requests here may spend. $3.20 so far', pop('$20'))}</div></div><footer>${btn('Remove Shop…', 'link')}${btn('Done', 'main')}</footer></div></div>`;
+const details = () => `<div class="pane">${gh('Access and memory')}<div class="list">${row('', 'Can use', 'Search and read the web, Send messages', '›')}${row('', 'Projects', S.st === 'none' ? 'None' : 'Shop, Docs', '›')}${row('', 'Remembers', '12 things', '›')}</div></div>`;
+const m = (n, t, x, bot) => `<div class="msg ${bot ? 'bot' : ''}"><span class="av">${n[0]}</span><div><b>${n}</b><em>${t}</em><p>${x}</p></div></div>`;
+const at = '<span class="at">@Rita</span>';
+const thread = () => `<div class="slack"><h4>Thread <span>#shop</span></h4>${m('Marta', '10:02', at + ' the export button in the shop doesn’t do anything, can you look?')}${m('Rita', '10:02', 'I’ve asked Piopio in Shop. I’ll answer here. Everyone in #shop will read it.', 1)}${m('Rita', '10:04', 'Piopio found it: the button calls <code>exportOrders()</code>, which was renamed to <code>exportAll()</code> on 20 December, so the click does nothing. It’s a one-line fix in <code>src/export.ts</code>. Piopio can only answer questions there for now: Toño can make the change.', 1)}${m('Pedro', '10:06', at + ' can you ask it why the CSV has no dates?')}${m('Rita', '10:06', 'Pedro, you can’t ask Piopio about Shop. Toño can allow it in my details.', 1)}</div>`;
+const chat = () => `<div class="chat"><div class="you">Marta wrote in #shop: the export button in the shop doesn’t do anything, can you look?</div><div class="steps">Asked Piopio in Shop</div><div class="it">I’ve asked Piopio in Shop. I’ll answer here. Everyone in #shop will read it.</div><div class="grey">Piopio answered in Shop · Export button</div><div class="it">Piopio found it: the button calls exportOrders(), which was renamed…</div></div>`;
+const side = () => `<div class="side"><div class="r"><b style="font-weight:500">Shop</b></div><div class="r sel">Export button<small>from Rita</small></div><div class="r">Fix the cart total</div></div><div class="bar" style="margin-top:12px"><span>Started by <b>Rita</b> for Marta in #shop · Read only</span><span>Confined: no apps, no sign-ins</span></div>`;
+const sec = (h, p, b) => `<section><h2>${h}</h2><p>${p}</p>${b}</section>`;
+function draw() {
+  document.documentElement.dataset.theme = S.theme;
+  const seg = (label, key, opts, cls = '') => `<div class="${cls}">${label ? `<span>${label}</span>` : ''}${opts.map(([v, t]) => `<button aria-pressed="${S[key] === v}" data-key="${key}" data-v="${v}">${t}</button>`).join('')}</div>`;
+  document.getElementById('doc').innerHTML = seg('Setup', 'st', [['none', 'No projects yet'], ['some', 'Two projects']]) + seg('', 'theme', [['light', 'Light'], ['dark', 'Dark']], 'theme');
+  document.getElementById('out').innerHTML =
+    sec('A · Everything in Setup', 'A group of its own after What it can use. Each project lists who can ask under it, with a switch each; the ones you don’t open fold into one line.', `<div class="pane">${A()}</div>`)
+    + sec('B · One line per project, and a sheet (proposed)', 'As the channels it answers in (Places, B): Setup stays short with any number of projects and people, and who can ask is one click away, with the month’s limit beside it.', `<div class="two"><div class="pane">${B()}</div>${S.st === 'some' ? sheet() : ''}</div>`)
+    + sec('In its details', 'One more row under Access and memory, which opens Setup on the group.', details())
+    + sec('In Slack', 'What the thread holds: Rita says she asked and that everyone there reads the answer, then the answer. Someone the project doesn’t name is told so, and nothing is asked.', thread())
+    + sec('In Piopio', 'Rita’s chat with #shop gets a grey line when Piopio answers (built). The conversation is in Shop’s list, marked “from Rita” (built). The Started by bar would also say for whom and that it’s confined; today it says “Started by Rita · Read only”.', `<div class="two">${chat()}<div>${side()}</div></div>`);
+}
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.key) S[b.dataset.key] = b.dataset.v; else if (b.classList.contains('sw')) b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); else return; if (b.dataset.key) draw(); });
+const q = new URLSearchParams(location.search); for (const k of ['st', 'theme']) if (q.get(k)) S[k] = q.get(k);
+draw();
+</script>
+</body>
+</html>

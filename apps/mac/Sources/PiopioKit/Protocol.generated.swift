@@ -217,7 +217,9 @@ public struct AgentGetResult: Codable, Sendable, Hashable {
     public var folder: String
     public var errors: [DefinitionError]
     public var history: [Commit]
-    public init(definition: JSONValue, instructions: String, folder: String, errors: [DefinitionError], history: [Commit]) { self.definition = definition; self.instructions = instructions; self.folder = folder; self.errors = errors; self.history = history }
+    /// What its conversations with Piopio spent this month in each of its projects, by project id (docs/spec/65 PA13).
+    public var projectSpend: [String: Double]?
+    public init(definition: JSONValue, instructions: String, folder: String, errors: [DefinitionError], history: [Commit], projectSpend: [String: Double]? = nil) { self.definition = definition; self.instructions = instructions; self.folder = folder; self.errors = errors; self.history = history; self.projectSpend = projectSpend }
 }
 
 /// An agent in the catalog (06-agents §12): enough for the sidebar and the header.

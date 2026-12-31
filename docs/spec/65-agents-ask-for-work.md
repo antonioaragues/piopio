@@ -1,7 +1,8 @@
 # 65 · Agents that ask for work: an agent takes requests from its channels to Piopio in your projects
 
-Status: **proposed 2026-12-28, nothing decided, nothing built. Pressure-tested against the code 2026-12-30 (§11):** that
-review changes PA2, PA5, PA12, PA13 and the phases, and adds PA16–PA21. Every decision is still a proposal. It comes from
+Status: **proposed 2026-12-28. Pressure-tested against the code 2026-12-30 (§11):** that review changes PA2, PA5, PA12,
+PA13 and the phases, and adds PA16–PA21. **PA-0's engine is built (2026-12-31, §12)**, at the user's request; its
+screens are proposed in [docs/design/agent-projects](../design/agent-projects/README.md) and not built. It comes from
 the user's question of whether a Piopio agent can start work in a project from Slack, and from their answer to "no, not
 directly": give an agent one or more projects, and let it talk to Piopio there. The agent is the way in, through its
 channels; Piopio does the work.
@@ -321,3 +322,36 @@ A read of this spec against the code and against 41, 56 and 63. Each finding, ho
 | F11 | **A Mac asleep loses mentions,** said in 63 §9.1 but not here, where a team relies on it. Worktrees per request piled up. | Low | PA19, PA20 |
 | F12 | **PA-0 gave the least value first.** For you alone, the phone app (57) already reaches your projects; the new thing is the team, and Questions is where it's safest. Changes for others, the riskiest, went in the same phase as quoting. | Product | §1, §7 |
 | F13 | **Waking an agent's conversation is new plumbing,** not `reportToParent`: agents run in pi-durable, conversations in the engine's sessions. §2 hid it as one missing row. | Size | §2, §5.3 |
+
+## 12. PA-0, as built (2026-12-31)
+
+**Built, in the engine and the agent runtime; tested with the faux model, not yet with a real Slack or a real model.**
+Screens aren't: an agent's projects are set in its `agent.json` until Details › Projects exists (designs proposed).
+
+- **The definition** (`runtime/src/agents/definition.ts`): `projects: [{ project, level: "questions", others?: [{ who,
+  level }], budgetUsd? }]`. Validation: each project once; `others` names contacts (not the owner) or channels the agent
+  answers in. The Mac app keeps the field when it saves a definition (`AgentDef.projects`).
+- **Who may ask** (`levelFor`, `runtime/src/agents/projects.ts`), as PA5 says. The tools are offered only in a
+  conversation where someone may ask (`offeredIn`): someone the project doesn't name isn't offered them at all.
+- **The tools**: `project_ask`, `project_send`, `project_stop`, `project_list`, in AS2's table as contact-yes, peer-no;
+  each checks the project and who asked. What the person wrote is read from the message that started the turn, a
+  channel's (with who, where and the address to answer) or one typed in Piopio, never from the model (PA7).
+- **The conversation** (`engine/src/agent-projects.ts`): Build, in the project, Read only, marked "from <agent>" with 41's
+  line and bar. The first message quotes the person and frames it as theirs, then the brief.
+- **Confined** (`engine/src/confined.ts`, PA16, PA17) for anyone but you: `QUESTION_TOOLS` only (read, grep, find, ls,
+  todo, web_search); reads only inside the project, by the file's real place; `SECRET_NAMES` files aren't read and grep
+  leaves their lines out; no learn cards; never a coding agent (the default model, or the first of Piopio's own).
+- **Limits** (PA13): $20 a month per project by default; others 10 a day each, one working at a time each, 5 at once.
+- **The report** (PA10, PA11): when the conversation stops working, a note (`[Project]`, `PROJECT_ENTRY`) wakes the
+  agent's conversation the request came from, once per state; on a channel it's an answer owed like a message's
+  (`AgentChannels.report`), in Piopio a turn. The agent's chat shows it as a grey line.
+
+**Where it differs from §3:**
+
+- **No commands in PA-0.** Questions don't need them, and without `bash` neither the network nor your sign-ins are
+  reachable, so PA16's network filter and signed-out commands have nothing to hold yet. `git log` and the like come with
+  PA-1, with secrets kept out of commands too (the sandbox's profile, not only the tools).
+- **Taking over** (PA21, §5.4) isn't built: writing in the conversation doesn't stop its reports.
+- **A report lost to a stop**: if the engine stops between the conversation's end and the note, that note isn't sent.
+  The answer owed after it is kept (CN9).
+- **PA14's first line in a channel** is in the agent's prompt, not enforced.

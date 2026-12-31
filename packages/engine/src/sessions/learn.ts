@@ -42,7 +42,8 @@ export class LearnCards {
 	 * copy, so they travel with its branch); facts go to About me. Not for agents, helpers or subagents.
 	 */
 	bridge(entry: CatalogEntry): LearnBridge | undefined {
-		if ((entry.ref.kind !== "build" && entry.ref.kind !== "thread") || entry.parent || entry.helper || entry.reviewFor) return undefined;
+		// One started for someone else (docs/spec/65 PA16) proposes nothing for your instructions or About me.
+		if ((entry.ref.kind !== "build" && entry.ref.kind !== "thread") || entry.parent || entry.helper || entry.reviewFor || entry.confined) return undefined;
 		const project = projectOf(entry);
 		return {
 			project: () => project,

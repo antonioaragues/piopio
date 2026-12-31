@@ -61,7 +61,7 @@ Your team can ask the agent things in a channel you share.
 2. The first time, Piopio asks you whether it may answer there, and shows you the message. Until you say yes, it says nothing in the channel.
 3. If you allow it, it answers in a thread. From then on it answers there whoever mentions it, guests of your workspace included.
 
-In a channel nobody has your permissions, not even you. The agent can’t use your apps, your files or your other agents there, and nothing is approved there. If you ask for something of yours, it can answer you in your private messages instead.
+In a channel nobody has your permissions, not even you. The agent can’t use your apps, your files or your other agents there, and nothing is approved there. If you ask for something of yours, it can answer you in your private messages instead. To let people there ask about your code, give the agent a project: see [Let an agent ask Piopio about your projects](agent-projects.md).
 
 Keep in mind:
 

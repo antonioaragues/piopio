@@ -11,7 +11,7 @@ import { configure, defineDoc, defineExtension, defineTask, defineTool, Generati
 import type { MemoryProvider, MemoryRecord } from "../memory/provider.js";
 import { type AgentDefinition, CHANNEL_NAMES, type ChannelId, type Contact, isPlace, placeOf } from "./definition.js";
 import { type Asked, AgentChannels, type ChannelsHost } from "../channels/layer.js";
-import { OUT_ENTRY, Proactivity, type AgentPlace, type AutomationsBridge, type ProactiveState, type Reminder, type RunRecord, type Watch } from "./proactive.js";
+import { NOTICE_ENTRY, OUT_ENTRY, Proactivity, type AgentPlace, type AutomationsBridge, type ProactiveState, type Reminder, type RunRecord, type Watch } from "./proactive.js";
 import { defineSettledTask, type WatchKind } from "./settled.js";
 import { RECALL_ENTRY } from "./entries.js";
 import { carryConversation, noteEntry } from "./carry.js";
@@ -24,12 +24,13 @@ import type { CallWords } from "./call-words.js";
 import { AGENT_TOOL_ACCESS, ApprovalDecided, Safety, type Approval, type ResultCard, type SafetyState, type UndoRecord } from "./safety.js";
 import { describeChange, learnFacts, unlearn, type Complete, type LearnedChange } from "../memory/learn.js";
 import { APPLE_TOOLS, AppUnavailable, appleTools, type AppToolResult } from "./apple.js";
-import { OUTSIDE_PEER, Peers, type Directory, type Envelope, type PeerState } from "./peers.js";
+import { AGENT_ENTRY, OUTSIDE_PEER, Peers, type Directory, type Envelope, type PeerState } from "./peers.js";
 import { dropEarlierReasoning, guardMessages, trimResult } from "../context/extension.js";
 import { FailureGuard } from "../context/failures.js";
 import { afterInterruption } from "../context/interrupted.js";
 import { filesSection, fileTools, type AgentFilesBridge } from "./files.js";
 import { earlierTools, isCompacted, withEarlierLine } from "./earlier.js";
+import { PROJECT_ENTRY, projectsPrompt, projectTools, offeredIn, type Asker, type ProjectsBridge, type Reply, type Said } from "./projects.js";
 
 type AgentState = ProactiveState & SafetyState & PeerState & {
 	/** contact id → conversation id. */
@@ -158,6 +159,8 @@ export type AgentCoreOptions = {
 	automations?: AutomationsBridge;
 	/** Files kept in its folder (docs/spec/06-agents §14), by the host; absent where it runs without them (the cloud). */
 	files?: AgentFilesBridge;
+	/** Piopio's projects (docs/spec/65): asking for work in those it was given. Absent where none is reachable (the cloud). */
+	projects?: () => ProjectsBridge | undefined;
 };
 
 /** What `set_up` changes. `instructions` is the body of instructions.md, without its heading. */
@@ -261,6 +264,8 @@ export class AgentCore {
 	private fileTools: { name: string }[] = [];
 	private offerChannel: { name: string } = { name: "offer_channel" };
 	private answerInPrivate: { name: string } = { name: "answer_in_private" };
+	/** project_ask and friends (docs/spec/65), offered where someone may ask (`offeredIn`). */
+	private projectTools: { name: string }[] = [];
 	/** search_this_conversation and read_this_conversation (roadmap HL6), offered once a conversation is compacted. */
 	private earlier!: ReturnType<typeof earlierTools>;
 	/** The conversations they're offered to now (set by `configure`). */
@@ -611,6 +616,8 @@ export class AgentCore {
 			// Mac apps only where a Mac serves them: in the cloud there's none, so none are offered (it said it could).
 			...(this.options.appTool ? this.apple.filter((t) => !this.appleGroups.includes(APPLE_TOOLS.find((s) => s.name === t.name)!.group)) : this.apple),
 			...(this.def.tools.agents?.length ? [] : [this.peers.tools.ask, this.peers.tools.tell]),
+			// Piopio's projects (docs/spec/65): only where someone in this conversation may ask in one.
+			...((await this.projectsOffered(conversationId)) ? [] : this.projectTools),
 		];
 		await harness.commit(async (tx) => {
 			await configure(tx, conversationId, {
@@ -804,6 +811,58 @@ export class AgentCore {
 	}
 
 	/** What was last written in a channel in the turn that's running, and by whom. */
+	/** Whether someone in this conversation may ask Piopio in one of the agent's projects (docs/spec/65 `offeredIn`). */
+	private async projectsOffered(conversationId: ConversationId): Promise<boolean> {
+		if (!this.options.projects?.()) return false;
+		const contact = await this.contactOf(conversationId);
+		return Boolean(contact && offeredIn(this.def, { id: contact.id, role: contact.role, place: isPlace(contact.id) }).length);
+	}
+
+	/**
+	 * Who asks in this conversation now, what they wrote as the channel brought it, and where to answer (docs/spec/65
+	 * PA5, PA7, PA11): read from the message that started this turn, never from the model. In a turn a report started,
+	 * nobody wrote: there's no person, and in a channel only the channel's own level counts.
+	 */
+	async projectAsked(conversationId: ConversationId | string): Promise<{ asker: Asker; said?: Said; reply?: Reply; contactId: string } | undefined> {
+		const contact = await this.contactOf(conversationId);
+		if (!contact) return undefined;
+		const conversation = await this.options.harness.conversation(Number(conversationId) as never, this.options.context);
+		const page = await conversation?.entries({ order: "descending" }, 200, undefined, this.options.context);
+		// The message that started this turn: a channel's (with who and where), or one typed in Piopio, which is only the
+		// model's message. Notes beside it (memory recalled, notices, what it sent on its own) aren't anyone writing.
+		const notes = new Set([RECALL_ENTRY, NOTICE_ENTRY, LEARN_ENTRY, OUT_ENTRY]);
+		const typed = (e: Entry) => e.model?.find((m) => m.role === "user");
+		const last = ((page?.items ?? []) as unknown as Entry[]).find((e) => !notes.has(e.kind) && (e.kind === USER_ENTRY || e.kind === PROJECT_ENTRY || e.kind === AGENT_ENTRY || typed(e) !== undefined));
+		const data =
+			last?.kind === USER_ENTRY
+				? (last.data as { text?: string; asked?: Asked; reply?: Reply })
+				: last && last.kind !== PROJECT_ENTRY && last.kind !== AGENT_ENTRY
+					? { text: contentText(typed(last)!.content as string | PiContentBlock[]) }
+					: undefined;
+		const reply = data?.reply;
+		const where = reply ? (isPlace(contact.id) ? `${CHANNEL_NAMES[reply.channel]}, in ${contact.name}` : CHANNEL_NAMES[reply.channel]) : "Piopio";
+		const asker: Asker = isPlace(contact.id)
+			? { kind: "place", placeId: contact.id, place: contact.name, by: data?.asked?.by ?? "Someone", ...(data?.asked?.contactId ? { contactId: data.asked.contactId } : {}) }
+			: { kind: contact.role === "owner" ? "owner" : "contact", contactId: contact.id, name: contact.name };
+		const by = asker.kind === "place" ? asker.by : contact.name;
+		return { asker, contactId: contact.id, ...(data?.text ? { said: { text: data.text, by, where } } : {}), ...(reply ? { reply } : {}) };
+	}
+
+	/**
+	 * A project's conversation this agent started moved on (docs/spec/65 PA10): a note in the conversation the request came
+	 * from, which wakes it to answer where it came from (PA11), on its channel or in Piopio. `requestId` makes each once.
+	 * While the agent can't work (paused, out of budget) the note is kept without a turn.
+	 */
+	async projectReport(input: { contactId: string; reply?: Reply; text: string; line: string; requestId: string }): Promise<void> {
+		if (!this.contact(input.contactId)) return;
+		const entry = { kind: PROJECT_ENTRY, data: { text: input.text, line: input.line, at: (this.options.now?.() ?? new Date()).toISOString() } };
+		const gate = await this.safety.gate();
+		if (!gate.ok) return this.proactive.notice(input.line, input.contactId, input.text);
+		if (input.reply && (await this.channels.report(input.contactId, input.reply, input.text, entry, input.requestId))) return;
+		const conversation = await this.conversation(input.contactId);
+		await conversation.submit({ type: "input", content: input.text, entry, whenBusy: "followUp", requestId: `project:${input.requestId}` } as never, this.options.context);
+	}
+
 	private async askedNow(conversationId: ConversationId): Promise<{ text: string; asked: Asked } | undefined> {
 		const conversation = await this.options.harness.conversation(conversationId, this.options.context);
 		const page = await conversation?.entries({ order: "descending" }, 200, undefined, this.options.context);
@@ -1043,8 +1102,10 @@ export class AgentCore {
 		});
 		this.fileTools = files.all;
 		this.earlier = earlierTools({ harness: core.options.harness, context: core.options.context });
+		const projects = projectTools({ definition: () => core.def, bridge: () => core.options.projects?.(), asked: (conversationId) => core.projectAsked(conversationId) });
+		this.projectTools = projects.all;
 		const p = this.proactive.tools;
-		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, offerChannel, answerInPrivate, this.earlier.search, this.earlier.read, p.send, p.report, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell];
+		const tools = [remember, recall, forget, ...files.all, setUp, askOwner, offerChannel, answerInPrivate, this.earlier.search, this.earlier.read, p.send, p.report, p.schedule, p.list, p.cancel, p.watch, p.automate, p.listAutomations, p.changeAutomation, p.cancelAutomation, ...this.apple, this.peers.tools.ask, this.peers.tools.tell, ...projects.all];
 		// Who besides the owner may use each tool is decided in one table (safety.ts AGENT_TOOL_ACCESS): a tool that isn't
 		// there stops the agent here, in every test that starts one, rather than reaching contacts by default.
 		const undecided = tools.map((t) => t.name).filter((name) => !(name in AGENT_TOOL_ACCESS));
@@ -1158,7 +1219,8 @@ export class AgentCore {
 							? `\n\nWhen you tell the owner you'll do something later or regularly ("I'll check every morning", "I'll remind you"), set it up in the same turn with ${core.options.automations ? "automate" : "schedule"}, so they see a card they can check. Never only promise it in words; if you can't set it up, say so.`
 							: "";
 					const switchedOff = contact?.role === "owner" ? offSwitchesNote(core.def, { mac: Boolean(core.options.appTool) }) : "";
-					return `${core.options.instructions().trim()}${who}${shortcuts}${telegram}${slack}${people}${automating}${promising}${switchedOff}${interview}\n\nYour time zone is ${core.proactive.tz}; each message's [Sent …] line says when it was sent.`;
+					const projects = contact ? projectsPrompt(core.def, core.options.projects?.(), { id: contact.id, role: contact.role, place: isPlace(contact.id) }) : "";
+					return `${core.options.instructions().trim()}${who}${shortcuts}${telegram}${slack}${people}${automating}${promising}${switchedOff}${projects}${interview}\n\nYour time zone is ${core.proactive.tz}; each message's [Sent …] line says when it was sent.`;
 				}),
 				// Its own automations, so what it learns keeps them right (docs/spec/27 §13: told the ITV was booked, then
 				// passed, it added reminders but left "book it now" ones that would have fired anyway).

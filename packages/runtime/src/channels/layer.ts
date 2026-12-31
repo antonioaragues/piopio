@@ -165,7 +165,8 @@ export type ChannelStatus = { id: ChannelId; name: string; broken?: { at: string
 const ChannelDoc = defineDoc<ChannelState>({ kind: "piopio.channels", version: 1, scope: "session", initial: () => ({}), checkpointWhen: () => false });
 
 /** What a task sends, and where. `asked`: written in a channel, by whom. `from`: asked in that channel, and answered in private. */
-type SendInput = { channel: ChannelId; to: Address; contactId: string } & ({ what: "answer"; text: string; event: string; asked?: Asked; from?: string } | { what: "text"; text: string } | { what: "card"; card: string } | { what: "close"; card: string });
+/** `note`: not a person's message but a note that wakes the conversation (a project's report, docs/spec/65 PA10), with its entry. */
+type SendInput = { channel: ChannelId; to: Address; contactId: string } & ({ what: "answer"; text: string; event: string; asked?: Asked; from?: string; note?: { kind: string; data: object } } | { what: "text"; text: string } | { what: "card"; card: string } | { what: "close"; card: string });
 type Range = { conversationId: string; first: number; answer: number };
 type SendState = { phase: "start" } | { phase: "settled" } | ({ phase: "send"; sent: number; tries: number; since?: number } & Partial<Range>);
 /** One message to send: made when its moment comes. */
@@ -220,11 +221,12 @@ export class AgentChannels {
 						return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), context);
 					}
 					await self.host?.ready?.().catch(() => undefined);
-					await self.agent.beforeTurn(input.contactId, runtime.conversationId, input.text).catch(() => undefined);
-					// The chat in Piopio says which channel it came by.
+					// A note isn't someone writing: it answers no question that waits for them, and recalls nothing of theirs.
+					if (!input.note) await self.agent.beforeTurn(input.contactId, runtime.conversationId, input.text).catch(() => undefined);
+					// The chat in Piopio says which channel it came by. `reply`: where it came from, for an answer owed later (65 PA11).
 					const name = self.adapter(input.channel)?.name ?? input.channel;
-					const entry = { kind: USER_ENTRY, data: { text: input.text, via: input.asked?.by ?? (input.from ? `${name}, in ${input.from}` : name), ...(input.asked ? { asked: input.asked } : {}) } };
-					const content = place ? `${input.asked?.by ?? "Someone"} wrote in ${place.name}:\n${input.text}` : input.from ? `(Asked in ${input.from} on ${name}, where others read. You answer here, in private.)\n${input.text}` : input.text;
+					const entry = input.note ?? { kind: USER_ENTRY, data: { text: input.text, via: input.asked?.by ?? (input.from ? `${name}, in ${input.from}` : name), ...(input.asked ? { asked: input.asked } : {}), ...(input.from ? {} : { reply: { channel: input.channel, to: input.to } }) } };
+					const content = input.note ? input.text : place ? `${input.asked?.by ?? "Someone"} wrote in ${place.name}:\n${input.text}` : input.from ? `(Asked in ${input.from} on ${name}, where others read. You answer here, in private.)\n${input.text}` : input.text;
 					let submission: unknown;
 					// The admission and the sleep are one commit, as in settled.ts.
 					await runtime.commit(async (tx) => {
@@ -345,7 +347,7 @@ export class AgentChannels {
 	}
 
 	/** Saves the event with the task that will answer it, then shows it's working. */
-	private async turn(adapter: ChannelAdapter, contact: Contact, to: Address, text: string, id: string, change: (doc: ChannelState) => void = () => {}, more: { asked?: Asked; from?: string } = {}): Promise<void> {
+	private async turn(adapter: ChannelAdapter, contact: Contact, to: Address, text: string, id: string, change: (doc: ChannelState) => void = () => {}, more: { asked?: Asked; from?: string; note?: { kind: string; data: object } } = {}): Promise<void> {
 		// The message before this one is in line for its turn first. A stop loses this wait, not the message.
 		await this.entered;
 		const conversation = await this.agent.conversation(contact.id);
@@ -556,6 +558,21 @@ export class AgentChannels {
 			if ((await this.state()).seen?.includes(id)) return;
 			await this.turn(where.adapter, contact, where.to, text, id, undefined, { from: place.name });
 		});
+		return true;
+	}
+
+	/**
+	 * A note that wakes the conversation with `contactId` and whose answer goes to `reply`, the place a request came from
+	 * (a project's report, docs/spec/65 PA10, PA11): an answer owed like a message's, kept on disk and sent once. False
+	 * when that channel or that person or place isn't there any more.
+	 */
+	async report(contactId: string, reply: { channel: ChannelId; to: Address }, text: string, note: { kind: string; data: object }, id: string): Promise<boolean> {
+		const adapter = this.adapter(reply.channel);
+		const contact = this.contact(contactId);
+		if (!adapter || !this.def.channels?.[reply.channel] || !contact) return false;
+		const event = `report:${id}`;
+		if ((await this.state()).seen?.includes(event)) return true;
+		await this.turn(adapter, contact, reply.to, text, event, undefined, { note });
 		return true;
 	}
 

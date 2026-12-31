@@ -2833,6 +2833,8 @@ export const methods = {
 			folder: Type.String(),
 			errors: Type.Array(DefinitionError),
 			history: Type.Array(Type.Object({ commit: Type.String(), at: Type.String(), message: Type.String() })),
+			/** What its conversations with Piopio spent this month in each of its projects, by project id (docs/spec/65 PA13). */
+			projectSpend: Type.Optional(Type.Record(Type.String(), Type.Number())),
 		}),
 	},
 	/** Validates, then writes and commits. With errors, nothing is saved. */

@@ -85,6 +85,8 @@ export type AgentOpenOptions = {
 	computerReady?: () => boolean;
 	/** The other agents (06 §7). */
 	peers?: AgentCoreOptions["peers"];
+	/** Piopio's projects it was given (docs/spec/65). */
+	projects?: AgentCoreOptions["projects"];
 	askTimeoutMs?: number;
 	/** Tests: the utility model for learned facts (default: the engine's), and how quiet a conversation must be. */
 	learn?: AgentCoreOptions["learn"];
@@ -260,6 +262,7 @@ export class AgentRuntime implements Runtime {
 			...(options.onWatches ? { onWatches: options.onWatches } : {}),
 			...(options.automations ? { automations: options.automations } : {}),
 			...(options.files ? { files: options.files.bridge } : {}),
+			...(options.projects ? { projects: options.projects } : {}),
 			...(options.updateSelf ? { updateSelf: options.updateSelf } : {}),
 		});
 		for (const e of [web, core.extension, ...(browser ? [browser] : []), ...(computer ? [computer] : []), ...(images ? [images] : []), ...appExtensions()]) registry.install(e as never);

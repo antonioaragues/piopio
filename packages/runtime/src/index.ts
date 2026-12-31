@@ -12,6 +12,7 @@ export * from "./agents/apple.js";
 export * from "./agents/mac-bridge.js";
 export * from "./agents/place.js";
 export * from "./agents/peers.js";
+export * from "./agents/projects.js";
 export * from "./agents/time.js";
 export * from "./agents/files.js";
 export * from "./context/clock.js";

@@ -184,6 +184,9 @@ struct AgentDetails<More: View>: View {
     private var access: some View {
         SetupGroup("Access and memory", card: true) {
             if let def { canUse(def.uses) }
+            // The projects it can ask Piopio about (docs/spec/65, docs/design/agent-projects): Setup's group.
+            let projects = (def?.projects ?? []).map { p in engine.projects.first { $0.id == p.project }?.name ?? "A removed project" }
+            link("Projects", projects.isEmpty ? "None" : projects.joined(separator: ", ")) { edit("Projects") }
             link("Remembers", learned.map { $0 == 0 ? "Nothing yet" : "\($0) thing\($0 == 1 ? "" : "s")" } ?? "…") { showingMemory = true }
             if def?.tools.builtin.contains("files") == true {
                 link("Files", fileCount.map { $0 == 0 ? "None yet" : "\($0)" } ?? "…") { showingFiles = true }
