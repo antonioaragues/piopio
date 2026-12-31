@@ -400,6 +400,7 @@ export class BuildRuntime implements Runtime {
 					addRule: o.approvals.addRule,
 					// Connectors' read capabilities (Read only lets them run; their own permissions still apply).
 					readOnlyTool: (tool) => groupOf(tool)?.access === "read",
+					...(o.unattended ? { nobodyAsked: true } : {}),
 					ask: async (request, signal) => {
 						let reason = request.reason;
 						// Auto review (extensions review.ts): only a plain command that Auto-edit would ask about.

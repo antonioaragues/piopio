@@ -184,7 +184,9 @@ Three modes, set per session (default per project; global default = **Auto-edit*
   a heredoc) isn't asked: the model is told to make those changes with edit or write, which don't ask there, and to run
   the rest on its own. Only those clear forms, read from the text (`editByCommand` in `policy.ts`): a redirection
   (`npm test > out.log`, `echo x > f`) or a script that writes files still asks, as does a command allowed by a rule.
-  Ask, Read only and Full auto are as before; Auto review (AP6) never sees these. Found in the coordinator's Faro trial:
+  Ask, Read only and Full auto are as before; Auto review (AP6) never sees these. Nor is it done where nobody is asked
+  (a factory's station, a change for someone else: `nobodyAsked`): there the command is asked, and answered at once, as
+  any other. Found in the coordinator's Faro trial:
   after threads stopped asking to commit, the one approval left was a thread's `sed -i`, a heredoc and `node` in one
   command.
 - **AP4** Approvals time out? **No** by default. The session waits ("waiting for you").

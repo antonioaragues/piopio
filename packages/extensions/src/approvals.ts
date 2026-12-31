@@ -25,6 +25,11 @@ export interface ApprovalBridge {
 	addRule(rule: Rule): void;
 	/** Tools known to only read (Read only lets them run): connectors' read capabilities. */
 	readOnlyTool?(tool: string): boolean;
+	/**
+	 * Nothing here waits for a person (a factory's station, a change for someone else): what it asks is answered at
+	 * once, so an edit by command is asked like any other command, not sent back to the model.
+	 */
+	nobodyAsked?: boolean;
 }
 
 /** Blocked calls carry this, so the transcript can tell "denied" from "failed" (also after a reload). */
@@ -36,10 +41,11 @@ export function approvalsExtension(bridge?: ApprovalBridge): ExtensionFactory {
 		pi.on("tool_call", async (event, ctx) => {
 			const input = event.input as Record<string, unknown>;
 			const mode = bridge?.mode() ?? cliMode();
-			const decision = decide(mode, event.toolName, input, ctx.cwd, bridge?.rules() ?? sessionRules, undefined, (tool) => bridge?.readOnlyTool?.(tool) ?? false);
-			if (decision.action === "allow") return undefined;
-			// Not the user's to answer: the model does it another way (an edit by command in Auto-edit).
-			if (decision.action === "refuse") return { block: true, reason: decision.reason };
+			const decided = decide(mode, event.toolName, input, ctx.cwd, bridge?.rules() ?? sessionRules, undefined, (tool) => bridge?.readOnlyTool?.(tool) ?? false);
+			if (decided.action === "allow") return undefined;
+			// An edit by command in Auto-edit: the model makes it with edit or write instead of waiting for the user.
+			if (decided.action === "refuse" && !bridge?.nobodyAsked) return { block: true, reason: decided.reason };
+			const decision = decided.action === "refuse" ? { action: "ask" as const } : decided;
 			const request: ApprovalRequest = {
 				callId: event.toolCallId,
 				tool: event.toolName,
