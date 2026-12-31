@@ -1,6 +1,7 @@
 # 68 · Simuladores: tvOS, Android y el panel del simulador
 
-**Propuesta, pendiente de decisión. Hecha la fase S0 (2026-12-31, §4.1); el resto, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+**Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
+([nota](../research/simulator-s1-2026-12-31.md)) y S3 en iOS (§4.2), el 2026-12-31; el resto, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
 `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
@@ -100,10 +101,11 @@ rectángulo redondeado propio.
   y2)`, `simulator_type(text)` y `simulator_press(key)`. Las coordenadas son píxeles de la última captura, como en el
   uso del ordenador. Cada una devuelve una captura nueva. Por debajo:
   - **Android:** `adb shell input tap | swipe | text | keyevent`. No hace falta ningún permiso.
-  - **iOS y tvOS:** el camino que elija SP0. Ninguno pasa por el uso del ordenador general.
+  - **iOS y tvOS:** el camino que elija SP0. Ninguno pasa por el uso del ordenador general. Construido en iOS con el
+    privado (§4.2).
 - **IN2 · Solo dentro del simulador.** Estas herramientas solo actúan sobre la pantalla del dispositivo, nunca sobre el
-  resto del Mac. Por eso no exigen tener activado el uso del ordenador (23). Siguen el modo de la sesión, igual que
-  `simulator_run`: en Solo lectura no están.
+  resto del Mac. Por eso no exigen tener activado el uso del ordenador (23). Como construido: van como los clics del
+  Navegador, permitidas en todos los modos menos Solo lectura, donde preguntan.
 
 ### El panel (PN)
 
@@ -146,6 +148,14 @@ rectángulo redondeado propio.
 
   Propuesta: empezar por el 1. El 2 solo si el 1 no sirve para tocar con la ventana detrás.
 
+  **Medido en S1 (2026-12-31, [nota](../research/simulator-s1-2026-12-31.md)):** el 2 funciona entero en Xcode 27.3,
+  sin ventana ni permisos. 20 de 20 toques llegaron, y también los deslizamientos, las teclas y el botón de inicio.
+  Cada mensaje tarda menos de 1 ms, y hay 53 fotogramas por segundo con avisos de cambio, con un JPEG en 5 ms. El 1
+  necesita accesibilidad y grabación de pantalla, y para tocar la ventana delante y el puntero de verdad. No se pudo
+  medir sin dar esos permisos. **Decidido el 2026-12-31: el 2**, en un ayudante que viaja con la
+  app, con una prueba real que avisa si un Xcode lo rompe (ya cambió el mensaje de toque respecto a idb), y el uso
+  del ordenador de reserva.
+
   Para Android, el emulador ya ofrece su interfaz gRPC (`-grpc`, la que usa el emulador integrado de Android Studio):
   fotogramas en vivo y eventos de toque sin ventana (`-qt-hide-window`). Si falla, quedan `screencap` y `input`, más
   lentos.
@@ -155,9 +165,9 @@ rectángulo redondeado propio.
 | Fase | Qué | Hecho cuando |
 |---|---|---|
 | S0 | Probar PAR9 de verdad en iOS 27.3 (el runtime ya está) y arreglar lo que falle | Un agente compila, lanza y mira una app de ejemplo de iPhone |
-| S1 | Prueba SP0: los dos caminos de iOS y el gRPC de Android | Un informe con latencia, fiabilidad de los toques y permisos, y el camino elegido |
+| S1 | Prueba SP0: los dos caminos de iOS y el gRPC de Android | Un informe con latencia, fiabilidad de los toques y permisos, y el camino elegido. **iOS hecho el 2026-12-31** ([nota](../research/simulator-s1-2026-12-31.md)); Android espera al SDK |
 | S2 | tvOS: PL2, TV1–TV3 (`simulator_press` con teclas) | Un proyecto solo de tvOS compila, se lanza y se navega con el mando |
-| S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado |
+| S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado. **iOS hecho el 2026-12-31** (§4.2); tvOS con S2 |
 | S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control |
 | S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca |
 | S6 | Android en el panel, con gRPC | Igual que S4 con un Pixel |
@@ -183,11 +193,46 @@ cerrojo compartido. Pasó en un iPhone 18 Pro con iOS 27.3 y una app SwiftUI con
 icono de Icon Composer (`AppIcon.icon`: "Icon export exited with status 255"). Pasa también fuera del sandbox y desde tu
 terminal, así que no es de Piopio.
 
+### 4.2 S3 en iOS, hecha el 2026-12-31
+
+Con el camino privado de SP0, sin dar por hecha ninguna versión de Xcode ni de macOS.
+
+- **`piopio-sim`** ([main.m](../../apps/mac/App/SimulatorInput/main.m)), un `tool` del proyecto de Xcode que viaja con la
+  app como `piopio-fm`. Su ruta llega al motor por `PIOPIO_SIM`, que ponen `EngineController` y `EngineLauncher`.
+  Recibe una orden por línea (`tap`, `swipe`, `key`, `button`) y contesta otra.
+- **Lo que no da por hecho:**
+  - el Xcode es el de `xcode-select` (o `DEVELOPER_DIR`), no `/Applications/Xcode.app`;
+  - SimulatorKit se busca en `Contents/SharedFrameworks` (Xcode 27) y en `Contents/Developer/Library/PrivateFrameworks`
+    (versiones anteriores);
+  - el cliente HID tiene nombre de Swift o de Objective-C;
+  - las fracciones del toque se buscan dentro del mensaje que hace el propio Xcode. Si ya trae las dos cargas, se envía
+    tal cual ("complete", Xcode 27.3); si trae una, se añade la segunda como hace idb ("assembled", sin probar: no hay
+    otro Xcode en este Mac).
+
+  Un Xcode que no encaje se rechaza al arrancar, con el motivo, y el agente pasa al uso del ordenador.
+- **En el motor** ([simulator-input.ts](../../packages/engine/src/tools/simulator-input.ts)): un `piopio-sim` por
+  dispositivo para todas las sesiones, arrancado con el primer toque y cerrado tras 10 minutos sin usarse.
+- **Las herramientas:** `simulator_tap`, `simulator_swipe`, `simulator_type` y `simulator_press`. Los puntos son
+  píxeles de la última foto de ese simulador que vio el modelo; si aún no vio ninguna, se hace una para saber el tamaño.
+  Cada una devuelve la pantalla cuando se para. Sin `piopio-sim` no aparecen, y el prompt manda al uso del ordenador,
+  como antes.
+- **Escribir:** letras, cifras, espacios, saltos de línea y tabuladores van tecla a tecla (las mismas en cualquier
+  distribución de teclado). Lo demás (símbolos, acentos, ñ, emoji) se pega con `simctl pbcopy` y ⌘V. Dos cosas salieron
+  en real:
+  - `simctl` lee el texto en MacRoman si no hay locale, y un motor que arranca la app no lo tiene. Se le pasa
+    `LC_ALL=en_US.UTF-8`.
+  - iOS pega un momento después, así que lo tecleado justo detrás quedaba delante. Se esperan 400 ms tras ⌘V.
+- **La prueba real** (`test/simulator-real.test.ts`, con la app de ejemplo `test/fixtures/simulator-birds`) toca su
+  botón tres veces, escribe "Ana Ñu" y pulsa Retorno. Comprueba en el log de la app "birds: 3" y "name: Ana Ñu". Pasó en
+  Xcode 27.3. Es la que avisa si un Xcode nuevo rompe los toques.
+
 ## 5. Preguntas abiertas
 
 - **¿watchOS y visionOS?** Propuesta: fuera hasta que alguien lo pida. El reloj no tiene mando ni toques útiles por
   `simctl`, y visionOS necesita otra forma de entrada.
-- **¿Frameworks privados de CoreSimulator?** Solo si SP0 dice que el camino público no sirve. ¿Se acepta ese riesgo?
+- ~~**¿Frameworks privados de CoreSimulator?**~~ Sí, decidido el 2026-12-31 tras S1, sin dar por hecha ninguna versión
+  de Xcode ni de macOS (§4.2). El riesgo de que un Xcode los rompa lo cubren la comprobación al arrancar y la prueba
+  real.
 - **¿Dispositivos físicos?** Un iPhone por cable (`devicectl`) o un Android por `adb`. Propuesta: más adelante, con su
   propia spec, porque instalar en un dispositivo real necesita firma.
 - **¿El panel en su propia ventana?** El Navegador se puede sacar del panel (22 §5). Propuesta: lo mismo, en S4 si sale
