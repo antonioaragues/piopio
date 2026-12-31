@@ -44,8 +44,20 @@ struct CommentCanvas<Page: View>: View {
         .task(id: refID) { await center.load(thread.ref, engine: engine) }
         // How each spot looked after a done answer (71 RS5): taken once the page has settled after the change.
         .task(id: afterWanted.map { "\($0.comment.id)@\($0.answer)" }) { await takeAfterPictures() }
-        .onAppear { wire() }
-        .onChange(of: surface.key) { _, _ in selected = nil; showList = false }
+        .onAppear {
+            wire()
+            Task { await engine.commentsViewing(thread.ref, surface: surface, open: true) }
+        }
+        // What's open is where Piopio may ask on a pin (71 RS4): the engine knows while it shows, and not after.
+        .onChange(of: surface) { old, new in
+            selected = nil
+            showList = false
+            Task {
+                await engine.commentsViewing(thread.ref, surface: old, open: false)
+                await engine.commentsViewing(thread.ref, surface: new, open: true)
+            }
+        }
+        .onDisappear { Task { await engine.commentsViewing(thread.ref, surface: surface, open: false) } }
     }
 
     /// The send Before shows, while you look at it.
@@ -55,10 +67,10 @@ struct CommentCanvas<Page: View>: View {
 
     /// The whole view as you sent your comments, over the page, with when (71 DS3).
     private func beforeOverlay(_ send: CommentBatch) -> some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .bottomLeading) {
             Color.dsWin
             if let path = send.picture, let image = NSImage(contentsOfFile: path) {
-                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(maxWidth: .infinity, alignment: .top)
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             Text("As you sent your comments \(Self.when(send.at))")
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
@@ -113,7 +125,7 @@ struct CommentCanvas<Page: View>: View {
                 }
                 ForEach(comments) { c in
                     if case .some(.some(let place)) = layer.places[c.id] {
-                        pinMark(place: place, n: c.n, status: c.status, draft: false, key: c.id)
+                        pinMark(place: place, n: c.n, status: c.status, draft: false, key: c.id, piopio: c.thread.first?.by == .piopio)
                     }
                 }
                 ForEach(Array(drafts.enumerated()), id: \.element.id) { i, d in
@@ -133,7 +145,7 @@ struct CommentCanvas<Page: View>: View {
         }
     }
 
-    private func pinMark(place: CommentLayer.Place, n: Int, status: CommentStatus?, draft: Bool, key: String) -> some View {
+    private func pinMark(place: CommentLayer.Place, n: Int, status: CommentStatus?, draft: Bool, key: String, piopio: Bool = false) -> some View {
         ZStack(alignment: .topLeading) {
             if place.isArea {
                 RoundedRectangle(cornerRadius: 6)
@@ -144,7 +156,7 @@ struct CommentCanvas<Page: View>: View {
                     .offset(x: place.point.x, y: place.point.y)
                     .allowsHitTesting(false)
             }
-            Button { select(key) } label: { CommentPin(n: n, status: status, draft: draft, selected: selected == key) }
+            Button { select(key) } label: { CommentPin(n: n, status: status, draft: draft, selected: selected == key, piopio: piopio) }
                 .buttonStyle(.plain)
                 .offset(x: (place.isArea ? place.point.x + place.size.width : place.point.x) - 4, y: place.point.y - 22)
                 .accessibilityLabel("Comment \(n)")
@@ -184,7 +196,7 @@ struct CommentCanvas<Page: View>: View {
                     HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Waiting for Piopio").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3) }
                 }
                 let pending = center.drafts[draftsKey]?.first { $0.parent == c.id }
-                TextField(pending == nil ? "Reply…" : "Your reply goes with the next send", text: $reply, axis: .vertical)
+                TextField(pending != nil ? "Your reply goes with the next send" : c.status == .question ? "Answer…" : "Reply…", text: $reply, axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 12.5)).lineLimit(1...5)
                     .padding(.horizontal, 8).padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 7).fill(Color.dsField))
@@ -215,10 +227,11 @@ struct CommentCanvas<Page: View>: View {
                     NotificationCenter.default.post(name: .viewFile, object: FileGroup(urls: shots.map(\.0), index: i))
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Group {
-                            if let image = NSImage(contentsOf: shot.0) { Image(nsImage: image).resizable().aspectRatio(contentMode: .fill) } else { Color.dsChip }
-                        }
-                        .frame(height: 54).frame(maxWidth: .infinity).clipped()
+                        // The whole crop, fitted in a fixed box that it doesn't size: a wide one (a full-width title) can't widen
+                        // the bubble, and its pin, which may sit at one end, stays in sight.
+                        Color.white.frame(height: 54).frame(maxWidth: .infinity)
+                            .overlay { if let image = NSImage(contentsOf: shot.0) { Image(nsImage: image).resizable().aspectRatio(contentMode: .fit) } }
+                            .clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.dsLine, lineWidth: 0.5))
                         Text(shot.1).font(.system(size: 10.5)).foregroundStyle(Color.dsFg3)
@@ -293,7 +306,7 @@ struct CommentCanvas<Page: View>: View {
                         if !c.resolved { select(c.id) }
                     } label: {
                         HStack(alignment: .top, spacing: 9) {
-                            CommentPin(n: c.n, status: c.resolved ? nil : c.status, draft: false, selected: false).scaleEffect(0.82)
+                            CommentPin(n: c.n, status: c.resolved ? nil : c.status, draft: false, selected: false, piopio: c.thread.first?.by == .piopio).scaleEffect(0.82)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(c.thread.first?.text ?? "").font(.system(size: 12.5)).lineLimit(2)
                                 if let last = c.thread.last, last.by == .piopio { Text("Piopio: \(last.text)").font(.system(size: 11.5)).foregroundStyle(Color.dsFg3).lineLimit(2) }

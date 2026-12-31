@@ -2454,6 +2454,16 @@ public struct CommentsSendResult: Codable, Sendable, Hashable {
     public init(ids: [String], disposition: Disposition) { self.ids = ids; self.disposition = disposition }
 }
 
+/// The params of `comments.viewing`.
+/// What you have open to comment on, in the View tab or the Browser's preview (`open`), or that you closed it: Piopio
+/// asks on a pin only there (71 RS4). Not kept: a restart forgets it until the app says it again.
+public struct CommentsViewingParams: Codable, Sendable, Hashable {
+    public var ref: ContainerRef
+    public var surface: CommentSurface
+    public var `open`: Bool
+    public init(ref: ContainerRef, surface: CommentSurface, open: Bool) { self.ref = ref; self.surface = surface; self.`open` = `open` }
+}
+
 public struct CompactionItem: Codable, Sendable, Hashable, Identifiable {
     public var id: String
     public var at: String
@@ -10046,6 +10056,7 @@ public enum ProtocolTypes {
         "comments.list": CommentsListParams.self,
         "comments.resolve": CommentsResolveParams.self,
         "comments.send": CommentsSendParams.self,
+        "comments.viewing": CommentsViewingParams.self,
         "computer.get": Empty.self,
         "computer.set": ComputerSetParams.self,
         "computer.setApp": ComputerSetAppParams.self,
@@ -10414,6 +10425,7 @@ public enum ProtocolTypes {
         "comments.list": CommentsListResult.self,
         "comments.resolve": Empty.self,
         "comments.send": CommentsSendResult.self,
+        "comments.viewing": Empty.self,
         "computer.get": ComputerSettings.self,
         "computer.set": ComputerSettings.self,
         "computer.setApp": ComputerSettings.self,

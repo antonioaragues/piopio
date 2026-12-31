@@ -9,7 +9,7 @@ import { commentsSection, exportTranscript } from "../src/export.js";
 import { enginePaths } from "../src/paths.js";
 import { collectTools } from "../src/runtimes/claude-code-tools.js";
 import { Engine } from "../src/server.js";
-import { COMMENTS_REPLY, commentsExtension, commentsReply } from "../src/tools/comments.js";
+import { COMMENTS_ASK, COMMENTS_REPLY, commentsAsk, commentsExtension, commentsReply } from "../src/tools/comments.js";
 import { TestClient } from "./client.js";
 
 // Comments on what you see (docs/spec/71 C1): sent together as one message, answered one by one, resolved by you.
@@ -77,7 +77,7 @@ describe("the store", () => {
 
 		// Your answer goes in the thread, opens it again and waits for Piopio.
 		const again = c.compose(ref, file, [{ id: "c2", text: "a row each" }]);
-		expect(again.text).toContain("[c2] your reply, in the thread of c2 (an area 412×120 px, starting in section#accounts; you answered «One row with icons, or a row each?»): «a row each»");
+		expect(again.text).toContain("[c2] your reply, in the thread of c2 (an area 412×120 px, starting in section#accounts; you asked «One row with icons, or a row each?»): «a row each»");
 		c.keep(ref, again);
 		c.resolve(ref, ["c1"], true);
 
@@ -157,11 +157,47 @@ describe("how it looked (C3)", () => {
 	});
 });
 
+describe("Piopio asks on a pin (C4)", () => {
+	test("only on what you have open; its question waits for you; your answer goes with the next send", () => {
+		const c = new Comments(home());
+		expect(() => c.ask(ref, "footer > button.save", "Primary or secondary?")).toThrow("The user has nothing open to comment on in Piopio now");
+		c.viewing(ref, file, true);
+		expect(c.opened(ref)?.key).toBe(file.key);
+		const asked = c.ask(ref, "  footer > button.save ", "Primary or secondary?");
+		expect(asked).toMatchObject({ id: "c1", n: 1, status: "question", surface: { key: file.key }, anchor: { selector: "footer > button.save", x: 0.5, y: 0.5 } });
+		expect(asked.thread).toEqual([expect.objectContaining({ by: "piopio", text: "Primary or secondary?", status: "question" })]);
+		expect(() => c.ask(ref, " ", "x")).toThrow("Which element?");
+		expect(() => c.ask(ref, "h1", " ")).toThrow("What's the question?");
+
+		const answer = c.compose(ref, file, [{ id: "c1", text: "primary" }]);
+		expect(answer.text).toContain("[c1] your reply, in the thread of c1 (footer > button.save; you asked «Primary or secondary?»): «primary»");
+		c.keep(ref, answer);
+		expect(c.list(ref).comments[0]!.status).toBe("sent");
+
+		// Closing something else changes nothing; closing it does; the next comment's number follows.
+		c.viewing(ref, visual, false);
+		expect(c.opened(ref)).toBeDefined();
+		c.viewing(ref, file, false);
+		expect(c.opened(ref)).toBeUndefined();
+		expect(c.compose(ref, file, [{ text: "x", anchor: title }]).batch.ids).toEqual(["c2"]);
+	});
+
+	test("comments_ask says where it asked, or why it couldn't", () => {
+		const c = new Comments(home());
+		const bridge = { reply: () => ({ n: 0 }), any: () => true, opened: () => c.opened(ref), ask: (s: string, q: string) => c.ask(ref, s, q) };
+		expect(commentsAsk(bridge, { selector: "button.save", question: "Primary?" })).toMatchObject({ isError: true });
+		c.viewing(ref, file, true);
+		expect(commentsAsk(bridge, { selector: "button.save", question: "Primary?" }).text).toBe(
+			"Asked on button.save in «Settings · B» as pin 1 (c1). Their answer comes with their next comments; if that element isn't on the page, the pin shows in their list as unplaced.",
+		);
+	});
+});
+
 describe("comments_reply", () => {
 	test("answers by id, with the status the model gave", () => {
 		const c = new Comments(home());
 		c.keep(ref, c.compose(ref, file, [{ text: "smaller", anchor: title }]));
-		const bridge = { reply: (id: string, status: "done" | "question" | "not_done", text: string) => c.reply(ref, id, status, text), any: () => c.has(ref) };
+		const bridge = { reply: (id: string, status: "done" | "question" | "not_done", text: string) => c.reply(ref, id, status, text), any: () => c.has(ref), opened: () => undefined, ask: () => { throw new Error("no"); } };
 		expect(commentsReply(bridge, { id: "[c1]", status: "not_done", text: "It's the system font's size." })).toEqual({ text: "Answered c1 (pin 1) as not done." });
 		expect(commentsReply(bridge, { id: "c1", status: "maybe", text: "x" })).toEqual({ text: "status is done, question or not_done.", isError: true });
 		expect(commentsReply(bridge, { status: "done", text: "x" }).isError).toBe(true);
@@ -169,8 +205,8 @@ describe("comments_reply", () => {
 	});
 
 	test("coding agents get it with Piopio's tools", () => {
-		const { tools } = collectTools([commentsExtension({ reply: () => ({ n: 1 }), any: () => true })]);
-		expect(tools.map((t) => t.name)).toEqual([COMMENTS_REPLY]);
+		const { tools } = collectTools([commentsExtension({ reply: () => ({ n: 1 }), any: () => true, opened: () => undefined, ask: () => { throw new Error("no"); } })]);
+		expect(tools.map((t) => t.name).sort()).toEqual([COMMENTS_ASK, COMMENTS_REPLY]);
 	});
 });
 
@@ -235,6 +271,26 @@ describe("through the engine", () => {
 		await c.client.call("comments.resolve", { ref: thread, ids: ["c1"], resolved: true });
 		await expect(c.client.call("comments.send", { ref: thread, surface: file, comments: [{ id: "c9", text: "hm" }] })).rejects.toThrow("There's no comment c9");
 		expect((await c.client.call("comments.list", { ref: thread })).comments.map((x: { resolved: boolean }) => x.resolved)).toEqual([true, false]);
+	});
+
+	test("with something open, the model has comments_ask and its question lands as a pin", async () => {
+		const c = await start();
+		const thread = (await c.client.call("sessions.create", { kind: "thread" })).ref;
+		await c.client.call("comments.viewing", { ref: thread, surface: file, open: true });
+		const asks: Set<string>[] = [];
+		c.engine.hub.faux!.setResponses([
+			(context) => {
+				const messages = resolveTranscript(context, false).messages as { role: string; toolsAdded?: Tool[] }[];
+				asks.push(new Set(messages.flatMap((m) => (m.toolsAdded ?? []).map((t) => t.name))));
+				return fauxAssistantMessage([fauxToolCall(COMMENTS_ASK, { selector: "footer > button.save", question: "Primary or secondary?" })], { stopReason: "toolUse" });
+			},
+			() => fauxAssistantMessage("I asked on the button."),
+		]);
+		await c.client.call("sessions.submit", { ref: thread, input: { text: "Which one should be primary?" } });
+		await expect.poll(async () => (await c.client.call("comments.list", { ref: thread })).comments.length, { timeout: 10_000 }).toBe(1);
+		expect(asks[0]!.has(COMMENTS_ASK)).toBe(true);
+		const asked = (await c.client.call("comments.list", { ref: thread })).comments[0];
+		expect(asked).toMatchObject({ id: "c1", status: "question", anchor: { selector: "footer > button.save" } });
 	});
 
 	test("deleting the conversation deletes its comments", async () => {

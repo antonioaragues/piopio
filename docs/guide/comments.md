@@ -41,6 +41,8 @@ Piopio answers on each pin, and the dot on its corner says how:
 - **Grey:** not done, with the reason.
 - **A ring:** sent, and Piopio hasn't answered yet.
 
+Piopio can ask too. While you have a visual, a page or your app open to comment on, Piopio may put a **blue pin** of its own on one part of it with a question ("Primary or secondary?"), when the choice is yours to make. Write your answer in that pin and press Return: it goes with your next send. Piopio never opens the View tab or the Browser by itself to ask.
+
 Only you close a comment: **Resolve** in its pin, or **Resolve done** in the bar for every done one at once. Resolved pins leave the page. The list icon at the top shows every comment on what you're viewing, resolved ones too; right-click one to reopen or delete it. A comment whose spot is no longer on the page says so there, and its pin doesn't move to something else.
 
 ## See what changed

@@ -570,6 +570,8 @@
 	"comments.send.result": [{"ids":["x"],"disposition":"started"},{"ids":["x"],"disposition":"queued"}],
 	"comments.after.params": [{"ref":{"kind":"build","id":"x"},"id":"x","answer":"x","data":"x"},{"ref":{"kind":"build","id":"x","conversationId":"x"},"id":"x","answer":"x","data":"x"},{"ref":{"kind":"thread","id":"x","conversationId":"x"},"id":"x","answer":"x","data":"x"},{"ref":{"kind":"agent","id":"x","conversationId":"x"},"id":"x","answer":"x","data":"x"}],
 	"comments.after.result": [{}],
+	"comments.viewing.params": [{"ref":{"kind":"build","id":"x"},"surface":{"kind":"visual","key":"x","title":"x"},"open":true},{"ref":{"kind":"build","id":"x","conversationId":"x"},"surface":{"kind":"visual","key":"x","title":"x","path":"x"},"open":true},{"ref":{"kind":"thread","id":"x","conversationId":"x"},"surface":{"kind":"file","key":"x","title":"x","path":"x"},"open":true},{"ref":{"kind":"agent","id":"x","conversationId":"x"},"surface":{"kind":"page","key":"x","title":"x","path":"x"},"open":true}],
+	"comments.viewing.result": [{}],
 	"comments.resolve.params": [{"ref":{"kind":"build","id":"x"},"ids":["x"],"resolved":true},{"ref":{"kind":"build","id":"x","conversationId":"x"},"ids":["x"],"resolved":true},{"ref":{"kind":"thread","id":"x","conversationId":"x"},"ids":["x"],"resolved":true},{"ref":{"kind":"agent","id":"x","conversationId":"x"},"ids":["x"],"resolved":true}],
 	"comments.resolve.result": [{}],
 	"comments.delete.params": [{"ref":{"kind":"build","id":"x"},"id":"x"},{"ref":{"kind":"build","id":"x","conversationId":"x"},"id":"x"},{"ref":{"kind":"thread","id":"x","conversationId":"x"},"id":"x"},{"ref":{"kind":"agent","id":"x","conversationId":"x"},"id":"x"}],

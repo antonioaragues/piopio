@@ -95,7 +95,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"github.clone": "no", "github.issues": "no", "github.repos": "no", "github.setToken": "no", "github.signIn": "no", "github.signOut": "no",
 	"github.status": "no", "home.agenda": "no", "hooks.delete": "no", "hooks.importClaude": "no", "hooks.list": "no", "hooks.save": "no",
 	"hooks.toggle": "no", "hooks.try": "no", "inbox.list": "no", "inbox.read": "no", "learn.answer": "no", "learn.save": "no", "library.add": "no",
-	"comments.list": "no", "comments.send": "no", "comments.after": "no", "comments.resolve": "no", "comments.delete": "no",
+	"comments.list": "no", "comments.send": "no", "comments.after": "no", "comments.viewing": "no", "comments.resolve": "no", "comments.delete": "no",
 	"library.list": "no", "library.pin": "no", "library.relocate": "no", "library.remove": "no", "library.reorder": "no", "library.restore": "no",
 	"library.saved": "no", "library.visual": "no", "mcp.add": "no", "mcp.detect": "no", "mcp.list": "no", "mcp.probe": "no", "mcp.remove": "no",
 	"mcp.setChat": "no", "mcp.setEnabled": "no", "mcp.setTool": "no", "mcp.status": "no", "memory.add": "no", "memory.banks": "no",

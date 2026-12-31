@@ -1555,6 +1555,12 @@ final class EngineController {
         _ = try await client.call("comments.after", CommentsAfterParams(ref: ref, id: id, answer: answer, data: jpeg.base64EncodedString()), as: Empty.self)
     }
 
+    /// What you have open to comment on, or that you closed it: Piopio asks on a pin only there (docs/spec/71 RS4).
+    func commentsViewing(_ ref: ContainerRef, surface: CommentSurface, open: Bool) async {
+        guard let client else { return }
+        _ = try? await client.call("comments.viewing", CommentsViewingParams(ref: ref, surface: surface, open: open), as: Empty.self)
+    }
+
     func commentsResolve(_ ref: ContainerRef, ids: [String], resolved: Bool) async throws {
         guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "Not connected") }
         _ = try await client.call("comments.resolve", CommentsResolveParams(ref: ref, ids: ids, resolved: resolved), as: Empty.self)

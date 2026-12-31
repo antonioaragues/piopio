@@ -15,7 +15,7 @@ private let sent = """
      <h1 class="title">Settings</h1>
      crop: c1.jpg
 [c2] on an area 412×120 px, starting in section#accounts: «this is too much: one row (each)»
-[c3] your reply, in the thread of c3 (button.primary «Save» (button); you answered «Left or right?»): «right»
+[c3] your reply, in the thread of c3 (button.primary «Save» (button); you asked «Left or right?»): «right»
 
 Also: «and keep it under 800 px»
 

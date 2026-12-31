@@ -29,6 +29,8 @@ const TEXT_MAX = 2000;
 
 export class Comments {
 	private readonly cache = new Map<string, Stored>();
+	/** What each conversation has open to comment on now, as the app last said (71 RS4); not kept across a restart. */
+	private readonly open = new Map<string, CommentSurface>();
 	/** Set by the engine: tells the clients to list a conversation's comments again. */
 	changed: (ref: ContainerRef) => void = () => {};
 
@@ -68,7 +70,7 @@ export class Comments {
 				replies.push({ id: earlier.id, text });
 				ids.push(earlier.id);
 				const last = [...earlier.thread].reverse().find((n) => n.by === "piopio");
-				line = `[${earlier.id}] your reply, in the thread of ${earlier.id} (${where(earlier.anchor)}${last ? `; you answered «${clip(last.text, 300)}»` : ""}): «${text}»`;
+				line = `[${earlier.id}] your reply, in the thread of ${earlier.id} (${where(earlier.anchor)}${last ? `; you ${last.status === "question" ? "asked" : "answered"} «${clip(last.text, 300)}»` : ""}): «${text}»`;
 			} else {
 				if (!draft.anchor) throw new Error("A new comment needs where it is (anchor).");
 				const n = next++;
@@ -168,6 +170,38 @@ export class Comments {
 		this.save(ref);
 	}
 
+	/** You opened a surface to comment on, or closed it (the app says so). Closing another one changes nothing. */
+	viewing(ref: ContainerRef, surface: CommentSurface, open: boolean): void {
+		if (open) this.open.set(ref.id, structuredClone(surface));
+		else if (this.open.get(ref.id)?.key === surface.key) this.open.delete(ref.id);
+	}
+
+	/** What the conversation has open to comment on now, if anything. */
+	opened(ref: ContainerRef): CommentSurface | undefined {
+		const s = this.open.get(ref.id);
+		return s ? structuredClone(s) : undefined;
+	}
+
+	/**
+	 * Piopio asks on a pin (71 RS4): a comment whose thread starts with its question, on the element `selector` of what
+	 * you have open. Only while you have something open; you answer in the pin, and it goes with your next send.
+	 */
+	ask(ref: ContainerRef, selector: string, question: string, at = new Date()): CommentInfo {
+		const surface = this.opened(ref);
+		if (!surface) throw new Error("The user has nothing open to comment on in Piopio now (a visual or page in the View tab, or the app in the Browser's preview). Ask in your answer instead.");
+		const css = selector.trim();
+		if (!css) throw new Error("Which element? Give a CSS selector of it in the page, like footer > button.save.");
+		const text = clip(question.trim(), TEXT_MAX);
+		if (!text) throw new Error("What's the question?");
+		const s = this.load(ref.id);
+		const n = s.next++;
+		const when = at.toISOString();
+		const c: CommentInfo = { id: `c${n}`, n, surface, anchor: { selector: clip(css, 300), x: 0.5, y: 0.5 }, thread: [{ by: "piopio", text, at: when, status: "question" }], status: "question", resolved: false, at: when };
+		s.comments.push(c);
+		this.save(ref);
+		return structuredClone(c);
+	}
+
 	/** Only you resolve (71 RS3). */
 	resolve(ref: ContainerRef, ids: string[], resolved: boolean): void {
 		const s = this.load(ref.id);
@@ -186,6 +220,7 @@ export class Comments {
 	/** The conversation was deleted. */
 	forget(containerId: string): void {
 		this.cache.delete(containerId);
+		this.open.delete(containerId);
 		rmSync(this.file(containerId), { force: true });
 		rmSync(this.pictures(containerId), { recursive: true, force: true });
 	}

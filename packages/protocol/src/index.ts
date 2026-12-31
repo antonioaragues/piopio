@@ -3049,6 +3049,11 @@ export const methods = {
 	},
 	/** How a comment's spot looks after Piopio's done answer at `answer` (a JPEG, base64), taken by the app (71 RS5). */
 	"comments.after": { params: Type.Object({ ref: ContainerRef, id: Type.String(), answer: Type.String(), data: Type.String() }), result: Type.Object({}) },
+	/**
+	 * What you have open to comment on, in the View tab or the Browser's preview (`open`), or that you closed it: Piopio
+	 * asks on a pin only there (71 RS4). Not kept: a restart forgets it until the app says it again.
+	 */
+	"comments.viewing": { params: Type.Object({ ref: ContainerRef, surface: CommentSurface, open: Type.Boolean() }), result: Type.Object({}) },
 	/** Resolve or reopen comments: only you do (71 RS3). */
 	"comments.resolve": { params: Type.Object({ ref: ContainerRef, ids: Type.Array(Type.String()), resolved: Type.Boolean() }), result: Type.Object({}) },
 	"comments.delete": { params: Type.Object({ ref: ContainerRef, id: Type.String() }), result: Type.Object({}) },

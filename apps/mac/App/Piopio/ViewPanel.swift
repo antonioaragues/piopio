@@ -206,27 +206,31 @@ struct ViewPanel: View {
     }
 }
 
-/// A pin, the same on any page (71 SG1): dark with a white ring, a number, and its state in a dot at the corner:
-/// green done, yolk a question (it waits for you), grey not done, a ring while Piopio hasn't answered. Hollow while a draft.
+/// A pin, the same on any page (71 SG1): dark with a white ring (blue when Piopio asked it), a number, and its state in
+/// a dot at the corner: green done, yolk a question (it waits for you), grey not done, a ring while Piopio hasn't
+/// answered. Hollow while a draft.
 struct CommentPin: View {
     let n: Int
     let status: CommentStatus?
     let draft: Bool
     let selected: Bool
+    /// Piopio's own question (71 RS4): blue instead of dark.
+    var piopio = false
+    private var ink: Color { piopio ? Color(red: 0.18, green: 0.44, blue: 0.87) : Color(white: 0.12) }
 
     var body: some View {
         Text("\(n)")
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(draft ? Color(white: 0.12) : .white)
             .frame(width: 22, height: 22)
-            .background(UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 3, bottomTrailingRadius: 11, topTrailingRadius: 11).fill(draft ? Color.white : Color(white: 0.12)))
+            .background(UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 3, bottomTrailingRadius: 11, topTrailingRadius: 11).fill(draft ? Color.white : ink))
             .overlay {
                 if draft { UnevenRoundedRectangle(topLeadingRadius: 11, bottomLeadingRadius: 3, bottomTrailingRadius: 11, topTrailingRadius: 11).strokeBorder(Color(white: 0.12), lineWidth: 1.5) }
             }
             .padding(2)
             .background(UnevenRoundedRectangle(topLeadingRadius: 13, bottomLeadingRadius: 4, bottomTrailingRadius: 13, topTrailingRadius: 13).fill(Color.white))
             .overlay {
-                if selected { UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 5, bottomTrailingRadius: 14, topTrailingRadius: 14).stroke(Color(white: 0.12), lineWidth: 2).padding(-2) }
+                if selected { UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 5, bottomTrailingRadius: 14, topTrailingRadius: 14).stroke(ink, lineWidth: 2).padding(-2) }
             }
             .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
             .overlay(alignment: .topTrailing) { badge.offset(x: 4, y: -4) }

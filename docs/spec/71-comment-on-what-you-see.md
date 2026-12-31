@@ -1,6 +1,6 @@
 # 71 · Comentar lo que ves: mocks y la app web, con el agente
 
-**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) C2 (la app web en la vista previa, y Añadir al mensaje, §12) y C3 (cómo quedó: antes y después, Antes, la exportación y el teléfono, §13) construidas el 2026-12-31.** Escrita el 2026-12-31, a partir de una petición del usuario
+**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) C2 (la app web en la vista previa, y Añadir al mensaje, §12) C3 (cómo quedó: antes y después, Antes, la exportación y el teléfono, §13) y C4 (Piopio pregunta en una chincheta, §14) construidas el 2026-12-31.** Escrita el 2026-12-31, a partir de una petición del usuario
 ("que podamos ver un mock y hacer comentarios sobre el mock; entonces Piopio actúa sobre esos comentarios y responde.
 Y lo mismo con la app web"). Amplía 25 (visuales), 25 §7 (archivos HTML), 22 §6 (la vista previa) y absorbe la parte C
 de 52 (*Pick an element*, PE1–PE4, propuesta y sin construir). Mocks de la fase C0:
@@ -335,3 +335,32 @@ pantalla estaba bloqueada; compila, y la app del teléfono también.
 
 **Pruebas:** en `comments.test.ts`, las fotos guardadas y borradas con la conversación, el después ligado a su
 respuesta, y la sección de la exportación.
+
+## 14. C4 tal como se construyó (2026-12-31)
+
+El agente pregunta en una chincheta (RS4).
+
+- **La app dice qué tienes abierto**: la Vista y la vista previa del Navegador avisan con `comments.viewing` al enseñar una
+  superficie, al cambiar a otra y al cerrarla. El motor lo guarda en memoria por conversación (no tras reiniciar) y
+  cerrar otra superficie no borra la que está abierta.
+- **`comments_ask`** (un selector CSS y una pregunta) crea un comentario cuyo hilo empieza con la pregunta de Piopio, en
+  estado Pregunta, anclado al centro de ese elemento. Si no tienes nada abierto, contesta que lo pregunte en su
+  respuesta: nunca abre la Vista ni el Navegador. El selector lo saca del HTML que escribió o leyó; si no está en la
+  página, la chincheta sale en la lista como Sin sitio.
+- **Las dos herramientas esperan juntas**: `comments_reply` y `comments_ask` entran en las peticiones desde el turno en
+  que la conversación tiene comentarios o algo abierto, y ya se quedan.
+- **Tu respuesta** se escribe en la chincheta (el campo dice Answer…) y va en el siguiente envío; el mensaje dice
+  "you asked «…»" en vez de "you answered" cuando lo último de Piopio fue una pregunta.
+- **La chincheta de Piopio es azul**, con su número como las demás.
+
+**Pruebas:** en `comments.test.ts`, preguntar sin nada abierto, abrir y cerrar, el texto de la herramienta, la respuesta
+en el siguiente envío, y el camino entero: con algo abierto, el modelo tiene `comments_ask` y su pregunta llega como
+chincheta.
+
+**Probado en la app real**, junto con la interfaz de C3 que quedó sin probar: con el visual abierto en la Vista, el
+modelo de guion llama a `comments_ask` sobre `button.save` y sale la chincheta azul 1 con el punto de Pregunta y "1
+waiting for you"; su globo dice "Piopio · Question" con el campo Answer…; la respuesta y un comentario nuevo (el 2,
+numerado tras el de Piopio) se envían juntos; al contestar Hecho al 2, la app toma sola el recorte de después
+(`c2-after.jpg`) y el globo enseña Antes y Después; el reloj pone encima la vista tal como se envió. Arreglado al
+probar: un recorte muy ancho (un título que ocupa toda la fila) ensanchaba el globo, y en miniatura enseñaba solo su
+centro, vacío (ahora cabe entero en una caja fija); y la etiqueta de Antes tapaba el título (ahora va abajo).

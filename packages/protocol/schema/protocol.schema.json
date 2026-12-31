@@ -97907,6 +97907,92 @@
 			"type": "object",
 			"properties": {}
 		},
+		"comments.viewing.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"surface",
+				"open"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"surface": {
+					"type": "object",
+					"required": [
+						"kind",
+						"key",
+						"title"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "visual"
+								},
+								{
+									"type": "string",
+									"const": "file"
+								},
+								{
+									"type": "string",
+									"const": "page"
+								}
+							]
+						},
+						"key": {
+							"type": "string"
+						},
+						"title": {
+							"type": "string"
+						},
+						"path": {
+							"type": "string"
+						}
+					},
+					"title": "CommentSurface"
+				},
+				"open": {
+					"type": "boolean"
+				}
+			}
+		},
+		"comments.viewing.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"comments.resolve.params": {
 			"type": "object",
 			"required": [

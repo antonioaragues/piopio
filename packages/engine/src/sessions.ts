@@ -2210,7 +2210,12 @@ export class Sessions {
 
 	/** comments_reply for a conversation (docs/spec/71 RS1): its answers go on its own comments only. */
 	private commentsFor(ref: ContainerRef): CommentsBridge {
-		return { reply: (id, status, text) => this.comments.reply(ref, id, status, text), any: () => this.comments.has(ref) };
+		return {
+			reply: (id, status, text) => this.comments.reply(ref, id, status, text),
+			any: () => this.comments.has(ref) || this.comments.opened(ref) !== undefined,
+			opened: () => this.comments.opened(ref),
+			ask: (selector, question) => this.comments.ask(ref, selector, question),
+		};
 	}
 
 	/** The check of visuals for a conversation or Build session, by the Mac app (docs/spec/25 §3.2). */

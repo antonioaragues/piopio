@@ -42,6 +42,11 @@ export function commentsHandlers(engine: Engine): Handlers<"comments"> {
 			}
 			return {} satisfies Result<"comments.after">;
 		},
+		"comments.viewing": async (params, _call) => {
+			const p = params as Params<"comments.viewing">;
+			engine.sessions.comments.viewing(p.ref, p.surface, p.open);
+			return {} satisfies Result<"comments.viewing">;
+		},
 		"comments.resolve": async (params, _call) => {
 			const p = params as Params<"comments.resolve">;
 			engine.sessions.comments.resolve(p.ref, p.ids, p.resolved);
