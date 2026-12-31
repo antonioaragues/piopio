@@ -4,9 +4,8 @@
 ([nota](../research/simulator-s1-2026-12-31.md)), S3 en iOS (§4.2), el panel S4 en iOS (§4.3), PN6–PN7 (§4.4), tvOS, S2
 (§4.5), Android en el motor, S5 (§4.6), Android en el panel, S6 (§4.7), y la guía S7
 ([simulator.md](../guide/simulator.md)). Después, la segunda ronda del panel (§4.8–4.9), Solo lectura (§4.10), los
-errores al arrancar (§4.11), el marco del móvil (§4.12) y el menú de dispositivos (§4.13). Queda sin probar con un
-agente real tocar desde el panel con tu ratón y tu teclado (§4.3), y siguen abiertas las preguntas de §5. Escrita el
-2026-12-30. Amplía PAR9 (09), el `piopio-simulator` de 05 §4 y SM7 (52).
+errores al arrancar (§4.11), el marco del móvil (§4.12), el menú de dispositivos (§4.13) y la prueba con un agente real
+en Android, que arregló el proxy de Java (§4.14). Siguen abiertas las preguntas de §5. Escrita el 2026-12-30. Amplía PAR9 (09), el `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
 se ve en vivo en un panel **Simulador** a la derecha de la conversación, donde tú también puedes tocar, como en el panel
@@ -255,8 +254,8 @@ Opción **B** de los bocetos ([docs/design/simulator-panel](../design/simulator-
 - **Probado en real** con la app de ejemplo: la pantalla se ve en vivo, y tres toques de `piopio-sim` con la app
   abierta pasaron a "3 birds" en el panel sin hacer nada. También se probó el estado apagado.
 - **Falta:**
-  - tocar y escribir con tu ratón y tu teclado en el panel, y la barra con un agente real: el modelo de pruebas no llama
-    herramientas;
+  - ~~tocar y escribir con tu ratón y tu teclado en el panel, y la barra con un agente real~~, probado en Android
+    (§4.14);
   - ~~Girar, que no está en SimulatorKit por la misma vía~~, hecho (§4.9);
   - ~~reservar el dispositivo por conversación (PN6) y apagar lo que encendió Piopio (PN7)~~, hecho (§4.4);
   - los pasos plegados con miniaturas en el transcript (PN5);
@@ -540,6 +539,29 @@ nada (B) frente a mostrar solo los de la plataforma (A).
 - Si no se sabe para qué es el proyecto, o el Mac no tiene ninguno de sus dispositivos, el menú es una sola lista, como
   antes (`SimulatorPanel.split`).
 - Elegir uno del submenú funciona igual: se queda para esa conversación.
+
+### 4.14 La prueba con un agente real, y Java sin proxy (2027-01-01)
+
+Con Sonnet 5.5 por OpenRouter, en una copia de "test sim" (un proyecto Android con solo un texto), se pidió: "añade un
+botón que cuente los toques, compílalo, lánzalo en el emulador, tócalo tres veces y dime qué se ve".
+
+- **Primer intento: `simulator_build` falló** con `UnknownHostException: services.gradle.org`. El wrapper de Gradle
+  baja su versión la primera vez, y el filtro de red deja pasar ese sitio, pero Java no lee `HTTPS_PROXY`: buscaba el
+  nombre por su cuenta, y en el sandbox no hay DNS. El agente lo achacó a que el sandbox no tiene red y propuso
+  compilar fuera de él.
+- **El arreglo** (`proxyEnv`, en `packages/extensions/src/sandbox.ts`): cada comando filtrado lleva también
+  `JAVA_TOOL_OPTIONS` con `http(s).proxyHost`, `http(s).proxyPort` y `http.nonProxyHosts=localhost|127.0.0.1`, detrás de
+  las opciones que ya tuviera el usuario. Sirve a toda JVM: el wrapper, el demonio de Gradle y Maven.
+- **Segundo intento, con el arreglo:** el wrapper bajó Gradle 8.9 por el proxy y la primera compilación tardó 84 s,
+  con las dependencias de Google Maven. Después: `simulator_run`, y tres `simulator_tap` que dijeron "Tapped “TAPPED 0
+  TIMES”", 1 y 2. El panel mostró "TAPPED 3 TIMES", y el agente contestó bien.
+- **Tu ratón y tu teclado en el panel:** tres clics llevaron el contador a 6, y el primero puso "You're using it ·
+  Hand back". El botón Atrás de la barra volvió a la pantalla anterior. Con el panel delante, Esc hizo de Atrás, y en el
+  buscador de Google se escribió "hola piopio" con la barra espaciadora.
+  - Un espacio enviado como carácter sin su tecla (lo que manda una herramienta, no un teclado) se pierde: `keyDown`
+    reconoce el espacio por la tecla 49.
+- **El menú de dispositivos** (§4.13): arriba "Android" con el Pixel marcado, y en Other simulators los iPhone y los
+  Apple TV.
 
 ## 5. Preguntas abiertas
 

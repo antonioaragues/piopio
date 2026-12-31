@@ -76,10 +76,26 @@ export interface SandboxBridge {
  */
 export type FilteredNetwork = { port?: number; refusedSince(at: number): string[]; off?: boolean; trial?: boolean };
 
-/** The variables tools read their proxy from; Node's fetch reads them only with NODE_USE_ENV_PROXY. */
-export function proxyEnv(port: number): Record<string, string> {
+/**
+ * The variables tools read their proxy from; Node's fetch reads them only with NODE_USE_ENV_PROXY. Java reads none of
+ * them, so every JVM (Gradle and its wrapper, Maven) gets the proxy as system properties in JAVA_TOOL_OPTIONS, after
+ * the user's own; without them it looks names up itself and fails ("UnknownHostException: services.gradle.org", 68 §4.14).
+ */
+export function proxyEnv(port: number, javaOptions = process.env.JAVA_TOOL_OPTIONS): Record<string, string> {
 	const url = `http://127.0.0.1:${port}`;
-	return { HTTP_PROXY: url, HTTPS_PROXY: url, http_proxy: url, https_proxy: url, ALL_PROXY: url, all_proxy: url, NO_PROXY: "localhost,127.0.0.1,::1", no_proxy: "localhost,127.0.0.1,::1", NODE_USE_ENV_PROXY: "1" };
+	const java = ["http", "https"].flatMap((p) => [`-D${p}.proxyHost=127.0.0.1`, `-D${p}.proxyPort=${port}`]).concat("-Dhttp.nonProxyHosts=localhost|127.0.0.1");
+	return {
+		HTTP_PROXY: url,
+		HTTPS_PROXY: url,
+		http_proxy: url,
+		https_proxy: url,
+		ALL_PROXY: url,
+		all_proxy: url,
+		NO_PROXY: "localhost,127.0.0.1,::1",
+		no_proxy: "localhost,127.0.0.1,::1",
+		NODE_USE_ENV_PROXY: "1",
+		JAVA_TOOL_OPTIONS: [javaOptions?.trim(), ...java].filter(Boolean).join(" "),
+	};
 }
 
 /**

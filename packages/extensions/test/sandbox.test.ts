@@ -275,6 +275,12 @@ describe.skipIf(process.platform !== "darwin")("a filtered network (docs/spec/39
 		expect(sandboxHint("Apple Development: no identity found")).toBeUndefined();
 	});
 
+	test("Java gets the proxy after the user's own options", () => {
+		const env = proxyEnv(4321, "-Xmx2g");
+		expect(env.JAVA_TOOL_OPTIONS).toBe("-Xmx2g -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=4321 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=4321 -Dhttp.nonProxyHosts=localhost|127.0.0.1");
+		expect(proxyEnv(4321, undefined).JAVA_TOOL_OPTIONS.startsWith("-Dhttp.proxyHost")).toBe(true);
+	});
+
 	test("nothing outside this Mac answers, a server on it does, and tools are pointed at the proxy", async () => {
 		const server = createServer((_req, res) => res.end("local"));
 		await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
@@ -293,6 +299,8 @@ describe.skipIf(process.platform !== "darwin")("a filtered network (docs/spec/39
 			expect(await sh(`curl -s --noproxy '*' http://127.0.0.1:${port}/`)).toBe("local");
 			expect(await sh("curl -sS --noproxy '*' --max-time 5 -o /dev/null http://1.1.1.1/; echo exit=$?")).toMatch(/exit=7/);
 			expect(await sh("echo $HTTPS_PROXY $NO_PROXY $NODE_USE_ENV_PROXY")).toBe("http://127.0.0.1:4321 localhost,127.0.0.1,::1 1");
+			// Java reads no proxy variable: Gradle and Maven get it as system properties (68 §4.14).
+			expect(await sh("echo $JAVA_TOOL_OPTIONS")).toContain("-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=4321");
 			// No name lookups (re-audit V5: DNS carried data past the filter), but "localhost" still resolves.
 			const lookup = (name: string) => sh(`${process.execPath} -e 'require("dns").lookup("${name}", (e, a) => console.log(e ? e.code : "ok"))'`);
 			expect(await lookup("example.com")).toBe("ENOTFOUND");
