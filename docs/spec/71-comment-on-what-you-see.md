@@ -414,19 +414,39 @@ dispositivo dice su disposición con `uiautomator dump`, como la lee el `element
   com.birds:id/add) on the screen, 46% across and 45% down, its box 9–90% across, 42–49% down".
 - **Se reencuentra por su id y sus palabras**: las filas de una lista comparten id (`android:id/title`), así que una
   chincheta con palabras solo toma un elemento con ese id y esas palabras (las suyas o las de una etiqueta dentro); uno
-  sin palabras, por el id solo; si no, por las palabras; si no, Sin sitio.
+  sin palabras, por el id solo; si no, por las palabras, o por un control sin palabras propias cuyas etiquetas de
+  dentro dicen esas (la fila de Ajustes, sin id, que se llama «Apps Recent apps, default apps»); si no, Sin sitio.
 - **La misma capa**, con dos fuentes (`ScreenCommentLayer.Source`): el simulador de Xcode (Vision cada 2 s) y Android
   (`uiautomator` cada 3 s, que tarda más; `screencap` para los recortes y la vista entera, ya girada). El botón, en la
-  cabecera de Android junto a Rotar.
+  barra bajo el teléfono junto a Rotar (68 §4.12).
 - El mensaje dice ahora "the device's screen in the Simulator view" y pide lanzar la app otra vez "on the device", para
   los dos.
 
 **Probado en la app real** con el emulador `Piopio_Pixel` arrancado para la prueba (y apagado después) y una sesión de
 Build en una carpeta con un proyecto Gradle de Android: el panel enseña el emulador con el botón de comentar; un clic
 junto a "Gallery" en el inicio deja el borrador 1, y enviado llega como "«Gallery» on the screen, 31% across and 86%
-down, its words' box 21–40% across, 69–85% down" (el lanzador no da `resource-id` a sus iconos). No se pudo probar una
-lista con ids (Ajustes) porque el disco se llenó a mitad de la prueba; la regla de id y palabras tiene su prueba.
+down, its words' box 21–40% across, 69–85% down" (el lanzador no da `resource-id` a sus iconos).
+
+**La lista, probada el 2027-01-01** en Ajustes de Android, que encontró dos fallos:
+
+- **Una chincheta en una fila no salía.** Cada fila de Ajustes toma el clic sin id ni palabras propias: la chincheta
+  la nombra por sus etiquetas, «Apps Recent apps, default apps», y para colocarla se buscaba un elemento con esas
+  palabras exactas, que no existe. Quedaba Sin sitio desde el primer momento, sin chincheta ni burbuja. Ahora también
+  vale un control sin palabras propias cuyas etiquetas de dentro (las tres primeras, como al nombrarlo) dicen eso.
+- **La capa era más ancha que la pantalla.** Con el marco del teléfono (68 §4.12) el panel se queda corto de alto y la
+  pantalla, más estrecha que el panel; el `frame(maxWidth:)` estaba dentro del lienzo de comentarios y la capa medía
+  el ancho del panel (374 puntos frente a 282), así que un clic se leía más a la derecha de donde estaba. Ahora va
+  fuera, en Android y en el iPhone, y la capa mide la pantalla.
+
+Con los dos arreglados: un clic en "Apps" deja el borrador 1 con su burbuja; al desplazar la lista una fila hacia
+arriba la chincheta sigue a "Apps" (de 1232 a 872 px) y no se queda en la fila que ocupa su sitio; al salir "Apps" de
+la pantalla la chincheta se va, y al volver vuelve a su fila. El borrador se borró sin enviarlo y el emulador se apagó.
+
+Visto de paso, fuera de los comentarios: el panel lee el giro de Android una vez al arrancar el dispositivo, y si el
+ajuste guardado de una prueba anterior dice apaisado (`user_rotation` 1 con el giro automático apagado en ese
+momento) dibuja el marco tumbado aunque la pantalla esté derecha, hasta que se pulsa Rotar.
 
 **Pruebas:** en `CommentLayerTests.swift`, la disposición de uiautomator, la etiqueta dentro de un botón, el clic dentro
 del botón fuera de su etiqueta, la descripción como palabras, el icono por su id, seguir un botón que baja, y la fila
-de una lista tras desplazarla; en `comments.test.ts`, el mensaje con la clase y el id.
+de una lista tras desplazarla, y la fila de Ajustes sin id propio, encontrada otra vez tras desplazarla; en
+`comments.test.ts`, el mensaje con la clase y el id.
