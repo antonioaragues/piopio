@@ -12,6 +12,7 @@ import { Engine } from "../src/server.js";
 import { DEFERRED_TOOLS, firstSentence } from "../src/tools/deferred.js";
 import { NOT_HERE } from "../src/tools/chat-profile.js";
 import { MANAGE } from "../src/tools/side.js";
+import { VISUALS_HOW } from "../src/tools/visuals.js";
 import { TestClient } from "./client.js";
 
 /** One model request: its sections, and its declared tools with their declarations' size. */
@@ -150,20 +151,46 @@ test("the first browser_open brings the other browser tools and how to use them"
 	expect(items.find((i) => i.tool === "browser_open")?.output).toContain("The other browser tools are loaded now");
 });
 
+test.each(["build", "chat"] as const)("%s: show_visual waits for tool_search and brings how to make a visual", async (kind) => {
+	const a = await start();
+	const ref = kind === "build" ? await build(a) : await chat(a);
+	await turn(a, ref, "TEST:visual Hello");
+	await turn(a, ref, `CALL tool_search {"query":"show_visual"}`);
+	await turn(a, ref, "Thanks");
+	const requests = a.requests.get("visual")!;
+	expect(requests[0]!.tools.has("show_visual")).toBe(false);
+	expect(requests[0]!.sections.visuals).toContain("load show_visual with tool_search");
+	expect(requests[0]!.sections.visuals).not.toContain("piopio-lib://");
+	// The guide comes in the tool's description, so it's at least that long.
+	expect(requests.at(-1)!.tools.get("show_visual")).toBeGreaterThan(VISUALS_HOW.length);
+	// The section doesn't change when it loads: the cached prefix stays.
+	expect(requests.at(-1)!.sections.visuals).toBe(requests[0]!.sections.visuals);
+});
+
 /**
  * What every request carries before the conversation, on a fresh install (no connectors, agents or MCP servers). On
  * 2026-12-12 it went from about 58k characters to 42k in Build, and from 49k to 25k in a chat, once the rarely used
  * tools waited and chats lost side conversations. A new tool or section that pushes past this belongs behind
  * tool_search (tools/deferred.ts), or the budget changes on purpose. Then ~39k in Build once side_send, side_read,
  * side_stop and side_dismiss waited for a side conversation, and pi's Windows-only powershell left Macs.
+ *
+ * 2026-12-31: on a Mac Build also carries the sandbox's rule (extensions' SANDBOX_GUIDELINE, about 700), which CI's Linux
+ * doesn't, so the test failed on every Mac from 2026-12-13 while CI passed. A Mac's limit adds that rule's own length,
+ * and the same budget holds on both. Then ~37.5k on a Mac (~36.8k elsewhere) once show_visual and its guide waited for
+ * tool_search, and ~22.5k in a chat. When it fails, the message lists what the request carries, largest first.
  */
 test.each([
-	["build", 41_000],
-	["chat", 27_000],
+	["build", 39_000],
+	["chat", 25_000],
 ] as const)("%s: the fixed part of a request stays under its budget", async (kind, budget) => {
 	const a = await start();
 	await turn(a, kind === "build" ? await build(a) : await chat(a), "TEST:budget Hello");
-	expect(carried(a.requests.get("budget")![0]!)).toBeLessThan(budget);
+	const request = a.requests.get("budget")![0]!;
+	const sandbox = /^- Commands run in a sandbox.*$/m.exec(request.sections.rules ?? "")?.[0].length ?? 0;
+	const limit = budget + sandbox;
+	const rows = [...Object.entries(request.sections).map(([name, text]) => [`section ${name}`, text.length] as const), ...[...request.tools].map(([name, size]) => [`tool ${name}`, size] as const)].sort((x, y) => y[1] - x[1]);
+	const breakdown = `${carried(request)} characters, over ${limit} (${budget}${sandbox ? ` + ${sandbox} for the Mac's sandbox rule` : ""}):\n${rows.map(([name, size]) => `${String(size).padStart(6)}  ${name}`).join("\n")}`;
+	expect(carried(request), breakdown).toBeLessThan(limit);
 });
 
 test("Build on a Mac has bash but not pi's powershell, which runs only on Windows", async () => {

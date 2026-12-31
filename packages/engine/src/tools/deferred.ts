@@ -5,7 +5,7 @@
  * short section, one line each from their own descriptions, so the model knows they exist.
  *
  * Connected apps' deferred tools have their own line (connectors/tools.ts `connectorsSection`); the browser loads its
- * own on the first browser_open (browser-tools.ts).
+ * own on the first browser_open (browser-tools.ts); show_visual is named in its own short section (visuals.ts).
  */
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { promptSection, type PromptEvent } from "./prompt-sections.js";

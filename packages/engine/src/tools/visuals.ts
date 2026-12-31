@@ -24,24 +24,46 @@ const DESCRIPTION =
 
 const PARAMETERS = Type.Object({
 	title: Type.String({ description: "Shown above the visual, 2 to 6 words: 'Usage card: three options'." }),
-	html: Type.String({ description: "An HTML fragment (no <html>, <head> or <body>: Piopio wraps it) or a whole document. Inline <style> and <script>; libraries only from piopio-lib:// (see the Visuals section)." }),
+	html: Type.String({ description: "An HTML fragment (no <html>, <head> or <body>: Piopio wraps it) or a whole document. Inline <style> and <script>; libraries only from piopio-lib:// (see how to make one)." }),
 	look: Type.Optional(Type.Boolean({ description: "Also return a picture of the visual as drawn, to check its layout (only useful if you can see images)." })),
 });
 
-/** The system prompt section: when to show a visual, and how to make one that fits. */
-export const VISUALS_SECTION = `# Visuals
-You can show the user a visual with ${SHOW_VISUAL}: live HTML drawn in the conversation, between your paragraphs.
-- When: numbers that compare or change over time; how something works (parts and the flow between them); UI or layout options to choose from; a small interactive explainer. Not for what a sentence, a list or a table says as well; not for long documents (write a file); not for code the user will copy (a code block). One visual per idea; say in a sentence what it shows.
-- Size: it fills the column's width (about 560 to 900 px); its height follows its content, up to about 900 px. No fixed widths, no page background (it sits on the conversation's), no outer margins.
+/** How to make a visual that fits: in the full section, and in the tool's own description where it waits for tool_search. */
+export const VISUALS_HOW = `- Size: it fills the column's width (about 560 to 900 px); its height follows its content, up to about 900 px. No fixed widths, no page background (it sits on the conversation's), no outer margins.
 - Look: use these CSS variables, which follow the app's light and dark mode: --fg, --fg2, --fg3 (text, strong to faint), --line (hairlines), --card and --bubble (raised and quiet surfaces), --chip (hover), --accent, --green, --amber, --red, --c1 to --c8 (chart series, in that order), --radius (8px), --radius-card (12px), --font, --font-mono. Buttons, inputs and tables are already styled like the app's.
 - No network: nothing loads from the internet or the user's disk. Put data in the HTML. Libraries are bundled: <script src="piopio-lib://chart.js"></script> (Chart.js 4, global Chart), <script src="piopio-lib://d3.js"></script> (d3 7, global d3), <script src="piopio-lib://katex/katex.js"></script> with <link rel="stylesheet" href="piopio-lib://katex/katex.css"> (KaTeX), and three.js r169 as a module: <script type="module">import * as THREE from "three"; import { OrbitControls } from "three/addons/controls/OrbitControls.js";</script>. For diagrams, write SVG yourself.
-- Not for questions: when you ask the user something (a choice, a quiz, a few questions to answer), never draw a form. Use your question tool (ask_user or ask_owner), one question per call, which the app shows as its own question card; without one, ask in words.
 - Options to pick from: only when the options are themselves visual (layouts, designs, charts) and seeing them is the point. Label them A, B, C, and give each a button that calls piopio.send("Go with B"): when the user clicks it, that text is sent as their message. piopio.prefill("…") puts text in the user's message box instead, for them to finish. Both work only from the user's click.
 - Colours: every colour variable is a hex colour, #rrggbb (--line and --chip are #rrggbbaa, already translucent). In a script read one with getComputedStyle(document.documentElement).getPropertyValue("--red").trim(); a translucent version is that plus two hex digits ("#c2493f" + "33"). In CSS use color-mix(in srgb, var(--red) 20%, transparent).
 - Check: every call is drawn for the user straight away, so get it right before you call; don't call again for polish. The result says the height it was drawn at and lists script errors and failed loads. Pass look: true when the layout matters and you can see images, to get a picture of it.
 - Call ${SHOW_VISUAL} directly, never from a codemode script: work out the data in the script, then make the call yourself with the data written into the HTML (a variable of the script doesn't exist in the visual).
-- Fixing it: to fix a visual you showed in this answer, call ${SHOW_VISUAL} again with the same title: the new one takes its place and the old one folds away. No need to say you're fixing it. A new version the user asks for later is a new visual; the old one stays where it was.
+- Fixing it: to fix a visual you showed in this answer, call ${SHOW_VISUAL} again with the same title: the new one takes its place and the old one folds away. No need to say you're fixing it. A new version the user asks for later is a new visual; the old one stays where it was.`;
+
+/** When to show one, and when not: in every request that can show one. */
+const WHEN = `- When: numbers that compare or change over time; how something works (parts and the flow between them); UI or layout options to choose from; a small interactive explainer. Not for what a sentence, a list or a table says as well; not for long documents (write a file); not for code the user will copy (a code block). One visual per idea; say in a sentence what it shows.
+- Not for questions: when you ask the user something (a choice, a quiz, a few questions to answer), never draw a form. Use your question tool (ask_user or ask_owner), one question per call, which the app shows as its own question card; without one, ask in words.
 - Visuals show only in Piopio's window. When the person reads you in a message channel (Telegram, WhatsApp), say it in words instead.`;
+
+/** The whole section, for agents (pi-durable), whose tools are all declared from the start. */
+export const VISUALS_SECTION = `# Visuals
+You can show the user a visual with ${SHOW_VISUAL}: live HTML drawn in the conversation, between your paragraphs.
+${WHEN}
+${VISUALS_HOW}`;
+
+/**
+ * Chats and Build (performance plan 2026-12): show_visual waits for tool_search, and how to make a visual comes with it,
+ * in its description, so a conversation that never shows one doesn't carry the guide in every request. The model reads
+ * it before it writes the HTML: a first call that only returned the guide would flash a card the app starts drawing.
+ */
+export const VISUALS_SHORT_SECTION = `# Visuals
+You can show the user a visual with ${SHOW_VISUAL}: live HTML drawn in the conversation, between your paragraphs.
+${WHEN}
+- Before your first visual here, load ${SHOW_VISUAL} with tool_search: its description says how to make one that fits (size, colours, libraries, no network).`;
+
+/** The coding tool's description: what it is for, then how to make one. */
+const CODING_DESCRIPTION = `${DESCRIPTION}
+
+How to make one:
+${VISUALS_HOW}`;
 
 export type VisualArgs = { title: string; html: string; look?: boolean };
 type Image = { mimeType: string; data: string };
@@ -80,16 +102,18 @@ export function codingVisualsExtension(check?: VisualCheck): ExtensionFactory {
 		let shown = new Set<string>();
 		pi.on("before_agent_start", (event) => {
 			shown = new Set();
-			promptSection(event as unknown as PromptEvent, "visuals", VISUALS_SECTION);
+			promptSection(event as unknown as PromptEvent, "visuals", VISUALS_SHORT_SECTION);
 			return undefined;
 		});
 		pi.registerTool(
 			defineCodingTool({
 				name: SHOW_VISUAL,
 				label: "Show a visual",
-				description: DESCRIPTION,
+				description: CODING_DESCRIPTION,
 				promptSnippet: `${SHOW_VISUAL}: show a chart, diagram or UI options as live HTML in the conversation`,
 				parameters: PARAMETERS,
+				// Loaded with tool_search, which brings the guide in the description (VISUALS_SHORT_SECTION).
+				exposure: "deferred",
 				async execute(callId, params) {
 					const key = visualKey(params);
 					const r = showVisual(params, shown.has(key));

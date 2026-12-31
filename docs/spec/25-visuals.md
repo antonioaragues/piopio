@@ -109,6 +109,11 @@ A short section, in every profile that has the tool:
   call is drawn for you straight away, so the model gets it right before calling and doesn't call again for polish.
 - **Fixing it:** call again with the same title (§3.4).
 
+> **Since §17 (2026-12-31):** in chats and Build the section keeps only **When**, not for questions, and the channel
+> line, plus "load `show_visual` with tool_search before your first visual". The tool waits for tool_search, and
+> **How**, the libraries, **Check** and **Fixing it** are in its description, so they come when it loads. Agents keep the
+> whole section.
+
 ### 3.4 A fix takes the place of the draft
 
 The check (§3.2) shows the visual to you in the moment it checks it, so a model that fixes its chart used to leave every
@@ -458,3 +463,27 @@ visual, filled by the app's code and opened in a browser: the chart drew with it
 frame ran its module through the inlined import map ("three.js r169 loaded"), though its canvas came out empty in that
 browser's screenshot. The Markdown export carried a picture of each. Not checked: Export from a chat in the running
 app (folder chats have no Export), the Telegram photo with a real bot, an agent's chat in the app.
+
+## 17. The guide waits for tool_search (2026-12-31)
+
+Every request in a chat or Build carried the whole section (§3.3), about 3,600 characters, and `show_visual`'s
+declaration, about 1,100, though few conversations show a visual. Build's fixed part had passed its budget (the
+engine's `deferred-tools` test, 41,000) on every Mac since 2026-12-13.
+
+- **The tool waits.** `show_visual` is registered with pi's `deferred` exposure, like `make_app`. The section
+  (`VISUALS_SHORT_SECTION`, about 1,100) says when to show one and to load it with tool_search first. Its description
+  carries the rest of the guide (`VISUALS_HOW`): size, CSS variables, bundled libraries, options, colours, the check,
+  no codemode, and fixing one. The section doesn't change when the tool loads, so the cached prefix stays.
+- **Not a first call that answers with the guide.** The app starts drawing a card while the call streams in, so a call
+  that drew nothing would flash a card and leave an error row. The model reads the guide before it writes the HTML.
+- **Unchanged:** agents (pi-durable) declare the tool and keep the whole section. Claude Code and Codex get every
+  Piopio tool through Piopio's MCP server whatever its exposure, so they get the short section and the long
+  description.
+- **Budget.** Build went from 41,325 to about 37,500 characters on a Mac, and a chat to about 22,500. The test's budgets
+  are now 39,000 (Build) and 25,000 (chat). On a Mac the limit adds the length of the sandbox's rule, which only Macs
+  carry (about 700): that rule is why the test failed on every Mac while CI's Linux passed. A failure lists what the
+  request carries, largest first.
+
+**Checked.** Engine tests: in Build and a chat, the first request has no `show_visual` and the short section, and once
+tool_search loads it the declaration carries the guide and the section is unchanged; the budgets; visuals, comments,
+Telegram and coding-agent tests. Not checked: a real model in the app drawing its first visual after loading it.
