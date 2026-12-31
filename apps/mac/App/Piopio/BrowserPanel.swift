@@ -10,7 +10,11 @@ struct BrowserPanel: View {
     var onStop: (() -> Void)?
     /// Closes the panel (the toolbar's ×).
     var onClose: (() -> Void)?
+    /// For comments on the project preview's pages (docs/spec/71 C2): the conversation they go to.
+    var engine: EngineController?
+    var thread: ThreadModel?
     @State private var address = ""
+    @State private var showList = false
 
     var body: some View {
         let session = BrowserCenter.shared.session(refID)
@@ -18,11 +22,14 @@ struct BrowserPanel: View {
             if session.tabs.count > 1 { tabStrip(session) }
             toolbar(session)
             drivingBar(session)
-            if let tab = session.current {
-                // The page inset in the Browser's card (docs/design/card-layout F4): radius 7 and a hairline.
-                BrowserWebView(tab: tab).id(ObjectIdentifier(tab))
-                    .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(nsColor: DS.cardEdge), lineWidth: 1).allowsHitTesting(false) }
-                    .padding([.horizontal, .bottom], 8)
+            if let tab = session.current, let engine, let thread, let surface = tab.commentSurface {
+                // Your app in the project preview: comments on its pages, as on a mock (71 DS4).
+                CommentCanvas(engine: engine, thread: thread, surface: surface, layer: tab.commentLayer(), showList: $showList, trayWhenIdle: false) {
+                    page(tab)
+                }
+                .padding([.horizontal, .bottom], 8)
+            } else if let tab = session.current {
+                page(tab).padding([.horizontal, .bottom], 8)
             } else {
                 VStack(spacing: 6) {
                     Image(systemName: "globe").font(.system(size: 22)).foregroundStyle(Color.dsFg3)
@@ -34,7 +41,15 @@ struct BrowserPanel: View {
             }
         }
         .onChange(of: session.current?.url) { _, url in address = BrowserSession.shown(url) }
+        // Piopio drives the page: your comment mode steps aside so its clicks reach it.
+        .onChange(of: session.acting) { _, acting in if acting { session.current?.comments?.setOn(false) } }
         .onAppear { address = BrowserSession.shown(session.current?.url) }
+    }
+
+    /// The page inset in the Browser's card (docs/design/card-layout F4): radius 7 and a hairline.
+    private func page(_ tab: BrowserTab) -> some View {
+        BrowserWebView(tab: tab).id(ObjectIdentifier(tab))
+            .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(nsColor: DS.cardEdge), lineWidth: 1).allowsHitTesting(false) }
     }
 
     /// "Piopio is browsing" while the model clicks and types here, and a few seconds after (spec 22 §5).
@@ -97,6 +112,11 @@ struct BrowserPanel: View {
             .padding(.horizontal, 10).frame(height: 30)
             .background(Color.dsCardField, in: RoundedRectangle(cornerRadius: DS.Radius.button, style: .continuous))
             .padding(.horizontal, 4)
+            if let tab, engine != nil, thread != nil, tab.commentable {
+                CommentButton(layer: tab.commentLayer(), compact: true) { if tab.comments?.on == true { showList = false } }
+                Button { withAnimation(.easeOut(duration: 0.15)) { showList.toggle() } } label: { Image(systemName: "list.bullet") }
+                    .buttonStyle(IconButtonStyle(on: showList)).help("All comments on this page").accessibilityLabel("Comments")
+            }
             Button { session.newTab() } label: { Image(systemName: "plus") }
                 .buttonStyle(IconButtonStyle()).help("New tab")
             if let onClose {

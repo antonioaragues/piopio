@@ -50,6 +50,13 @@ describe("the store", () => {
 		expect(c.list(ref).comments).toEqual([]);
 	});
 
+	test("a page of the app in the preview is changed in the app's code", () => {
+		const page: CommentSurface = { kind: "page", key: "localhost:5173/invoices", title: "Invoices · Ledgerly" };
+		const m = new Comments(home()).compose(ref, page, [{ text: "this should open the invoice", anchor: title }]);
+		expect(m.text).toContain("1 comment on «Invoices · Ledgerly» (localhost:5173/invoices, a page of the app in the preview):");
+		expect(m.text).toContain("change the app's code: the preview reloads with the dev server");
+	});
+
 	test("a visual is changed by drawing it again with its title", () => {
 		const m = new Comments(home()).compose(ref, visual, [{ text: "bars, not lines", anchor: title }]);
 		expect(m.text).toContain("1 comment on «Usage card» (a visual in this conversation):");

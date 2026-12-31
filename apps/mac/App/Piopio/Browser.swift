@@ -2,6 +2,7 @@ import AppKit
 import CryptoKit
 import Observation
 import PiopioKit
+import PiopioTranscript
 import WebKit
 
 /// Piopio's browser (docs/spec/22, W1: reading). The engine asks for each browser tool with `app.tool` and the
@@ -429,6 +430,32 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownload
     @ObservationIgnored private var navError: String?
     @ObservationIgnored private var dialogs: [String] = []
     @ObservationIgnored private var observers: [NSKeyValueObservation] = []
+    /// Comments on the preview's pages (docs/spec/71 C2): made the first time you comment here, then kept with the tab.
+    @ObservationIgnored private(set) var comments: CommentLayer?
+
+    /// The tab's comment layer, put in its page the first time. Your app keeps its C key: only the button comments.
+    func commentLayer() -> CommentLayer {
+        if let comments { return comments }
+        let layer = CommentLayer()
+        layer.takesC = false
+        layer.attach(to: view)
+        comments = layer
+        return layer
+    }
+
+    /// A page of the project's own preview, on one of its local addresses: the only pages you comment on (71 DS4).
+    var commentable: Bool {
+        guard let preview, let target = BrowserPreview.target(url) else { return false }
+        return preview.local.contains(target)
+    }
+
+    /// Which page of the app it is, for its comments: "localhost:5173/invoices", without the query.
+    var commentSurface: CommentSurface? {
+        guard commentable, let target = BrowserPreview.target(url), let url else { return nil }
+        let path = url.path.isEmpty ? "/" : url.path
+        let key = target + path
+        return CommentSurface(kind: .page, key: key, title: title.isEmpty ? key : title)
+    }
 
     init(id: String, session: BrowserSession, view: WKWebView) {
         self.id = id
@@ -767,7 +794,11 @@ final class BrowserTab: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownload
         dialogs.append("a download failed: \(error.localizedDescription)")
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { loadingNow = false }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loadingNow = false
+        // The dev server reloaded the page, or you went to another: comments find their elements again.
+        comments?.pageLoaded()
+    }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

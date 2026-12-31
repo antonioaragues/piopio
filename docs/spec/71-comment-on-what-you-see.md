@@ -1,6 +1,6 @@
 # 71 · Comentar lo que ves: mocks y la app web, con el agente
 
-**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML) construida el 2026-12-31 (§11).** Escrita el 2026-12-31, a partir de una petición del usuario
+**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) y C2 (la app web en la vista previa, y Añadir al mensaje, §12) construidas el 2026-12-31.** Escrita el 2026-12-31, a partir de una petición del usuario
 ("que podamos ver un mock y hacer comentarios sobre el mock; entonces Piopio actúa sobre esos comentarios y responde.
 Y lo mismo con la app web"). Amplía 25 (visuales), 25 §7 (archivos HTML), 22 §6 (la vista previa) y absorbe la parte C
 de 52 (*Pick an element*, PE1–PE4, propuesta y sin construir). Mocks de la fase C0:
@@ -271,3 +271,38 @@ ventana de Piopio que no está delante no llega a la página, como en cualquier 
 
 **Queda para después:** Antes y el recorte de después (C3), `comments_ask` (C4), la vista previa del navegador (C2), el
 simulador (C5).
+
+## 12. C2 tal como se construyó (2026-12-31)
+
+La app web en la vista previa del Navegador, y Añadir al mensaje.
+
+- **Una superficie más, `page`** (DS4): la clave es la dirección local y la ruta sin la consulta
+  (`localhost:5173/invoices`), así que cada página de la app tiene sus comentarios. El mensaje lo dice
+  ("…, a page of the app in the preview") y pide cambiar el código de la app: la vista previa recarga con el servidor de
+  desarrollo.
+- **Solo la vista previa del proyecto**: el botón de comentar sale en la barra del Navegador cuando la pestaña es la de la
+  vista previa (`BrowserTab.preview`) y enseña una de sus direcciones locales, en una sesión de Build. Ninguna otra web
+  lo tiene, así que el texto de fuera (47 G2) no llega por aquí.
+- **La capa vive con la pestaña** (`BrowserTab.commentLayer()`): se mete la primera vez en una página que ya está
+  cargada (el script se ejecuta en ese momento y, desde la siguiente carga, al empezar el documento), y cada recarga
+  (`didFinish`) hace que los comentarios busquen su elemento otra vez. Los cambios en caliente sin recarga los ve el
+  `MutationObserver`.
+- **La C es de tu app**: en la vista previa la tecla C no activa el modo (`CommentLayer.takesC`), solo el botón; Esc lo
+  apaga. Cuando Piopio usa el navegador, el modo se apaga para que sus clics lleguen.
+- **Añadir al mensaje** (CV5, ⌥-clic, en la Vista y en la vista previa): el elemento va al compositor como dos
+  adjuntos, una nota de texto (selector, rol, nombre, texto, estilos, HTML y en qué página está) y su recorte, sin
+  chincheta ni hilo.
+- **Lo común sale de la Vista**: las chinchetas, el globo, la lista y la bandeja están en
+  [CommentCanvas.swift](../../apps/mac/App/Piopio/CommentCanvas.swift), que usan la Vista y el Navegador. En el
+  Navegador la bandeja solo aparece cuando hay algo que contar o mientras comentas.
+
+**Probado en la app real** con un servidor de verdad (`python3 -m http.server`, arrancado por la sesión como tarea de
+fondo y abierto con `browser_open`): el contorno dice "button · Open", el clic no ejecuta el `onclick` del botón, el
+mensaje llega con el selector `div.inv:nth-of-type(1) > button.go`, sus estilos y su HTML, el recorte enseña el botón
+con la chincheta, y tras meter un aviso encima de las facturas y recargar (lo que rompe el selector guardado), la
+chincheta vuelve al botón por su rol y su nombre. Arreglado al probar: el contorno se quedaba al salir el puntero de la
+página, y el botón Comment apretaba la dirección en la barra del Navegador (ahora solo el icono). El ⌥-clic no se pudo
+probar así (el control en segundo plano no manda teclas modificadoras); lo cubren las pruebas.
+
+**Pruebas:** en `comments.test.ts`, el mensaje de una página; en `CommentLayerTests.swift`, una página ya cargada a la
+que se le pone la capa después y que cambia debajo (la chincheta sigue al botón), y el ⌥-clic con su nota.

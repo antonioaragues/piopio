@@ -24,6 +24,8 @@ import WebKit
         public var anchor: CommentAnchor
         public var rect: CGRect
         public var point: CGPoint
+        /// ⌥ was held: the element goes into the message, without a pin (71 CV5).
+        public var alt = false
     }
 
     /// Where a tracked comment is now, in the view's coordinates; `nil` when its element can't be found (Unplaced).
@@ -42,6 +44,12 @@ import WebKit
     /// The page loaded at least once since `attach`.
     public private(set) var ready = false
 
+    /// C on the page (outside a field) turns comment mode on and off: on a visual or a mock, not on your own app,
+    /// whose C is its own (the Browser's preview).
+    public var takesC = true {
+        didSet { run("window.__piopioComments && window.__piopioComments.keys(\(takesC))") }
+    }
+
     public var onPick: ((Pick) -> Void)?
     /// Esc in the page, or C outside a field: the app turns the mode off or on.
     public var onEscape: (() -> Void)?
@@ -52,14 +60,20 @@ import WebKit
 
     public override init() { super.init() }
 
-    /// Puts the script and its message handler in a web view's configuration. Before the page loads: the script goes in
-    /// at document start, so its listeners come before the page's own.
+    /// Puts the script and its message handler in a web view's configuration. Before the page loads, the script goes in
+    /// at document start, so its listeners come before the page's own; a page already showing (the Browser's preview)
+    /// gets it now too, and at document start from its next load on.
     public func attach(to view: WKWebView) {
+        guard webView !== view else { return }
         webView = view
         let controller = view.configuration.userContentController
         controller.addUserScript(WKUserScript(source: Self.script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
         controller.removeScriptMessageHandler(forName: Self.handler, contentWorld: Self.world)
         controller.add(CommentLayerProxy(self), contentWorld: Self.world, name: Self.handler)
+        view.evaluateJavaScript(Self.script, in: nil, in: Self.world) { [weak self] _ in
+            guard let self else { return }
+            self.run("window.__piopioComments.keys(\(self.takesC))")
+        }
     }
 
     public func setOn(_ value: Bool) {
@@ -79,6 +93,7 @@ import WebKit
     /// The page loaded again (a new version, the file changed): mode and tracked comments go back in.
     public func pageLoaded() {
         ready = true
+        run("window.__piopioComments && window.__piopioComments.keys(\(takesC))")
         if on { run("window.__piopioComments && window.__piopioComments.mode(true)") }
         send()
     }
@@ -103,7 +118,7 @@ import WebKit
             dragging = nil
             guard let raw = body["anchor"], let data = try? JSONSerialization.data(withJSONObject: raw), let anchor = try? JSONDecoder().decode(CommentAnchor.self, from: data),
                   let rect = Self.rect(body["rect"]), let point = body["point"] as? [Double], point.count == 2 else { return }
-            onPick?(Pick(anchor: anchor, rect: rect, point: CGPoint(x: point[0], y: point[1])))
+            onPick?(Pick(anchor: anchor, rect: rect, point: CGPoint(x: point[0], y: point[1]), alt: body["alt"] as? Bool ?? false))
         case "places":
             guard let all = body["places"] as? [String: Any] else { return }
             var next: [String: Place?] = [:]
@@ -252,7 +267,7 @@ import WebKit
       const box = (r) => [r.left, r.top, r.width, r.height];
       const at = (x, y) => { const el = document.elementFromPoint(x, y); return el && el !== document.documentElement ? el : document.body; };
 
-      let on = false, down = null, hoverEl = null, anchors = {}, frame = 0;
+      let on = false, down = null, hoverEl = null, anchors = {}, frame = 0, takesC = true;
 
       const describe = (el, x, y, w, h) => {
         const r = el.getBoundingClientRect();
@@ -295,16 +310,20 @@ import WebKit
         if (w > 8 || h > 8) {
           // An area: the element where it starts, the corner in it, and its size.
           const el = at(x + 1, y + 1);
-          post({ type: "pick", anchor: describe(el, x, y, w, h), rect: [x, y, w, h], point: [x, y] });
+          post({ type: "pick", anchor: describe(el, x, y, w, h), rect: [x, y, w, h], point: [x, y], alt: e.altKey });
         } else {
-          post({ type: "pick", anchor: describe(d.el, d.x, d.y), rect: box(d.el.getBoundingClientRect()), point: [d.x, d.y] });
+          post({ type: "pick", anchor: describe(d.el, d.x, d.y), rect: box(d.el.getBoundingClientRect()), point: [d.x, d.y], alt: e.altKey });
         }
       }, true);
+      // The pointer left the page: no outline stays behind.
+      const leave = () => { if (on && hoverEl) { hoverEl = null; post({ type: "hover", rect: null }); } };
+      document.documentElement.addEventListener("mouseleave", leave);
+      addEventListener("blur", leave);
       addEventListener("keydown", (e) => {
         if (!e.isTrusted) return;
         if (on && e.key === "Escape") { swallow(e); post({ type: "escape" }); return; }
         const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-        if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "c" || e.key === "C")) { e.preventDefault(); post({ type: "toggle" }); }
+        if (takesC && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "c" || e.key === "C")) { e.preventDefault(); post({ type: "toggle" }); }
       }, true);
 
       // Finding a comment's element again: by its selector, then by its role and name, then by its text.
@@ -345,6 +364,7 @@ import WebKit
       window.__piopioComments = {
         mode(value) { on = !!value; down = null; hoverEl = null; if (!on) post({ type: "hover", rect: null }); },
         track(list) { anchors = list || {}; soon(); },
+        keys(value) { takesC = !!value; },
         describeAt(x, y) { return describe(at(x, y), x, y); },
         placeOf(a) { return place(a); },
       };
@@ -454,5 +474,26 @@ public enum CommentMessage {
         guard let (title, rows) = parse(text) else { return nil }
         let head = rows.count == 1 ? "1 comment on \(title)" : "\(rows.count) comments on \(title)"
         return ([head] + rows.map { "\($0.n) · \($0.reply ? "reply: " : "")\($0.text)" }).joined(separator: "\n")
+    }
+}
+
+/// An element added to your message with ⌥-click (71 CV5): what the model needs to know which one it is.
+public enum ElementNote {
+    /// "button «Save»", short enough for a chip.
+    public static func name(_ a: CommentAnchor) -> String {
+        let label = (a.name ?? a.text ?? "").prefix(24)
+        let base = "\(a.tag ?? "element")\(label.isEmpty ? "" : " «\(label)»")"
+        return base.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+    }
+
+    public static func text(_ a: CommentAnchor, on surface: CommentSurface) -> String {
+        var lines = ["An element the user pointed at, on «\(surface.title)» (\(surface.kind == .page ? surface.key : surface.path ?? "a visual in this conversation")):"]
+        if let s = a.selector { lines.append("selector: \(s)") }
+        if let r = a.role { lines.append("role: \(r)") }
+        if let n = a.name { lines.append("name: \(n)") }
+        if let t = a.text, t != a.name { lines.append("text: \(t)") }
+        if let s = a.styles { lines.append("styles: \(s)") }
+        if let h = a.html { lines.append("html: \(h)") }
+        return lines.joined(separator: "\n")
     }
 }

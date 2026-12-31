@@ -221,7 +221,8 @@ struct BuildSessionView: View {
                         }
                     case .browser:
                         BrowserPanel(refID: summary.ref.id, onStop: { Task { await session.stop() } },
-                                     onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } })
+                                     onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } },
+                                     engine: engine, thread: session)
                     case .simulator:
                         SimulatorPanel(session: session, refID: summary.ref.id, onStop: { Task { await session.stop() } },
                                        onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } })

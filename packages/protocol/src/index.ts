@@ -1540,10 +1540,16 @@ export type LibraryItem = Static<typeof LibraryItem>;
 
 // ── Comments on what you see (docs/spec/71) ─────────────────────────────────
 
-/** What a comment is on: a visual of the conversation (by its title, as 25 §3.4 replaces them) or an HTML file. */
+/**
+ * What a comment is on: a visual of the conversation (by its title, as 25 §3.4 replaces them), an HTML file, or a page
+ * of your app in the Browser's project preview (71 DS4).
+ */
 export const CommentSurface = named("CommentSurface", Type.Object({
-	kind: literals("visual", "file"),
-	/** A visual's title, trimmed and lowercased; a file's absolute path. Comments on the same key are one surface. */
+	kind: literals("visual", "file", "page"),
+	/**
+	 * A visual's title, trimmed and lowercased; a file's absolute path; a page's local address and path, without the
+	 * query ("localhost:5173/invoices"). Comments on the same key are one surface.
+	 */
 	key: Type.String(),
 	/** What the message and the View tab call it: the visual's title or the file's name. */
 	title: Type.String(),

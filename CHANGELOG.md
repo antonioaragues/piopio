@@ -64,8 +64,9 @@ menus, then checks the result before it answers. It asks before using each app, 
 - **Themes:** Settings › Appearance has seven, among them Midnight, pure black for OLED screens, and High contrast.
   Pick the colour of what waits for you, make the conversation's text bigger, or make a theme of your own in a
   file: New theme… starts one from the theme you use, and Piopio changes as you save it.
-- **Comment on what you see:** open a visual or an HTML page beside the conversation, pin what should change and write
-  on it. Piopio gets every comment with where it is, changes the page and answers on each pin; you resolve them.
+- **Comment on what you see:** open a visual or an HTML page beside the conversation, or your web app in the Browser's
+  preview, pin what should change and write on it. Piopio gets every comment with where it is, changes the page and
+  answers on each pin; you resolve them. ⌥-click adds an element to your message instead.
 
 ### Improvements
 

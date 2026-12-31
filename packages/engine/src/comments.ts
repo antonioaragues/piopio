@@ -87,11 +87,13 @@ export class Comments {
 		if (!ids.length) throw new Error("Nothing to send: every comment is empty.");
 		if (page) attachments.push({ kind: "image", name: "view.jpg", mimeType: "image/jpeg", data: page });
 		const count = ids.length === 1 ? "1 comment" : `${ids.length} comments`;
-		const head = `${count} on «${surface.title}» (${surface.kind === "file" ? surface.path ?? surface.key : "a visual in this conversation"}):`;
+		const head = `${count} on «${surface.title}» (${surfaceIs(surface)}):`;
 		const how =
 			surface.kind === "visual"
 				? `To change it, call show_visual again with the title «${surface.title}».`
-				: `To change it, edit ${surface.path ?? surface.key}.`;
+				: surface.kind === "page"
+					? "To change it, change the app's code: the preview reloads with the dev server. Check the page with the browser if you need to."
+					: `To change it, edit ${surface.path ?? surface.key}.`;
 		const text = [
 			head,
 			"",
@@ -192,6 +194,13 @@ export class Comments {
 		writeFileAtomic(this.file(ref.id), JSON.stringify(s, null, "\t"));
 		this.changed(ref);
 	}
+}
+
+/** What the surface is, after its title in the message's first line. */
+function surfaceIs(surface: CommentSurface): string {
+	if (surface.kind === "file") return surface.path ?? surface.key;
+	if (surface.kind === "page") return `${surface.key}, a page of the app in the preview`;
+	return "a visual in this conversation";
 }
 
 /** Where a comment is, in words: "h1.title «Settings» (heading)", "an area 412×120 in section#accounts". */

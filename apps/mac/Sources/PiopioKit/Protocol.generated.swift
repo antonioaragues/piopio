@@ -2353,14 +2353,16 @@ public enum CommentStatus: String, Codable, Sendable, Hashable, CaseIterable, Cu
     public var description: String { rawValue }
 }
 
-/// What a comment is on: a visual of the conversation (by its title, as 25 §3.4 replaces them) or an HTML file.
+/// What a comment is on: a visual of the conversation (by its title, as 25 §3.4 replaces them), an HTML file, or a page
+/// of your app in the Browser's project preview (71 DS4).
 public struct CommentSurface: Codable, Sendable, Hashable {
     public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case visual, file
+        case visual, file, page
         public var description: String { rawValue }
     }
     public var kind: Kind
-    /// A visual's title, trimmed and lowercased; a file's absolute path. Comments on the same key are one surface.
+    /// A visual's title, trimmed and lowercased; a file's absolute path; a page's local address and path, without the
+    /// query ("localhost:5173/invoices"). Comments on the same key are one surface.
     public var key: String
     /// What the message and the View tab call it: the visual's title or the file's name.
     public var title: String

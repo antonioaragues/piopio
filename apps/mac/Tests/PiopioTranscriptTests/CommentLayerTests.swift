@@ -111,3 +111,49 @@ To change it, edit /p/docs/design/settings/b.html. Then answer each one with com
     let gone = try await view.callAsyncJavaScript("return window.__piopioComments.placeOf({ selector: 'nav > a.gone', tag: 'a', name: 'Pricing', x: 0, y: 0 })", arguments: [:], in: nil, contentWorld: CommentLayer.world)
     #expect(gone == nil || gone is NSNull)
 }
+
+@Test @MainActor func onAPageAlreadyShowingThePinFollowsItsElementWhenThePageChanges() async throws {
+    // The Browser's preview (71 C2): the page is there before the layer, and the dev server changes it in place.
+    let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400), configuration: WKWebViewConfiguration())
+    view.loadHTMLString("""
+    <html><body style="margin:0"><main><div class="inv" style="height:40px">INV-0412</div><button class="go">Open</button></main></body></html>
+    """, baseURL: nil)
+    for _ in 0..<100 {
+        if (try? await view.evaluateJavaScript("!!document.querySelector('button.go')")) as? Bool == true { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    let layer = CommentLayer()
+    layer.takesC = false
+    layer.attach(to: view)
+    layer.track(["c1": CommentAnchor(selector: "button.go", tag: "button", role: "button", name: "Open", x: 0, y: 0)])
+    func y() async -> CGFloat? {
+        for _ in 0..<60 {
+            if case .some(.some(let place)) = layer.places["c1"] { return place.point.y }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
+    }
+    let before = try #require(await y())
+    #expect(before == 40)
+    // Hot reload: a row appears above it; the pin moves with the button.
+    _ = try await view.evaluateJavaScript("document.querySelector('main').prepend(Object.assign(document.createElement('div'), { style: 'height:100px' }))")
+    for _ in 0..<60 {
+        if case .some(.some(let place)) = layer.places["c1"], place.point.y == 140 { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(layer.places["c1"] == .some(CommentLayer.Place(point: CGPoint(x: 0, y: 140), size: .zero)))
+    // Your app keeps its C key.
+    #expect(try await view.callAsyncJavaScript("return typeof window.__piopioComments.keys", arguments: [:], in: nil, contentWorld: CommentLayer.world) as? String == "function")
+}
+
+@Test @MainActor func aPickWithOptionGoesToTheMessage() {
+    let layer = CommentLayer()
+    var picked: CommentLayer.Pick?
+    layer.onPick = { picked = $0 }
+    layer.receive(["type": "pick", "anchor": ["tag": "button", "x": 0.5, "y": 0.5], "rect": [0.0, 0.0, 10.0, 10.0], "point": [5.0, 5.0], "alt": true])
+    #expect(picked?.alt == true)
+    let anchor = CommentAnchor(selector: "button.go", tag: "button", role: "button", name: "Open the invoice: INV-0412", x: 0.5, y: 0.5, styles: "font: 600 13px")
+    let surface = CommentSurface(kind: .page, key: "localhost:5173/invoices", title: "Invoices")
+    #expect(ElementNote.name(anchor) == "button «Open the invoice- INV-04»")
+    #expect(ElementNote.text(anchor, on: surface) == "An element the user pointed at, on «Invoices» (localhost:5173/invoices):\nselector: button.go\nrole: button\nname: Open the invoice: INV-0412\nstyles: font: 600 13px")
+}

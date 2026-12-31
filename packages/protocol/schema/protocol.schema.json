@@ -97440,6 +97440,10 @@
 											{
 												"type": "string",
 												"const": "file"
+											},
+											{
+												"type": "string",
+												"const": "page"
 											}
 										]
 									},
@@ -97613,6 +97617,10 @@
 											{
 												"type": "string",
 												"const": "file"
+											},
+											{
+												"type": "string",
+												"const": "page"
 											}
 										]
 									},
@@ -97701,6 +97709,10 @@
 								{
 									"type": "string",
 									"const": "file"
+								},
+								{
+									"type": "string",
+									"const": "page"
 								}
 							]
 						},

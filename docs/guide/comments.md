@@ -1,6 +1,6 @@
 # Comment on a visual or a page
 
-When Piopio shows you a visual (a chart, a few designs to pick from) or makes an HTML page, such as a mock of a screen, you can open it beside the conversation, put pins on what should change and write on each one. Piopio gets all your comments together, with where each one is, makes the changes and answers on every pin. You see the result in the same place, close what's right and keep commenting on what isn't.
+When Piopio shows you a visual (a chart, a few designs to pick from) or makes an HTML page, such as a mock of a screen, you can open it beside the conversation, put pins on what should change and write on each one. The same works on your own web app, in the Browser's preview of a project. Piopio gets all your comments together, with where each one is, makes the changes and answers on every pin. You see the result in the same place, close what's right and keep commenting on what isn't.
 
 ## Open it beside the conversation
 
@@ -10,11 +10,19 @@ The View tab follows the newest version: when Piopio draws the visual again with
 
 In an agent's conversation, a visual still opens in a window of its own, without comments.
 
+## Comment on your web app
+
+In a project conversation, when your app runs on a local address that the conversation started (`npm run dev`, say) and opens in the **Browser**, the Browser's bar has the comment button next to the address. It works as in the View tab, on the real page: clicks don't reach your app while you comment, so a button doesn't do what it does. When Piopio changes your code and the page reloads, each pin finds its element again, even if the page moved around it.
+
+Each page of your app has its own comments, by its address without what comes after `?`. Only the project's own preview has comments: other websites don't. In your app, C stays your app's key: use the button to start commenting, and Esc to stop.
+
 ## Put pins on it
 
 1. Click **Comment** at the top of the View tab, or press C on the page (not while you type in one of its fields).
 2. Move the pointer: what's under it is outlined, with what it is and its name ("button · Save").
 3. Click to pin a spot, or drag to mark an area. Write what should change, and press Return.
+
+Hold ⌥ while you click to add that element to the message you're writing instead, without a pin: what it is and a picture of it go with your message, for a question about it ("where does this number come from?").
 
 Each pin you haven't sent is hollow. Click it to change what you wrote, or **Delete** to take it away. Esc closes a pin with nothing written. While you comment, clicks don't reach the page: press Esc, or click **Comment** again, to use the page as usual.
 
@@ -39,5 +47,5 @@ The comments belong to the conversation: they're there when you come back to it,
 
 ## Not yet
 
-- Comments on your web app in the Browser's preview, on other websites and in the Simulator view.
+- Comments on other websites and in the Simulator view.
 - Commenting from your phone.
