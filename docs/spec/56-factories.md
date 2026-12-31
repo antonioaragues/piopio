@@ -1,6 +1,6 @@
 # 56 · Factories: a project that takes work in and ships it
 
-Status: draft 2026-12-17; FA-0a and FA-0b are built, and FA-5 is started (§16 says what is there), and FA-0b is waiting for its five real items (§11); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
+Status: draft 2026-12-17; FA-0a and FA-0b are built, and FA-5 is started (§16 says what is there), and FA-0b's five real items went to merged on 2026-12-31 (§16); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
 says which); the rest is proposed. Trackers and code hosts (SF31–SF36) were added on 2026-12-19, proposed. Written from a conversation
 with the user ("could you propose a spec for a section to build software factories? how would that be inside
 Piopio?"), merged the same day with the design proposal in
@@ -798,9 +798,12 @@ FA-0b doesn't wait for it.
   reading; a return that changes nothing waits for you with what Implement said (`said`, on Home; not yet on the job's
   page); and quotes and dashes typed into a brief's commands are saved as a shell reads them (`straightCommands`).
 - **Five real items, to merged** (2026-12-31, the `factory-pilot` label on this repository, issues #9–#13, Supervised,
-  driven by Claude through the app and, while the Mac was locked, the same `factories.gate` calls). FA-0b's test passes:
-  #14, #17, #15, #20 and #21 merged, each at the commit Check and CI verified, after Update and merge. Each took under a
-  minute of your time at its gates and a few cents. What it found, each fixed the same day with a test:
+  driven by Claude through the app and, while the Mac was locked or another session had the app, the same
+  `factories.gate` and `factories.requeue` calls the app makes). FA-0b's test passes:
+  #14, #17, #15, #20 and #21 merged, each at the commit Check and CI verified, after Update and merge, and the five issues
+  closed. Each cost $0.03 to $0.07, and $0.55 with the jobs that failed or were re-queued on the way; your time at the
+  gates was under a minute each where the app measured it (#20's and #21's were answered by calls, which it doesn't
+  time). What it found, each fixed the same day, all but the third with a test:
   - **A worktree that went** while its job waited at Ship (four of them, cause not found): reading the pull request
     failed every two minutes with "no origin on GitHub", and Update and merge said git wasn't there. A job's worktree is
     now put back from its branch, with Setup, before its git or GitHub calls; a folder that isn't there is said as that.
