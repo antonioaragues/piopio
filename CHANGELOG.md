@@ -61,6 +61,9 @@ menus, then checks the result before it answers. It asks before using each app, 
 - **Continue in Your Cloud:** move a project conversation to your cloud after reviewing what goes, and bring it back.
 - **Clone from GitHub** when you add a project, and scripts that prepare each worktree.
 - **A new start:** Piopio says what it is, asks what you’d like a hand with, and brings in the plans, folders and tools already on your Mac, your T3 Code and Orca projects, and what Claude and ChatGPT know about you.
+- **Themes:** Settings › Appearance has seven, among them Midnight, pure black for OLED screens, and High contrast.
+  Pick the colour of what waits for you, make the conversation's text bigger, or make a theme of your own in a
+  file: New theme… starts one from the theme you use, and Piopio changes as you save it.
 
 ### Improvements
 
@@ -121,6 +124,11 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Switching between Cloudflare and your own server asks before it disconnects the one you have.
 - Agents made from a template, like Daily briefing, run at the hour they say in your time zone. They ran in Madrid's. If you made one outside Spain, set its time again in Automations.
 - An agent that moves to your cloud keeps your Mac's time zone for its quiet hours and reminders. It used UTC there.
+- iPhone apps build in the simulator from a project conversation: packages and macros like `@Observable` used to fail
+  inside the sandbox, for the agent's own `xcodebuild` and `swift` too. The picture after a launch waits until the app
+  has drawn, and the app's log shows what it printed.
+- In a project conversation, Piopio taps, swipes and types in the iPhone simulator by itself to try your app, without
+  computer use and without moving your pointer.
 
 ## 0.1.1 · 2026-12-12
 

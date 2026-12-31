@@ -26,8 +26,28 @@ struct MainSidebar: View {
     @State private var newTitle = ""
     /// Add Coordinator… (docs/spec/61 §4.4): the project its sheet is about.
     @State private var addingCoordinator: ProjectInfo?
+    /// Why Move to Coordinator didn't move it.
+    @State private var moveFailed: String?
+    /// What the lists show (`SidebarFilter`, docs/design/sidebar-filter): kept, as the sections' folds are.
+    @AppStorage("sidebarFilter") private var filterRaw = ""
+    /// Filter by Name: its field is open, and what's typed in it. Not kept.
+    @State private var byName = false
+    @State private var query = ""
+    @FocusState private var queryFocused: Bool
     private var areas: AreaSet { Areas.shared.set }
     @Environment(\.sidebarControl) private var control
+
+    private var filter: SidebarFilter { SidebarFilter(raw: filterRaw) }
+    private var filterBinding: Binding<SidebarFilter> { Binding(get: { filter }, set: { filterRaw = $0.raw }) }
+    /// The query, while there is one: then every list shows what matches, whatever folds or caps it.
+    private var q: String? {
+        let t = query.trimmingCharacters(in: .whitespaces)
+        return byName && !t.isEmpty ? t : nil
+    }
+    private func hit(_ title: String) -> Bool { q.map { SidebarFilter.matches(title, query: $0) } ?? true }
+    /// Filtering by name or by status: every list shows only what matches, whatever folds or caps it.
+    private var narrowing: Bool { q != nil || filter.status != .everything }
+    private func cap(_ section: SidebarSection) -> Int { filter.updated == .anyTime ? .max : Self.caps[section]! }
 
     /// How many of each section show before "N more ›".
     private static let caps: [SidebarSection: Int] = [.agents: 3, .projects: 4, .chats: 6]
@@ -55,12 +75,35 @@ struct MainSidebar: View {
             }
             .padding(.horizontal, 8).padding(.bottom, 8)
             .overlay(alignment: .bottom) { hairline }
+            // The filter sits on the hairline, centred on it, and takes no height (docs/design/sidebar-filter).
+            .overlay(alignment: .bottom) {
+                SidebarFilterLine(filter: filterBinding, query: $query, byName: $byName, focused: $queryFocused, found: found)
+                    .padding(.horizontal, byName ? 8 : 0)
+                    .offset(y: (byName ? SidebarFilterLine.fieldHeight : SidebarFilterLine.iconHeight) / 2)
+            }
+            .zIndex(1)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1, pinnedViews: .sectionHeaders) {
                     pinnedSection
-                    if areas.showsAgents { agentsSection }
-                    if areas.showsProjects { projectsSection }
-                    if areas.showsChats { chatsSection }
+                    if areas.showsAgents && filter.showsAgents { agentsSection }
+                    if areas.showsProjects && filter.showsProjects { projectsSection }
+                    if areas.showsChats && filter.showsChats { chatsSection }
+                    if q != nil && found == 0 {
+                        Text(filter.count > 0 ? "Nothing in the sidebar matches, with the filters on. Search (⌘K) looks in messages too."
+                                              : "Nothing in the sidebar matches. Search (⌘K) looks in messages too.")
+                            .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                            .padding(.horizontal, 8).padding(.top, 20)
+                    } else if q == nil, filter.count > 0, case let n = hiddenByFilters, n > 0 {
+                        // So a filtered list never looks like a lost one (docs/design/sidebar-filter).
+                        Button { filterRaw = SidebarFilter.standard.raw } label: {
+                            Text("\(n) hidden by filters · Clear")
+                                .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                                .padding(.leading, 8).frame(height: 28).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 8)
+                        .help("Clear the filters")
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 10)
@@ -71,6 +114,11 @@ struct MainSidebar: View {
             }
             hairline
             footer
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .focusSidebarFilter)) { note in
+            if let words = note.object as? String { query = words }
+            byName = true
+            DispatchQueue.main.async { queryFocused = true }
         }
         .onChange(of: item, initial: true) { _, _ in enterOpenProject() }
         // At launch the catalog arrives after the item.
@@ -86,6 +134,9 @@ struct MainSidebar: View {
                 if let ref { item = .session(ref.id) }
             }
         }
+        .alert("Couldn't move it to the coordinator", isPresented: Binding(get: { moveFailed != nil }, set: { if !$0 { moveFailed = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(moveFailed ?? "") }
         .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Title", text: $newTitle)
             Button("Rename") {
@@ -190,8 +241,9 @@ struct MainSidebar: View {
         .padding(.trailing, 4)
         .padding(.top, 12)
         .padding(.bottom, 4)
-        // It stays under the fixed top while its section scrolls: opaque, so the rows pass behind it.
-        .background(Color.dsSide)
+        // It stays under the fixed top while its section scrolls: opaque, so the rows pass behind it. Translucent, it
+        // shows the desktop, not the rows.
+        .background { SideBackground() }
     }
 
     /// "··· 3 more projects ›": a row of its own, its glyph in the icons' column, so it reads as one more of the section
@@ -216,12 +268,13 @@ struct MainSidebar: View {
 
     @ViewBuilder private var pinnedSection: some View {
         // Pins from hidden areas are kept, and come back with their area.
-        let items = pinned.map(SidebarItem.init(raw:)).filter { exists($0) && areas.shows($0, engine: engine) }
-        // The Library's pins (docs/spec/35 §4.4) are here too, since the Library is an icon.
-        let library = Array(engine.pinnedLibrary.prefix(5))
+        let items = pinned.map(SidebarItem.init(raw:)).filter { exists($0) && areas.shows($0, engine: engine) && keeps($0) }
+        // The Library's pins (docs/spec/35 §4.4) are here too, since the Library is an icon. They do nothing, so a
+        // status filter leaves them out.
+        let library = filter.status == .everything ? Array(engine.pinnedLibrary.prefix(5)).filter { hit($0.name) } : []
         if !items.isEmpty || !library.isEmpty {
             Section {
-                if !collapsed.contains(SidebarSection.pinned.rawValue) {
+                if !collapsed.contains(SidebarSection.pinned.rawValue) || narrowing {
                     ForEach(items, id: \.raw) { pinnedRow($0) }
                     ForEach(library) { libraryPinRow($0) }
                         .animation(.easeOut(duration: 0.22), value: engine.libraryPins)
@@ -238,6 +291,92 @@ struct MainSidebar: View {
         case .chat(let id): engine.threads.contains { $0.ref.id == id }
         default: false
         }
+    }
+
+    // MARK: Filters
+
+    /// What a row is doing, as the Status filter reads it: a conversation by its dot.
+    private func doing(_ s: SessionSummary) -> Bool {
+        if s.ref.id == engine.project(of: s)?.coordinator?.ref.id { return coordinatorDoing(s) }
+        let st = dotStatus(s)
+        return filter.shows(waiting: st == .waiting, working: st == .running)
+    }
+
+    /// An agent: waiting when its inbox has something for you, working while it runs.
+    private func agentDoing(_ a: SessionSummary) -> Bool {
+        filter.shows(waiting: engine.inbox.contains { $0.agent.id == a.ref.id && $0.needsYou }, working: engine.liveStatus[a.ref.key] == .running)
+    }
+
+    /// A coordinator, with its threads (docs/spec/61 §4.1).
+    private func coordinatorDoing(_ s: SessionSummary) -> Bool {
+        let threads = engine.threads(of: s)
+        return filter.shows(waiting: threads.waiting > 0 || engine.liveStatus[s.ref.id] == .waitingApproval || s.interrupted != nil,
+                            working: threads.isWorking || engine.liveStatus[s.ref.id] == .running)
+    }
+
+    private func factoryDoing(_ f: Factory) -> Bool {
+        filter.shows(waiting: f.waiting > 0, working: f.working > 0 && f.state != .stopped)
+    }
+
+    /// Whether a row shows while filtering by name or status.
+    private func keeps(_ s: SessionSummary) -> Bool { hit(s.title) && doing(s) }
+    private func keepsAgent(_ a: SessionSummary) -> Bool { hit(a.title) && agentDoing(a) }
+    private func keepsFactory(_ f: Factory) -> Bool { hit(FactoryWords.short(f)) && factoryDoing(f) }
+
+    /// A pin: by its row, or a project by what it holds.
+    private func keeps(_ i: SidebarItem) -> Bool {
+        guard narrowing else { return true }
+        switch i {
+        case .project(let id): return engine.projects.first { $0.id == id }.map(matches) ?? false
+        case .session(let id): return engine.buildSessions.first { $0.ref.id == id }.map(keeps) ?? false
+        case .agent(let id): return engine.agents.first { $0.ref.id == id }.map(keepsAgent) ?? false
+        case .chat(let id): return engine.threads.first { $0.ref.id == id }.map(keeps) ?? false
+        default: return true
+        }
+    }
+
+    /// A project's conversations as the areas let them show, its coordinator included.
+    private func conversations(in p: ProjectInfo) -> [SessionSummary] {
+        listed(in: p).filter { areas.showsSession(chatProfile: $0.profile == .chat) }
+    }
+
+    /// While narrowing, a project shows when one of its conversations or factories does, or, filtering by name alone,
+    /// its own name matches.
+    private func matches(_ p: ProjectInfo) -> Bool {
+        (q != nil && filter.status == .everything && hit(p.name))
+            || conversations(in: p).contains(where: keeps)
+            || FactoryRow.shown(engine.factories, project: p.id).contains(where: keepsFactory)
+    }
+
+    /// While filtering by name: how many rows match, across the lists the filters show.
+    private var found: Int {
+        guard q != nil else { return 0 }
+        var n = filter.status == .everything ? engine.pinnedLibrary.prefix(5).filter { hit($0.name) }.count : 0
+        if areas.showsAgents && filter.showsAgents { n += engine.agents.filter(keepsAgent).count }
+        if areas.showsProjects && filter.showsProjects {
+            for p in engine.projects {
+                if filter.status == .everything && hit(p.name) { n += 1 }
+                n += conversations(in: p).filter(keeps).count
+                n += FactoryRow.shown(engine.factories, project: p.id).filter(keepsFactory).count
+            }
+        }
+        if areas.showsChats && filter.showsChats { n += engine.threads.filter(keeps).count }
+        return n
+    }
+
+    /// What the filters hide: lists turned off, and rows the Status filter leaves out. Not what folds by age: that has
+    /// its own "N earlier".
+    private var hiddenByFilters: Int {
+        var n = 0
+        if areas.showsAgents { n += filter.showsAgents ? engine.agents.filter { !agentDoing($0) }.count : engine.agents.count }
+        if areas.showsProjects {
+            for p in engine.projects {
+                let all = conversations(in: p)
+                n += filter.showsProjects ? all.filter { !doing($0) }.count : all.count
+            }
+        }
+        if areas.showsChats { n += filter.showsChats ? engine.threads.filter { !doing($0) }.count : engine.threads.count }
+        return n
     }
 
     @ViewBuilder private func pinnedRow(_ i: SidebarItem) -> some View {
@@ -262,13 +401,14 @@ struct MainSidebar: View {
     }
 
     @ViewBuilder private var projectsSection: some View {
-        let projects = sortedProjects
+        let projects = narrowing ? sortedProjects.filter(matches) : sortedProjects
         let pinnedHere = Set(pinned)
         // The project you're in shows even when four others are more recent.
-        let (shown, hidden) = Shortlist.pick(projects, limit: Self.caps[.projects]!) { $0.id == openProjectId }
+        let (shown, hidden) = Shortlist.pick(projects, limit: narrowing ? .max : cap(.projects)) { $0.id == openProjectId }
+        if !narrowing || !projects.isEmpty {
         Section {
-            if !collapsed.contains(SidebarSection.projects.rawValue) {
-                draftRow(.project)
+            if !collapsed.contains(SidebarSection.projects.rawValue) || narrowing {
+                if !narrowing { draftRow(.project) }
                 ForEach(shown) { project in
                     if !pinnedHere.contains(SidebarItem.project(project.id).raw) { projectRow(project) }
                     projectSessions(project)
@@ -280,6 +420,7 @@ struct MainSidebar: View {
         } header: {
             // + is a menu (docs/spec/18 §17): a new folder, one you have, or one this Mac already has.
             header(.projects, total: projects.count, shown: shown.count, add: nil, addMenu: AnyView(ProjectsAddMenu(recent: recentFolders)))
+        }
         }
     }
 
@@ -315,22 +456,25 @@ struct MainSidebar: View {
     @ViewBuilder private func projectSessions(_ project: ProjectInfo) -> some View {
         // The coordinator has the first row, and its threads are reached from it (docs/spec/61 §4.1).
         let coordinator = engine.sessions(in: project).first { $0.ref.id == project.coordinator?.ref.id }
-        let all = listed(in: project).filter { $0.ref.id != coordinator?.ref.id && areas.showsSession(chatProfile: $0.profile == .chat) }
-        let (live, earlier) = split(all)
-        let showAll = showingEarlier.contains(project.id)
+        // Narrowing (by name or status): only what matches, the earlier ones too, whatever folds them.
+        let coordinatorShown = coordinator.flatMap { !narrowing || keeps($0) ? $0 : nil }
+        let all = listed(in: project).filter { $0.ref.id != coordinator?.ref.id && areas.showsSession(chatProfile: $0.profile == .chat) && (!narrowing || keeps($0)) }
+        let (live, earlier) = narrowing ? (all, []) : split(all)
+        let showAll = filter.updated == .anyTime || showingEarlier.contains(project.id)
         // A row per factory, whatever its jobs: their conversations are reached from it (docs/spec/56 §5.1).
-        let factories = FactoryRow.shown(engine.factories, project: project.id)
+        let factories = FactoryRow.shown(engine.factories, project: project.id).filter { !narrowing || keepsFactory($0) }
         // No draft row: the project's row is marked while its new conversation page is open.
-        if folds.isOpen(project.id), !all.isEmpty || coordinator != nil || !factories.isEmpty {
+        if folds.isOpen(project.id) || narrowing, !all.isEmpty || coordinatorShown != nil || !factories.isEmpty {
             VStack(alignment: .leading, spacing: 1) {
-                if let coordinator { coordinatorRow(coordinator) }
+                if let coordinatorShown { coordinatorRow(coordinatorShown) }
                 ForEach(factories) { factoryRow($0) }
                 // Side conversations sit one level under the conversation they came from (docs/spec/24 §6).
-                ForEach(Self.nested(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth in
+                ForEach(Self.tree(showAll ? live + earlier : live), id: \.0.ref.id) { s, depth, shape in
                     Group { if s.ref.kind == .thread { chatRow(s) } else { sessionRow(s, indent: true) } }
                         .padding(.leading, CGFloat(depth) * 14)
+                        .overlay(alignment: .leading) { if depth > 0 { TreeLines(depth: depth, shape: shape) } }
                 }
-                if !earlier.isEmpty {
+                if !earlier.isEmpty && filter.updated != .anyTime {
                     Button {
                         if showAll { showingEarlier.remove(project.id) } else { showingEarlier.insert(project.id) }
                     } label: {
@@ -352,7 +496,9 @@ struct MainSidebar: View {
     private func split(_ sessions: [SessionSummary]) -> ([SessionSummary], [SessionSummary]) {
         let now = Date()
         let urgent = { (s: SessionSummary) in [.waiting, .running].contains(self.dotStatus(s)) }
-        let recent = { (s: SessionSummary) in now.timeIntervalSince(Self.date(s.updatedAt)) < Self.liveWindow }
+        // How long counts as recent is the Updated filter's (3 days, as always, unless you chose otherwise).
+        let window = filter.window ?? .infinity
+        let recent = { (s: SessionSummary) in now.timeIntervalSince(Self.date(s.updatedAt)) < window }
         let live = sessions.filter { urgent($0) || recent($0) || item == .session($0.ref.id) || item == .chat($0.ref.id) }
             .sorted { (urgent($0) ? 0 : 1, $1.updatedAt) < (urgent($1) ? 0 : 1, $0.updatedAt) }
         let ids = Set(live.map(\.ref.id))
@@ -453,6 +599,9 @@ struct MainSidebar: View {
         let selected = if case .session(let id) = item { id == s.ref.id || engine.sides(of: s.ref.id).contains { $0.ref.id == id } } else { false }
         return Button { item = .session(s.ref.id) } label: {
             HStack(spacing: 8) {
+                // Its mark, in the factory's place, so the two read as kin among the conversations.
+                Image(systemName: "point.3.connected.trianglepath.dotted").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 17)
+                    .accessibilityHidden(true)
                 Text(s.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.dsFg).lineLimit(1)
                 Spacer(minLength: 4)
                 if waiting > 0 {
@@ -515,7 +664,8 @@ struct MainSidebar: View {
                 if let worktree = s.worktree, worktree.finished == nil {
                     Image(systemName: "arrow.triangle.branch").font(.system(size: 9.5)).foregroundStyle(Color.dsFg3).help("Worktree on \(worktree.branch)")
                 }
-                SidebarDot(status: dotStatus(s))
+                let status = dotStatus(s)
+                if status == .done || status == .idle { RowAgoText(date: Self.date(s.updatedAt)) } else { SidebarDot(status: status) }
             }
             .rowChrome(selected: selected, height: s.startedBy != nil ? 40 : indent ? 30 : 29)
         }
@@ -524,6 +674,15 @@ struct MainSidebar: View {
             Button("Rename…") { newTitle = s.title; renaming = s }
             pinButton(.session(s.ref.id))
             Divider()
+            // Into its project's coordinator, as a thread (docs/spec/61 CO-2): it leaves the sidebar for the Threads panel.
+            if let project = engine.coordinatorToMove(into: s) {
+                Button("Move to Coordinator") {
+                    if selected, let coordinator = project.coordinator { item = .session(coordinator.ref.id) }
+                    Task { do { try await engine.moveIntoCoordinator(s, of: project) } catch { moveFailed = (error as? EngineError)?.message ?? error.localizedDescription } }
+                }
+                .help("Its coordinator follows it from now on, as one of its threads")
+                Divider()
+            }
             CloudMoveButton(engine: engine, summary: s)
             ExportMenuItems(engine: engine, ref: s.ref)
             Divider()
@@ -546,6 +705,12 @@ struct MainSidebar: View {
         }
         for s in list where !(s.side.map { ids.contains($0.parent.id) } ?? false) { add(s, 0) }
         return out
+    }
+
+    /// `nested`, with the lines that hang each side conversation from its parent.
+    static func tree(_ list: [SessionSummary]) -> [(SessionSummary, Int, SidebarTree.Shape)] {
+        let rows = nested(list)
+        return Array(zip(rows, SidebarTree.shapes(rows.map(\.1))).map { ($0.0.0, $0.0.1, $0.1) })
     }
 
     private func dotStatus(_ s: SessionSummary) -> SidebarDot.Status {
@@ -612,18 +777,20 @@ struct MainSidebar: View {
     /// the one you're in, those working and those that wrote to you; "N more ›" opens the Agents page with all of them.
     @ViewBuilder private var agentsSection: some View {
         let pinnedHere = Set(pinned)
-        let agents = engine.agents.filter { !pinnedHere.contains(SidebarItem.agent($0.ref.id).raw) }.sorted { lastTalk($0) > lastTalk($1) }
-        let (shown, hidden) = Shortlist.pick(agents, limit: Self.caps[.agents]!) { a in
+        let agents = engine.agents.filter { !pinnedHere.contains(SidebarItem.agent($0.ref.id).raw) && (!narrowing || keepsAgent($0)) }.sorted { lastTalk($0) > lastTalk($1) }
+        let (shown, hidden) = Shortlist.pick(agents, limit: narrowing ? .max : cap(.agents)) { a in
             item == .agent(a.ref.id) || engine.liveStatus[a.ref.key] == .running || (a.agent?.status?.inbox ?? 0) > 0
         }
-        Section {
-            if !collapsed.contains(SidebarSection.agents.rawValue) {
-                draftRow(.agent)
-                ForEach(shown, id: \.ref.id) { agentRow($0) }
-                if !hidden.isEmpty { more("\(hidden.count) more", .index(.agents)) }
+        if !narrowing || !agents.isEmpty {
+            Section {
+                if !collapsed.contains(SidebarSection.agents.rawValue) || narrowing {
+                    if !narrowing { draftRow(.agent) }
+                    ForEach(shown, id: \.ref.id) { agentRow($0) }
+                    if !hidden.isEmpty { more("\(hidden.count) more", .index(.agents)) }
+                }
+            } header: {
+                header(.agents, total: agents.count, shown: shown.count, add: { item = .start(.agent) }, addHelp: "New agent (⌥⌘N)")
             }
-        } header: {
-            header(.agents, total: agents.count, shown: shown.count, add: { item = .start(.agent) }, addHelp: "New agent (⌥⌘N)")
         }
     }
 
@@ -653,7 +820,7 @@ struct MainSidebar: View {
                         Spacer(minLength: 0)
                         // A yolk dot when it waits for your answer (docs/design/waiting), a blue one when it only wrote.
                         if waits { WaitingDot().help("Waiting on you").accessibilityLabel("Waiting on you") }
-                        else if unread { Circle().fill(Color.accentColor).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
+                        else if unread { Circle().fill(Color.dsLink).frame(width: 7, height: 7).help("Wrote to you").accessibilityLabel("Wrote to you") }
                     }
                 }
             }
@@ -712,18 +879,23 @@ struct MainSidebar: View {
 
     /// Conversations with no project (those in a project are listed under it).
     @ViewBuilder private var chatsSection: some View {
-        let threads = engine.threads
-        let cap = Self.caps[.chats]!
-        Section {
-            if !collapsed.contains(SidebarSection.chats.rawValue) {
-                draftRow(.chat)
-                ForEach(Self.nested(Array(threads.prefix(cap))), id: \.0.ref.id) { t, depth in chatRow(t).padding(.leading, CGFloat(depth) * 14) }
-                if threads.count > cap { more("\(threads.count - cap) earlier", .index(.chats), waiting: threads.dropFirst(cap).contains { dotStatus($0) == .waiting }) }
+        let threads = narrowing ? engine.threads.filter(keeps) : engine.threads
+        let limit = narrowing ? .max : cap(.chats)
+        if !narrowing || !threads.isEmpty {
+            Section {
+                if !collapsed.contains(SidebarSection.chats.rawValue) || narrowing {
+                    if !narrowing { draftRow(.chat) }
+                    ForEach(Self.tree(Array(threads.prefix(limit))), id: \.0.ref.id) { t, depth, shape in
+                        chatRow(t).padding(.leading, CGFloat(depth) * 14)
+                            .overlay(alignment: .leading) { if depth > 0 { TreeLines(depth: depth, shape: shape) } }
+                    }
+                    if threads.count > limit { more("\(threads.count - limit) earlier", .index(.chats), waiting: threads.dropFirst(limit).contains { dotStatus($0) == .waiting }) }
+                }
+            } header: {
+                // + opens the same New conversation page as ⌘N and the compose button, without scrolling back up (CF32).
+                header(.chats, total: threads.count, shown: min(limit, threads.count),
+                       add: { NotificationCenter.default.post(name: .newChat, object: nil) }, addHelp: "New conversation (⌘N)")
             }
-        } header: {
-            // + opens the same New conversation page as ⌘N and the compose button, without scrolling back up (CF32).
-            header(.chats, total: threads.count, shown: min(cap, threads.count),
-                   add: { NotificationCenter.default.post(name: .newChat, object: nil) }, addHelp: "New conversation (⌘N)")
         }
     }
 
@@ -744,7 +916,8 @@ struct MainSidebar: View {
                 else if let hours = thread.hoursLeft() {
                     Text("\(hours)h").font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.dsFg2)
                         .help("Temporary: deleted in \(hours) hour\(hours == 1 ? "" : "s") unless you keep it")
-                }
+                } else if status != .failed { RowAgoText(date: Self.date(thread.updatedAt)) }
+                else { SidebarDot(status: status) }
             }
             .rowChrome(selected: selected)
         }
@@ -1038,6 +1211,52 @@ struct SidebarDot: View {
     }
 }
 
+/// How long ago a row last changed, at its right where the ring or the dot would be (docs/design/j3-ideas). It
+/// counts on by itself every minute.
+struct RowAgoText: View {
+    let date: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { timeline in
+            Text(RowAgo.short(since: date, now: timeline.date))
+                .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.dsFg3).lineLimit(1).fixedSize()
+                .help("Updated \(date.formatted(.relative(presentation: .named)))")
+                .accessibilityLabel("Updated \(date.formatted(.relative(presentation: .named)))")
+        }
+    }
+}
+
+/// The 1pt lines that hang a side conversation from the one it came from: its own elbow, and the lines of the levels
+/// above it that go on past it. Each level's line runs under the start of its parent's title.
+struct TreeLines: View {
+    let depth: Int
+    let shape: SidebarTree.Shape
+
+    var body: some View {
+        Canvas { context, size in
+            let mid = size.height / 2
+            func x(_ level: Int) -> CGFloat { CGFloat(level - 1) * 14 + 13 }
+            var path = Path()
+            for level in 1 ..< depth where shape.through[level - 1] {
+                path.move(to: CGPoint(x: x(level), y: 0))
+                path.addLine(to: CGPoint(x: x(level), y: size.height))
+            }
+            let own = x(depth)
+            path.move(to: CGPoint(x: own, y: 0))
+            path.addLine(to: CGPoint(x: own, y: shape.last ? mid - 4 : size.height))
+            path.move(to: CGPoint(x: own, y: mid - 4))
+            path.addQuadCurve(to: CGPoint(x: own + 4, y: mid), control: CGPoint(x: own, y: mid))
+            path.addLine(to: CGPoint(x: CGFloat(depth) * 14 + 5, y: mid))
+            context.stroke(path, with: .color(Color.dsFg3.opacity(0.45)), lineWidth: 1)
+        }
+        // A point over and under the row, across the 1pt between rows, so a line is unbroken.
+        .padding(.vertical, -1)
+        .frame(width: CGFloat(depth) * 14 + 6)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 extension View {
     /// A sidebar row: radius 7, 6×8 padding, a grey fill when selected or under the pointer.
     func rowChrome(selected: Bool, leading: CGFloat = 8, height: CGFloat = 29) -> some View {
@@ -1120,7 +1339,7 @@ private struct ProjectRow: View {
                     if project.missing == true {
                         Text("missing").font(.system(size: 11)).foregroundStyle(Color.dsFg2)
                     } else if let linked {
-                        Text(linked).font(.system(size: 11)).foregroundStyle(Color.accentColor).lineLimit(1).transition(.opacity)
+                        Text(linked).font(.system(size: 11)).foregroundStyle(Color.dsLink).lineLimit(1).transition(.opacity)
                     } else if let glance, !showsPlus || glance.waiting {
                         HStack(spacing: 6) {
                             if glance.waiting { SidebarDot(status: .waiting).help("A conversation here needs you") }
@@ -1178,8 +1397,8 @@ private struct ProjectRow: View {
         .onHover { hovering = $0 }
         .overlay {
             if dropping {
-                RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).strokeBorder(Color.accentColor.opacity(0.7), lineWidth: 1.5)
-                    .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
+                RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous).strokeBorder(Color.dsLink.opacity(0.7), lineWidth: 1.5)
+                    .background(Color.dsLink.opacity(0.08), in: RoundedRectangle(cornerRadius: DS.Radius.row, style: .continuous))
                     .allowsHitTesting(false)
             }
         }

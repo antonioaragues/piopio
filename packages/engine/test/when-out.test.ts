@@ -14,6 +14,7 @@ import type { Runtime } from "../src/runtimes/runtime.js";
 import { Engine } from "../src/server.js";
 import type { CatalogEntry } from "../src/sessions/catalog-entry.js";
 import { WhenOut } from "../src/sessions/when-out.js";
+import { fakeQueryOptions } from "../src/runtimes/claude-code-fake.js";
 import { planOf, resetIn, saysRanOut, UsedUp } from "../src/used-up.js";
 import { TestClient } from "./client.js";
 
@@ -64,7 +65,48 @@ describe("what the providers say", () => {
 		// Nobody said when: it rests, but no time is shown.
 		again.mark(api);
 		expect([again.is(api), again.until(api)]).toEqual([true, undefined]);
+		// clearGuess lifts a guessed credit rest (e.g. after topping up) while keeping known plan reset times.
+		again.mark(codex, clock + 3_600_000);
+		again.clearGuess(api);
+		again.clearGuess(codex);
+		expect([again.is(api), again.is(codex)]).toEqual([false, true]);
 	});
+});
+
+test("starting a new conversation or picking a credit model clears its guessed rest so topped-up credits are tried", async () => {
+	const ref = { kind: "build" as const, id: "b1" };
+	const openrouter = { provider: "openrouter", id: "sonnet", name: "Sonnet", providerName: "OpenRouter", billing: "OpenRouter credits", pricing: { input: 3, output: 15, cacheRead: 0, cacheWrite: 0 } } as ModelInfo;
+	const claude = { provider: "claude-code", id: "opus", name: "Opus", providerName: "Claude Code", billing: "Claude Max plan", pricing: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } as ModelInfo;
+	const runtime = { ref, snapshot: () => ({ ref, items: [], state: { status: "idle" } }) } as unknown as Runtime;
+	const entry = { ref, title: "Test", model: { provider: "openrouter", id: "sonnet" } } as CatalogEntry;
+	const usedUp = new UsedUp(mkdtempSync(join(tmpdir(), "piopio-topup-")));
+	const out = new WhenOut(
+		{
+			list: () => ({ next: [{ provider: "claude-code", id: "opus" }], ask: true }),
+			models: async () => [openrouter, claude],
+			defaultModel: () => ({ provider: "openrouter", id: "sonnet" }),
+			entries: () => [entry],
+			runtime: async () => runtime,
+			apply: async (e, m) => void (e.model = m),
+			automation: () => false,
+			resumeQueued: async () => {},
+			changed: () => {},
+			ask: () => {},
+			log: () => {},
+		},
+		usedUp,
+	);
+	usedUp.mark(openrouter);
+	expect(usedUp.is(openrouter)).toBe(true);
+	await out.created({ provider: "openrouter", id: "sonnet" });
+	await out.beforeSending(entry);
+	expect(entry.model).toEqual({ provider: "openrouter", id: "sonnet" });
+	// Picking in the picker also clears even a timed rest so the explicit choice is tried.
+	usedUp.mark(openrouter, Date.now() + 3_600_000);
+	await out.picked(entry, { provider: "openrouter", id: "sonnet" });
+	await out.beforeSending(entry);
+	expect(entry.model).toEqual({ provider: "openrouter", id: "sonnet" });
+	out.stop();
 });
 
 test("a command that acts outside and was cut asks before going on, and says so to the next one", async () => {
@@ -159,6 +201,7 @@ describe("a conversation", () => {
 	};
 	afterEach(async () => {
 		delete process.env.PIOPIO_FAKE_CLAUDE_LIMIT;
+		delete process.env.PIOPIO_FAKE_CLAUDE_PLAN;
 		for (const ctx of [...open]) await stop(ctx);
 	});
 	/** `billing`: who pays for the scripted model. */
@@ -233,6 +276,30 @@ describe("a conversation", () => {
 		await send(a, other, "hello");
 		const o = await until(() => snapshot(a, other), (x) => idle(x) && answer(x).includes("hello"));
 		expect([o.state.model, continued(o)]).toEqual([CLAUDE, []]);
+	});
+
+	test("Claude Code says its plan is full: the message goes to the next of the list, and Claude Code gets no turn (docs/spec/67 QP7)", { timeout: 60_000 }, async () => {
+		process.env.PIOPIO_FAKE_CLAUDE_PLAN = "session=100";
+		const a = await start({ next: [CLAUDE, CODEX] });
+		const ref = await create(a, CLAUDE);
+		// Only a conversation's query is given canUseTool: the plan's query isn't one.
+		const conversations = () => fakeQueryOptions.filter((o) => o.canUseTool).length;
+		const before = conversations();
+		await send(a, ref, "hello");
+		const s = await until(() => snapshot(a, ref), (x) => idle(x) && answer(x).includes("hello"));
+		expect(s.state.model).toEqual(CODEX);
+		expect(conversations()).toBe(before);
+		// It rests until the session starts again, as Claude Code said: two hours from now in the fake.
+		const claude = (await a.engine.hub.listModels()).find((m) => m.provider === CLAUDE.provider && m.id === CLAUDE.id)!;
+		expect(a.engine.sessions.whenOut.usedUp.until(claude)! - Date.now()).toBeGreaterThan(115 * 60_000);
+		// With room again, the next message goes back to Claude Code.
+		process.env.PIOPIO_FAKE_CLAUDE_PLAN = "session=40";
+		a.engine.hub.claudeCode.noteRateLimit({ unifiedWindows: { five_hour: { utilization: 0.4, resetsAt: Math.round(Date.now() / 1000) + 7200 } } });
+		a.engine.sessions.whenOut.usedUp.works(claude);
+		await send(a, ref, "and now?");
+		const back = await until(() => snapshot(a, ref), (x) => idle(x) && answer(x).includes("and now?"));
+		expect(back.state.model).toEqual(CLAUDE);
+		expect(conversations()).toBe(before + 1);
 	});
 
 	test("credits ask once; Go On holds for the conversation, and choosing a model yourself starts over", { timeout: 60_000 }, async () => {

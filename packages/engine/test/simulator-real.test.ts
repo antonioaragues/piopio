@@ -1,0 +1,109 @@
+/**
+ * Not run by default: the simulator tools against a real iOS Simulator and the Xcode installed (docs/spec/68 S0, S3).
+ * It builds the sample app (fixtures/simulator-birds) inside Piopio's sandbox, boots a simulator, runs the app, taps its
+ * button, types a name with a letter that's pasted, presses keys, opens a link, takes pictures and reads the log, as a
+ * Build session would. The app prints a line for each tap and name, so the log shows whether the touches landed:
+ * when an Xcode changes SimulatorKit's messages, it fails here.
+ *
+ *   PIOPIO_REAL_SIMULATOR=<a simulator's name or UDID>   runs it (otherwise it's skipped)
+ *   PIOPIO_REAL_SIMULATOR_OUT=<folder>                   keeps the pictures
+ *   PIOPIO_REAL_SIMULATOR_PROJECT=<folder>               builds another iOS project; then only the tools that need no map of the app run
+ *   PIOPIO_SIM=<piopio-sim>                              the helper; else it's compiled from apps/mac/App/SimulatorInput
+ *
+ * It's a heavy job (xcodebuild): run it through the shared lock (AGENTS.md). The simulator is shut down at the end if
+ * it wasn't running before.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { expect, test } from "vitest";
+import { projectCommandLine } from "../src/project-commands.js";
+import { helperInput } from "../src/tools/simulator-input.js";
+import { isIosProject, pngSize, simulatorTools } from "../src/tools/simulator-tools.js";
+
+const wanted = process.env.PIOPIO_REAL_SIMULATOR;
+const out = process.env.PIOPIO_REAL_SIMULATOR_OUT;
+const sample = resolve(import.meta.dirname, "fixtures/simulator-birds");
+const cwd = resolve(process.env.PIOPIO_REAL_SIMULATOR_PROJECT ?? sample);
+const isSample = cwd === sample;
+
+type Result = Awaited<ReturnType<ReturnType<typeof simulatorTools>["simulator_devices"]>>;
+
+/** piopio-sim: the one given, or compiled from the app's source as Xcode would. */
+function helper(): string {
+	if (process.env.PIOPIO_SIM) return process.env.PIOPIO_SIM;
+	const path = join(mkdtempSync(join(tmpdir(), "piopio-sim-")), "piopio-sim");
+	const source = resolve(import.meta.dirname, "../../../apps/mac/App/SimulatorInput/main.m");
+	execFileSync("xcrun", ["clang", "-fobjc-arc", "-framework", "Foundation", "-framework", "AppKit", "-o", path, source], { stdio: "inherit" });
+	return path;
+}
+
+test.skipIf(!wanted)("the simulator tools on a real simulator", { timeout: 30 * 60_000 }, async () => {
+	const shell = process.env.SHELL ?? "/bin/sh";
+	const developer = execFileSync("xcode-select", ["-p"], { encoding: "utf8" }).trim();
+	const tools = simulatorTools({
+		cwd,
+		shell: () => shell,
+		wrap: (command, dir) => projectCommandLine(command, dir, { sandbox: true, mode: "auto_edit", network: "open", shell }),
+		input: helperInput(helper(), async () => developer),
+	});
+	const said = (r: Result) => r.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
+	let shots = 0;
+	let picture = { width: 0, height: 0 };
+	const keep = (name: string, r: Result) => {
+		console.log(`── ${name}${r.isError ? " (error)" : ""}\n${said(r)}`);
+		for (const c of r.content) {
+			if (c.type !== "image") continue;
+			shots++;
+			const png = Buffer.from(c.data, "base64");
+			picture = pngSize(png) ?? picture;
+			if (out) {
+				mkdirSync(out, { recursive: true });
+				writeFileSync(join(out, `${String(shots).padStart(2, "0")}-${name}.png`), png);
+			}
+		}
+		return r;
+	};
+	/** A point of the last picture, from fractions of the screen. */
+	const at = (x: number, y: number) => ({ x: Math.round(picture.width * x), y: Math.round(picture.height * y) });
+
+	expect(isIosProject(cwd)).toBe(true);
+	const listed = keep("devices", await tools.simulator_devices({}));
+	expect(listed.isError).toBeFalsy();
+	const wasRunning = new RegExp(`● ${wanted}\\b|${wanted} \\(running\\)`).test(said(listed));
+	try {
+		expect(keep("boot", await tools.simulator_boot({ device: wanted })).isError).toBeFalsy();
+		const built = keep("build", await tools.simulator_build({ device: wanted }));
+		expect(built.isError).toBeFalsy();
+		const app = String(built.details.app);
+		const bundle = String(built.details.bundleId);
+		expect(keep("run", await tools.simulator_run({ app, device: wanted })).isError).toBeFalsy();
+		expect(keep("screenshot", await tools.simulator_screenshot({ device: wanted })).isError).toBeFalsy();
+		expect(picture.width).toBeGreaterThan(0);
+
+		if (isSample) {
+			// The top half is the button; the text field starts the bottom half (fixtures/simulator-birds).
+			for (let i = 0; i < 3; i++) expect(keep(`tap-${i + 1}`, await tools.simulator_tap({ ...at(0.5, 0.25), device: wanted })).isError).toBeFalsy();
+			expect(keep("tap-field", await tools.simulator_tap({ ...at(0.5, 0.56), device: wanted })).isError).toBeFalsy();
+			expect(keep("type", await tools.simulator_type({ text: "Ana Ñu", device: wanted })).isError).toBeFalsy();
+			expect(keep("return", await tools.simulator_press({ key: "return", device: wanted })).isError).toBeFalsy();
+			expect(keep("swipe", await tools.simulator_swipe({ from_x: at(0.5, 0.9).x, from_y: at(0.5, 0.9).y, to_x: at(0.5, 0.6).x, to_y: at(0.5, 0.6).y, device: wanted })).isError).toBeFalsy();
+		}
+
+		expect(keep("open_url", await tools.simulator_open_url({ url: "https://example.com", device: wanted })).isError).toBeFalsy();
+		const logs = keep("logs", await tools.simulator_logs({ bundle_id: bundle, minutes: 10, device: wanted }));
+		expect(logs.isError).toBeFalsy();
+		if (isSample) {
+			// What the app printed: it started, counted three taps, and got the name, Ñ pasted and the rest typed.
+			expect(said(logs)).toContain("Birds started");
+			expect(said(logs)).toContain("birds: 3");
+			expect(said(logs)).not.toContain("birds: 4");
+			expect(said(logs)).toContain("name: Ana Ñu");
+		}
+		expect(keep("home", await tools.simulator_press({ key: "home", device: wanted })).isError).toBeFalsy();
+		expect(shots).toBeGreaterThanOrEqual(isSample ? 12 : 4);
+	} finally {
+		if (!wasRunning) execFileSync("xcrun", ["simctl", "shutdown", wanted!], { stdio: "ignore" });
+	}
+});

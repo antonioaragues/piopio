@@ -95,7 +95,8 @@ export async function git(cwd: string, args: string[], options: { stdin?: string
 		child.stderr.setEncoding("utf8").on("data", (d: string) => (err += d));
 		child.on("error", (e) => {
 			clearTimeout(timer);
-			reject(new EngineError("INVALID", `git is not available: ${e.message}`));
+			// spawn says ENOENT for a folder that isn't there as for a program that isn't, and git was found above.
+			reject(new EngineError("INVALID", !existsSync(cwd) ? `The folder ${cwd} isn't there any more.` : `git is not available: ${e.message}`));
 		});
 		child.on("close", (code) => {
 			clearTimeout(timer);
@@ -339,6 +340,16 @@ export const pull = (cwd: string) => git(cwd, ["pull", "--ff-only"], { timeoutMs
 export const fetchAll = (cwd: string) => git(cwd, ["fetch", "--all", "--prune"], { timeoutMs: 120_000 });
 
 // ── Worktrees (BP5) ───────────────────────────────────────────────────────
+
+/** The repository's worktrees (`git worktree list --porcelain`): each one's folder and its branch, none when detached. */
+export async function listWorktrees(repo: string): Promise<{ path: string; branch?: string }[]> {
+	const out = await git(repo, ["worktree", "list", "--porcelain"]);
+	return out.split(/\n\s*\n/).flatMap((block) => {
+		const path = /^worktree (.+)$/m.exec(block)?.[1];
+		const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
+		return path ? [{ path, ...(branch ? { branch } : {}) }] : [];
+	});
+}
 
 /** A new worktree at `path` on a new branch from `base`. */
 export async function addWorktree(repo: string, path: string, branch: string, base: string): Promise<void> {

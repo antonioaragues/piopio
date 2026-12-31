@@ -12,7 +12,7 @@ final class EngineController {
     enum Status: Equatable { case starting, ready, failed(String) }
 
     private(set) var status: Status = .starting
-    private(set) var threads: [SessionSummary] = []
+    private(set) var threads: [SessionSummary] = [] { didSet { indexSides() } }
     /// Agents (docs/spec/06-agents).
     private(set) var agents: [SessionSummary] = []
     /// Automations (docs/spec/27): what starts on its own, run as Piopio or one of your agents. Bumps
@@ -67,7 +67,7 @@ final class EngineController {
     private(set) var piopioBudget: PiopioBudget?
     /// Build: folders added as projects, and their sessions (newest first).
     private(set) var projects: [ProjectInfo] = []
-    private(set) var buildSessions: [SessionSummary] = []
+    private(set) var buildSessions: [SessionSummary] = [] { didSet { indexSides() } }
     private(set) var models: [ModelInfo] = []
     private(set) var defaultModel: ModelRef?
     private(set) var hasKey = ProcessInfo.processInfo.environment["PIOPIO_FAUX"] == "1" ? false : Keychain.exists(secretOpenRouter)
@@ -512,6 +512,11 @@ final class EngineController {
                 case .changed:
                     await self.loadProviders()
                     try? await self.loadModels()
+                case .plan(let change):
+                    // What Claude Code says of its plan, as it changes during a conversation (docs/spec/67 QP3).
+                    if let i = self.providers.firstIndex(where: { $0.id == change.provider }), self.providers[i].agent != nil {
+                        self.providers[i].agent?.plan = change.plan
+                    }
                 case .auth(let auth):
                     if self.login?.loginId == auth.loginId { self.login?.apply(auth.event) }
                 case .connectorsChanged:
@@ -607,6 +612,8 @@ final class EngineController {
         env["PIOPIO_HOME"] = home.path
         // Apple's on-device model for utility work (07-shared §1.3), next to the engine launcher.
         if env["PIOPIO_FM"] == nil, let fm = Bundle.main.url(forAuxiliaryExecutable: "piopio-fm") { env["PIOPIO_FM"] = fm.path }
+        // Touching the iOS simulator (docs/spec/68 S3), next to the engine launcher.
+        if env["PIOPIO_SIM"] == nil, let sim = Bundle.main.url(forAuxiliaryExecutable: "piopio-sim") { env["PIOPIO_SIM"] = sim.path }
         // Secrets for when this app has quit and the engine goes on (02-architecture §7), as the launcher sets it. Not
         // for scripted checks, which never read the user's Keychain (empty: the launcher leaves a set value alone).
         let secretsHelper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/piopio-secrets.app/Contents/MacOS/piopio-secrets")
@@ -760,6 +767,39 @@ final class EngineController {
     /// A coordinator's threads and proposals, as its panel and its sidebar row show them.
     func threads(of coordinator: SessionSummary) -> CoordinatorThreads {
         CoordinatorThreads(threads: sides(of: coordinator.ref.id), proposals: coordinator.sideProposals ?? [])
+    }
+
+    /// A coordinator's threads, for its cost line (docs/spec/61 §6); nil for any other conversation or one with none yet.
+    func coordinatorThreadsCost(_ id: String) -> (usd: Double, count: Int)? {
+        guard coordinated(by: id) != nil else { return nil }
+        let threads = CoordinatorThreads(threads: sides(of: id))
+        return threads.count > 0 ? (threads.costUsd, threads.count) : nil
+    }
+
+    /// The coordinator Move to Coordinator would take this conversation into, if its project has one that can.
+    func coordinatorToMove(into s: SessionSummary) -> ProjectInfo? {
+        projects.first { s.canMove(into: $0) }
+    }
+
+    /// Moves a conversation of the project into its coordinator, as a thread (docs/spec/61 CO-2).
+    func moveIntoCoordinator(_ s: SessionSummary, of project: ProjectInfo) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+        _ = try await client.call("projects.coordinator.moveIn", ProjectsCoordinatorMoveInParams(project: project.id, ref: s.ref), as: Empty.self)
+        try? await refreshCatalog()
+    }
+
+    /// A thread out of its coordinator: an ordinary conversation of the project again, back in the sidebar.
+    func moveOutOfCoordinator(_ thread: SessionSummary) async throws {
+        guard let client, let parent = thread.side?.parent.id, let project = coordinated(by: parent) else { return }
+        _ = try await client.call("projects.coordinator.moveOut", ProjectsCoordinatorMoveOutParams(project: project.id, ref: thread.ref), as: Empty.self)
+        try? await refreshCatalog()
+    }
+
+    /// The worktree its agent made: kept, or left for where the conversation was (docs/design/j3-ideas).
+    func worktreeAdopted(_ ref: ContainerRef, _ action: WorktreeAdoptedParams.Action) async throws {
+        guard let client else { throw EngineError(code: "ENGINE_UNAVAILABLE", message: "The engine isn't running.") }
+        _ = try await client.call("sessions.worktree.adopted", WorktreeAdoptedParams(ref: ref, action: action), as: Empty.self)
+        try? await refreshCatalog()
     }
 
     /// A thread that failed, stopped halfway or hasn't started: goes on, or is left as it is.
@@ -1383,8 +1423,14 @@ final class EngineController {
     }
 
     /// A conversation's side conversations, oldest first.
-    func sides(of id: String) -> [SessionSummary] {
-        (buildSessions + threads).filter { $0.side?.parent.id == id }.sorted { $0.createdAt < $1.createdAt }
+    func sides(of id: String) -> [SessionSummary] { sidesByParent[id] ?? [] }
+
+    /// `sides(of:)` for every parent, made again when the lists change: the sidebar asks for each of its rows, and
+    /// going through every session for each row cost the square of their number on every redraw.
+    private(set) var sidesByParent: [String: [SessionSummary]] = [:]
+    private func indexSides() {
+        sidesByParent = Dictionary(grouping: (buildSessions + threads).filter { $0.side != nil }) { $0.side!.parent.id }
+            .mapValues { $0.sorted { $0.createdAt < $1.createdAt } }
     }
 
     /// A model's display name from its "provider:id".
@@ -1935,6 +1981,14 @@ final class EngineController {
         ModelNames.set(models.map { ($0.provider, $0.id, ModelChip.short($0).replacingOccurrences(of: "Claude ", with: "")) })
         defaultModel = list.defaultModel
     }
+
+    /// What a coding agent last said of its plan (docs/spec/67), from its Settings row.
+    func agentPlan(_ provider: String) -> AgentPlan? {
+        providers.first { $0.id == provider }?.agent?.plan
+    }
+
+    /// The plan notices you closed, by window (`PlanWords.Notice.key`): each stays closed until the next window.
+    var closedPlanNotices: Set<String> = []
 
     func loadProviders() async {
         guard let client, let list = try? await client.call("providers.list", Empty(), as: ProvidersListResult.self) else { return }

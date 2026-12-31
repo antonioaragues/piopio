@@ -28,7 +28,16 @@ import { agentIdleMs, Emitter, IdleTimer, type Runtime, type SubmitOptions, with
  */
 export type Stored = { version: 1; sessionId?: string; messages: PiMessage[]; checkpoints?: (CheckpointItem & { before?: string })[]; turnBase?: string; notes?: string[]; todos?: Todo[] };
 /** A message from the user, with its attachments and where Piopio keeps each. */
-export type Input = { text: string; attachments: (Attachment & { stored?: string })[]; note?: string };
+export type Input = {
+	text: string;
+	attachments: (Attachment & { stored?: string })[];
+	note?: string;
+	/** Sent to go now, but it waits for the turn to end after all, and why (docs/spec/67 MT6, MT8). */
+	waits?: string;
+};
+
+/** A message sent to go now (⌥↩, docs/spec/67 MT1): with the agent, until it reads it. */
+type Steer = { id: string; input: Input; /** The agent has it in its queue: only now can it be taken back. */ queued: boolean; /** Remove was pressed. */ withdraw?: boolean };
 
 /** What every coding agent's conversation opens with. */
 export type CodingAgentOptions = {
@@ -68,6 +77,8 @@ export abstract class CodingAgentRuntime implements Runtime {
 	/** Stopped by the user: the turn's end isn't an error. */
 	protected stopping = false;
 	protected followUps: Input[] = [];
+	/** Messages sent to go now that the agent hasn't read yet (MT1); the messages that wait go after them. */
+	protected steering: Steer[] = [];
 	/** Calls to Piopio's tools the agent made and Piopio hasn't run yet: their ids key the transcript's cards. */
 	protected piopioCalls: { id: string; name: string; input: string }[] = [];
 	/** Aborted by Stop: Piopio's tools running for this turn end with it. */
@@ -174,12 +185,22 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.broker.respond(promptId, response);
 	}
 
-	/** A message while the agent works waits for the turn to end (steering too: A1), unless it should be refused. */
+	/**
+	 * A message while the agent works waits for the turn to end, unless it should be refused. Sent to go now (⌥↩), it
+	 * reaches an agent that can read it within its turn (Claude Code: docs/spec/67 MT1); the others say why it waits.
+	 */
 	async submit(text: string, options: SubmitOptions): Promise<{ disposition: "started" | "queued" }> {
 		const input: Input = { text, attachments: options.attachments ?? [], ...(options.note ? { note: options.note } : {}) };
 		if (this.busy) {
 			if (options.whenBusy === "reject") throw new EngineError("BUSY", `${this.agentName} is still working.`);
-			this.followUps.push(input);
+			const now = options.whenBusy === "steer" ? this.steerable(input) : undefined;
+			if (now === true) {
+				await this.steer(input);
+				this.showQueue();
+				this.emit();
+				return { disposition: "queued" };
+			}
+			this.followUps.push(now ? { ...input, waits: now } : input);
 			this.showQueue();
 			this.emit();
 			return { disposition: "queued" };
@@ -188,13 +209,91 @@ export abstract class CodingAgentRuntime implements Runtime {
 		return { disposition: "started" };
 	}
 
+	/** Whether the agent can read `input` within the turn it's in (true), or why it waits for the turn to end. */
+	protected steerable(_input: Input): true | string {
+		return `${this.agentName} reads it when its turn ends`;
+	}
+
+	/** Hands the agent a message to read within its turn; it's in `steering` until the agent reads it or lets it go. */
+	protected async steer(_input: Input): Promise<void> {
+		throw new EngineError("INVALID", `${this.agentName} can't read a message before its turn ends.`);
+	}
+
+	/** Takes back a message sent to go now (Remove), if the agent still can give it back. */
+	protected async withdrawSteer(_id: string): Promise<void> {}
+
+	/** The agent read a message sent to go now: it shows in the transcript where it was read, as part of this turn (MT4, MT7). */
+	protected steerRead(id: string): void {
+		const at = this.steering.findIndex((x) => x.id === id);
+		if (at < 0) return;
+		const [{ input }] = this.steering.splice(at, 1) as [Steer];
+		this.endAssistant();
+		// The turn had ended: the agent started another for it.
+		if (!this.busy) {
+			this.idle.disarm();
+			this.busy = true;
+			this.turnAbort = new AbortController();
+		}
+		const index = this.stored.messages.length;
+		const attachments = attachmentInfos(input);
+		const now = Date.now();
+		this.stored.messages.push({ role: "user", content: input.text, timestamp: now, ...(attachments.length ? { attachments } : {}) } as PiMessage);
+		this.save();
+		this.builder.user(`m${index}`, input.text, now, attachments);
+		this.builder.setState({ status: this.broker.list().length ? "waiting_approval" : "running" });
+		this.piopioTurn?.(input.text);
+		this.showQueue();
+		this.emit();
+	}
+
+	/** The agent let a message sent to go now go (taken back): what waited for it may go. */
+	protected steerGone(id: string): void {
+		const at = this.steering.findIndex((x) => x.id === id);
+		if (at < 0) return;
+		this.steering.splice(at, 1);
+		this.showQueue();
+		this.emit();
+		if (!this.busy && !this.steering.length) this.next();
+	}
+
+	/** Send now: a follow-up that the agent can read within its turn goes to it, as ⌥↩ would have sent it (MT1). */
+	async steerQueued(queueId: string): Promise<void> {
+		const at = Number(queueId.slice(1));
+		const queued = queueId.startsWith("q") && Number.isInteger(at) ? this.followUps[at] : undefined;
+		if (!queued) throw new EngineError("NOT_FOUND", "That message is no longer queued.");
+		const { waits: _waits, ...input } = queued;
+		const now = this.steerable(input);
+		if (now !== true) throw new EngineError("INVALID", now);
+		this.followUps.splice(at, 1);
+		if (this.busy) await this.steer(input);
+		else await this.start(input);
+		this.showQueue();
+		this.emit();
+	}
+
+	/** Remove on a message that waits: a follow-up leaves the queue; one sent to go now is taken back from the agent. */
+	async removeQueued(queueId: string): Promise<void> {
+		if (queueId.startsWith("s:")) {
+			const steer = this.steering.find((x) => x.id === queueId.slice(2));
+			if (steer) {
+				steer.withdraw = true;
+				await this.withdrawSteer(steer.id);
+			}
+		} else {
+			const at = Number(queueId.slice(1));
+			if (Number.isInteger(at) && this.followUps[at]) this.followUps.splice(at, 1);
+		}
+		this.showQueue();
+		this.emit();
+	}
+
 	/** The user's message into the transcript, then to the agent. */
 	private async start(input: Input): Promise<void> {
 		this.idle.disarm();
 		this.busy = true;
 		delete this.planLimit;
 		const index = this.stored.messages.length;
-		const attachments: AttachmentInfo[] = input.attachments.map((a) => ({ name: a.name, kind: a.kind, ...(a.mimeType ? { mimeType: a.mimeType } : {}), ...(a.stored ? { stored: a.stored } : {}) }));
+		const attachments = attachmentInfos(input);
 		const now = Date.now();
 		this.stored.messages.push({ role: "user", content: input.text, timestamp: now, ...(attachments.length ? { attachments } : {}) } as PiMessage);
 		this.save();
@@ -360,8 +459,23 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.builder.setState({ agentSandbox: { on: this.sandboxIn(mode), by: this.agentName } });
 	}
 
-	private showQueue(): void {
-		this.builder.setState({ queue: this.followUps.map((f, i) => ({ id: `q${i}`, mode: "followUp" as const, text: f.text })) });
+	protected showQueue(): void {
+		this.builder.setState({
+			queue: [
+				...this.steering.filter((x) => !x.withdraw).map((x) => ({ id: `s:${x.id}`, mode: "steer" as const, text: x.input.text })),
+				...this.followUps.map((f, i) => ({ id: `q${i}`, mode: "followUp" as const, text: f.text, ...(f.waits ? { waits: f.waits } : this.steerable(f) === true ? { now: true } : {}) })),
+			],
+		});
+	}
+
+	/** Between turns: the next message that waited goes, or the agent may rest. Not while it still has one sent to go now. */
+	protected next(): void {
+		if (this.steering.length) return;
+		const next = this.followUps.shift();
+		if (next) {
+			this.showQueue();
+			void this.start(next);
+		} else this.armIdle();
 	}
 
 	/** The turn ended (however it went: say so first): the next message that waited goes, or the agent may rest. */
@@ -374,11 +488,8 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.piopioCalls = [];
 		this.builder.setState({ status: this.broker.list().length ? "waiting_approval" : "idle" });
 		this.emit();
-		const next = this.followUps.shift();
-		if (next) {
-			this.showQueue();
-			void this.start(next);
-		} else this.armIdle();
+		// A message sent to go now that it hadn't read yet: the agent starts a turn of its own for it (steerRead).
+		this.next();
 	}
 
 	/**
@@ -396,12 +507,14 @@ export abstract class CodingAgentRuntime implements Runtime {
 	protected fail(message: string): void {
 		this.checkpointAfter();
 		this.endAssistant();
-		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: this.reasonFor(message), ...(this.followUps.length ? { unsent: this.followUps.map((f) => f.text) } : {}) };
+		const unsent = [...this.steering.map((x) => x.input.text), ...this.followUps.map((f) => f.text)];
+		this.lastEnd = this.stopping ? { status: "stopped" } : { status: "error", error: this.reasonFor(message), ...(unsent.length ? { unsent } : {}) };
 		delete this.turnError;
 		this.builder.system(`e${Date.now()}`, "error", `${this.agentName}: ${message}`);
 		this.busy = false;
 		this.stopping = false;
 		this.followUps = [];
+		this.steering = [];
 		this.builder.setState({ status: "idle", queue: [] });
 		this.emit();
 		this.armIdle();
@@ -421,6 +534,12 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.turnAbort = new AbortController();
 		if (this.busy) this.stopping = true;
 		this.followUps = [];
+		// Stop means everything: what was sent to go now is taken back first, or it would start a turn of its own.
+		for (const x of [...this.steering]) {
+			x.withdraw = true;
+			await this.withdrawSteer(x.id);
+		}
+		this.steering = [];
 		this.broker.cancelAll();
 		this.builder.setState({ queue: [] });
 		this.emit();
@@ -454,4 +573,8 @@ export abstract class CodingAgentRuntime implements Runtime {
 		this.broker.cancelAll();
 		await this.closeAgent();
 	}
+}
+
+function attachmentInfos(input: Input): AttachmentInfo[] {
+	return input.attachments.map((a) => ({ name: a.name, kind: a.kind, ...(a.mimeType ? { mimeType: a.mimeType } : {}), ...(a.stored ? { stored: a.stored } : {}) }));
 }

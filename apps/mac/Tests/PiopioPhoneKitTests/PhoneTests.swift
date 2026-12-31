@@ -46,6 +46,25 @@ private let always = DecisionAnswer(id: "always", label: "Always allow npm", rol
     }
 }
 
+@Test func aProjectsCoordinatorComesFirstWithItsThreadsApart() {
+    let at = "2026-12-31T10:00:00.000Z"
+    var project = ProjectInfo(id: "p", path: "/app", name: "app", addedAt: at, piConfig: false, approvalMode: .autoEdit, rules: [], trust: .trusted, needsTrust: false, lenses: [.build])
+    project.coordinator = .init(ref: ContainerRef(kind: .build, id: "c"), askFirst: false)
+    func build(_ id: String, side: SessionSummary.Side.State? = nil) -> SessionSummary {
+        SessionSummary(ref: ContainerRef(kind: .build, id: id), title: id, createdAt: at, updatedAt: at, cwd: "/app", projectPath: "/app", worktree: side == nil ? nil : WorktreeInfo(branch: "side/\(id)", base: "main"),
+                       side: side.map { .init(parent: .init(id: "c", title: "Coordinator"), how: .coordinator, state: $0, files: 2) })
+    }
+    let list = HomeList(sessions: [build("c"), build("mine"), build("asks", side: .needsYou), build("ready", side: .done)], projects: [project], decisions: [], live: [:])
+    let p = list.projects[0]
+    #expect(p.coordinator?.ref.id == "c")
+    #expect(p.sessions.map(\.title) == ["mine"])
+    #expect(p.grouped[.needsYou].map(\.title) == ["asks"])
+    #expect(p.grouped[.ready].map(\.title) == ["ready"])
+    #expect(p.grouped.waiting == 1)
+    #expect(list.project(coordinatedBy: "c")?.id == "p")
+    #expect(list.project(coordinatedBy: "mine") == nil)
+}
+
 /// Waits for the store to catch up with the example's events.
 @MainActor private func until(_ done: () -> Bool) async throws {
     for _ in 0..<400 where !done() { try await Task.sleep(for: .milliseconds(5)) }

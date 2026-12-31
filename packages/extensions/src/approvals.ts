@@ -97,6 +97,14 @@ export function describe(tool: string, input: Record<string, unknown>): { title:
 			return { title: "Run the app in the simulator", detail: String(input.app ?? input.bundle_id ?? "") };
 		case "simulator_open_url":
 			return { title: "Open a link in the simulator", detail: String(input.url ?? "") };
+		case "simulator_tap":
+			return { title: "Tap in the simulator", detail: `${Math.round(Number(input.x))}, ${Math.round(Number(input.y))}` };
+		case "simulator_swipe":
+			return { title: "Swipe in the simulator", detail: `${Math.round(Number(input.from_x))}, ${Math.round(Number(input.from_y))} → ${Math.round(Number(input.to_x))}, ${Math.round(Number(input.to_y))}` };
+		case "simulator_type":
+			return { title: "Type in the simulator", detail: String(input.text ?? "").slice(0, 400) };
+		case "simulator_press":
+			return { title: "Press a key in the simulator", detail: String(input.key ?? "") };
 		case "task": {
 			const agent = input.agent === "claude" ? "Claude Code" : input.agent === "codex" ? "Codex" : input.agent === "antigravity" ? "Antigravity" : undefined;
 			return { title: agent ? `Hand a task to ${agent}` : "Start a subagent", detail: String(input.description ?? input.prompt ?? "").slice(0, 200) };

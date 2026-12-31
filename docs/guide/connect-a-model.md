@@ -26,13 +26,13 @@ Open **Settings** and choose **Models**.
 
 ## Choose the model for a conversation
 
-Press the model’s name in the message box. You can change it halfway through a conversation, for example to start with a fast one and finish with a stronger one.
+Press the model’s name in the message box. The menu starts with the last three models you used. Below them, each provider and coding agent has a row, and its models open at its side when you point at it. To find one directly, type its name, or words like “free” or “vision”. You can change the model halfway through a conversation, for example to start with a fast one and finish with a stronger one.
 
 You can also change who does the work, for example from Codex to Claude Code when your plan runs out. The new one gets what you asked for, the to-do list, the files that changed and the latest messages, and it can look up the rest of the conversation. Until you send the next message, **Undo** takes you back.
 
 To have that happen by itself, see [When one runs out](#when-one-runs-out).
 
-The same menu sets how long it thinks. More thinking helps with hard problems, and it takes longer and costs more.
+**Thinking**, in the same menu, sets how long it thinks. Its levels are the ones that model offers: Claude Code’s go from Low to Max, most other models start at Off, and a model that doesn’t reason has no Thinking row. With a coding agent, **Default** leaves the choice to it. **⌘T** moves to the next level. More thinking helps with hard problems, and it takes longer and costs more.
 
 To choose what new conversations start with, use **Which model does what** in **Settings** › **Models**. Projects, conversations, Quick Chat, agents and automations can each have their own.
 
@@ -45,6 +45,7 @@ You still pick a model as always. If it’s used up, the conversation goes on wi
 - **Before spending money, it asks.** If the next one is paid by use, press **Go On**, or wait for your plan. Your yes counts for that conversation until it’s back on a plan. To never be asked, turn off **Ask before using credits**; nothing limits the spending of your conversations then.
 - **If everything is used up, it waits** when it knows the time, for example “Waiting for Codex · goes on at 14:05”. Press **Cancel** to leave it.
 - **If a command that acts outside your Mac was cut,** such as a push, it asks before going on, because it may already have happened.
+- **Claude Code says ahead of time.** When Claude Code reports that its 5-hour session or its week is used up, your message goes straight to the next one in the list, without a turn that would only be refused.
 - **Automations** follow the same list, but skip the coding agents in it.
 - **A project’s coordinator** skips them too, because it runs only on Piopio’s own agent.
 
@@ -56,7 +57,9 @@ A model on your Mac never runs out, so it never moves to another one. With the l
 
 What runs on a plan shows its use, not a price, because your plan already covers it.
 
-Piopio also makes small requests of its own, for titles, summaries and suggestions. They use a cheaper model from the same provider. You can choose another one, or turn them off, under **Background work**.
+How much of Claude Code’s or Codex’s plan is left shows in Settings, the model picker and Overview: see [Work with Claude Code, Codex or Antigravity](coding-agents.md#how-much-of-the-plan-is-left).
+
+Piopio also makes small requests of its own, for titles, summaries and suggestions. They use a cheaper model from the same provider. You can choose another one, or turn them off, under **Background work**. With no provider of Piopio's connected, they use Apple's model on your Mac; and if all you have is Codex, Codex writes commit messages and pull requests on its cheapest model, on your plan. Each one uses a fair amount of the plan, so suggestions don't come from Codex.
 
 ## If it doesn’t answer
 

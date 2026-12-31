@@ -1,13 +1,14 @@
 /** Claude Code runs a whole conversation (docs/spec/31, phase A1), against the pretend Claude Code (claude-code-fake.ts). */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ModelInfo, ProviderInfo, SessionEvent, Snapshot } from "@piopio/protocol";
+import type { ModelInfo, ProviderInfo, SessionEvent, SessionSummary, Snapshot } from "@piopio/protocol";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { claudeBilling, ClaudeCodeAgent, taskModel } from "../src/coding-agents.js";
+import { claudeBilling, ClaudeCodeAgent, effortLevels, taskModel } from "../src/coding-agents.js";
 import { enginePaths } from "../src/paths.js";
-import { editPatch, permissionMode, piopioTool } from "../src/runtimes/claude-code.js";
-import { fakeQueryOptions } from "../src/runtimes/claude-code-fake.js";
+import { ClaudeTaskTracker, editPatch, permissionMode, piopioTool } from "../src/runtimes/claude-code.js";
+import { fakeClaudeQuery, fakeQueryOptions, fakeUsageReads } from "../src/runtimes/claude-code-fake.js";
 import { Engine } from "../src/server.js";
 import { TestClient } from "./client.js";
 
@@ -68,6 +69,21 @@ test("Claude Code is listed with its plan and models, as an agent", async () => 
 		["sonnet", "Sonnet 5.5", true, "Claude Pro plan"],
 		["haiku", "Haiku 5.5", true, "Claude Pro plan"],
 	]);
+	// Each with its own effort levels, as the Thinking submenu lists them (docs/design/model-picker A2); Haiku has none.
+	expect(models.filter((m) => m.provider === "claude-code").map((m) => [m.id, m.thinking])).toEqual([
+		["opus", ["low", "medium", "high", "xhigh", "max"]],
+		["sonnet", ["low", "medium", "high", "max"]],
+		["haiku", undefined],
+	]);
+	// A model that doesn't reason has nothing to set.
+	expect(models.find((m) => m.provider === "faux")).toMatchObject({ supports: { reasoning: false } });
+	expect(models.find((m) => m.provider === "faux")?.thinking).toBeUndefined();
+});
+
+test("a Claude Code model's effort levels: its own, else Low / Medium / High, none without effort", () => {
+	expect(effortLevels({ value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "max"] })).toEqual(["low", "max"]);
+	expect(effortLevels({ value: "opus", displayName: "Opus" })).toEqual(["low", "medium", "high"]);
+	expect(effortLevels({ value: "haiku", displayName: "Haiku", supportsEffort: false })).toEqual([]);
 });
 
 describe.each(["thread", "build"] as const)("a %s on Claude Code", (kind) => {
@@ -340,12 +356,81 @@ describe("Piopio's tools in Claude Code (docs/spec/31 CA8)", () => {
 test("Claude Code's tools get Piopio's names and details; modes map to its permission modes", () => {
 	expect(piopioTool("Read", { file_path: "/a/b.ts" })).toEqual({ name: "read", args: { file_path: "/a/b.ts", path: "/a/b.ts" } });
 	expect(piopioTool("Bash", { command: "ls" }).name).toBe("bash");
-	expect(piopioTool("TodoWrite", { todos: [{ content: "x", status: "completed" }] }).args.items).toEqual([{ text: "x", status: "done" }]);
+	expect(piopioTool("Bash", { command: "sleep 20", run_in_background: true }).args.background).toBe(true);
+	expect(piopioTool("TodoWrite", { todos: [{ content: "x", status: "completed" }, { content: "y", status: "in_progress", activeForm: "Working on y" }] }).args).toMatchObject({
+		items: [
+			{ text: "x", status: "done" },
+			{ text: "y", status: "in_progress" },
+		],
+		focus: "Working on y",
+	});
 	expect(piopioTool("mcp__github__list", {}).name).toBe("mcp__github__list");
 	expect(editPatch({ old_string: "a\nb", new_string: "c" })).toBe("@@ -1,2 +1,1 @@\n-a\n-b\n+c");
 	expect(["read_only", "ask", "auto_edit", "full_auto"].map((m) => permissionMode(m as never))).toEqual(["plan", "default", "acceptEdits", "bypassPermissions"]);
 	expect(claudeBilling({ plan: "max", method: "claude.ai" })).toBe("Claude Max plan");
 	expect(claudeBilling({ method: "api_key" })).toBe("Anthropic API via Claude Code");
+});
+
+test("ClaudeTaskTracker maps TaskCreate, TaskUpdate, and TodoWrite into Piopio todo updates", () => {
+	const tracker = new ClaudeTaskTracker();
+	const c1 = tracker.apply("TaskCreate", { subject: "Inspect project", activeForm: "Inspecting project" })!;
+	expect(c1.name).toBe("todo");
+	expect(c1.args.items).toEqual([{ text: "Inspect project", status: "pending" }]);
+	tracker.onCreateResult(c1.createdTask!, "Task #10 created successfully: Inspect project", false);
+
+	const c2 = tracker.apply("TaskCreate", { subject: "Create demo files", activeForm: "Creating demo files" })!;
+	tracker.onCreateResult(c2.createdTask!, JSON.stringify({ task: { id: "11", subject: "Create demo files" } }), false);
+
+	const c3 = tracker.apply("TaskCreate", { subject: "Temporary step" })!;
+	tracker.onCreateResult(c3.createdTask!, "failed", true);
+
+	const u1 = tracker.apply("TaskUpdate", { taskId: "10", status: "in_progress" })!;
+	expect(u1.args).toMatchObject({
+		items: [
+			{ text: "Inspect project", status: "in_progress" },
+			{ text: "Create demo files", status: "pending" },
+		],
+		focus: "Inspecting project",
+	});
+
+	const u2 = tracker.apply("TaskUpdate", { taskId: "10", status: "completed" })!;
+	expect(u2.args.items).toEqual([
+		{ text: "Inspect project", status: "done" },
+		{ text: "Create demo files", status: "pending" },
+	]);
+	expect(u2.args.focus).toBeUndefined();
+
+	const u3 = tracker.apply("TaskUpdate", { taskId: "11", status: "deleted" })!;
+	expect(u3.args.items).toEqual([{ text: "Inspect project", status: "done" }]);
+
+	// Reopening a session replays its stored calls, so Claude Code's own ids (#10, #11) still match.
+	const created = tracker.apply("TaskCreate", { subject: "Write docs" })!;
+	const stored = [
+		{ role: "assistant", content: [{ type: "toolCall", id: "a", name: "todo", arguments: { subject: "Inspect project", ...c1.args } }] },
+		{ role: "toolResult", toolCallId: "a", content: [{ type: "text", text: "Task #10 created successfully: Inspect project" }] },
+		{ role: "assistant", content: [{ type: "toolCall", id: "b", name: "todo", arguments: { ...created.args, subject: "Write docs" } }] },
+		{ role: "toolResult", toolCallId: "b", content: [{ type: "text", text: "Task #11 created successfully: Write docs" }] },
+		{ role: "assistant", content: [{ type: "toolCall", id: "c", name: "todo", arguments: { taskId: "10", status: "completed" } }] },
+	];
+	const reopened = ClaudeTaskTracker.replay(stored, [{ text: "ignored", status: "pending" }]);
+	expect(reopened.apply("TaskUpdate", { taskId: "11", status: "in_progress" })!.args.items).toEqual([
+		{ text: "Inspect project", status: "done" },
+		{ text: "Write docs", status: "in_progress" },
+	]);
+
+	// With nothing to replay, prior todos are restored so numeric TaskUpdate calls stay in sync.
+	const resumed = ClaudeTaskTracker.replay([], [
+		{ text: "Step one", status: "done" },
+		{ text: "Step two", status: "pending" },
+	]);
+	const r1 = resumed.apply("TaskUpdate", { taskId: "2", status: "in_progress", activeForm: "Finishing step two" })!;
+	expect(r1.args).toMatchObject({
+		items: [
+			{ text: "Step one", status: "done" },
+			{ text: "Step two", status: "in_progress" },
+		],
+		focus: "Finishing step two",
+	});
 });
 
 test("detection reads claude --version and claude auth status", async () => {
@@ -362,6 +447,174 @@ test("detection reads claude --version and claude auth status", async () => {
 	expect(await new ClaudeCodeAgent({ find: () => undefined }).providerInfo()).toMatchObject({ status: "not_connected", agent: { signedIn: false, install: expect.stringContaining("claude-code") } });
 	expect(runs).toEqual([["--version"], ["auth", "status"]]);
 });
+
+describe("how much of the plan is left (docs/spec/67 QP1–QP4)", () => {
+	afterEach(() => {
+		delete process.env.PIOPIO_FAKE_CLAUDE_PLAN;
+	});
+
+	test("read once in five minutes from a query that starts no MCP servers, hooks or claude.ai connectors", async () => {
+		process.env.PIOPIO_FAKE_CLAUDE_PLAN = "session=42,opus=100";
+		const agent = new ClaudeCodeAgent({ fake: true });
+		const told: number[] = [];
+		agent.onPlan = (reading) => void told.push(reading.windows[0]!.percent);
+		const reads = fakeUsageReads.count;
+		const queries = fakeQueryOptions.length;
+		const first = await agent.planWindows();
+		expect(first?.windows).toEqual([
+			{ kind: "session", percent: 42, resetsAt: expect.any(String) },
+			{ kind: "weekly", percent: 0, resetsAt: expect.any(String) },
+			{ kind: "weekly_model", model: "Opus", percent: 100, resetsAt: expect.any(String) },
+		]);
+		await agent.planWindows();
+		expect([fakeUsageReads.count - reads, fakeQueryOptions.length - queries]).toEqual([1, 1]);
+		expect(fakeQueryOptions.at(-1)).toMatchObject({ settingSources: [], persistSession: false, mcpServers: {}, strictMcpConfig: true, env: { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } });
+		// Settings › Models has it, and one model's full week holds only that model.
+		expect((await agent.providerInfo()).agent?.plan).toEqual({ windows: first!.windows, checkedAt: new Date(first!.at).toISOString() });
+		expect(await agent.fullUntil({ id: "opus", name: "Opus 5.5" })).toEqual({ until: expect.any(Number), family: "opus" });
+		expect(await agent.fullUntil({ id: "sonnet", name: "Sonnet 5.5" })).toBeUndefined();
+		// A turn's rate_limit_event moves the session and the week, with no call of its own.
+		agent.noteRateLimit({ status: "allowed", unifiedWindows: { five_hour: { utilization: 1, resetsAt: Math.round(Date.now() / 1000) + 600 } } });
+		expect(await agent.fullUntil({ id: "sonnet", name: "Sonnet 5.5" })).toEqual({ until: expect.any(Number) });
+		expect(fakeUsageReads.count - reads).toBe(1);
+		// The app hears of each change once: the first reading and the turn's event, not the same windows again.
+		agent.noteRateLimit({ status: "allowed", unifiedWindows: { five_hour: { utilization: 1, resetsAt: Math.round(Date.now() / 1000) + 600 } } });
+		expect(told).toEqual([42, 100]);
+	});
+
+	test("an open conversation's query is asked first, and one without the experimental call says nothing", async () => {
+		const agent = new ClaudeCodeAgent({ fake: true });
+		const live = fakeClaudeQuery({ prompt: "", options: {} });
+		agent.opened(live);
+		const queries = fakeQueryOptions.length;
+		expect(await agent.planWindows(0)).toBeDefined();
+		expect(fakeQueryOptions.length).toBe(queries);
+		agent.closed(live);
+		// An SDK without the experimental call, or signed out: it can't say, and nothing fails.
+		const signedIn = async (_path: string, args: string[]) => (args[0] === "--version" ? { stdout: "2.1.358 (Claude Code)\n", code: 0 } : { stdout: JSON.stringify({ loggedIn: true, authMethod: "claude.ai", subscriptionType: "pro" }), code: 0 });
+		const older = new ClaudeCodeAgent({ find: () => "/opt/claude", run: signedIn, query: async () => (params) => Object.assign(fakeClaudeQuery(params), { usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: undefined }) });
+		expect(await older.planWindows()).toBeUndefined();
+		expect((await older.providerInfo()).agent).not.toHaveProperty("plan");
+		expect(await new ClaudeCodeAgent({ find: () => undefined }).planWindows()).toBeUndefined();
+	});
+});
+
+describe("writing to Claude Code while it works (docs/spec/67 MT1–MT7)", () => {
+	type Q = { id: string; mode: string; text?: string; waits?: string };
+	async function working(text: string) {
+		const a = await start();
+		const cwd = await project(a);
+		const { ref } = await a.client.call("sessions.create", { kind: "build", model: CLAUDE, cwd });
+		await a.client.call("sessions.configure", { ref, approvalMode: "full_auto" });
+		const sub = await a.client.call("sessions.subscribe", { ref });
+		await a.client.call("sessions.submit", { ref, input: { text } });
+		await stateWhere(a, sub.subscriptionId, (s) => s.status === "running");
+		// The command is running, and Claude Code made it a task.
+		await until(async () => ((await a.client.call("sessions.open", { ref })) as Snapshot).items.some((i) => i.kind === "tool" && i.status === "running"));
+		await new Promise((r) => setTimeout(r, 80));
+		return { a, ref, sub: sub.subscriptionId };
+	}
+	async function until(read: () => Promise<boolean>, ms = 8000): Promise<void> {
+		for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 40))) if (await read()) return;
+		throw new Error("It didn't happen.");
+	}
+	const queue = async (a: Ctx, ref: unknown) => (((await a.client.call("sessions.open", { ref })) as Snapshot).state.queue ?? []) as Q[];
+
+	test("⌥↩ reaches it within the turn: the long command moves to the background, and the message shows where it was read", async () => {
+		const { a, ref, sub } = await working("wait: 4000");
+		const sent = Date.now();
+		expect(await a.client.call("sessions.submit", { ref, input: { text: "stop, the API stays" }, whenBusy: "steer" })).toMatchObject({ disposition: "queued" });
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		// It waited as "Steering" until Claude read it.
+		expect(states(a, sub).some((s) => ((s.state.queue ?? []) as Q[]).some((q) => q.mode === "steer" && q.text === "stop, the API stays"))).toBe(true);
+		expect(Date.now() - sent).toBeLessThan(3000);
+		const after: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(texts(after).map((t) => t.slice(0, 2))).toEqual([
+			["user", "wait: 4000"],
+			["assistant", ""],
+			["tool", "bash"],
+			["user", "stop, the API stays"],
+			["assistant", "Echo: wait: 4000\nRead: stop, the API stays"],
+		]);
+		const bash = after.items.find((i) => i.kind === "tool" && i.tool === "bash") as { details?: { movedForMessage?: boolean } };
+		expect(bash.details?.movedForMessage).toBe(true);
+		expect(after.state.queue ?? []).toEqual([]);
+	});
+
+	test("Remove takes it back before Claude reads it, and nothing of it is left", async () => {
+		const { a, ref, sub } = await working("hold: 1500\n$ echo after");
+		await a.client.call("sessions.submit", { ref, input: { text: "never mind" }, whenBusy: "steer" });
+		const [q] = await queue(a, ref);
+		expect(q).toMatchObject({ mode: "steer", text: "never mind" });
+		await a.client.call("sessions.queue.remove", { ref, queueId: q!.id });
+		expect(await queue(a, ref)).toEqual([]);
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		const after: Snapshot = await a.client.call("sessions.open", { ref });
+		expect(texts(after).some((t) => t[1] === "never mind")).toBe(false);
+		expect(texts(after).at(-1)?.[1]).not.toContain("Read:");
+	});
+
+	test("Send now hands a message that waited to Claude within the turn (docs/design/j3-ideas)", async () => {
+		const { a, ref, sub } = await working("wait: 4000");
+		await a.client.call("sessions.submit", { ref, input: { text: "/compact" } });
+		await a.client.call("sessions.submit", { ref, input: { text: "and also this" } });
+		const queued = await queue(a, ref);
+		expect(queued.map((q) => [q.text, q.now])).toEqual([["/compact", undefined], ["and also this", true]]);
+		const sent = Date.now();
+		await a.client.call("sessions.queue.steer", { ref, queueId: queued[1]!.id });
+		expect((await queue(a, ref)).some((q) => q.mode === "followUp" && q.text === "and also this")).toBe(false);
+		await until(async () => texts((await a.client.call("sessions.open", { ref })) as Snapshot).some((t) => t[1].includes("Read: and also this")));
+		expect(Date.now() - sent).toBeLessThan(3000);
+		await stateWhere(a, sub, (s) => s.status === "idle");
+	});
+
+	test("a slash command waits for the turn and says why; Enter still waits as before", async () => {
+		const { a, ref, sub } = await working("wait: 600");
+		await a.client.call("sessions.submit", { ref, input: { text: "/compact" }, whenBusy: "steer" });
+		await a.client.call("sessions.submit", { ref, input: { text: "and then this" } });
+		expect((await queue(a, ref)).map((q) => [q.mode, q.text, q.waits])).toEqual([
+			["followUp", "/compact", "commands go after the turn"],
+			["followUp", "and then this", undefined],
+		]);
+		// After the turn, each goes in its own turn, in order.
+		await until(async () => texts((await a.client.call("sessions.open", { ref })) as Snapshot).filter((t) => t[0] === "user").length === 3);
+		await stateWhere(a, sub, (s) => s.status === "idle");
+		expect(texts((await a.client.call("sessions.open", { ref })) as Snapshot).filter((t) => t[0] === "user").map((t) => t[1])).toEqual(["wait: 600", "/compact", "and then this"]);
+	});
+});
+
+test("a worktree Claude makes from its terminal is followed once its turn ends, and Stay goes back (docs/design/j3-ideas)", async () => {
+	const a = await start();
+	const folder = await project(a);
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=T", ...args], { cwd: folder });
+	git("init", "-q", "-b", "main");
+	git("commit", "-q", "--allow-empty", "-m", "first");
+	const { ref } = await a.client.call("sessions.create", { kind: "build", model: CLAUDE, cwd: folder });
+	await a.client.call("sessions.configure", { ref, approvalMode: "full_auto" });
+	const { subscriptionId: sub } = await a.client.call("sessions.subscribe", { ref });
+	const summary = async () => ((await a.client.call("sessions.list", {})) as { sessions: SessionSummary[] }).sessions.find((s) => s.ref.id === ref.id)!;
+	await a.client.call("sessions.submit", { ref, input: { text: "wait: 1500" } });
+	await stateWhere(a, sub, (s) => s.status === "running");
+	await new Promise((r) => setTimeout(r, 300));
+	// What the agent would do with its Bash.
+	const made = `${folder}-login`;
+	git("worktree", "add", "-q", "-b", "fix-login", made);
+	await stateWhere(a, sub, (s) => s.status === "idle");
+	for (const end = Date.now() + 5000; !(await summary()).adoptedWorktree && Date.now() < end; ) await new Promise((r) => setTimeout(r, 40));
+	const followed = await summary();
+	expect(followed).toMatchObject({ cwd: realpathSync(made), projectPath: folder, worktree: { branch: "fix-login", base: "main" }, adoptedWorktree: { from: folder } });
+	await a.client.call("sessions.worktree.adopted", { ref, action: "stay" });
+	const back = await summary();
+	expect(back.cwd).toBe(folder);
+	expect(back.worktree).toBeUndefined();
+	expect(back.adoptedWorktree).toBeUndefined();
+	// A turn with no new worktree leaves it where it is.
+	await a.client.call("sessions.submit", { ref, input: { text: "wait: 200" } });
+	await stateWhere(a, sub, (s) => s.status === "running");
+	await stateWhere(a, sub, (s) => s.status === "idle");
+	await new Promise((r) => setTimeout(r, 300));
+	expect((await summary()).cwd).toBe(folder);
+}, 20_000);
 
 // CA14 (docs/spec/31, 41 §14 step 4): one way to run a coding agent. A task to Claude Code is a task conversation on
 // its runtime, which you can open; the model that called `task` still gets one answer back.

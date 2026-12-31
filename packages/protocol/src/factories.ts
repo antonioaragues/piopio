@@ -404,6 +404,7 @@ export const FactoryGate = named("FactoryGate", Type.Object({
 	title: Type.String({ description: "“The brief is ready · 4 requirements”" }),
 	head: Type.Optional(Type.String()),
 	question: Type.Optional(Type.String()),
+	options: Type.Optional(Type.Array(Type.String())),
 	parts: Type.Optional(Type.Array(Type.String())),
 	problems: Type.Optional(Type.Array(Type.String())),
 	because: Type.Optional(Type.Array(Type.String({ description: "A brief's, in Hands-off, or a merge's, in Lights out: why it asks you after all" }))),
@@ -562,6 +563,8 @@ export const FactoryJob = named("FactoryJob", Type.Object({
 	merged: Type.Optional(Type.Object({ sha: Type.String(), method: Type.String() })),
 	/** What Review said of each rule (SF54), the last time it ran. */
 	rules: Type.Optional(Type.Array(FactoryJobRule)),
+	/** Remarks Review left for you, per review station (SF56): an empty list means Review explicitly found nothing. */
+	remarks: Type.Optional(Type.Record(Type.String(), Type.Array(Type.String()))),
 	/** The factory merged it by itself (SF56). */
 	mergedItself: Type.Optional(Type.Boolean()),
 	/** Its merge was undone (SF52): by which commit and pull request, or because you marked it (`byYou`). */
@@ -735,7 +738,7 @@ export const factoryMethods = {
 	 * selected issues from a tracker ("linear:ENG-123").
 	 */
 	"factories.activate": {
-		params: Type.Object({ id: Type.String(), issues: Type.Optional(Type.Array(Type.Integer())), refs: Type.Optional(Type.Array(Type.String())), trial: Type.Optional(Type.Boolean()) }),
+		params: Type.Object({ id: Type.String(), issues: Type.Optional(Type.Array(Type.Integer())), refs: Type.Optional(Type.Array(Type.String())), allOpen: Type.Optional(Type.Boolean()), trial: Type.Optional(Type.Boolean()) }),
 		result: Type.Object({ factory: Factory, left: Type.Array(Type.Object({ number: Type.Integer(), tracker: Type.Optional(FactoryTracker), key: Type.Optional(Type.String()), why: Type.String() })), carried: Type.Optional(FactoryJob) }),
 	},
 	/** What a trial of this draft needs, runs and may spend (SF21). Reads nothing from GitHub. */

@@ -2,7 +2,7 @@
  * What tool cards show beyond the raw output (docs/spec/05-build BR1), from pi's built-in tools:
  * edit → its unified patch, write → the new file as added lines, bash → command + exit code, read → path.
  */
-import type { ToolDetails } from "@piopio/protocol";
+import type { Todo, ToolDetails } from "@piopio/protocol";
 
 type Args = Record<string, unknown>;
 /** pi's tool result: `details` is tool-specific and persisted in the session file; `structuredContent` is live only. */
@@ -24,7 +24,7 @@ export function startDetails(tool: string, args: unknown): ToolDetails | undefin
 		case "write":
 			return path && typeof a.content === "string" ? { type: "diff", path, diff: newFilePatch(a.content) } : undefined;
 		case "todo":
-			return Array.isArray(a.items) ? { type: "todos", items: a.items as { text: string; detail?: string; status: "pending" | "in_progress" | "done" }[] } : undefined;
+			return Array.isArray(a.items) ? { type: "todos", items: a.items as Todo[] } : undefined;
 		case "task":
 			return { type: "task" };
 		case "ask_agent":
@@ -104,13 +104,32 @@ export function endDetails(tool: string, args: unknown, result: PiToolResult | u
 		return typeof patch === "string" ? { ...start, diff: patch } : isError ? undefined : start;
 	}
 	if (tool === "bash" && start.type === "terminal") {
+		const own = background(result?.details);
 		const exitCode = (result?.structuredContent as { exit_code?: unknown } | undefined)?.exit_code;
-		if (typeof exitCode === "number") return { ...start, exitCode };
+		if (typeof exitCode === "number") return { ...start, ...own, exitCode };
 		const reported = /Command exited with code (\d+)\s*$/.exec(output ?? "")?.[1];
-		if (reported) return { ...start, exitCode: Number(reported) };
-		return isError ? start : { ...start, exitCode: 0 };
+		if (reported) return { ...start, ...own, exitCode: Number(reported) };
+		return isError ? { ...start, ...own } : { ...start, ...own, exitCode: 0 };
 	}
 	return start;
+}
+
+/**
+ * What a background command's result says of it, for its terminal card: Piopio's own (`details.background`, the
+ * process), or what a runtime noted (`details.ended`, `details.leftRunning`).
+ */
+function background(details: unknown): Partial<Extract<ToolDetails, { type: "terminal" }>> {
+	const d = (details ?? {}) as { background?: { id?: unknown; status?: unknown; exitCode?: unknown }; ended?: { exitCode?: unknown; stopped?: unknown }; leftRunning?: unknown; movedForMessage?: unknown };
+	const out: Partial<Extract<ToolDetails, { type: "terminal" }>> = {};
+	if (typeof d.background?.id === "string") {
+		out.process = d.background.id;
+		if (d.background.status === "stopped") out.ended = { stopped: true };
+		else if (d.background.status !== undefined && d.background.status !== "running") out.ended = typeof d.background.exitCode === "number" ? { exitCode: d.background.exitCode } : {};
+	}
+	if (d.ended) out.ended = { ...(typeof d.ended.exitCode === "number" ? { exitCode: d.ended.exitCode } : {}), ...(d.ended.stopped === true ? { stopped: true } : {}) };
+	if (d.leftRunning === true) out.leftRunning = true;
+	if (d.movedForMessage === true) out.movedForMessage = true;
+	return out;
 }
 
 /** A whole new file as a unified patch of added lines (capped). */

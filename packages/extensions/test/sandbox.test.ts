@@ -45,7 +45,7 @@ describe.skipIf(process.platform !== "darwin")("piopio-sandbox", () => {
 		expect(r.stdout.trim().split("\n")).toEqual([
 			"swift build --disable-sandbox -c release XBS=",
 			"swift --version XBS=",
-			"xcodebuild -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES -scheme App build XBS=1",
+			"xcodebuild -IDEPackageSupportDisableManifestSandbox=YES -IDEPackageSupportDisablePluginExecutionSandbox=YES OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox -scheme App build XBS=1",
 		]);
 	});
 

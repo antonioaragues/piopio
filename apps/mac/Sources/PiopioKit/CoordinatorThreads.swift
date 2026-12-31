@@ -50,10 +50,27 @@ public struct CoordinatorThreads: Sendable {
         groups.values.joined().filter { $0.worktree != nil && $0.worktree?.finished == nil && $0.side?.paths?.contains(path) == true }.sorted { $0.createdAt < $1.createdAt }
     }
 
+    /// What its threads had cost when their latest turns ended (docs/spec/61 §6): the coordinator's cost line adds it.
+    public var costUsd: Double { groups.values.joined().reduce(0) { $0 + ($1.side?.costUsd ?? 0) } }
+    /// How many threads that counts.
+    public var count: Int { groups.values.reduce(0) { $0 + $1.count } }
+
     /// How many wait for your answer, proposals included.
     public var waiting: Int { self[.needsYou].count + proposals.count }
     public var isWorking: Bool { self[.working].contains { $0.side?.state == .working } }
     public var isEmpty: Bool { groups.isEmpty && proposals.isEmpty }
+}
+
+extension SessionSummary {
+    /// Whether Move to Coordinator can take it into `project`'s coordinator (docs/spec/61 CO-2): a Build conversation of
+    /// that project, on this Mac and on Piopio's own agent, that isn't the coordinator, a thread, a subagent, a helper or
+    /// a factory's. The engine checks the same, and also that it has no side conversations of its own.
+    public func canMove(into project: ProjectInfo) -> Bool {
+        guard let coordinator = project.coordinator, coordinator.ref.id != ref.id, ref.kind == .build,
+              (projectPath ?? cwd) == project.path, side == nil, parent == nil, helper == nil, factory == nil, agent == nil,
+              location != .cloud else { return false }
+        return !TaskAgents.providers.contains { $0.1 == model?.provider }
+    }
 }
 
 /// A thread's brief as you read it: without the note Piopio adds for the thread itself (the engine's THREAD_NOTE).

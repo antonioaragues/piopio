@@ -113,6 +113,19 @@ test("Activate turns nothing on when a selected issue changed, or GitHub can't b
 	expect(s.engine.factoryIntake.intake(id)!.entries.find((e) => e.number === 2)!.state).toBe("backlog");
 }, 60_000);
 
+test("Activate with allOpen starts every eligible open issue at once, skipping ones with an open PR", async () => {
+	const s = await shop();
+	s.github.issues.push({ number: 1, title: "Already has PR" }, { number: 2, title: "First open" }, { number: 3, title: "Second open" });
+	s.github.prs.push({ number: 10, title: "Fix", body: "Fixes #1", head: "x" });
+	const id = await draft(s);
+	s.engine.hub.faux!.setResponses(Array.from({ length: 10 }, () => () => new Promise<never>(() => {})));
+	const { left } = (await s.client.call("factories.activate", { id, allOpen: true })) as { left: unknown[] };
+	expect(left).toEqual([]);
+	await s.engine.factoryRunner.checkBase(id);
+	const numbers = [...s.engine.factories.jobs(id).map((j) => j.item.issue!.number), ...s.engine.factories.queue(id).map((q) => q.issue!.number)].sort();
+	expect(numbers).toEqual([2, 3]);
+}, 60_000);
+
 test("what a draft is missing is said, and Activate refuses: a remote that isn't GitHub, a project you don't trust (SF36)", async () => {
 	const s = await shop({ origin: "git@gitlab.com:o/shop.git", trust: false });
 	const id = await draft(s, "");

@@ -329,7 +329,7 @@ struct WaitingItem: View {
                         Button("Run again") { runAgain() }.buttonStyle(PillStyle(kind: .outline, compact: true))
                     }
                     Button("\(openLabel) ›") { open(); if entry.kind == .message || entry.kind == .runFailed { markRead() } }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
             }
         }
@@ -472,7 +472,7 @@ struct AnsweredRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 12)
             if let opens = line.decision.opens(engine) {
-                Button("Open") { dismiss(); item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                Button("Open") { dismiss(); item = opens }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             }
             if line.progress.state == .failed { Button("Dismiss") { dismiss() }.buttonStyle(PillStyle(kind: .outline, compact: true)) }
         }

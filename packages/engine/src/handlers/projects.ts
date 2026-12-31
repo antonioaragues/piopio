@@ -72,6 +72,16 @@ export function projectsHandlers(engine: Engine): Handlers<"projects"> {
 			const p = params as Params<"projects.coordinator.remove">;
 			return { unstarted: await engine.sessions.removeCoordinator(p.project) } satisfies Result<"projects.coordinator.remove">;
 		},
+		"projects.coordinator.moveIn": async (params, _call) => {
+			const p = params as Params<"projects.coordinator.moveIn">;
+			await engine.sessions.children.adopt(engine.sessions.coordinators.need(p.project), p.ref);
+			return {} satisfies Result<"projects.coordinator.moveIn">;
+		},
+		"projects.coordinator.moveOut": async (params, _call) => {
+			const p = params as Params<"projects.coordinator.moveOut">;
+			engine.sessions.children.letGo(engine.sessions.coordinators.need(p.project), p.ref);
+			return {} satisfies Result<"projects.coordinator.moveOut">;
+		},
 		"projects.coordinator.get": async (params, _call) => {
 			const p = params as Params<"projects.coordinator.get">;
 			engine.sessions.coordinators.need(p.project);

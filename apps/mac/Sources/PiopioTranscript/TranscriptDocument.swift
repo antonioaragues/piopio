@@ -15,12 +15,26 @@ public final class TranscriptDocument {
     let textView: NSTextView
     private let layoutDelegate = CardLayoutDelegate()
     private var renderer: ItemRenderer
+    /// Where each item is in `items`, by id (the newest with that id), built when first needed after `items` changes.
+    private var itemIndex: [String: Int]?
+
+    /// An item by id, without walking `items` each time (the refreshes below look up many).
+    private func latest(_ id: String) -> TimelineItem? {
+        if itemIndex == nil { itemIndex = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { _, newer in newer }) }
+        return itemIndex?[id].map { items[$0] }
+    }
+
+    /// The session's live checklist (its state's `todos`).
+    private var activeTodos: [Todo] = []
+    /// Whether the session is working: its last turn isn't over.
+    private var running = false
     private let windowSize: Int
     private let pageSize: Int
 
     /// Every item of the session, oldest first; `items[windowStart...]` are in the document.
     public private(set) var items: [TimelineItem] = [] {
         didSet {
+            itemIndex = nil
             // A subagent's transcript: its first message is Piopio's brief (docs/spec/37).
             if renderer.briefFrom != nil { renderer.briefId = items.first { if case .user = $0 { true } else { false } }?.id }
             let waiting: [ApprovalItem] = items.compactMap { if case .approval(let a) = $0, a.status == .pending { a } else { nil } }
@@ -111,6 +125,7 @@ public final class TranscriptDocument {
 
     public init(windowSize: Int = 300, pageSize: Int = 10, compact: Bool = false, versions: Bool = true, build: Bool = false, root: String? = nil, attachments: URL? = nil) {
         renderer = ItemRenderer(compact: compact, versions: versions, build: build, root: root, attachments: attachments)
+        renderer.labelHold = labelHold
         self.windowSize = windowSize
         self.pageSize = pageSize
         // Like NSTextView.scrollableTextView(), with the transcript's own text view (its cursor over cards).
@@ -159,6 +174,9 @@ public final class TranscriptDocument {
         observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scrollView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.layoutColumn(); self?.keepPlaceAfterResize() }
         })
+        observers.append(NotificationCenter.default.addObserver(forName: Look.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.restyle() }
+        })
         textView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: hover, userInfo: nil))
         hover.document = self
         observers.append(NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
@@ -173,6 +191,17 @@ public final class TranscriptDocument {
     }
 
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+    /// Another theme or text size (Settings › Appearance): every item shown is rendered again with it. One still
+    /// streaming in keeps going and takes it at its next line.
+    private func restyle() {
+        guard !loading else { return }
+        for id in documentIDs where streams[id] == nil {
+            if let item = latest(id) { replace(item) }
+        }
+        refreshFooters()
+        layoutColumn(force: true)
+    }
 
     private var storage: NSTextStorage { textView.textStorage! }
     private var layoutManager: NSTextLayoutManager { textView.textLayoutManager! }
@@ -265,6 +294,15 @@ public final class TranscriptDocument {
         streams = [:]
         prefetched = nil
         items = snapshot.items
+        activeTodos = snapshot.state.todos ?? []
+        running = Self.working(snapshot.state.status)
+        renderer.processes = snapshot.state.processes ?? []
+        renderer.stepsLayout = ToolWords.stepsLayout(in: items, activeTodos: activeTodos)
+        renderer.turnFold = Self.fold(items, running: running)
+        let fallbacks = Self.handledFallbacks(items)
+        renderer.suppressedFallbackErrors = fallbacks.errors
+        renderer.suppressedFallbackSystems = fallbacks.systems
+        renderer.fallbackSuffix = fallbacks.suffixes
         renderer.midTurn = Self.midTurn(items)
         let kept = Self.keptHerePairs(items)
         renderer.keptHere = Set(kept.map(\.offer))
@@ -439,6 +477,10 @@ public final class TranscriptDocument {
     // MARK: Events
 
     public func apply(_ events: [SessionEvent]) {
+        if labelHold.recheck == nil {
+            // A held label's second is up: its line is drawn again, and shows what the turn is on now.
+            labelHold.recheck = { [weak self] key in MainActor.assumeIsolated { self?.redrawLine(key) } }
+        }
         guard !loading else {
             pendingEvents += events
             return
@@ -451,12 +493,58 @@ public final class TranscriptDocument {
                 return
             }
         }
-        if !events.isEmpty {
+        // Text streaming in (deltas) changes no turn, plan, note or footer: those are worked out again only when items
+        // come, change or go. A line's live thought is fed in place (`feedLine`).
+        if events.contains(where: { if case .itemDelta = $0 { false } else { true } }) {
+            refreshTurns()
+            refreshStepsLayout()
+            refreshFallbacks()
             refreshMidTurn()
             refreshKeptHere()
             refreshFooters()
         }
         if follow, !events.isEmpty { textView.scrollToEndOfDocument(nil) }
+    }
+
+    /// Updates the session's live checklist (what a turn without its own list may carry: multi-turn plans, ACP agents).
+    public func setTodos(_ todos: [Todo]) {
+        guard todos != activeTodos else { return }
+        activeTodos = todos
+        guard !loading else { return }
+        refreshStepsLayout()
+    }
+
+    /// Where background commands' rows lead: their terminal tab, or nowhere where there's no terminal drawer.
+    public func setOpensProcesses(_ opens: Bool) {
+        guard opens != renderer.opensProcesses else { return }
+        renderer.opensProcesses = opens
+        guard !loading else { return }
+        for id in documentIDs {
+            guard let item = latest(id) else { continue }
+            if case .tool(let t) = item, ItemRenderer.isBackgroundCommand(t) { replace(item) }
+        }
+    }
+
+    /// Draws again the activity lines whose pill, turn start or "last in turn" changed: the pill moving down to a turn's
+    /// newest line, a finished line giving way to the next.
+    private func refreshStepsLayout() {
+        let next = ToolWords.stepsLayout(in: items, activeTodos: activeTodos)
+        let before = renderer.stepsLayout ?? ToolWords.StepsLayout()
+        guard next != before else { return }
+        var changed = Set<String>()
+        for id in Set(next.plans.keys).union(before.plans.keys) where next.plans[id] != before.plans[id] { changed.insert(id) }
+        for id in Set(next.turnStart.keys).union(before.turnStart.keys) where next.turnStart[id] != before.turnStart[id] { changed.insert(id) }
+        renderer.stepsLayout = next
+        let shown = Set(documentIDs)
+        for id in changed where shown.contains(id) {
+            if let item = latest(id) { replace(item) }
+        }
+    }
+
+    /// Keeps what the reader opened of a plan's checklist, so it stays open when the pill moves to the turn's next line.
+    private func rememberSteps(_ card: DisclosureCard) {
+        guard let key = card.planKey else { return }
+        renderer.stepsOpen[key] = StepsOpen(expanded: card.stepsExpanded, details: card.openStepDetails)
     }
 
     /// The texts in the middle of a turn: more text follows before your next message (a step's "Let me check…").
@@ -503,13 +591,125 @@ public final class TranscriptDocument {
         renderer.openProposals = openProposals
         guard !loading else { return }
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             switch item {
             case .tool(let t) where t.tool == "side_start" || t.tool == "side_handoff" || t.tool == "side_offer" || t.tool == "side_propose": replace(item)
             case .user(let u) where u.text.hasPrefix("[Side] "): replace(item)
             case .assistant(let a) where a.status != .streaming && !new.isEmpty && a.parts.contains(where: { part in new.contains { part.text.contains($0) } }): replace(item)
             default: break
             }
+        }
+    }
+
+    /// Where this conversation's background commands stand: their rows in the transcript follow them live.
+    public func setProcesses(_ processes: [BackgroundProcess]) {
+        guard processes != renderer.processes else { return }
+        renderer.processes = processes
+        guard !loading else { return }
+        // A turn's line says where its background commands stand, and its answer what's still running.
+        let fold = renderer.turnFold ?? TurnFold()
+        let heads = Set(fold.parts.filter { !TurnFold.backgroundCommands($0.value).isEmpty }.keys)
+        let answers = Set(fold.answers.filter { heads.contains($0.value) }.keys)
+        for id in documentIDs {
+            guard let item = latest(id) else { continue }
+            if heads.contains(id) || answers.contains(id) { replace(item); continue }
+            if case .tool(let t) = item, fold.headOf[id] == nil, ItemRenderer.isBackgroundCommand(t) { replace(item) }
+        }
+    }
+
+    /// Whether a turn's "files changed" has Review (a Build session, whose changes open line by line).
+    public func setReviewsChanges(_ reviews: Bool) {
+        guard reviews != renderer.reviewsChanges else { return }
+        renderer.reviewsChanges = reviews
+        guard !loading else { return }
+        for id in renderer.turnFold.map({ Array($0.answers.keys) }) ?? [] {
+            if let item = latest(id) { replace(item) }
+        }
+    }
+
+    /// Working or waiting for you: the session's last turn isn't over.
+    static func working(_ status: SessionStatus) -> Bool { status == .running || status == .waitingApproval }
+
+    /// Each turn folded into its first line, with the thought still streaming into it.
+    static func fold(_ items: [TimelineItem], running: Bool) -> TurnFold {
+        TurnFold.of(items.map { live($0, in: items) }, running: running)
+    }
+
+    /// Draws again what a turn's fold changed: a head whose turn grew or ended, an item that moved into a head (or out of
+    /// one), an answer that now carries what the turn changed.
+    private func refreshTurns() {
+        let next = Self.fold(items, running: running)
+        let before = renderer.turnFold ?? TurnFold()
+        guard next != before else { return }
+        var changed = Set<String>()
+        for id in Set(next.parts.keys).union(before.parts.keys) where next.parts[id] != before.parts[id] { changed.insert(id) }
+        for id in Set(next.headOf.keys).union(before.headOf.keys) where next.headOf[id] != before.headOf[id] { changed.insert(id) }
+        for id in Set(next.answers.keys).union(before.answers.keys) where next.answers[id] != before.answers[id] { changed.insert(id) }
+        if next.live != before.live { [next.live, before.live].compactMap { $0 }.forEach { changed.insert($0) } }
+        renderer.turnFold = next
+        let shown = Set(documentIDs)
+        for id in changed where shown.contains(id) {
+            if let item = latest(id) { replace(item) }
+        }
+    }
+
+    /// Keeps a turn's "files changed" open or closed as the reader left it, and lays its line out again.
+    private func toggledReceipt(_ model: TurnReceiptModel) {
+        if model.expanded { renderer.receiptsOpen.insert(model.head) } else { renderer.receiptsOpen.remove(model.head) }
+        relayout { ($0 as? TurnReceiptAttachment)?.model === model }
+    }
+
+    /// Errors and runner-switch notes immediately followed by an automatic fallback continuation (`[Continue] ... ran out.
+    /// ... goes on ...`) collapse into one quiet line instead of duplicating "out of credits" with stale Retry buttons.
+    static func handledFallbacks(_ items: [TimelineItem]) -> (errors: Set<String>, systems: Set<String>, suffixes: [String: String]) {
+        var errors = Set<String>()
+        var systems = Set<String>()
+        var suffixes: [String: String] = [:]
+        var pendingErrorId: String?
+        var pendingSystem: (id: String, suffix: String)?
+        for item in items {
+            switch item {
+            case .assistant(let a) where a.status == .error && a.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty:
+                pendingErrorId = a.id
+                pendingSystem = nil
+            case .system(let s) where pendingErrorId != nil && s.runnerSwitch == true:
+                let suffix = s.text.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
+                    .replacingOccurrences(of: "it starts ", with: "starts ")
+                pendingSystem = (s.id, suffix)
+            case .user(let u) where u.text.hasPrefix("[Continue] "):
+                let line = u.text.dropFirst(11).prefix { $0 != "\n" }
+                if line.hasSuffix(" goes on.") || (line.contains(" ran out. ") && line.contains(" goes on ")) {
+                    if let errId = pendingErrorId { errors.insert(errId) }
+                    if let sys = pendingSystem {
+                        systems.insert(sys.id)
+                        if !sys.suffix.isEmpty { suffixes[u.id] = sys.suffix }
+                    }
+                }
+                pendingErrorId = nil
+                pendingSystem = nil
+            case .checkpoint:
+                break
+            default:
+                pendingErrorId = nil
+                pendingSystem = nil
+            }
+        }
+        return (errors, systems, suffixes)
+    }
+
+    private func refreshFallbacks() {
+        let next = Self.handledFallbacks(items)
+        guard next.errors != renderer.suppressedFallbackErrors || next.systems != renderer.suppressedFallbackSystems || next.suffixes != renderer.fallbackSuffix else { return }
+        var toRedraw = next.errors.symmetricDifference(renderer.suppressedFallbackErrors)
+            .union(next.systems.symmetricDifference(renderer.suppressedFallbackSystems))
+        for key in Set(next.suffixes.keys).union(renderer.fallbackSuffix.keys) where next.suffixes[key] != renderer.fallbackSuffix[key] {
+            toRedraw.insert(key)
+        }
+        renderer.suppressedFallbackErrors = next.errors
+        renderer.suppressedFallbackSystems = next.systems
+        renderer.fallbackSuffix = next.suffixes
+        for id in toRedraw {
+            if let item = latest(id) { replace(item) }
         }
     }
 
@@ -521,7 +721,7 @@ public final class TranscriptDocument {
         renderer.openSubagent = open
         guard !loading else { return }
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             if case .tool(let t) = item, t.tool == "task" { replace(item) }
         }
     }
@@ -532,7 +732,7 @@ public final class TranscriptDocument {
         renderer.automations = ids
         guard !loading else { return }
         for id in documentIDs {
-            guard let item = items.last(where: { $0.id == id }) else { continue }
+            guard let item = latest(id) else { continue }
             switch item {
             case .tool(let t) where t.tool == "automate" || t.tool == "change_automation": replace(item)
             case .result(let r) where r.card.kind == .automation: replace(item)
@@ -548,7 +748,7 @@ public final class TranscriptDocument {
         renderer.factories = drafts
         guard !loading else { return }
         for id in documentIDs {
-            if let item = items.last(where: { $0.id == id }), case .tool(let t) = item, t.tool == "make_factory" { replace(item) }
+            if let item = latest(id), case .tool(let t) = item, t.tool == "make_factory" { replace(item) }
         }
     }
 
@@ -558,7 +758,7 @@ public final class TranscriptDocument {
         let changed = next.symmetricDifference(renderer.midTurn)
         renderer.midTurn = next
         for id in changed {
-            if let item = items.last(where: { $0.id == id }) { replace(item) }
+            if let item = latest(id) { replace(item) }
         }
     }
 
@@ -645,7 +845,15 @@ public final class TranscriptDocument {
             // Queue what follows until the new snapshot is in place (it would be lost otherwise).
             loading = true
             Task { await load(snapshot) }
-        case .state, .unknown:
+        case .state(let s):
+            if let todos = s.todos { setTodos(todos) }
+            if let processes = s.processes { setProcesses(processes) }
+            let working = Self.working(s.status)
+            if working != running {
+                running = working
+                refreshTurns()
+            }
+        case .unknown:
             break
         }
     }
@@ -677,7 +885,7 @@ public final class TranscriptDocument {
     private func replace(_ item: TimelineItem) {
         guard let d = documentIDs.firstIndex(of: item.id) else { return } // outside the window: data only
         // Deltas drive a streaming answer, unless its thought just moved into the line or text came without them.
-        if case .assistant(let a) = item, a.status == .streaming, let s = streams[item.id], s.inLine == (a.thoughtInLine == true), s.text == a.text { return }
+        if renderer.turnFold?.headOf[item.id] == nil, case .assistant(let a) = item, a.status == .streaming, let s = streams[item.id], s.inLine == (a.thoughtInLine == true), s.text + s.pending == a.text { return }
         streams[item.id] = nil
         let range = NSRange(location: offset(ofIndex: d), length: lengths[item.id] ?? 0)
         let text = renderer.render(Self.live(item, in: items))
@@ -687,7 +895,7 @@ public final class TranscriptDocument {
         actionRows[item.id] = nil // the new rendering brings its own row, or none (mid-turn)
         edit(range, with: text)
         lengths[item.id] = text.length
-        if case .assistant(let a) = item, a.status == .streaming { startStream(a) }
+        if renderer.turnFold?.headOf[item.id] == nil, case .assistant(let a) = item, a.status == .streaming { startStream(a) }
     }
 
     private func edit(_ range: NSRange, with text: NSAttributedString) {
@@ -848,6 +1056,42 @@ public final class TranscriptDocument {
 
     // MARK: Streaming
 
+    /// Each live line's label, held a second (docs/design/j3-ideas).
+    private let labelHold = LiveLabelHold()
+    /// Writes answers' text out at a steady pace while any waits (`TextPace`); nil when nothing waits.
+    private var paceTimer: Timer?
+
+    private func redrawLine(_ id: String) {
+        guard !loading, documentIDs.contains(id), let item = latest(id) else { return }
+        replace(item)
+    }
+
+    /// With Reduce Motion, text shows as it comes (tests that follow each delta turn it off too).
+    var pacesText = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
+    private func startPacing() {
+        guard paceTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.paceTick() } }
+        RunLoop.main.add(timer, forMode: .common)
+        paceTimer = timer
+    }
+
+    func paceTick() {
+        guard !loading else { return }
+        var wrote = false
+        for (id, s) in streams where !s.pending.isEmpty {
+            let chunk = String(s.pending.prefix(TextPace.take(waiting: s.pending.count)))
+            s.pending.removeFirst(chunk.count)
+            writeText(chunk, of: id)
+            wrote = true
+        }
+        if wrote, isFollowing { textView.scrollToEndOfDocument(nil) }
+        if !streams.values.contains(where: { !$0.pending.isEmpty }) {
+            paceTimer?.invalidate()
+            paceTimer = nil
+        }
+    }
+
     /// Rendering state of an answer that is still streaming. Its segment is `[thinking card][closed blocks][open block]`.
     private final class StreamingItem {
         var markdown = MarkdownStream()
@@ -859,6 +1103,8 @@ public final class TranscriptDocument {
         var inLine = false
         /// The text rendered so far, to tell an update that brings text the deltas didn't.
         var text = ""
+        /// Text that came and waits to be written out (`TextPace`).
+        var pending = ""
     }
 
     private func startStream(_ a: AssistantItem) {
@@ -917,6 +1163,19 @@ public final class TranscriptDocument {
             card.working = false
             card.title = "Thought"
         }
+        if pacesText {
+            s.pending += delta
+            startPacing()
+        } else {
+            writeText(delta, of: id)
+        }
+    }
+
+    /// Adds text to a streaming answer's rendering: the blocks that closed, then the open one drawn again.
+    private func writeText(_ delta: String, of id: String) {
+        guard let s = streams[id], let d = documentIDs.firstIndex(of: id) else { return }
+        let start = offset(ofIndex: d)
+        let length = lengths[id] ?? 0
         s.markdown.append(delta)
         s.text += delta
         let tailStart = start + s.thinkingLength + s.closedLength
@@ -949,11 +1208,14 @@ public final class TranscriptDocument {
 
     /// Streams an answer's thinking into the activity line that shows it: the line's thought step grows in place.
     private func feedLine(thinkingOf answerId: String) {
-        guard let i = liveLine(of: answerId), case .steps(let s) = items[i], let d = documentIDs.firstIndex(of: s.id) else { return }
-        let range = NSRange(location: offset(ofIndex: d), length: lengths[s.id] ?? 0)
+        guard let i = liveLine(of: answerId), case .steps(let s) = items[i] else { return }
+        // A later line of a turn draws inside the turn's first one.
+        let head = renderer.turnFold?.headOf[s.id] ?? s.id
+        guard let d = documentIDs.firstIndex(of: head), let headItem = latest(head) else { return }
+        let range = NSRange(location: offset(ofIndex: d), length: lengths[head] ?? 0)
         guard let line = cards(in: range).first(where: { $0.kind == .activity }), case .cards(let steps) = line.content,
-              let thought = steps.first(where: { $0.kind == .thinking }) else {
-            replace(items[i]) // drawn before any of the thought had come: draw it with the thought
+              let thought = steps.first(where: { $0.kind == .thinking && !$0.narration && ($0.sourceId == nil || $0.sourceId == s.id) }) else {
+            replace(headItem) // drawn before any of the thought had come: draw it with the thought
             return
         }
         thought.content = .text(Self.lineThought(s.thinking, Self.liveThought(answerId, in: items)))
@@ -973,6 +1235,11 @@ public final class TranscriptDocument {
                 new.expanded = old.expanded
                 new.toggledByReader = old.toggledByReader
                 new.showAll = old.showAll
+            }
+            if old.stepsToggledByReader || !old.openStepDetails.isEmpty {
+                new.stepsExpanded = old.stepsExpanded
+                new.stepsToggledByReader = old.stepsToggledByReader
+                new.openStepDetails = old.openStepDetails
             }
             if case .cards(let a) = old.content, case .cards(let b) = new.content { keepToggles(from: a, to: b) }
         }
@@ -1045,9 +1312,15 @@ public final class TranscriptDocument {
         guard range.length > 0 else { return }
         storage.enumerateAttribute(.attachment, in: range) { value, _, _ in
             (value as? DisclosureAttachment)?.card.onToggle = { [weak self] card in self?.relayout(card) }
+            (value as? DisclosureAttachment)?.card.onStepsToggle = { [weak self] card in self?.rememberSteps(card) }
             (value as? DisclosureAttachment)?.card.onAction = { [weak self] action in self?.handle(action) }
             (value as? FileCardAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? MadeImagesAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
+            (value as? BackgroundProcessRowAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
+            if let receipt = (value as? TurnReceiptAttachment)?.model {
+                receipt.onAction = { [weak self] action in self?.handle(action) }
+                receipt.onToggle = { [weak self] model in self?.toggledReceipt(model) }
+            }
             (value as? UserImagesAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? AutomationCardAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }
             (value as? FactoryDraftCardAttachment)?.model.onAction = { [weak self] action in self?.handle(action) }

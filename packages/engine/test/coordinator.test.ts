@@ -665,3 +665,33 @@ test("a thread waiting for its plan still works after a restart", async () => {
 	const again = await ctx.again();
 	expect((await again.sessions()).find((s) => s.ref.id === t.ref.id)!.side).toMatchObject({ state: "working" });
 }, 60_000);
+
+test("a conversation moved in is a thread for your first message there, reports; moved out, it's yours again", async () => {
+	const ctx = await Ctx.start(100);
+	const { id, path } = await ctx.project();
+	const ref = await ctx.add(id);
+	const mine = ((await ctx.client.call("sessions.create", { kind: "build", cwd: path, approvalMode: "full_auto" })) as { ref: Ref }).ref;
+	await ctx.ask(mine, "Tidy the README");
+	await expect(ctx.client.call("projects.coordinator.moveIn", { project: id, ref })).rejects.toThrow(/coordinator itself/);
+
+	await ctx.client.call("projects.coordinator.moveIn", { project: id, ref: mine });
+	const [thread] = await ctx.threads(ref);
+	expect(thread).toMatchObject({ ref: mine, side: { how: "coordinator", state: "done" } });
+	await expect(ctx.client.call("projects.coordinator.moveIn", { project: id, ref: mine })).rejects.toThrow(/already one of the coordinator's threads/);
+	expect(await ctx.record(id)).toMatchObject([{ id: "r1", words: "Tidy the README", state: "open", threads: [mine.id], decisions: [expect.stringContaining("moved their conversation")] }]);
+	// It isn't woken; its next turn's record has it.
+	await pause(300);
+	expect(await ctx.items(ref)).toEqual([]);
+	await ctx.ask(ref, "What's going on?");
+	expect(ctx.turns.at(-1)!.system).toMatch(new RegExp(`thread ${mine.id}: .* · done`));
+
+	// A turn the coordinator starts there reports to it.
+	await ctx.ask(ref, call("side_send", { id: mine.id, message: "Also the title" }));
+	await until(() => ctx.reports(ref), (r) => r.some((x) => x.includes(`(${mine.id}) finished`)));
+
+	await ctx.client.call("projects.coordinator.moveOut", { project: id, ref: mine });
+	expect(await ctx.threads(ref)).toEqual([]);
+	expect((await ctx.sessions()).find((s) => s.ref.id === mine.id)!.side).toBeUndefined();
+	expect(await ctx.record(id)).toMatchObject([{ id: "r1", threads: [], decisions: [expect.any(String), expect.stringContaining("moved thread")] }]);
+	await expect(ctx.client.call("projects.coordinator.moveOut", { project: id, ref: mine })).rejects.toThrow(/isn't one of this coordinator's threads/);
+}, 60_000);

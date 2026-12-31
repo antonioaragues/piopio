@@ -244,7 +244,7 @@ export class FactoryIntake {
 	 * issues GitHub couldn't give in full after that; they stay in the backlog, to pick later. `trial`: its finished trial
 	 * joins the line too (SF21), and its issue is taken with it; it's held to the same: still open, still eligible.
 	 */
-	async activate(factoryId: string, selected: IssueId[] = [], o: { trial?: boolean } = {}): Promise<{ factory: Factory; left: ({ number: number; why: string } & FromTracker)[]; carried?: Job }> {
+	async activate(factoryId: string, selected: IssueId[] = [], o: { trial?: boolean; allOpen?: boolean } = {}): Promise<{ factory: Factory; left: ({ number: number; why: string } & FromTracker)[]; carried?: Job }> {
 		if (this.activating.has(factoryId)) throw new EngineError("INVALID", "It's being activated already.");
 		this.activating.add(factoryId);
 		try {
@@ -256,7 +256,7 @@ export class FactoryIntake {
 			const trial = o.trial ? this.host.finishedTrial(factoryId) : undefined;
 			const tried = trial?.item.issue;
 			// Its issue goes with it, so it isn't started a second time.
-			const wanted = [...new Set(selected)].filter((n) => !tried || n !== issueId(tried));
+			let wanted = [...new Set(selected)].filter((n) => !tried || n !== issueId(tried));
 			// The issue as GitHub has it now, read before anything's turned on: whether it changed decides if it's checked again.
 			const now = trial && tried ? { ...trial.item, ...this.itemOf(tried.repo, await this.full(tried)) } : undefined;
 			if (trial) await this.host.changedSinceTrial(trial, now);
@@ -279,6 +279,9 @@ export class FactoryIntake {
 			}
 			const looks = await Promise.all(places.map(async (w) => ({ w, ...(await this.look(f, w)) })));
 			const matches = new Map(looks.flatMap(({ w, issues, prs }) => this.matches(f, w, issues, prs)).map((m) => [issueId(m), m]));
+			if (o.allOpen) {
+				wanted = [...matches.values()].filter((m) => m.status !== "skipped").map((m) => issueId(m)).filter((n) => !tried || n !== issueId(tried));
+			}
 			for (const n of [...wanted, ...(tried && places.includes(whereOf(issueId(tried))) ? [issueId(tried)] : [])]) {
 				const m = matches.get(n);
 				if (!m) throw new EngineError("INVALID", `${named(n)} ${this.gone(f, whereOf(n))} any more. Look at the matches again.`);

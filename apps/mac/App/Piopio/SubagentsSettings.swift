@@ -14,7 +14,7 @@ struct YourSubagentsCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Your subagents") {
                 Button("New subagent") { editing = SubagentEditTarget(path: nil) }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             }
             ListCard {
                 if subagents.isEmpty {

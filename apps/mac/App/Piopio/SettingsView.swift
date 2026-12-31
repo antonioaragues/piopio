@@ -34,7 +34,7 @@ struct SettingsView: View {
                             Text(p.rawValue).font(.system(size: 13)).foregroundStyle(page == p ? Color.dsFg : Color.dsFg2)
                             // Nothing to think with yet (design m0): a dot on Models.
                             if p == .models, !engine.faux, !engine.providers.isEmpty, !engine.providers.contains(where: \.isConnected) {
-                                Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                                Circle().fill(Color.dsLink).frame(width: 6, height: 6)
                             }
                             Spacer()
                         }
@@ -58,6 +58,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     switch page {
                     case .general: GeneralPane(engine: engine)
+                    case .appearance: AppearancePane()
                     case .conversations: ChatPane(engine: engine)
                     case .models: ModelsPane(engine: engine)
                     case .memory: MemoryPane(engine: engine)
@@ -81,7 +82,7 @@ struct SettingsView: View {
         // Taller than it was (560), and resizable: most pages scrolled, General's updates sat below the fold
         // (settings review 2026-12-13 §5). 820×560 stays the least.
         .frame(minWidth: 820, idealWidth: 860, maxWidth: 1200, minHeight: 560, idealHeight: 720, maxHeight: 1600)
-        .background(Color.dsSide)
+        .background { SideBackground() }
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         // A link from elsewhere (SettingsLink): its page; the page itself takes the target.
@@ -117,15 +118,9 @@ private struct GeneralPane: View {
     private let updater = AppUpdater.shared
 
     var body: some View {
-        SettingsHeader(title: "General", summary: "What Piopio shows, how it looks, and how it reaches you.")
+        SettingsHeader(title: "General", summary: "What Piopio shows and how it reaches you.")
         CardTitle("App")
         ListCard {
-            SettingRow(title: "Appearance", subtitle: AppAppearance.current == .system ? "Follows macOS" : "Just for Piopio") {
-                NeutralSegmented(selection: Binding(get: { AppAppearance.current }, set: { $0.save(); tick += 1 }),
-                                 options: AppAppearance.allCases.map { (value: $0, title: $0.title) })
-                    .frame(width: 220)
-                    .accessibilityLabel("Appearance")
-            }
             SettingRow(title: "Quick Chat", subtitle: "Opens from any app") {
                 Picker("", selection: Binding(get: { QuickChatShortcut.current }, set: { value in
                     UserDefaults.standard.set(value.rawValue, forKey: "quickChatShortcut")
@@ -478,7 +473,7 @@ private struct MacPane: View {
                             Text("Data").font(.system(size: 12)).foregroundStyle(Color.dsFg3).frame(width: 90, alignment: .leading)
                             Text(dataPath.replacingOccurrences(of: NSHomeDirectory(), with: "~")).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: dataPath)]) }
-                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                         }
                         .padding(.leading, 14)
                     }

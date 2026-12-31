@@ -268,7 +268,7 @@ struct AgentChannelsGroup: View {
     }
 
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).fixedSize()
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink).fixedSize()
     }
 
     private func row<Control: View>(_ tile: ChannelTile, _ title: String, _ subtitle: String, place: String? = nil, warns: Bool = false, @ViewBuilder control: () -> Control) -> some View {
@@ -329,7 +329,7 @@ struct ChannelPlacesSheet: View {
                     ForEach(places, id: \.id) { p in
                         let there = people.first { $0.contactId == "place:slack_\(p.id)" }
                         line(p.name, since(p, there)) {
-                            if let there { Button("Read It") { read(there) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor).accessibilityLabel("Read what was said in \(p.name)") }
+                            if let there { Button("Read It") { read(there) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink).accessibilityLabel("Read what was said in \(p.name)") }
                             Button("Stop…") { stopping = p }.buttonStyle(PillStyle(compact: true)).padding(.horizontal, -4).accessibilityLabel("Stop answering in \(p.name)")
                         }
                     }
@@ -570,7 +570,7 @@ struct ConnectSlackSheet: View {
                 ForEach(info?.workspaces ?? [], id: \.team) { w in
                     let picked = w.team == workspace?.team
                     place(w.workspace, w.as.isEmpty ? "You're signed in" : "You're \(w.as) there") {
-                        Image(systemName: picked ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(picked ? Color.accentColor : Color.dsFg3).accessibilityHidden(true)
+                        Image(systemName: picked ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(picked ? Color.dsLink : Color.dsFg3).accessibilityHidden(true)
                     } tile: {
                         Text(w.workspace.prefix(1).uppercased()).font(.system(size: 14, weight: .bold)).foregroundStyle(Color.dsInvFg)
                             .frame(width: 30, height: 30).background(Color.dsInv, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).accessibilityHidden(true)
@@ -687,7 +687,7 @@ struct ConnectSlackSheet: View {
     }
 
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.accentColor)
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.dsLink)
     }
 
     private func field<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -701,7 +701,7 @@ struct ConnectSlackSheet: View {
                 if i > 0 { Rectangle().fill(Color.dsLine).frame(height: 0.5) }
                 Button { pick(id) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: id == picked ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(id == picked ? Color.accentColor : Color.dsFg3)
+                        Image(systemName: id == picked ? "largecircle.fill.circle" : "circle").font(.system(size: 14)).foregroundStyle(id == picked ? Color.dsLink : Color.dsFg3)
                         Text(title(id)).font(.system(size: 13))
                         Spacer(minLength: 8)
                         Text(detail(id)).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
@@ -983,7 +983,7 @@ struct SharedMemorySheet: View {
                                     Text([r.source?.title, BuildSessionView.relative(r.at)].compactMap { $0 }.joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                                 }
                                 Spacer(minLength: 8)
-                                Button("Remove") { remove(r) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                                Button("Remove") { remove(r) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                             }
                             .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
                         }

@@ -2,7 +2,9 @@
 
 Status: 2026-12-25. **CO-0 is built** (the week of real use and §8's replay are
 still to do). **CO-1, the panel, is built** (engine tested; the Mac app builds): the user
-asked for it before that week was over. CO-2 isn't built. The user chose the name, adding it from the project's menu, starting
+asked for it before that week was over. **CO-2 is built (2026-12-31, §11)**, also before that week: the threads' cost on
+the coordinator's line, moving a conversation in and out, and the phone's view. The suggestion waits for the trial, and
+the week of real use and the replay set are still to do. The user chose the name, adding it from the project's menu, starting
 threads without asking (CO5), no section in the project's settings (CO15) and **removing the board from all of Piopio**
 (CO16), which was done the same day (§5.7). The other decisions are proposed. Designs:
 [docs/design/coordinator](../design/coordinator/README.md).
@@ -72,7 +74,8 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 
 ### 4.1 The sidebar
 
-**Coordinator** is the first row in its project, with how many wait on you, in yolk ([waiting](../design/waiting/README.md)), or the ring while
+**Coordinator** is the first row in its project, marked like a factory's row (`point.3.connected.trianglepath.dotted`, where the factory has
+its package), with how many wait on you, in yolk ([waiting](../design/waiting/README.md)), or the ring while
 any works. Under it are your own conversations. The coordinator doesn't read, steer or list them, except through
 `read_conversation` as any conversation can.
 
@@ -234,7 +237,8 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 ### 5.8 Protocol
 
 - `projects.coordinator.add({ project, model? })`, `.configure({ project, askFirst })`, `.remove({ project })` (returns how
-  many queued threads didn't start, which are deleted), and `.get({ project })` for the record. None from the phone yet.
+  many queued threads didn't start, which are deleted), and `.get({ project })` for the record. `.moveIn({ project, ref })`
+  and `.moveOut({ project, ref })` since CO-2 (§11). None from the phone: it reads the threads from `sessions.list`.
 - `SessionSummary.side.how` gains `coordinator`.
 - The panel uses what exists: `SessionSummary.side`, `decisions.list` filtered by thread, `decisions.answer`,
   `sessions.finish`.
@@ -258,7 +262,7 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 ## 6. Cost and safety
 
 - **It costs more than one conversation.** Each thread has its own context, and each round of reports is a turn of the
-  coordinator. The sheet says so. The conversation's cost line adds its threads'. (The sum isn't built.)
+  coordinator. The sheet says so. The conversation's cost line adds its threads' (`side.costUsd`, built in CO-2, §11).
 - **Permissions are never wider than the project's** (24 SC5). An approval is always yours, and the panel shows the
   whole command or question, as Home does, never a summary of it.
 - **Reports and files are information.** They can't create requests (§5.3), and the prompt frames them as 24 §5 does.
@@ -270,7 +274,7 @@ Built 2026-12-25, before the coordinator, so until CO-0 parallel work is side co
 |---|---|---|---|
 | **CO-0 · It coordinates** | The mark, the record, starting by request, reports, the prompt and `tell_user`; the menus, the sheet and the sidebar row. Threads show as today's lines in the transcript. | A week of real work on this repository goes through it, and §8's set passes | M |
 | **CO-1 · The panel** | Threads, a thread beside, answering and merging there | Three requests at once are asked, answered, reviewed and merged without leaving the coordinator | M |
-| **CO-2 · After the trial** | The suggestion, moving a conversation into it, the phone's view | Decided from what CO-0 and CO-1 show | S |
+| **CO-2 · After the trial** | The suggestion, moving a conversation into it, the phone's view; the cost line's sum | Decided from what CO-0 and CO-1 show. Built 2026-12-31 without the suggestion, at the user's request, before the trial (§11) | S |
 
 CO-0 comes first because the judgement is the risk, not the panel. If a week of real use doesn't beat side conversations
 as they are, it stops there.
@@ -308,3 +312,35 @@ those do. The bench is `test/coordinator-replay.test.ts`, run with `scripts/coor
   <https://code.claude.com/docs/en/claude-projects>, read 2026-12-24.
 - T3 Code, *Group related threads across projects and machines*: <https://github.com/pingdotgg/t3code/pull/51000>, read
   2026-12-24. The coordinator: a post by its author on X, from a screenshot the user shared.
+
+## 11. CO-2 as built (2026-12-31)
+
+The user asked for CO-2 before the trial (§7): its records held eight requests, six of them from test projects. So it's
+what doesn't depend on the trial's result. **The suggestion** ("Add a coordinator for new work", §4.4) **isn't built**:
+it still waits for the trial. Mockups were approved in the conversation that built it.
+
+- **The cost line.** A thread's `side.costUsd` is what it had cost when its latest turn ended (`sideSettled`, or when it
+  moved in). The Inspector's footer adds its threads' to the coordinator's own and says "$2.71 with threads"; its popover
+  has the conversation, "Its threads (N)" and "In all". A thread at work counts as of its last turn, and one moved out
+  stops counting. `CoordinatorThreads.costUsd` adds them up, in PiopioKit.
+- **Move to Coordinator.** In a conversation's menu in the sidebar, when its project has a coordinator that can take it
+  (`SessionSummary.canMove(into:)`): a Build conversation of that project, on this Mac and Piopio's own agent, that isn't
+  the coordinator, a thread, a subagent, a helper or a factory's. The engine (`Children.adopt`) checks the same, and also
+  that it has no side conversations (CO13). It becomes a thread (`how: coordinator`) in the state it's in (working, needs
+  you, done, failed or stopped); its first message there is a new request, in your words (CO6), with a decision saying you
+  moved it in, so the coordinator reads it before writing to it. Its report goes to the coordinator even for a turn you
+  started (`sideBy: parent`). The coordinator isn't woken: its next turn's record has it (as §5.9's merges do). A
+  conversation that was selected leaves the sidebar, and the coordinator opens.
+- **Move Out of Coordinator.** In every thread's menu in the Threads panel, except a queued one's (Don't Start It is
+  there). `Children.letGo` makes it an ordinary conversation, back in the sidebar with its branch and history; it leaves
+  its requests (`Coordinators.unlink`), each with a decision saying so, and a report it had waiting is dropped.
+- **The phone.** `HomeList.Project` carries the coordinator and its threads apart from the project's other
+  conversations (CO14). The project's page has **Coordinator** first, with how many wait on you (the phone's dot, blue,
+  not yolk) or the ring while any works. In its conversation, **Threads** in the toolbar, with the same count, opens a
+  sheet with the panel's groups (`CoordinatorThreads`): a thread opens as its conversation, where the phone can read it,
+  write to it and answer what it asks, as any other. Ready to review says to review and merge on the Mac; a proposal says
+  to start or dismiss it there. The phone's access is unchanged: nothing new is allowed from it. The example has a
+  coordinator in the bike shop, with a thread to review and one at work.
+- **Tests.** `coordinator.test.ts` (a conversation moved in: its state, its request, not woken, its report, moved out);
+  `CoordinatorThreadsTests` (the sum, who can move in); `PhoneTests` (the project's coordinator and its threads apart).
+

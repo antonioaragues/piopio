@@ -60,7 +60,7 @@ private struct AboutSide: View {
             Spacer(minLength: 12)
             if updater.isConfigured {
                 (Text(updater.installsAutomatically ? "Updates install by themselves when you quit. " : "Updates wait for you to install them. ")
-                 + Text("Change").foregroundStyle(Color.accentColor))
+                 + Text("Change").foregroundStyle(Color.dsLink))
                     .font(.system(size: 12)).foregroundStyle(Color.dsFg2)
                     .multilineTextAlignment(.center)
                     .onTapGesture { openSettings(.general) }
@@ -146,7 +146,7 @@ private struct UpdateStatus: View {
                     Text(detail).foregroundStyle(Color.dsFg2)
                     if let action {
                         Text(" · ").foregroundStyle(Color.dsFg3)
-                        Button(action.0, action: action.1).buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                        Button(action.0, action: action.1).buttonStyle(.plain).foregroundStyle(Color.dsLink)
                             .disabled(!updater.canCheck && action.0 != "What's in it")
                     }
                 }

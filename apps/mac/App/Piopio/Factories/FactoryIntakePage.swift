@@ -8,10 +8,12 @@ import SwiftUI
 struct FactoryIntakeView: View {
     let engine: EngineController
     let detail: FactoriesGetResult
-    @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
+    var onOpenSettings: (() -> Void)? = nil
     /// What was seen in each place it reads: GitHub, then its trackers.
     @State private var intakes: [FactoryIntake] = []
+    /// The job whose Decline waits for your OK.
+    @State private var declining: FactoryJob?
     /// Why an issue in its tracker couldn't be changed (SF34).
     @State private var unwritten: String?
     @State private var loaded = false
@@ -38,7 +40,6 @@ struct FactoryIntakeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            FactoryTitleRow(factory: factory, tab: $tab) { EmptyView() }
             if factory.state == .draft {
                 Text("It's a draft: it takes nothing and reads no issues until you activate it from Setup.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)
             } else {
@@ -60,6 +61,7 @@ struct FactoryIntakeView: View {
             }
         }
         .task(id: engine.factoriesGeneration) { await load() }
+        .confirmsDecline($declining) { j in act("job:\(j.id)") { try await engine.answerFactoryGate(job: j, answer: "decline") } }
         .task { if engine.automations.isEmpty { await engine.loadAutomations() } }
         .onChange(of: signingIn?.finished) { _, finished in
             guard finished == true, signingIn?.error == nil else { return }
@@ -92,7 +94,9 @@ struct FactoryIntakeView: View {
                 if factory.state == .active { lookAgain }
             } else if !takesIssues {
                 if factory.sources?.schedule == nil, factory.sources?.automations == nil { note("Only what you add comes in.") }
-                Button("Take GitHub Issues…") { tab = .setup }.buttonStyle(.link).font(.system(size: 12))
+                if let onOpenSettings {
+                    Button("Take GitHub Issues…", action: onOpenSettings).buttonStyle(.link).font(.system(size: 12))
+                }
                 Spacer()
             }
         }
@@ -203,7 +207,7 @@ struct FactoryIntakeView: View {
                         if let url = job.item.issue.flatMap({ FactoryWords.link($0.url) }) { Link(FactoryIssues.open(job.item.issue?.tracker), destination: url).font(.system(size: 12)) }
                         if let run = job.item.automation { Button("Open the Run") { item = engine.runPage(run) }.buttonStyle(.link).font(.system(size: 12)) }
                         Spacer()
-                        Button("Decline") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "decline") } }.buttonStyle(PillStyle()).help(job.item.automation == nil ? "It isn't taken again; Undo is under Left out" : "It goes to History")
+                        Button("Decline…") { declining = job }.buttonStyle(PillStyle()).help(job.item.automation == nil ? "It isn't taken again; Undo is under Left out" : "It goes to History")
                         Button("Accept") { act("job:\(job.id)") { try await engine.answerFactoryGate(job: job, answer: "accept") } }.buttonStyle(PillStyle(kind: .primary)).help("A model reads it now, as text from outside")
                     }
                     .disabled(busy.contains("job:\(job.id)"))
@@ -384,23 +388,38 @@ struct FactoryIssueTitle: View {
     }
 }
 
-/// The box that adds to the queue (SF4 b), on Line and Intake: a change in your words, or a phase of a spec.
+/// The box that adds to the queue (SF4 b): a change in your words, an issue link, or a phase of a spec.
 struct FactoryQueueField: View {
     let engine: EngineController
     let factory: Factory
     @Binding var error: String?
+    var placeholder = "Add a change, or paste an issue link…"
     @State private var text = ""
     @FocusState private var focused: Bool
 
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var body: some View {
-        TextField("", text: $text, prompt: Text("Add to the queue: describe a change, or name a spec phase (“56 FA-0b”)…").foregroundStyle(Color.dsFg3))
-            .textFieldStyle(.plain)
-            .font(.system(size: 13))
-            .focused($focused)
-            .padding(.horizontal, 14).frame(height: 40)
-            .background(Color.dsCard, in: RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.contentCard, style: .continuous).strokeBorder(focused ? Color.dsFg3 : Color.dsLine, lineWidth: focused ? 1 : 0.5))
-            .onSubmit(add)
+        HStack(spacing: 8) {
+            TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Color.dsFg3))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .focused($focused)
+                .onSubmit(add)
+            Button(action: add) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(canSend ? Color.dsInvFg : Color.dsFg3)
+                    .frame(width: 26, height: 26)
+                    .background(canSend ? Color.dsInv : Color.dsTrack, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSend)
+            .accessibilityLabel("Add to queue")
+        }
+        .padding(.leading, 14).padding(.trailing, 7).frame(height: 40)
+        .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(focused ? Color.dsFg3 : Color.dsLine, lineWidth: focused ? 1 : 0.5))
     }
 
     /// "56 FA-0b" names a phase of docs/spec/56-*.md, when the project has that file (SF4's spec items).

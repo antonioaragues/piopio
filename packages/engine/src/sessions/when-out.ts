@@ -37,6 +37,11 @@ export interface WhenOutHost {
 	/** It waits for your yes. */
 	ask(entry: CatalogEntry): void;
 	log(line: string): void;
+	/**
+	 * Until when `model`'s plan can't be used, as its agent says before any turn (Claude Code: docs/spec/67 QP7), and for
+	 * one model's week, the family it holds. Undefined when it has room or can't say.
+	 */
+	fullUntil?(model: ModelInfo): Promise<{ until: number; family?: string } | undefined>;
 }
 
 type Out = { until?: number; family?: string; unsent: string[] };
@@ -213,16 +218,28 @@ export class WhenOut {
 		if ((!entry.picked && !this.host.list().next.length) || !follows(entry) || this.moving.has(entry.ref.id)) return;
 		const models = await this.host.models();
 		const current = find(models, entry.model ?? this.host.defaultModel());
+		// A plan its agent says is full isn't sent a turn only to be refused (docs/spec/67 QP7).
+		const full = current && !isLocal(current) ? await this.host.fullUntil?.(current).catch(() => undefined) : undefined;
+		if (current && full) this.usedUp.mark(current, full.until, full.family);
 		const target = this.first(entry, models);
 		if (!current || !target || same(current, target) || this.needsYes(entry, current, target)) return;
 		if ((await this.host.runtime(entry.ref)).snapshot().state.status === "running") return;
 		await this.change(entry, current, target);
 	}
 
-	/** You picked a model: that's the one it goes back to from now on. */
-	picked(entry: CatalogEntry): void {
+	/** You picked a model in the picker: that's the one it goes back to, and try it even if it was marked used up. */
+	async picked(entry: CatalogEntry, model?: ModelRef): Promise<void> {
 		delete entry.picked;
 		delete entry.creditsOk;
+		if (!model) return;
+		const m = find(await this.host.models().catch(() => []), model);
+		if (m) this.usedUp.works(m);
+	}
+
+	/** You started a new conversation on this model: clear a guessed credit rest (e.g. OpenRouter after topping up), keeping known plan reset times. */
+	async created(model: ModelRef): Promise<void> {
+		const m = find(await this.host.models().catch(() => []), model);
+		if (m) this.usedUp.clearGuess(m);
 	}
 
 	/** What waits and whose time came goes on. */

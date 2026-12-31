@@ -7,6 +7,7 @@ struct ConversationView: View {
     let ref: ContainerRef
     @Environment(PhoneStore.self) private var store
     @State private var step: StepsItem?
+    @State private var showsThreads = false
     @State private var position = ScrollPosition(edge: .bottom)
 
     var body: some View {
@@ -16,7 +17,11 @@ struct ConversationView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if let transcript {
-                    ForEach(transcript.items) { ItemView(item: $0, root: summary?.cwd, open: { step = $0 }) }
+                    let (layout, fold) = folds.of(transcript)
+                    // A turn's work reads in its first line; what folded into it isn't drawn again.
+                    ForEach(transcript.items.filter { fold.headOf[$0.id] == nil }) { item in
+                        ItemView(item: item, root: summary?.cwd, layout: layout, fold: fold, processes: transcript.state.processes ?? [], open: { step = $0 })
+                    }
                     if transcript.items.isEmpty {
                         ContentUnavailableView("What's on your mind?", systemImage: "bubble.left", description: Text("This chat runs \(place == .cloud ? "in your cloud, with your Mac on or off" : "on your Mac")."))
                             .padding(.top, 60)
@@ -51,10 +56,26 @@ struct ConversationView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            // A coordinator's threads, in the Mac panel's groups (docs/spec/61 CO-2).
+            if let project = store.home.project(coordinatedBy: ref.id) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    let waiting = project.grouped.waiting
+                    Button { showsThreads = true } label: {
+                        Text(waiting > 0 ? "Threads \(waiting)" : "Threads")
+                    }
+                    .accessibilityValue(waiting > 0 ? "\(waiting) waiting on you" : "")
+                }
+            }
         }
-        .sheet(item: $step) { StepsSheet(steps: $0, root: summary?.cwd) }
+        .sheet(isPresented: $showsThreads) { ThreadsSheet(coordinator: ref) }
+        .sheet(item: $step) { head in
+            StepsSheet(steps: head, parts: store.transcripts[ref.key].flatMap { folds.of($0).fold.parts[head.id] }, root: summary?.cwd)
+        }
         .task { await store.open(ref) }
     }
+
+    /// Each turn folded into its first line, worked out again only when the transcript's items or state change.
+    @State private var folds = TurnFolds()
 
     private var asleep: some View {
         Label(store.mac.words, systemImage: store.mac.symbol)
@@ -167,5 +188,98 @@ private struct Dock: View {
             .foregroundStyle(filled ? Color.inverse : .fg2).frame(width: 34, height: 34)
             .background(filled ? AnyShapeStyle(Color.fg) : AnyShapeStyle(Color.chip), in: .circle)
             .padding(5).contentShape(.rect).padding(-5)
+    }
+}
+
+/// A conversation's turns folded into their first lines and where each plan shows, kept while the transcript's items
+/// and state stay the same (text streaming in, the keyboard or a scroll draw the view again without changing them).
+final class TurnFolds {
+    private var key: String?
+    private var value = (layout: ToolWords.StepsLayout(), fold: TurnFold())
+
+    func of(_ transcript: Transcript) -> (layout: ToolWords.StepsLayout, fold: TurnFold) {
+        let key = "\(transcript.ref.key)#\(transcript.structure)"
+        guard key != self.key else { return value }
+        self.key = key
+        let running = transcript.state.status == .running || transcript.state.status == .waitingApproval
+        value = (ToolWords.stepsLayout(in: transcript.items, activeTodos: transcript.state.todos ?? []), TurnFold.of(transcript.items, running: running))
+        return value
+    }
+}
+
+/// A coordinator's threads (docs/spec/61 CO-2): what needs you, what's ready to review, what works and what's done.
+/// Each opens as its conversation, where you can read it, write to it and answer it; merging stays on the Mac.
+struct ThreadsSheet: View {
+    let coordinator: ContainerRef
+    @Environment(PhoneStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let threads = store.home.project(coordinatedBy: coordinator.id)?.grouped ?? CoordinatorThreads(threads: [])
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if threads.isEmpty {
+                        ContentUnavailableView("No threads yet", systemImage: "point.3.connected.trianglepath.dotted", description: Text("Ask the coordinator for something and the thread that does it shows here."))
+                            .padding(.top, 40)
+                    }
+                    if threads.waiting > 0 {
+                        group(.needsYou) {
+                            ForEach(threads[.needsYou]) { ThreadRow(thread: $0, note: $0.side?.state == .failed ? "Failed" : $0.side?.state == .stopped ? "Stopped" : "Asks") }
+                            ForEach(threads.proposals) { p in Row(title: p.title, subtitle: "Start or dismiss it on your Mac") { NeedsYouDot().frame(width: 28) }.allowsHitTesting(false) }
+                        }
+                    }
+                    if !threads[.ready].isEmpty {
+                        group(.ready) { ForEach(threads[.ready]) { ThreadRow(thread: $0, note: $0.side?.files.map { "\($0) file\($0 == 1 ? "" : "s")" } ?? "Not counted") } }
+                        Text("Review and merge on your Mac.").font(.footnote).foregroundStyle(Color.fg2).padding(.horizontal, 4)
+                    }
+                    if !threads[.working].isEmpty {
+                        group(.working) { ForEach(threads[.working]) { ThreadRow(thread: $0, note: $0.side?.state == .queued ? "Queued" : nil) } }
+                    }
+                    if !threads[.done].isEmpty {
+                        group(.done) { ForEach(threads[.done]) { ThreadRow(thread: $0, note: $0.worktree?.finished.map { $0 == .merged ? "Merged" : "Discarded" }) } }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+            .background(Color.ground).foregroundStyle(Color.fg)
+            .navigationTitle("Threads").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationDestination(for: Route.self) { route in
+                if case .conversation(let ref) = route { ConversationView(ref: ref) }
+            }
+        }
+    }
+
+    private func group(_ g: ThreadGroup, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(g.rawValue).font(.subheadline.weight(.semibold)).foregroundStyle(Color.fg2).padding(.horizontal, 4).padding(.top, 14)
+                .accessibilityAddTraits(.isHeader)
+            RowCard { rows() }
+        }
+    }
+}
+
+/// A thread in the sheet: its mark, its title and what its group needs said.
+private struct ThreadRow: View {
+    let thread: SessionSummary
+    var note: String?
+
+    var body: some View {
+        NavigationLink(value: Route.conversation(thread.ref)) {
+            Row(title: thread.title, subtitle: thread.side?.state == .working ? thread.side?.line : nil, trailing: note) {
+                Group {
+                    switch thread.threadGroup {
+                    case .needsYou?: NeedsYouDot()
+                    case .working? where thread.side?.state == .working: RunningRing()
+                    case .ready?: Image(systemName: "arrow.triangle.branch").font(.subheadline).foregroundStyle(Color.fg2)
+                    case .done? where thread.worktree?.finished == .discarded: Image(systemName: "minus.circle").font(.subheadline).foregroundStyle(Color.fg2)
+                    case .done?: Image(systemName: "checkmark.circle").font(.subheadline).foregroundStyle(Color.added)
+                    default: Image(systemName: "clock").font(.subheadline).foregroundStyle(Color.fg2)
+                    }
+                }
+                .frame(width: 28)
+            }
+        }
     }
 }

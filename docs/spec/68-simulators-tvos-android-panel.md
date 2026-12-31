@@ -1,0 +1,241 @@
+# 68 · Simuladores: tvOS, Android y el panel del simulador
+
+**Propuesta, pendiente de decisión. Hechas S0 (§4.1), la prueba S1 de iOS
+([nota](../research/simulator-s1-2026-12-31.md)) y S3 en iOS (§4.2), el 2026-12-31; el resto, sin construir.** Escrita el 2026-12-30. Amplía PAR9 (09), el
+`piopio-simulator` de 05 §4 y SM7 (52).
+
+**En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
+se ve en vivo en un panel **Simulador** a la derecha de la conversación, donde tú también puedes tocar, como en el panel
+del Navegador.
+
+## 1. Lo que hay hoy
+
+- **Solo iOS.** Las herramientas `simulator_*` ([simulator-tools.ts](../../packages/engine/src/tools/simulator-tools.ts))
+  usan `xcrun simctl` y `xcodebuild`. Aparecen en una sesión de Build, en un Mac, si `isIosProject` encuentra
+  `SDKROOT = iphoneos`, un `project.yml` que nombre iOS o un `Package.swift` con `.iOS(`, en la carpeta o un nivel por
+  debajo. Los agentes de código las reciben sin `simulator_build`.
+- **tvOS, a medias y sin querer.** `parseDevices` lee todos los runtimes, así que un Apple TV sale en la lista y se
+  puede arrancar o instalar un `.app` ya compilado si se nombra. Pero un proyecto solo de tvOS no recibe las
+  herramientas, `simulator_build` tiene fijados `platform=iOS Simulator` y `-iphonesimulator`, y el dispositivo por
+  defecto siempre es un iPhone.
+- **Android, nada.** Ni `adb` ni `emulator`. Gradle solo aparece como ejecutable que se reconoce (`policy.ts`) y con sus
+  cachés en el sandbox. El filtro de red ([network-filter.ts](../../packages/engine/src/network-filter.ts)) deja pasar
+  Maven Central y Gradle, pero no `dl.google.com` ni `maven.google.com`, de donde salen el Android Gradle Plugin y
+  AndroidX. Hoy, una compilación de Android en el sandbox fallaría al bajar dependencias.
+- **No se ve en vivo.** El agente ve capturas (`simctl io screenshot`, reducidas a 1400 px) al arrancar, lanzar o abrir
+  un enlace. Tú ves la ventana del Simulator de Apple, fuera de Piopio. El panel derecho de una sesión
+  (`SessionPanel` en `BuildViews.swift`) tiene Summary, Files y Browser, pero no simulador.
+- **No toca la pantalla.** `simctl` no puede tocar. El agente toca con el uso del ordenador (23) sobre la app
+  Simulator, si está activado. Si no, te dice qué tocar.
+- **Nunca se había probado en real** hasta S0 (§4.1). PAR9 se construyó con un `xcrun` falso. Este Mac tiene el runtime
+  de iOS 27.3, pero no el de tvOS ni el SDK de Android.
+
+## 2. La referencia: el panel de simulador de Claude
+
+La app de escritorio de Claude tiene una pestaña **Simulador de iOS** en su panel derecho, junto a la conversación:
+
+- un selector de dispositivo arriba ("iPhone 17 · iOS 27.3") y menús Edición, Dispositivo y Ver;
+- la pantalla en vivo, dentro de un marco de teléfono, con zoom;
+- una barra abajo: Inicio, girar, captura, grabar vídeo, señalar y anotar;
+- la conversación sigue a la izquierda, con los pasos del agente ("Compilando la app para el simulador…").
+
+Se toman las ideas, no su aspecto. En concreto, nada del arte del marco de Apple ni de Claude: el marco de Piopio es un
+rectángulo redondeado propio.
+
+## 3. Decisiones propuestas
+
+### Plataformas (PL)
+
+- **PL1 · Un solo juego de herramientas.** Se mantienen los nombres `simulator_*`. El dispositivo decide qué hay
+  debajo: `simctl` para Apple, `adb` y `emulator` para Android. `simulator_devices` los lista juntos, cada uno con su
+  plataforma ("iPhone 17 · iOS 27.3", "Apple TV 4K · tvOS 27.3", "Pixel 9 · Android 16 · apagado"). El modelo aprende
+  un solo vocabulario.
+- **PL2 · Detección.** `isIosProject` pasa a `projectPlatforms(cwd)`, que devuelve un conjunto, con las mismas reglas de
+  "aquí o un nivel por debajo":
+  - **iOS:** como hoy.
+  - **tvOS:** `SDKROOT = appletvos` en un `.xcodeproj`, `tvOS` en un `project.yml`, o `.tvOS(` en un `Package.swift`.
+  - **Android:** un `settings.gradle` o `settings.gradle.kts` con un `build.gradle(.kts)` que aplique
+    `com.android.application`. Cubre también Flutter y React Native, que guardan su app Android en `android/`.
+
+  Las herramientas aparecen si el conjunto no está vacío. La sección del prompt nombra solo las plataformas del proyecto.
+- **PL3 · watchOS y visionOS, fuera por ahora.** Ver §5.
+
+### tvOS (TV)
+
+- **TV1 · Compilar.** `simulator_build` recibe `platform` (`ios` | `tvos` | `android`). Por defecto, la única
+  plataforma del proyecto; si hay varias, iOS. Para tvOS: `-destination 'generic/platform=tvOS Simulator'` y productos
+  en `<Configuración>-appletvsimulator`.
+- **TV2 · Dispositivo por defecto.** Con `platform: tvos` (o un `.app` de tvOS), el Apple TV encendido, si no el más
+  nuevo. `pickDevice` deja de suponer siempre un iPhone: usa la plataforma del `.app` (`DTPlatformName` en su
+  `Info.plist`).
+- **TV3 · El mando, no toques.** tvOS no se toca: se navega con el mando. `simulator_press` (IN1) acepta `up`, `down`,
+  `left`, `right`, `select`, `menu`, `home` y `play_pause`. El panel muestra un mando en pantalla para ti (PN3).
+
+### Android (AN)
+
+- **AN1 · El SDK es tuyo.** Piopio usa el SDK de Android que ya tengas: `ANDROID_HOME`, `ANDROID_SDK_ROOT` o
+  `~/Library/Android/sdk`. Nunca baja el SDK ni imágenes del sistema por su cuenta. Si falta, lo dice: "Instala Android
+  Studio y crea un dispositivo en Device Manager".
+- **AN2 · Dispositivos.** `emulator -list-avds` para los creados y `adb devices -l` para los encendidos. Arrancar:
+  `emulator -avd <nombre> -no-snapshot-save` y esperar a `sys.boot_completed`. Ver SP0 para el modo sin ventana.
+- **AN3 · Compilar.** `./gradlew :<módulo>:assembleDebug`, confinado como los comandos de la sesión, igual que
+  `xcodebuild`. El módulo por defecto es el que aplica `com.android.application`. Sin wrapper (`gradlew`), falla y pide
+  uno: Piopio no adivina versiones de Gradle. El APK está en `<módulo>/build/outputs/apk/<variante>/`; el paquete se lee
+  con `apkanalyzer manifest application-id` del SDK. Flutter y React Native compilan con sus propios comandos
+  (`flutter build apk`…) y le pasan el APK a `simulator_run`, como hoy los agentes de código con el `.app`.
+- **AN4 · El filtro de red.** Se añaden `dl.google.com` y `maven.google.com` a los dominios permitidos (Android Gradle
+  Plugin, AndroidX).
+- **AN5 · Ejecutar, enlaces y log.**
+  - `simulator_run`: `adb install -r`, `am force-stop` y lanzar la actividad principal (`cmd package resolve-activity
+    --brief`).
+  - `simulator_open_url`: `am start -a android.intent.action.VIEW -d <url>`.
+  - `simulator_logs`: `adb logcat -d` desde hace N minutos, filtrado por el `pid` de la app.
+  - Capturas: `adb exec-out screencap -p`.
+- **AN6 · Android TV.** Un AVD con imagen de TV es Android con mando: `simulator_press` usa los `KEYCODE_DPAD_*`.
+- **AN7 · Qué se confina.** Como con `simctl`, `adb` y `emulator` son herramientas del SDK sobre dispositivos de Google
+  y van directas desde el motor. `gradlew` ejecuta el código del proyecto, así que va confinado.
+
+### Tocar y escribir (IN)
+
+- **IN1 · Herramientas de entrada para todas las plataformas.** `simulator_tap(x, y)`, `simulator_swipe(x1, y1, x2,
+  y2)`, `simulator_type(text)` y `simulator_press(key)`. Las coordenadas son píxeles de la última captura, como en el
+  uso del ordenador. Cada una devuelve una captura nueva. Por debajo:
+  - **Android:** `adb shell input tap | swipe | text | keyevent`. No hace falta ningún permiso.
+  - **iOS y tvOS:** el camino que elija SP0. Ninguno pasa por el uso del ordenador general. Construido en iOS con el
+    privado (§4.2).
+- **IN2 · Solo dentro del simulador.** Estas herramientas solo actúan sobre la pantalla del dispositivo, nunca sobre el
+  resto del Mac. Por eso no exigen tener activado el uso del ordenador (23). Como construido: van como los clics del
+  Navegador, permitidas en todos los modos menos Solo lectura, donde preguntan.
+
+### El panel (PN)
+
+- **PN1 · Dónde.** Una pestaña **Simulador** en el panel derecho de la conversación (`SessionPanel.simulator`), junto a
+  Summary, Files y Browser. Solo en conversaciones que tengan las herramientas, incluidas las de agentes de código. Se
+  abre sola la primera vez que el agente arranca o lanza algo en un simulador, como el Navegador (22 §5). También desde
+  el menú + del composer ("Abrir simulador"). Mismas reglas de ancho que el Navegador.
+- **PN2 · Qué hay.**
+  - **Arriba:** el selector de dispositivo, agrupado por plataforma (iPhone, iPad, Apple TV, Android), con su estado
+    (apagado, arrancando, encendido) y Arrancar o Apagar.
+  - **En medio:** la pantalla en vivo dentro de un marco propio, con zoom (ajustar, 50 %, 100 %).
+  - **Abajo:** Inicio, Atrás (solo Android), girar, claro u oscuro (`simctl ui appearance`, `cmd uimode night`) y
+    Captura, que adjunta la imagen al composer. Grabar vídeo, más adelante.
+- **PN3 · Lo puedes usar.** Clic es tocar, arrastrar es deslizar, y lo que escribes con el panel enfocado va al
+  dispositivo. En tvOS y Android TV, un mando en pantalla y las flechas del teclado. La misma barra que el Navegador
+  dice quién lo usa: **Piopio está usando el simulador · Parar** o **Lo estás usando tú · Devolver**.
+- **PN4 · Solo se transmite si se ve.** Unos 30 fotogramas por segundo con el panel visible, nada con el panel cerrado
+  o la ventana oculta. Al modelo le siguen llegando capturas sueltas, no el vídeo.
+- **PN5 · En el transcript.** Los pasos del simulador se pliegan en una línea por tramo de trabajo, como los del
+  Navegador: "Usó el simulador · iPhone 17 · 6 pasos · 41 s". Abierta, cada paso es una frase ("Tocó en Añadir") con su
+  miniatura.
+- **PN6 · Un dispositivo, una conversación.** El simulador es de todo el Mac. Una conversación reserva el dispositivo
+  que arranca o usa. Otra que lo pida recibe uno libre del mismo tipo o, si no hay, una pregunta. La reserva se suelta
+  al archivar la conversación o tras 30 minutos sin usarlo.
+- **PN7 · Apagar lo que encendió.** Piopio apaga los dispositivos que arrancó él cuando suelta la reserva. Un emulador
+  de Android ocupa varios GB de memoria. Los que ya estaban encendidos se quedan como estaban.
+- **PN8 · Bocetos antes de construir.** Dos opciones para elegir:
+  - **A**, como la referencia: dispositivo centrado con marco y la barra debajo.
+  - **B**, la pantalla de borde a borde, sin marco, con los controles en la cabecera, para paneles estrechos.
+
+### Ver la pantalla y tocarla en iOS (SP)
+
+- **SP0 · Una prueba decide el camino.** Hay dos candidatos para iOS y tvOS:
+  1. **ScreenCaptureKit sobre la ventana del Simulator de Apple y eventos enviados a esa ventana.** API pública, que
+     ya usa `PiopioComputer`. Necesita el permiso de grabación de pantalla y la ventana abierta (puede estar tapada,
+     no minimizada). Riesgo: que los eventos no lleguen bien a una ventana que no está delante.
+  2. **Los frameworks privados de CoreSimulator** (la superficie de la pantalla y los eventos HID del dispositivo), como
+     hacen `idb` y otras herramientas. Sin ventana ni permisos, y más fluido. Riesgo: API privada que puede romperse
+     con cada Xcode. Piopio se distribuye fuera de la App Store, así que es posible.
+
+  Propuesta: empezar por el 1. El 2 solo si el 1 no sirve para tocar con la ventana detrás.
+
+  **Medido en S1 (2026-12-31, [nota](../research/simulator-s1-2026-12-31.md)):** el 2 funciona entero en Xcode 27.3,
+  sin ventana ni permisos. 20 de 20 toques llegaron, y también los deslizamientos, las teclas y el botón de inicio.
+  Cada mensaje tarda menos de 1 ms, y hay 53 fotogramas por segundo con avisos de cambio, con un JPEG en 5 ms. El 1
+  necesita accesibilidad y grabación de pantalla, y para tocar la ventana delante y el puntero de verdad. No se pudo
+  medir sin dar esos permisos. **Decidido el 2026-12-31: el 2**, en un ayudante que viaja con la
+  app, con una prueba real que avisa si un Xcode lo rompe (ya cambió el mensaje de toque respecto a idb), y el uso
+  del ordenador de reserva.
+
+  Para Android, el emulador ya ofrece su interfaz gRPC (`-grpc`, la que usa el emulador integrado de Android Studio):
+  fotogramas en vivo y eventos de toque sin ventana (`-qt-hide-window`). Si falla, quedan `screencap` y `input`, más
+  lentos.
+
+## 4. Fases
+
+| Fase | Qué | Hecho cuando |
+|---|---|---|
+| S0 | Probar PAR9 de verdad en iOS 27.3 (el runtime ya está) y arreglar lo que falle | Un agente compila, lanza y mira una app de ejemplo de iPhone |
+| S1 | Prueba SP0: los dos caminos de iOS y el gRPC de Android | Un informe con latencia, fiabilidad de los toques y permisos, y el camino elegido. **iOS hecho el 2026-12-31** ([nota](../research/simulator-s1-2026-12-31.md)); Android espera al SDK |
+| S2 | tvOS: PL2, TV1–TV3 (`simulator_press` con teclas) | Un proyecto solo de tvOS compila, se lanza y se navega con el mando |
+| S3 | IN1–IN2 en iOS y tvOS | El agente toca y escribe sin el uso del ordenador activado. **iOS hecho el 2026-12-31** (§4.2); tvOS con S2 |
+| S4 | El panel, primero con bocetos (PN8), para iOS y tvOS | Ves al agente usar el iPhone en vivo y puedes tomar el control |
+| S5 | Android: AN1–AN7 e IN1 con `adb` | Un proyecto Android nativo compila con `gradlew`, se instala, se lanza y se toca |
+| S6 | Android en el panel, con gRPC | Igual que S4 con un Pixel |
+| S7 | Artículo de la guía (`docs/guide/`) sobre probar apps en simuladores | Listado en `docs/guide/README.md` y `corepack pnpm web` pasa |
+
+Cada fase actualiza 05 §4 y la fila PAR9 de 09.
+
+### 4.1 S0, hecha el 2026-12-31
+
+`packages/engine/test/simulator-real.test.ts` llama a las siete herramientas contra un simulador real, con
+`xcodebuild` confinado como en una sesión de Build. Solo se ejecuta con `PIOPIO_REAL_SIMULATOR=<dispositivo>` y va por el
+cerrojo compartido. Pasó en un iPhone 18 Pro con iOS 27.3 y una app SwiftUI con `@Observable`. Lo que falló y se arregló:
+
+| Qué fallaba | Por qué | Arreglo |
+|---|---|---|
+| `xcodebuild` no resolvía paquetes ("sandbox_apply: Operation not permitted") | Los comandos que lanza el propio motor (`projectCommandLine`: la compilación del simulador, la comprobación tras editar, las pruebas de una fábrica) se confinaban sin los envoltorios de `swift` y `xcodebuild` que apagan su propio sandbox | `projectCommandLine` usa `sandboxShims()`, como los comandos de la sesión |
+| No se leían los esquemas | Xcode imprime avisos antes del JSON de `-list -json`, y uno trae llaves (`{number = 1, name = main}`) | `listedSchemes` lee el bloque JSON por sus líneas |
+| Las macros (`@Observable`) no compilaban ("swift-plugin-server produced malformed response") | El compilador abre un sandbox para el servidor de macros | El envoltorio de `xcodebuild` añade `OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox`, antes de tus argumentos. Vale también para el `xcodebuild` del propio agente |
+| La foto tras lanzar salía en blanco, y en negro tras abrir un enlace | La pausa fija de 1,5 s era corta en el primer arranque | Fotos cada 500 ms hasta tres iguales, 10 s como mucho, sin contar la barra de estado (sus puntos de señal se mueven). Si no se para, el resultado lo dice |
+| Los `print` de la app no salían en `simulator_logs`, y salían cientos de líneas del sistema | `print` no va al log unificado | `simulator_run` lanza con `--stdout` y `--stderr` a archivos en `~/Library/Caches/Piopio/simulator-output` (el simulador no crea archivos en `/tmp` ni en `/var/folders`) y `NSUnbufferedIO=YES`. El log se filtra a lo que escribe el código de la app y a los fallos |
+
+**Sin resolver:** la app de iPhone del propio repo (`apps/ios`) no compila en este Mac porque Xcode 27.3 no exporta su
+icono de Icon Composer (`AppIcon.icon`: "Icon export exited with status 255"). Pasa también fuera del sandbox y desde tu
+terminal, así que no es de Piopio.
+
+### 4.2 S3 en iOS, hecha el 2026-12-31
+
+Con el camino privado de SP0, sin dar por hecha ninguna versión de Xcode ni de macOS.
+
+- **`piopio-sim`** ([main.m](../../apps/mac/App/SimulatorInput/main.m)), un `tool` del proyecto de Xcode que viaja con la
+  app como `piopio-fm`. Su ruta llega al motor por `PIOPIO_SIM`, que ponen `EngineController` y `EngineLauncher`.
+  Recibe una orden por línea (`tap`, `swipe`, `key`, `button`) y contesta otra.
+- **Lo que no da por hecho:**
+  - el Xcode es el de `xcode-select` (o `DEVELOPER_DIR`), no `/Applications/Xcode.app`;
+  - SimulatorKit se busca en `Contents/SharedFrameworks` (Xcode 27) y en `Contents/Developer/Library/PrivateFrameworks`
+    (versiones anteriores);
+  - el cliente HID tiene nombre de Swift o de Objective-C;
+  - las fracciones del toque se buscan dentro del mensaje que hace el propio Xcode. Si ya trae las dos cargas, se envía
+    tal cual ("complete", Xcode 27.3); si trae una, se añade la segunda como hace idb ("assembled", sin probar: no hay
+    otro Xcode en este Mac).
+
+  Un Xcode que no encaje se rechaza al arrancar, con el motivo, y el agente pasa al uso del ordenador.
+- **En el motor** ([simulator-input.ts](../../packages/engine/src/tools/simulator-input.ts)): un `piopio-sim` por
+  dispositivo para todas las sesiones, arrancado con el primer toque y cerrado tras 10 minutos sin usarse.
+- **Las herramientas:** `simulator_tap`, `simulator_swipe`, `simulator_type` y `simulator_press`. Los puntos son
+  píxeles de la última foto de ese simulador que vio el modelo; si aún no vio ninguna, se hace una para saber el tamaño.
+  Cada una devuelve la pantalla cuando se para. Sin `piopio-sim` no aparecen, y el prompt manda al uso del ordenador,
+  como antes.
+- **Escribir:** letras, cifras, espacios, saltos de línea y tabuladores van tecla a tecla (las mismas en cualquier
+  distribución de teclado). Lo demás (símbolos, acentos, ñ, emoji) se pega con `simctl pbcopy` y ⌘V. Dos cosas salieron
+  en real:
+  - `simctl` lee el texto en MacRoman si no hay locale, y un motor que arranca la app no lo tiene. Se le pasa
+    `LC_ALL=en_US.UTF-8`.
+  - iOS pega un momento después, así que lo tecleado justo detrás quedaba delante. Se esperan 400 ms tras ⌘V.
+- **La prueba real** (`test/simulator-real.test.ts`, con la app de ejemplo `test/fixtures/simulator-birds`) toca su
+  botón tres veces, escribe "Ana Ñu" y pulsa Retorno. Comprueba en el log de la app "birds: 3" y "name: Ana Ñu". Pasó en
+  Xcode 27.3. Es la que avisa si un Xcode nuevo rompe los toques.
+
+## 5. Preguntas abiertas
+
+- **¿watchOS y visionOS?** Propuesta: fuera hasta que alguien lo pida. El reloj no tiene mando ni toques útiles por
+  `simctl`, y visionOS necesita otra forma de entrada.
+- ~~**¿Frameworks privados de CoreSimulator?**~~ Sí, decidido el 2026-12-31 tras S1, sin dar por hecha ninguna versión
+  de Xcode ni de macOS (§4.2). El riesgo de que un Xcode los rompa lo cubren la comprobación al arrancar y la prueba
+  real.
+- **¿Dispositivos físicos?** Un iPhone por cable (`devicectl`) o un Android por `adb`. Propuesta: más adelante, con su
+  propia spec, porque instalar en un dispositivo real necesita firma.
+- **¿El panel en su propia ventana?** El Navegador se puede sacar del panel (22 §5). Propuesta: lo mismo, en S4 si sale
+  barato.
+- **¿Verlo desde el teléfono (57)?** El panel transmite fotogramas; la app de teléfono podría mostrarlos. Propuesta:
+  después de S6.

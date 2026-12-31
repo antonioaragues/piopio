@@ -501,6 +501,26 @@
 										},
 										"exitCode": {
 											"type": "integer"
+										},
+										"process": {
+											"type": "string"
+										},
+										"ended": {
+											"type": "object",
+											"properties": {
+												"exitCode": {
+													"type": "integer"
+												},
+												"stopped": {
+													"type": "boolean"
+												}
+											}
+										},
+										"leftRunning": {
+											"type": "boolean"
+										},
+										"movedForMessage": {
+											"type": "boolean"
 										}
 									}
 								},
@@ -553,6 +573,10 @@
 															{
 																"type": "string",
 																"const": "in_progress"
+															},
+															{
+																"type": "string",
+																"const": "waiting"
 															},
 															{
 																"type": "string",
@@ -1107,6 +1131,9 @@
 						"text": {
 							"type": "string"
 						},
+						"runnerSwitch": {
+							"type": "boolean"
+						},
 						"run": {
 							"type": "object",
 							"required": [
@@ -1392,6 +1419,26 @@
 													},
 													"exitCode": {
 														"type": "integer"
+													},
+													"process": {
+														"type": "string"
+													},
+													"ended": {
+														"type": "object",
+														"properties": {
+															"exitCode": {
+																"type": "integer"
+															},
+															"stopped": {
+																"type": "boolean"
+															}
+														}
+													},
+													"leftRunning": {
+														"type": "boolean"
+													},
+													"movedForMessage": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -1444,6 +1491,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -2618,6 +2669,14 @@
 							"note": {
 								"type": "string",
 								"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+							},
+							"waits": {
+								"type": "string",
+								"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+							},
+							"now": {
+								"type": "boolean",
+								"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 							}
 						},
 						"title": "QueuedInput"
@@ -2847,6 +2906,10 @@
 									{
 										"type": "string",
 										"const": "in_progress"
+									},
+									{
+										"type": "string",
+										"const": "waiting"
 									},
 									{
 										"type": "string",
@@ -3491,6 +3554,26 @@
 														},
 														"exitCode": {
 															"type": "integer"
+														},
+														"process": {
+															"type": "string"
+														},
+														"ended": {
+															"type": "object",
+															"properties": {
+																"exitCode": {
+																	"type": "integer"
+																},
+																"stopped": {
+																	"type": "boolean"
+																}
+															}
+														},
+														"leftRunning": {
+															"type": "boolean"
+														},
+														"movedForMessage": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -3543,6 +3626,10 @@
 																			{
 																				"type": "string",
 																				"const": "in_progress"
+																			},
+																			{
+																				"type": "string",
+																				"const": "waiting"
 																			},
 																			{
 																				"type": "string",
@@ -4097,6 +4184,9 @@
 										"text": {
 											"type": "string"
 										},
+										"runnerSwitch": {
+											"type": "boolean"
+										},
 										"run": {
 											"type": "object",
 											"required": [
@@ -4382,6 +4472,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -4434,6 +4544,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -5993,6 +6107,26 @@
 														},
 														"exitCode": {
 															"type": "integer"
+														},
+														"process": {
+															"type": "string"
+														},
+														"ended": {
+															"type": "object",
+															"properties": {
+																"exitCode": {
+																	"type": "integer"
+																},
+																"stopped": {
+																	"type": "boolean"
+																}
+															}
+														},
+														"leftRunning": {
+															"type": "boolean"
+														},
+														"movedForMessage": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -6045,6 +6179,10 @@
 																			{
 																				"type": "string",
 																				"const": "in_progress"
+																			},
+																			{
+																				"type": "string",
+																				"const": "waiting"
 																			},
 																			{
 																				"type": "string",
@@ -6599,6 +6737,9 @@
 										"text": {
 											"type": "string"
 										},
+										"runnerSwitch": {
+											"type": "boolean"
+										},
 										"run": {
 											"type": "object",
 											"required": [
@@ -6884,6 +7025,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -6936,6 +7097,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -8475,6 +8640,26 @@
 														},
 														"exitCode": {
 															"type": "integer"
+														},
+														"process": {
+															"type": "string"
+														},
+														"ended": {
+															"type": "object",
+															"properties": {
+																"exitCode": {
+																	"type": "integer"
+																},
+																"stopped": {
+																	"type": "boolean"
+																}
+															}
+														},
+														"leftRunning": {
+															"type": "boolean"
+														},
+														"movedForMessage": {
+															"type": "boolean"
 														}
 													}
 												},
@@ -8527,6 +8712,10 @@
 																			{
 																				"type": "string",
 																				"const": "in_progress"
+																			},
+																			{
+																				"type": "string",
+																				"const": "waiting"
 																			},
 																			{
 																				"type": "string",
@@ -9081,6 +9270,9 @@
 										"text": {
 											"type": "string"
 										},
+										"runnerSwitch": {
+											"type": "boolean"
+										},
 										"run": {
 											"type": "object",
 											"required": [
@@ -9366,6 +9558,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -9418,6 +9630,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -10605,6 +10821,14 @@
 											"note": {
 												"type": "string",
 												"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+											},
+											"waits": {
+												"type": "string",
+												"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+											},
+											"now": {
+												"type": "boolean",
+												"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 											}
 										},
 										"title": "QueuedInput"
@@ -10834,6 +11058,10 @@
 													{
 														"type": "string",
 														"const": "in_progress"
+													},
+													{
+														"type": "string",
+														"const": "waiting"
 													},
 													{
 														"type": "string",
@@ -11521,6 +11749,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -11573,6 +11821,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -12127,6 +12379,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -12412,6 +12667,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -12464,6 +12739,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -13639,6 +13918,14 @@
 													"note": {
 														"type": "string",
 														"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+													},
+													"waits": {
+														"type": "string",
+														"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+													},
+													"now": {
+														"type": "boolean",
+														"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 													}
 												},
 												"title": "QueuedInput"
@@ -13868,6 +14155,10 @@
 															{
 																"type": "string",
 																"const": "in_progress"
+															},
+															{
+																"type": "string",
+																"const": "waiting"
 															},
 															{
 																"type": "string",
@@ -14550,6 +14841,26 @@
 													},
 													"exitCode": {
 														"type": "integer"
+													},
+													"process": {
+														"type": "string"
+													},
+													"ended": {
+														"type": "object",
+														"properties": {
+															"exitCode": {
+																"type": "integer"
+															},
+															"stopped": {
+																"type": "boolean"
+															}
+														}
+													},
+													"leftRunning": {
+														"type": "boolean"
+													},
+													"movedForMessage": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -14602,6 +14913,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -15156,6 +15471,9 @@
 									"text": {
 										"type": "string"
 									},
+									"runnerSwitch": {
+										"type": "boolean"
+									},
 									"run": {
 										"type": "object",
 										"required": [
@@ -15441,6 +15759,26 @@
 																},
 																"exitCode": {
 																	"type": "integer"
+																},
+																"process": {
+																	"type": "string"
+																},
+																"ended": {
+																	"type": "object",
+																	"properties": {
+																		"exitCode": {
+																			"type": "integer"
+																		},
+																		"stopped": {
+																			"type": "boolean"
+																		}
+																	}
+																},
+																"leftRunning": {
+																	"type": "boolean"
+																},
+																"movedForMessage": {
+																	"type": "boolean"
 																}
 															}
 														},
@@ -15493,6 +15831,10 @@
 																					{
 																						"type": "string",
 																						"const": "in_progress"
+																					},
+																					{
+																						"type": "string",
+																						"const": "waiting"
 																					},
 																					{
 																						"type": "string",
@@ -16668,6 +17010,14 @@
 									"note": {
 										"type": "string",
 										"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+									},
+									"waits": {
+										"type": "string",
+										"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+									},
+									"now": {
+										"type": "boolean",
+										"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 									}
 								},
 								"title": "QueuedInput"
@@ -16897,6 +17247,10 @@
 											{
 												"type": "string",
 												"const": "in_progress"
+											},
+											{
+												"type": "string",
+												"const": "waiting"
 											},
 											{
 												"type": "string",
@@ -17595,6 +17949,21 @@
 					},
 					"title": "WorktreeInfo"
 				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
+				},
 				"profile": {
 					"anyOf": [
 						{
@@ -17806,6 +18175,10 @@
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
+						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 						},
 						"from": {
 							"type": "string",
@@ -18482,6 +18855,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -18534,6 +18927,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -19088,6 +19485,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -19373,6 +19773,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -19425,6 +19845,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -20984,6 +21408,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -21036,6 +21480,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -21590,6 +22038,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -21875,6 +22326,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -21927,6 +22398,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -23466,6 +23941,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -23518,6 +24013,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -24072,6 +24571,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -24357,6 +24859,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -24409,6 +24931,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -25596,6 +26122,14 @@
 														"note": {
 															"type": "string",
 															"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+														},
+														"waits": {
+															"type": "string",
+															"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+														},
+														"now": {
+															"type": "boolean",
+															"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 														}
 													},
 													"title": "QueuedInput"
@@ -25825,6 +26359,10 @@
 																{
 																	"type": "string",
 																	"const": "in_progress"
+																},
+																{
+																	"type": "string",
+																	"const": "waiting"
 																},
 																{
 																	"type": "string",
@@ -26512,6 +27050,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -26564,6 +27122,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -27118,6 +27680,9 @@
 																"text": {
 																	"type": "string"
 																},
+																"runnerSwitch": {
+																	"type": "boolean"
+																},
 																"run": {
 																	"type": "object",
 																	"required": [
@@ -27403,6 +27968,26 @@
 																							},
 																							"exitCode": {
 																								"type": "integer"
+																							},
+																							"process": {
+																								"type": "string"
+																							},
+																							"ended": {
+																								"type": "object",
+																								"properties": {
+																									"exitCode": {
+																										"type": "integer"
+																									},
+																									"stopped": {
+																										"type": "boolean"
+																									}
+																								}
+																							},
+																							"leftRunning": {
+																								"type": "boolean"
+																							},
+																							"movedForMessage": {
+																								"type": "boolean"
 																							}
 																						}
 																					},
@@ -27455,6 +28040,10 @@
 																												{
 																													"type": "string",
 																													"const": "in_progress"
+																												},
+																												{
+																													"type": "string",
+																													"const": "waiting"
 																												},
 																												{
 																													"type": "string",
@@ -28630,6 +29219,14 @@
 																"note": {
 																	"type": "string",
 																	"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+																},
+																"waits": {
+																	"type": "string",
+																	"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+																},
+																"now": {
+																	"type": "boolean",
+																	"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 																}
 															},
 															"title": "QueuedInput"
@@ -28859,6 +29456,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -29174,6 +29775,12 @@
 						"reasoning": {
 							"type": "boolean"
 						}
+					}
+				},
+				"thinking": {
+					"type": "array",
+					"items": {
+						"type": "string"
 					}
 				},
 				"providerName": {
@@ -29652,6 +30259,21 @@
 								},
 								"title": "WorktreeInfo"
 							},
+							"adoptedWorktree": {
+								"type": "object",
+								"required": [
+									"from",
+									"at"
+								],
+								"properties": {
+									"from": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
+							},
 							"profile": {
 								"anyOf": [
 									{
@@ -29863,6 +30485,10 @@
 									"brief": {
 										"type": "string",
 										"description": "A coordinator's thread still queued: what it will be asked"
+									},
+									"costUsd": {
+										"type": "number",
+										"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 									},
 									"from": {
 										"type": "string",
@@ -34411,6 +35037,17 @@
 									"title": "FactoryJobRule"
 								}
 							},
+							"remarks": {
+								"type": "object",
+								"patternProperties": {
+									"^.*$": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									}
+								}
+							},
 							"mergedItself": {
 								"type": "boolean"
 							},
@@ -34605,6 +35242,12 @@
 									},
 									"question": {
 										"type": "string"
+									},
+									"options": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									},
 									"parts": {
 										"type": "array",
@@ -38527,6 +39170,9 @@
 						"type": "string"
 					}
 				},
+				"allOpen": {
+					"type": "boolean"
+				},
 				"trial": {
 					"type": "boolean"
 				}
@@ -41151,6 +41797,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -41345,6 +42002,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -42982,6 +43645,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -43176,6 +43850,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -51245,6 +51925,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -51439,6 +52130,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -52936,6 +53633,17 @@
 									"title": "FactoryJobRule"
 								}
 							},
+							"remarks": {
+								"type": "object",
+								"patternProperties": {
+									"^.*$": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
+									}
+								}
+							},
 							"mergedItself": {
 								"type": "boolean"
 							},
@@ -53130,6 +53838,12 @@
 									},
 									"question": {
 										"type": "string"
+									},
+									"options": {
+										"type": "array",
+										"items": {
+											"type": "string"
+										}
 									},
 									"parts": {
 										"type": "array",
@@ -54626,6 +55340,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -54820,6 +55545,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -56318,6 +57049,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -56512,6 +57254,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -58021,6 +58769,17 @@
 								"title": "FactoryJobRule"
 							}
 						},
+						"remarks": {
+							"type": "object",
+							"patternProperties": {
+								"^.*$": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							}
+						},
 						"mergedItself": {
 							"type": "boolean"
 						},
@@ -58215,6 +58974,12 @@
 								},
 								"question": {
 									"type": "string"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
 								},
 								"parts": {
 									"type": "array",
@@ -68992,6 +69757,21 @@
 								},
 								"title": "WorktreeInfo"
 							},
+							"adoptedWorktree": {
+								"type": "object",
+								"required": [
+									"from",
+									"at"
+								],
+								"properties": {
+									"from": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
+							},
 							"profile": {
 								"anyOf": [
 									{
@@ -69203,6 +69983,10 @@
 									"brief": {
 										"type": "string",
 										"description": "A coordinator's thread still queued: what it will be asked"
+									},
+									"costUsd": {
+										"type": "number",
+										"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 									},
 									"from": {
 										"type": "string",
@@ -71312,6 +72096,26 @@
 													},
 													"exitCode": {
 														"type": "integer"
+													},
+													"process": {
+														"type": "string"
+													},
+													"ended": {
+														"type": "object",
+														"properties": {
+															"exitCode": {
+																"type": "integer"
+															},
+															"stopped": {
+																"type": "boolean"
+															}
+														}
+													},
+													"leftRunning": {
+														"type": "boolean"
+													},
+													"movedForMessage": {
+														"type": "boolean"
 													}
 												}
 											},
@@ -71364,6 +72168,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -71918,6 +72726,9 @@
 									"text": {
 										"type": "string"
 									},
+									"runnerSwitch": {
+										"type": "boolean"
+									},
 									"run": {
 										"type": "object",
 										"required": [
@@ -72203,6 +73014,26 @@
 																},
 																"exitCode": {
 																	"type": "integer"
+																},
+																"process": {
+																	"type": "string"
+																},
+																"ended": {
+																	"type": "object",
+																	"properties": {
+																		"exitCode": {
+																			"type": "integer"
+																		},
+																		"stopped": {
+																			"type": "boolean"
+																		}
+																	}
+																},
+																"leftRunning": {
+																	"type": "boolean"
+																},
+																"movedForMessage": {
+																	"type": "boolean"
 																}
 															}
 														},
@@ -72255,6 +73086,10 @@
 																					{
 																						"type": "string",
 																						"const": "in_progress"
+																					},
+																					{
+																						"type": "string",
+																						"const": "waiting"
 																					},
 																					{
 																						"type": "string",
@@ -73430,6 +74265,14 @@
 									"note": {
 										"type": "string",
 										"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+									},
+									"waits": {
+										"type": "string",
+										"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+									},
+									"now": {
+										"type": "boolean",
+										"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 									}
 								},
 								"title": "QueuedInput"
@@ -73659,6 +74502,10 @@
 											{
 												"type": "string",
 												"const": "in_progress"
+											},
+											{
+												"type": "string",
+												"const": "waiting"
 											},
 											{
 												"type": "string",
@@ -74390,6 +75237,26 @@
 															},
 															"exitCode": {
 																"type": "integer"
+															},
+															"process": {
+																"type": "string"
+															},
+															"ended": {
+																"type": "object",
+																"properties": {
+																	"exitCode": {
+																		"type": "integer"
+																	},
+																	"stopped": {
+																		"type": "boolean"
+																	}
+																}
+															},
+															"leftRunning": {
+																"type": "boolean"
+															},
+															"movedForMessage": {
+																"type": "boolean"
 															}
 														}
 													},
@@ -74442,6 +75309,10 @@
 																				{
 																					"type": "string",
 																					"const": "in_progress"
+																				},
+																				{
+																					"type": "string",
+																					"const": "waiting"
 																				},
 																				{
 																					"type": "string",
@@ -74996,6 +75867,9 @@
 											"text": {
 												"type": "string"
 											},
+											"runnerSwitch": {
+												"type": "boolean"
+											},
 											"run": {
 												"type": "object",
 												"required": [
@@ -75281,6 +76155,26 @@
 																		},
 																		"exitCode": {
 																			"type": "integer"
+																		},
+																		"process": {
+																			"type": "string"
+																		},
+																		"ended": {
+																			"type": "object",
+																			"properties": {
+																				"exitCode": {
+																					"type": "integer"
+																				},
+																				"stopped": {
+																					"type": "boolean"
+																				}
+																			}
+																		},
+																		"leftRunning": {
+																			"type": "boolean"
+																		},
+																		"movedForMessage": {
+																			"type": "boolean"
 																		}
 																	}
 																},
@@ -75333,6 +76227,10 @@
 																							{
 																								"type": "string",
 																								"const": "in_progress"
+																							},
+																							{
+																								"type": "string",
+																								"const": "waiting"
 																							},
 																							{
 																								"type": "string",
@@ -76508,6 +77406,14 @@
 											"note": {
 												"type": "string",
 												"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+											},
+											"waits": {
+												"type": "string",
+												"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+											},
+											"now": {
+												"type": "boolean",
+												"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 											}
 										},
 										"title": "QueuedInput"
@@ -76737,6 +77643,10 @@
 													{
 														"type": "string",
 														"const": "in_progress"
+													},
+													{
+														"type": "string",
+														"const": "waiting"
 													},
 													{
 														"type": "string",
@@ -77610,6 +78520,113 @@
 			"type": "object",
 			"properties": {}
 		},
+		"sessions.worktree.adopted.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"action"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"action": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "keep"
+						},
+						{
+							"type": "string",
+							"const": "stay"
+						}
+					]
+				}
+			}
+		},
+		"sessions.worktree.adopted.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"sessions.queue.steer.params": {
+			"type": "object",
+			"required": [
+				"ref",
+				"queueId"
+			],
+			"properties": {
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				},
+				"queueId": {
+					"type": "string"
+				}
+			}
+		},
+		"sessions.queue.steer.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"sessions.export.params": {
 			"type": "object",
 			"required": [
@@ -78363,6 +79380,21 @@
 					},
 					"title": "WorktreeInfo"
 				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
+				},
 				"profile": {
 					"anyOf": [
 						{
@@ -78574,6 +79606,10 @@
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
+						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 						},
 						"from": {
 							"type": "string",
@@ -79518,6 +80554,21 @@
 					},
 					"title": "WorktreeInfo"
 				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
+				},
 				"profile": {
 					"anyOf": [
 						{
@@ -79729,6 +80780,10 @@
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
+						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 						},
 						"from": {
 							"type": "string",
@@ -80734,6 +81789,21 @@
 					},
 					"title": "WorktreeInfo"
 				},
+				"adoptedWorktree": {
+					"type": "object",
+					"required": [
+						"from",
+						"at"
+					],
+					"properties": {
+						"from": {
+							"type": "string"
+						},
+						"at": {
+							"type": "string"
+						}
+					}
+				},
 				"profile": {
 					"anyOf": [
 						{
@@ -80945,6 +82015,10 @@
 						"brief": {
 							"type": "string",
 							"description": "A coordinator's thread still queued: what it will be asked"
+						},
+						"costUsd": {
+							"type": "number",
+							"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 						},
 						"from": {
 							"type": "string",
@@ -83463,6 +84537,12 @@
 									}
 								}
 							},
+							"thinking": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
 							"providerName": {
 								"type": "string"
 							},
@@ -83688,6 +84768,61 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -84191,6 +85326,61 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -84406,6 +85596,61 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -103969,6 +105214,104 @@
 				}
 			}
 		},
+		"projects.coordinator.moveIn.params": {
+			"type": "object",
+			"required": [
+				"project",
+				"ref"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				},
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"projects.coordinator.moveIn.result": {
+			"type": "object",
+			"properties": {}
+		},
+		"projects.coordinator.moveOut.params": {
+			"type": "object",
+			"required": [
+				"project",
+				"ref"
+			],
+			"properties": {
+				"project": {
+					"type": "string"
+				},
+				"ref": {
+					"type": "object",
+					"required": [
+						"kind",
+						"id"
+					],
+					"properties": {
+						"kind": {
+							"anyOf": [
+								{
+									"type": "string",
+									"const": "build"
+								},
+								{
+									"type": "string",
+									"const": "thread"
+								},
+								{
+									"type": "string",
+									"const": "agent"
+								}
+							],
+							"title": "ContainerKind"
+						},
+						"id": {
+							"type": "string"
+						},
+						"conversationId": {
+							"type": "string"
+						}
+					},
+					"title": "ContainerRef"
+				}
+			}
+		},
+		"projects.coordinator.moveOut.result": {
+			"type": "object",
+			"properties": {}
+		},
 		"projects.coordinator.get.params": {
 			"type": "object",
 			"required": [
@@ -105994,6 +107337,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -106046,6 +107409,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -106600,6 +107967,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -106885,6 +108255,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -106937,6 +108327,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -108496,6 +109890,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -108548,6 +109962,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -109102,6 +110520,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -109387,6 +110808,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -109439,6 +110880,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -110978,6 +112423,26 @@
 																	},
 																	"exitCode": {
 																		"type": "integer"
+																	},
+																	"process": {
+																		"type": "string"
+																	},
+																	"ended": {
+																		"type": "object",
+																		"properties": {
+																			"exitCode": {
+																				"type": "integer"
+																			},
+																			"stopped": {
+																				"type": "boolean"
+																			}
+																		}
+																	},
+																	"leftRunning": {
+																		"type": "boolean"
+																	},
+																	"movedForMessage": {
+																		"type": "boolean"
 																	}
 																}
 															},
@@ -111030,6 +112495,10 @@
 																						{
 																							"type": "string",
 																							"const": "in_progress"
+																						},
+																						{
+																							"type": "string",
+																							"const": "waiting"
 																						},
 																						{
 																							"type": "string",
@@ -111584,6 +113053,9 @@
 													"text": {
 														"type": "string"
 													},
+													"runnerSwitch": {
+														"type": "boolean"
+													},
 													"run": {
 														"type": "object",
 														"required": [
@@ -111869,6 +113341,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -111921,6 +113413,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -113108,6 +114604,14 @@
 														"note": {
 															"type": "string",
 															"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+														},
+														"waits": {
+															"type": "string",
+															"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+														},
+														"now": {
+															"type": "boolean",
+															"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 														}
 													},
 													"title": "QueuedInput"
@@ -113337,6 +114841,10 @@
 																{
 																	"type": "string",
 																	"const": "in_progress"
+																},
+																{
+																	"type": "string",
+																	"const": "waiting"
 																},
 																{
 																	"type": "string",
@@ -114024,6 +115532,26 @@
 																				},
 																				"exitCode": {
 																					"type": "integer"
+																				},
+																				"process": {
+																					"type": "string"
+																				},
+																				"ended": {
+																					"type": "object",
+																					"properties": {
+																						"exitCode": {
+																							"type": "integer"
+																						},
+																						"stopped": {
+																							"type": "boolean"
+																						}
+																					}
+																				},
+																				"leftRunning": {
+																					"type": "boolean"
+																				},
+																				"movedForMessage": {
+																					"type": "boolean"
 																				}
 																			}
 																		},
@@ -114076,6 +115604,10 @@
 																									{
 																										"type": "string",
 																										"const": "in_progress"
+																									},
+																									{
+																										"type": "string",
+																										"const": "waiting"
 																									},
 																									{
 																										"type": "string",
@@ -114630,6 +116162,9 @@
 																"text": {
 																	"type": "string"
 																},
+																"runnerSwitch": {
+																	"type": "boolean"
+																},
 																"run": {
 																	"type": "object",
 																	"required": [
@@ -114915,6 +116450,26 @@
 																							},
 																							"exitCode": {
 																								"type": "integer"
+																							},
+																							"process": {
+																								"type": "string"
+																							},
+																							"ended": {
+																								"type": "object",
+																								"properties": {
+																									"exitCode": {
+																										"type": "integer"
+																									},
+																									"stopped": {
+																										"type": "boolean"
+																									}
+																								}
+																							},
+																							"leftRunning": {
+																								"type": "boolean"
+																							},
+																							"movedForMessage": {
+																								"type": "boolean"
 																							}
 																						}
 																					},
@@ -114967,6 +116522,10 @@
 																												{
 																													"type": "string",
 																													"const": "in_progress"
+																												},
+																												{
+																													"type": "string",
+																													"const": "waiting"
 																												},
 																												{
 																													"type": "string",
@@ -116142,6 +117701,14 @@
 																"note": {
 																	"type": "string",
 																	"description": "A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed"
+																},
+																"waits": {
+																	"type": "string",
+																	"description": "Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): \"commands go after the turn\", \"Codex reads it when its turn ends\""
+																},
+																"now": {
+																	"type": "boolean",
+																	"description": "A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)"
 																}
 															},
 															"title": "QueuedInput"
@@ -116371,6 +117938,10 @@
 																		{
 																			"type": "string",
 																			"const": "in_progress"
+																		},
+																		{
+																			"type": "string",
+																			"const": "waiting"
 																		},
 																		{
 																			"type": "string",
@@ -117087,6 +118658,21 @@
 								},
 								"title": "WorktreeInfo"
 							},
+							"adoptedWorktree": {
+								"type": "object",
+								"required": [
+									"from",
+									"at"
+								],
+								"properties": {
+									"from": {
+										"type": "string"
+									},
+									"at": {
+										"type": "string"
+									}
+								}
+							},
 							"profile": {
 								"anyOf": [
 									{
@@ -117298,6 +118884,10 @@
 									"brief": {
 										"type": "string",
 										"description": "A coordinator's thread still queued: what it will be asked"
+									},
+									"costUsd": {
+										"type": "number",
+										"description": "What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)"
 									},
 									"from": {
 										"type": "string",
@@ -119090,6 +120680,73 @@
 			"type": "object",
 			"properties": {}
 		},
+		"providers.plan.notification": {
+			"type": "object",
+			"required": [
+				"provider",
+				"plan"
+			],
+			"properties": {
+				"provider": {
+					"type": "string"
+				},
+				"plan": {
+					"type": "object",
+					"required": [
+						"windows",
+						"checkedAt"
+					],
+					"properties": {
+						"windows": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": [
+									"kind",
+									"percent"
+								],
+								"properties": {
+									"kind": {
+										"anyOf": [
+											{
+												"type": "string",
+												"const": "session"
+											},
+											{
+												"type": "string",
+												"const": "weekly"
+											},
+											{
+												"type": "string",
+												"const": "weekly_model"
+											},
+											{
+												"type": "string",
+												"const": "monthly"
+											}
+										]
+									},
+									"model": {
+										"type": "string"
+									},
+									"percent": {
+										"type": "number"
+									},
+									"resetsAt": {
+										"type": "string"
+									}
+								},
+								"title": "PlanWindow"
+							}
+						},
+						"checkedAt": {
+							"type": "string"
+						}
+					},
+					"title": "AgentPlan"
+				}
+			}
+		},
 		"onboarding.found.notification": {
 			"type": "object",
 			"required": [
@@ -119305,6 +120962,61 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},
@@ -119520,6 +121232,61 @@
 									},
 									"signIn": {
 										"type": "string"
+									},
+									"plan": {
+										"type": "object",
+										"required": [
+											"windows",
+											"checkedAt"
+										],
+										"properties": {
+											"windows": {
+												"type": "array",
+												"items": {
+													"type": "object",
+													"required": [
+														"kind",
+														"percent"
+													],
+													"properties": {
+														"kind": {
+															"anyOf": [
+																{
+																	"type": "string",
+																	"const": "session"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly"
+																},
+																{
+																	"type": "string",
+																	"const": "weekly_model"
+																},
+																{
+																	"type": "string",
+																	"const": "monthly"
+																}
+															]
+														},
+														"model": {
+															"type": "string"
+														},
+														"percent": {
+															"type": "number"
+														},
+														"resetsAt": {
+															"type": "string"
+														}
+													},
+													"title": "PlanWindow"
+												}
+											},
+											"checkedAt": {
+												"type": "string"
+											}
+										},
+										"title": "AgentPlan"
 									}
 								}
 							},

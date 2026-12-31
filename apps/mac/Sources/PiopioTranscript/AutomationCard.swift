@@ -152,7 +152,7 @@ struct AutomationCardView: View {
         }
         .background(color(DS.card), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.black.opacity(0.1), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color(DS.line), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.04), radius: 4, y: 2)
         .padding(.bottom, 1)
     }
@@ -172,8 +172,14 @@ struct AutomationCardView: View {
 
     static func lowerFirst(_ s: String) -> String { s.isEmpty ? s : s.prefix(1).lowercased() + s.dropFirst() }
 
-    /// #F7F7F5 · #222221: the card's footer strip.
-    static let strip = NSColor(name: nil) { a in
-        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(srgbRed: 0.133, green: 0.133, blue: 0.129, alpha: 1) : NSColor(srgbRed: 0.969, green: 0.969, blue: 0.961, alpha: 1)
+    /// The card's footer strip, a step off the card: towards the text in light (#F7F7F5 in Piopio), towards the window
+    /// in dark (#222221), in any theme. Reading `DS.card` here lets a SwiftUI body that shows it follow the theme.
+    static var strip: NSColor {
+        _ = DS.card
+        return NSColor(name: nil) { a in
+            let dark = DS.isDark(a)
+            let r = Look.shared.resolved(dark: dark)
+            return (dark ? r.card.blended(withFraction: 0.5, of: r.win) : r.card.blended(withFraction: 0.03, of: r.fg)) ?? r.card
+        }
     }
 }

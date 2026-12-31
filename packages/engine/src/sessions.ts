@@ -22,12 +22,15 @@ import type { EnginePaths } from "./paths.js";
 import { CheckpointStore } from "./checkpoints.js";
 import { attachmentsDir, copyAttachments, deleteAttachments, toolImageKeeper, type KeptAttachment } from "./attachment-files.js";
 import { draftAgent, type AgentDraft } from "./agent-draft.js";
+import { AgentWorktrees, type Adopted } from "./sessions/agent-worktrees.js";
 import { inWorkshop, addWorktree, checkout, commitRest, git as runGit, mergeWorktree, removeWorktree, status as gitStatus } from "./git.js";
 import { BuildRuntime, NOTES_FILE } from "./runtimes/build.js";
 import { ClaudeCodeRuntime, type ToolAsk } from "./runtimes/claude-code.js";
 import { CodingAgentRuntime } from "./runtimes/coding-agent-runtime.js";
 import { agentSetupBlocking, claudeCodeProjectAllowed } from "./project-trust.js";
 import { AcpRuntime } from "./runtimes/acp.js";
+import { CodexRuntime } from "./runtimes/codex.js";
+import { CodexAgent } from "./codex.js";
 import { acpSpec } from "./acp.js";
 import { ToolServer } from "./tool-server.js";
 import { codeReviewExtension, MAX_DIFF, reviewPrompt as codeReviewPrompt, type ReviewBridge } from "./code-review.js";
@@ -48,7 +51,7 @@ import { queuedNote } from "./timeline/queued.js";
 import { sideExtension } from "./tools/side.js";
 import { Coordinators } from "./sessions/coordinators.js";
 import { broughtInNote, consultExtension, handedTo, handNote, otherAgentsSection } from "./consult.js";
-import { AGENT_PROVIDERS, agentModelNamed, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
+import { AGENT_PROVIDERS, agentModelNamed, CLAUDE_CODE, EXTERNAL_AGENTS, externalAgentOf, isCodingAgent, taskModel, type ExternalAgent } from "./coding-agents.js";
 import { earlierParts, firstCheckpoint, handoffBrief } from "./runtimes/handoff.js";
 import { fileAnswers, fileItems, innerOf, pastItems, runnerName, sameRunner, SegmentedRuntime, type Segment } from "./runtimes/segments.js";
 import { subagentsExtension, type TaskInput, parseVerdict, REVIEW_SYSTEM, reviewPrompt, PLAN_ENTRY, planFrom, readProjectFile, sandboxUnavailable, type CodingAgentId } from "@piopio/pi-extensions";
@@ -287,7 +290,7 @@ export class Sessions {
 		changed: (entry) => this.changed(entry),
 		youWrote: (ref) => this.youWrote(ref),
 		touch: (ref) => this.touch(ref),
-		utility: (system, prompt, scope) => this.hub.utility(system, prompt, scope),
+		utility: (system, prompt, scope, purpose) => this.hub.utility(system, prompt, scope, purpose ? { purpose } : {}),
 		github: () => this.github,
 		prEventsFor: (path) => this.policy.prEventsFor?.(path) ?? "tell",
 		notify: (entry, message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "notify", message }),
@@ -295,6 +298,12 @@ export class Sessions {
 		projectFor: (cwd) => this.policy.projectFor(cwd),
 	});
 	private open = new Map<string, Promise<Runtime>>();
+	/** Worktrees its agent makes from its terminal, which the conversation then follows (docs/design/j3-ideas). */
+	private agentWorktrees = new AgentWorktrees({
+		entries: () => this.entries.values(),
+		adopt: (entry, worktree) => this.adoptWorktree(entry, worktree),
+		log: (line) => this.log(line),
+	});
 	private listeners = new Set<CatalogListener>();
 	readonly search: SearchIndex;
 	private searchReady = new Set<string>();
@@ -513,6 +522,12 @@ export class Sessions {
 					this.ask(entry);
 				},
 				log: (line) => this.log(line),
+				fullUntil: async (model) => {
+					if (model.provider === CLAUDE_CODE) return this.hub.claudeCode.fullUntil(model);
+					// Codex's plan too (docs/spec/70 CX8).
+					const codex = this.hub.acpAgents.find((a): a is CodexAgent => a instanceof CodexAgent && a.spec.id === model.provider);
+					return codex?.fullUntil(model);
+				},
 			},
 			new UsedUp(paths.home),
 		);
@@ -846,7 +861,7 @@ export class Sessions {
 	}
 
 	async configure(ref: ContainerRef, change: SessionChange): Promise<void> {
-		if (change.model) this.whenOut.picked(this.entry(ref));
+		if (change.model) await this.whenOut.picked(this.entry(ref), change.model);
 		await this.applyChange(ref, change);
 	}
 
@@ -1681,6 +1696,47 @@ export class Sessions {
 	 * The worktree is removed; the session goes on in the project folder. A task's changes go into the folder of the
 	 * conversation that asked, whatever branch it's on (docs/spec/60 HW7). Returns what happened, in words.
 	 */
+	/**
+	 * The conversation follows a worktree its agent made (`AgentWorktrees`): once its turn is over, its runtime closes
+	 * and opens again there, as after a worktree's Merge, and the app says so until you keep it or go back.
+	 */
+	private async adoptWorktree(entry: CatalogEntry, worktree: Adopted): Promise<void> {
+		const runtime = await this.open.get(entry.ref.id)?.catch(() => undefined);
+		if (runtime && runtime.snapshot().state.status !== "idle") return;
+		this.open.delete(entry.ref.id);
+		await runtime?.close();
+		const from = entry.cwd!;
+		entry.projectPath ??= from;
+		entry.cwd = worktree.path;
+		entry.worktree = { branch: worktree.branch, base: worktree.base };
+		entry.adoptedWorktree = { from, at: new Date().toISOString() };
+		entry.updatedAt = new Date().toISOString();
+		this.save();
+		this.changed(entry);
+		this.onRuntimeReplaced?.(entry.ref);
+		this.log(`${named(entry)} follows the worktree its agent made: ${worktree.path} on ${worktree.branch}.`);
+	}
+
+	/** You kept the worktree the agent made (`keep`), or went back to where the conversation was (`stay`). */
+	async worktreeAdopted(ref: ContainerRef, action: "keep" | "stay"): Promise<void> {
+		const entry = this.entry(ref);
+		const adopted = entry.adoptedWorktree;
+		if (!adopted) return;
+		if (action === "stay") {
+			const runtime = await this.open.get(ref.id)?.catch(() => undefined);
+			if (runtime && runtime.snapshot().state.status !== "idle") throw new EngineError("BUSY", "Stop the agent first.");
+			this.open.delete(ref.id);
+			await runtime?.close();
+			entry.cwd = adopted.from;
+			delete entry.worktree;
+		}
+		delete entry.adoptedWorktree;
+		entry.updatedAt = new Date().toISOString();
+		this.save();
+		this.changed(entry);
+		if (action === "stay") this.onRuntimeReplaced?.(ref);
+	}
+
 	async finish(ref: ContainerRef, action: "merge" | "discard", by: "you" | "lead" = "you"): Promise<string> {
 		const entry = this.entry(ref);
 		if (!entry.worktree || !entry.projectPath) throw new EngineError("INVALID", "This session doesn't have a worktree.");
@@ -1864,7 +1920,7 @@ export class Sessions {
 	 * yes; Claude Code only with an API key, not on a plan (31 CA6); other coding agents (ACP) report no cost.
 	 */
 	private async countsDollars(runtime: Runtime): Promise<boolean> {
-		if (runtime instanceof AcpRuntime) return false;
+		if (runtime instanceof AcpRuntime || runtime instanceof CodexRuntime) return false;
 		if (runtime instanceof ClaudeCodeRuntime) return !(await this.hub.claudeCode.status().catch(() => undefined))?.plan;
 		return true;
 	}
@@ -2198,7 +2254,7 @@ export class Sessions {
 
 	async respond(ref: ContainerRef, promptId: string, response: PromptResponse): Promise<void> {
 		const runtime = innerOf(await this.runtime(ref));
-		if (!(runtime instanceof BuildRuntime) && !(runtime instanceof ClaudeCodeRuntime) && !(runtime instanceof AcpRuntime)) throw new EngineError("INVALID", "Only Build sessions ask for approval.");
+		if (!(runtime instanceof BuildRuntime) && !(runtime instanceof ClaudeCodeRuntime) && !(runtime instanceof AcpRuntime) && !(runtime instanceof CodexRuntime)) throw new EngineError("INVALID", "Only Build sessions ask for approval.");
 		runtime.respond(promptId, response);
 	}
 
@@ -2394,7 +2450,11 @@ export class Sessions {
 			// Its turn's mark (docs/spec/58 PU1); a turn that starts on an Interrupted one ends the interruption.
 			if (entry.ref.kind !== "agent" && !entry.remote) {
 				this.marks.observe(entry.ref.id, events);
-				if (events.some((e) => e.type === "state" && e.state.status === "running")) this.whenOut.started(entry.ref.id);
+				if (events.some((e) => e.type === "state" && e.state.status === "running")) {
+					this.whenOut.started(entry.ref.id);
+					this.agentWorktrees.started(entry);
+				}
+				if (events.some((e) => e.type === "state" && e.state.status === "idle")) void this.agentWorktrees.ended(entry).catch((error: unknown) => this.log(`Its agent's worktree: ${(error as Error).message}`));
 				if (entry.interrupted && events.some((e) => e.type === "state" && e.state.status === "running")) void this.resumeQueued(entry, runtime);
 				if (events.some((e) => e.type === "state" && e.state.status === "idle") && !entry.interrupted) this.turnEnded(entry, runtime);
 				if (entry.move?.state === "waiting" && events.some((e) => e.type === "state" && e.state.status === "idle")) void this.moveWaiting(entry);
@@ -3402,8 +3462,27 @@ export class Sessions {
 		}
 		// The agent's own guards (CA13): its sandbox by Settings › Build, and checkpoints around each turn in a project.
 		const guards = { sandbox: () => this.chat?.settings.get().build?.sandbox !== false, ...(chat ? {} : { checkpoints: { store: this.checkpoints, cwd } }), networkBlocking: () => codingAgentNetworkBlocking(this.policy.networkFor?.(entry.projectPath ?? cwd) ?? "open", model.provider) };
-		// Antigravity CLI and Codex: over ACP (docs/spec/31 A3).
 		const acp = spec && this.hub.acpAgents.find((a) => a.spec.id === spec.id);
+		// Codex: through its own app-server (docs/spec/70).
+		if (acp instanceof CodexAgent) {
+			return CodexRuntime.open({
+				ref: entry.ref,
+				cwd,
+				model,
+				...(entry.thinking ? { thinking: entry.thinking } : {}),
+				file: entry.agentFile,
+				agent: acp,
+				approvalMode: () => this.modeAt(entry.projectPath ?? cwd, entry.approvalMode ?? this.policy.modeFor(entry.projectPath ?? cwd)),
+				...(chat ? { chat: true } : {}),
+				keepImages: toolImageKeeper(attachmentsDir(this.paths.home, entry.ref.id)),
+				onAttention: (message) => this.onAttention?.({ ref: entry.ref, title: entry.title, kind: "waiting", message }),
+				tools: (ask) => this.piopioTools(entry, ask),
+				toolServer: (this.toolServer ??= new ToolServer()),
+				setupBlocking: () => agentSetupBlocking(acp.spec.id as CodingAgentId, cwd, entry.projectPath ?? cwd, this.piOverrides.piAgentDir ?? getAgentDir()),
+				...guards,
+			});
+		}
+		// Antigravity CLI, and Codex with PIOPIO_CODEX=acp: over ACP (docs/spec/31 A3).
 		if (acp) {
 			return AcpRuntime.open({
 				ref: entry.ref,

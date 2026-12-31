@@ -4,11 +4,11 @@ A coordinator is one conversation where you ask for everything in a project. It 
 
 ## Add it
 
-Right-click the project in the sidebar and choose **Add Coordinator…**, then **Add Coordinator**. Its conversation opens, and **Coordinator** becomes the first row in the project.
+Right-click the project in the sidebar and choose **Add Coordinator…**, then **Add Coordinator**. Its conversation opens, and **Coordinator** becomes the first row in the project, marked with three connected dots.
 
 Each project can have one: once it does, **Add Coordinator…** is no longer in the menu. The conversations you already have stay as they are, and **+** still starts an ordinary one.
 
-It runs on Piopio’s own agent, so you need a [model connected](connect-a-model.md). Each thread is a conversation of its own, so it uses more than doing the same work in one.
+It runs on Piopio’s own agent, so you need a [model connected](connect-a-model.md). Each thread is a conversation of its own, so it uses more than doing the same work in one. The cost at the bottom of its panel adds its threads’, as each stood when its last turn ended, and says **with threads**. Press it to see each part.
 
 ## Ask for several things at once
 
@@ -40,6 +40,14 @@ When a thread finishes, the coordinator is asked to check the work before it tel
 Press **Review** to see everything a thread changed. Press a line to say what you’d do differently, and the thread gets it. When the coordinator names a file that a finished thread changed, press it to see that change. If several threads changed the file, choose which one to see, or the project’s own. **Merge** brings all its changes into the project, and **Discard Changes…**, in its **…** menu, removes them for good. You can also tell the coordinator to merge one.
 
 If its threads report many times in a row without a word from you, it pauses and says so. Write to it and it goes on.
+
+## Move a conversation in or out
+
+To hand the coordinator a conversation you already have in the project, right-click it in the sidebar and choose **Move to Coordinator**. It leaves the sidebar and becomes a thread under **Threads**, and your first message there becomes what you asked for. If it’s working, it goes on and the coordinator hears from it when it ends. The coordinator isn’t woken for the move: it sees the thread the next time it works.
+
+Only a conversation of Piopio’s own agent on this Mac can move in, so not one with Claude Code, Codex or Antigravity, one in your cloud, or one with side conversations of its own.
+
+To take a thread back, right-click it under **Threads** and choose **Move Out of Coordinator**. It’s an ordinary conversation in the sidebar again, with its branch and its history, and the coordinator stops following it.
 
 ## Decide before each thread starts
 

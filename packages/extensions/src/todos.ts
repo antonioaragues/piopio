@@ -11,7 +11,7 @@
 import { defineTool, type ExtensionContext, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-export type TodoStatus = "pending" | "in_progress" | "done";
+export type TodoStatus = "pending" | "in_progress" | "waiting" | "done";
 export type Todo = { text: string; detail?: string; status: TodoStatus };
 
 /** Requests without the list, while steps are open, before a reminder in the middle of a turn. */
@@ -97,22 +97,24 @@ export function todosExtension(): ExtensionFactory {
 				name: "todo",
 				label: "Todo list",
 				description:
-					"Keep a short checklist for work with several steps. Send the whole list every time (it replaces the previous one): when you start, and whenever an item starts or is done. Keep exactly one item in_progress while working. Each item is a short title plus, optionally, one sentence of detail on what it covers. Skip it for one-step tasks.",
+					"Keep a short checklist for work with several steps. Send the whole list every time (it replaces the previous one): when you start, and whenever an item starts, waits on a background task, or is done. Keep at most one item in_progress (or waiting when paused on a background build/task). Each item is a short title plus, optionally, one sentence of detail on what it covers. Optionally include a short present-participle focus phrase for what you are doing right now. Skip it for one-step tasks.",
 				promptSnippet: "todo: keep a checklist for multi-step work",
 				parameters: Type.Object({
+					focus: Type.Optional(Type.String({ description: "Optional short present-participle phrase describing what you are working on right now (3–8 words)." })),
 					items: Type.Array(
 						Type.Object({
 							text: Type.String({ description: "The step's title: what to do, in a few words." }),
 							detail: Type.Optional(Type.String({ description: "One sentence on what the step covers or produces." })),
-							status: Type.Union([Type.Literal("pending"), Type.Literal("in_progress"), Type.Literal("done")]),
+							status: Type.Union([Type.Literal("pending"), Type.Literal("in_progress"), Type.Literal("waiting"), Type.Literal("done")]),
 						}),
 					),
 				}),
 				async execute(_toolCallId, params) {
 					const done = params.items.filter((t) => t.status === "done").length;
-					const current = params.items.find((t) => t.status === "in_progress");
-					const text = `${done} of ${params.items.length} done${current ? `. In progress: ${current.text}` : ""}.`;
-					return { content: [{ type: "text", text }], details: { todos: params.items } };
+					const current = params.items.find((t) => t.status === "in_progress") ?? params.items.find((t) => t.status === "waiting");
+					const state = current?.status === "waiting" ? "Waiting" : "In progress";
+					const text = `${done} of ${params.items.length} done${current ? `. ${state}: ${current.text}` : ""}.`;
+					return { content: [{ type: "text", text }], details: { todos: params.items, ...(params.focus ? { focus: params.focus } : {}) } };
 				},
 			}),
 		);

@@ -380,7 +380,7 @@ struct LibraryDropTarget: ViewModifier {
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
                     .fill(Color.dsAccentSoft.opacity(targeted ? 0.6 : 0))
-                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).opacity(targeted ? 1 : 0))
+                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.dsLink, lineWidth: 2).opacity(targeted ? 1 : 0))
                     .allowsHitTesting(false)
             }
             .scaleEffect(targeted ? 1.02 : 1)
@@ -626,7 +626,7 @@ private struct LibrarySilhouette: View {
             .accessibilityHidden(true)
     }
 
-    private static let ink = Color.dsFg.opacity(0.10)
+    private static var ink: Color { Color.dsFg.opacity(0.10) }
 
     private func bar(_ width: CGFloat?, _ height: CGFloat = 5) -> some View {
         Capsule().fill(Self.ink).frame(width: width, height: height)
@@ -711,7 +711,7 @@ private struct LibraryPreview: View {
                     if let origin = item.origin {
                         GridRow {
                             Text("Made in").foregroundStyle(Color.dsFg3)
-                            Button { actions.conversation(item) } label: { Text(origin.title).foregroundStyle(Color.accentColor).lineLimit(2).multilineTextAlignment(.leading) }
+                            Button { actions.conversation(item) } label: { Text(origin.title).foregroundStyle(Color.dsLink).lineLimit(2).multilineTextAlignment(.leading) }
                                 .buttonStyle(.plain).help("Open the conversation it came from")
                         }
                     }

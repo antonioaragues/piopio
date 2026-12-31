@@ -38,7 +38,7 @@
 import { outsideText } from "@piopio/pi-extensions";
 import { observedIn, scenarioKey, TOLD_OF_SCENARIOS, toldOf, type ScenarioTry } from "./scenarios.js";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { corrected, edited } from "./corrections.js";
@@ -48,7 +48,7 @@ import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
 import { logArgs, mayBeReverted, parseLog, revertOf } from "./reverts.js";
 import { ruled, rulesInFile, rulesPrompt, sendsBack, toldOfRules } from "./rules.js";
 import { gather, DOC_FILE, TEST_FILE } from "./gather.js";
-import { firstLine, listed, nothingToDo, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
+import { firstLine, listed, nothingToDo, parseBrief, parseClarify, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, fixerOf, isRequirement, issueId, issueName, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Hold, type IssueId, type IssueRef, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
 import { IS_A_PART, parsePlan, partOfWhat, PLAN, planIssues, type Plan } from "./initiatives.js";
 import { CRITERIA, TRACKER_NAME } from "./trackers.js";
@@ -119,6 +119,10 @@ export type RunnerHost = {
 	tracker?: { comment(issue: IssueRef, body: string): Promise<void>; commentThere(issue: IssueRef, marker: string): Promise<boolean> };
 	/** Ends the job's worktree: Archive, then removal (52 PJ8); its uncommitted changes are saved as a patch first. */
 	endWorktree(job: Job): Promise<void>;
+	/** Puts the job's worktree back from its branch, with Setup, when its folder went before the job ended; else nothing. */
+	restoreWorktree?(job: Job): Promise<void>;
+	/** Runs the project's Setup again in the job's worktree (what it builds may have changed with the base); its last lines when it failed. */
+	setUpAgain?(job: Job, signal: AbortSignal): Promise<string | undefined>;
 	/**
 	 * Why a station's last model request was refused before it was sent (SF17: it could cost more than the job, the
 	 * day or the month has left, or its model has no known price), once; nothing when none was.
@@ -162,6 +166,9 @@ const REVERTS_EVERY_MS = 30 * 60_000;
 const FAILED_TAIL = 4_000;
 /** Linux's `sh` (dash) asked to run a file that isn't there: it exits 2, as a failing test may; macOS's exits 127. */
 const NO_SCRIPT = /^(?:\S*\/)?(?:da|a)?sh: (?:\d+: )?can(?:no|')t open /im;
+
+/** In a job's folder: the base came in since Setup last ran, so Check runs Setup first. */
+const SETUP_AGAIN = "setup-again";
 
 /** Why the job stops here, if its limits say so (SF17, SF28). */
 function overLimit(job: Job, limits: ReturnType<typeof effectiveLimits>): string | undefined {
@@ -825,7 +832,7 @@ export class FactoryRunner {
 	}
 
 	private async watchCi(job: Job): Promise<void> {
-		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
+		const pr = await this.host.prStatus(await this.cwdOf(job), job.pr!.number);
 		// A merge of its own that a quit left open.
 		job = this.settleMerge(job, pr);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
@@ -841,7 +848,7 @@ export class FactoryRunner {
 		if (pr.summary === "none" && this.now() - Date.parse(ci.since) < CI_GRACE_MS) return;
 		if (pr.summary === "failing") {
 			if (await this.runCiAgain(job, ci, ship)) return;
-			const logs = await this.host.failingLogs(this.cwdOf(job), job.pr!.number).catch(() => []);
+			const logs = await this.host.failingLogs(await this.cwdOf(job), job.pr!.number).catch(() => []);
 			const failed = failedOf(pr.checks);
 			job = this.begin(job, ship);
 			this.end(job.id, { status: "sent_back", summary: `CI failed · ${failed.map((c) => c.name).join(", ") || "a check"}` });
@@ -868,7 +875,7 @@ export class FactoryRunner {
 		if (ci.checks.some((c) => !c.conclusion)) return true;
 		// Written down first: Piopio quitting here mustn't run it a third time.
 		this.factories.saveJob({ ...this.factories.job(job.id), ci: { ...ci, again: { at: this.iso(), failed: failed.flatMap((c) => (c.url ? [c.url] : [])) } } });
-		const asked = await this.host.rerunFailed(this.cwdOf(job), job.pr!.number).catch((error: unknown) => {
+		const asked = await this.host.rerunFailed(await this.cwdOf(job), job.pr!.number).catch((error: unknown) => {
 			this.host.log(`Factory job ${job.id}: running CI again on #${job.pr!.number}: ${(error as Error).message}`);
 			return false;
 		});
@@ -879,7 +886,7 @@ export class FactoryRunner {
 	}
 
 	private async watchShip(job: Job): Promise<void> {
-		const pr = await this.host.prStatus(this.cwdOf(job), job.pr!.number);
+		const pr = await this.host.prStatus(await this.cwdOf(job), job.pr!.number);
 		job = this.settleMerge(job, pr);
 		if (pr.state !== "open") return this.endedOnGitHub(job, pr.state, pr.mergedBy);
 		job = this.factories.saveJob({ ...job, prComments: pr.comments });
@@ -914,7 +921,7 @@ export class FactoryRunner {
 	 * Throws when it can't be read.
 	 */
 	private async baseMoved(job: Job): Promise<{ head: string; commits: number }> {
-		const cwd = this.cwdOf(job);
+		const cwd = await this.cwdOf(job);
 		const head = (await this.host.fetchBase(cwd, job.base!.branch)).trim();
 		const mine = job.ci?.head ?? job.pr?.head ?? "HEAD";
 		const commits = Number((await this.host.git(cwd, ["rev-list", "--count", `${mine}..${head}`])).trim()) || 0;
@@ -973,7 +980,7 @@ export class FactoryRunner {
 			if (others.some((j) => j.merging || this.mergingNow.has(j.id))) return "later";
 			let github: BeforeMerge;
 			try {
-				github = await this.host.beforeMerge(this.cwdOf(job), job.base!.branch, job.pr!.number);
+				github = await this.host.beforeMerge(await this.cwdOf(job), job.base!.branch, job.pr!.number);
 			} catch (error) {
 				this.host.log(`Factory job ${job.id}: what GitHub requires before a merge: ${(error as Error).message}`);
 				return "later";
@@ -1024,7 +1031,7 @@ export class FactoryRunner {
 			await this.shipGate(job);
 			throw new EngineError("CONFLICT", `The base moved ${moved.commits} commit${moved.commits === 1 ? "" : "s"} since this was shown: it's Update and merge now.`);
 		}
-		const cwd = this.cwdOf(job);
+		const cwd = await this.cwdOf(job);
 		const n = job.pr!.number;
 		try {
 			if (job.pr!.draft) {
@@ -1065,7 +1072,7 @@ export class FactoryRunner {
 	 */
 	private async updateAndMerge(job: Job, gate: Gate): Promise<Job> {
 		await this.mainPasses(job);
-		const head = (await this.host.fetchBase(this.cwdOf(job), job.base!.branch)).trim();
+		const head = (await this.host.fetchBase(await this.cwdOf(job), job.base!.branch)).trim();
 		const ship = job.config.playbook.stations.find((s) => s.kind === "ship")!;
 		await this.takeBase(job, head, gate.head!, ship);
 		void this.kick(job.factory);
@@ -1078,7 +1085,7 @@ export class FactoryRunner {
 	 * Implement, as one of the shared returns. `why`: what sent it here, when the base may not have moved.
 	 */
 	private async takeBase(job: Job, head: string, reviewed: string, ship: Station, o: { stands?: boolean; why?: string } = {}): Promise<void> {
-		const cwd = this.cwdOf(job);
+		const cwd = await this.cwdOf(job);
 		const base = job.base!;
 		const again = this.proving(job.config.playbook.stations);
 		const commits = Number((await this.host.git(cwd, ["rev-list", "--count", `HEAD..${head}`]).catch(() => "0")).trim()) || 0;
@@ -1089,6 +1096,8 @@ export class FactoryRunner {
 		} catch {
 			const conflicts = (await this.host.git(cwd, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "")).trim().split("\n").filter(Boolean);
 			await this.host.git(cwd, ["merge", "--abort"]).catch(() => "");
+			// Implement merges it in, so Check after it sets up again too.
+			writeFileSync(join(this.dir(job), SETUP_AGAIN), `${head}\n`);
 			job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head } });
 			job = this.begin(job, ship);
 			this.end(job.id, { status: "sent_back", summary: `Merging ${base.branch} in conflicts${conflicts.length ? ` · ${conflicts.join(", ")}` : ""}` });
@@ -1096,6 +1105,9 @@ export class FactoryRunner {
 			if (this.sendBack(this.factories.job(job.id), { ...ship, name: "Update" }, what) === "again") this.factories.saveJob({ ...this.factories.job(job.id), status: "queued" });
 			return;
 		}
+		// What Setup built (a workspace's own packages, say) was built from the old base: Check sets up again first, or
+		// it judges the job by stale output (found in FA-0b's run, 2026-12-31). Kept on disk, so a quit doesn't lose it.
+		if (commits) writeFileSync(join(this.dir(job), SETUP_AGAIN), `${head}\n`);
 		const same = before === ownDiff(await this.host.git(cwd, ["diff", `${head}...HEAD`]));
 		job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head }, status: "queued", station: again.id, ...(same && o.stands !== false ? { reviewStands: reviewed } : {}) });
 		job = this.begin(job, ship);
@@ -1168,9 +1180,15 @@ export class FactoryRunner {
 
 	// ── A job ──
 
-	/** Where the job's git and GitHub calls run: its worktree, or the project once the worktree is gone. */
-	private cwdOf(job: Job): string {
-		return job.worktree ?? this.repoOf(job);
+	/**
+	 * Where the job's git and GitHub calls run: its worktree, or the project when it has none. A worktree whose folder
+	 * went before the job ended (a cleanup, a restore from a backup) is put back from the job's branch first: a job at
+	 * the Ship gate otherwise could neither read its pull request nor take its base (found in FA-0b's run, 2026-12-31).
+	 */
+	private async cwdOf(job: Job): Promise<string> {
+		if (!job.worktree) return this.repoOf(job);
+		await this.host.restoreWorktree?.(job);
+		return job.worktree;
 	}
 
 	private repoOf(job: Job): string {
@@ -1444,9 +1462,12 @@ export class FactoryRunner {
 	}
 
 	/** Triage or Specify needs an answer (SF6): yours, or the issue's author's, asked there. */
-	private clarify(job: Job, station: Station, question: string): "wait" {
+	private clarify(job: Job, station: Station, rawQuestion: string, givenOptions?: string[]): "wait" {
+		const parsed = givenOptions ? { question: rawQuestion, options: givenOptions } : parseClarify(rawQuestion);
+		const question = parsed.question;
+		const options = parsed.options?.length ? parsed.options : undefined;
 		job = this.end(job.id, { status: "done", summary: "Needs clarifying" });
-		return this.wait(job, { kind: "clarify", station: station.id, title: "Needs clarifying", question, content: question, answers: [...(job.item.issue ? ["post"] : []), "answer", "decline"] });
+		return this.wait(job, { kind: "clarify", station: station.id, title: "Needs clarifying", question, ...(options ? { options } : {}), content: question, answers: [...(job.item.issue ? ["post"] : []), "answer", "decline"] });
 	}
 
 	/** Triage or Specify found more than one job in the item (SF6). */
@@ -1581,7 +1602,7 @@ export class FactoryRunner {
 		}
 		if (plan) return this.askPlan(job, station, plan, commit);
 		const brief = parseBrief(turn.text);
-		if (!brief.requirements.length && brief.needsClarifying) return this.clarify(job, station, brief.needsClarifying);
+		if (!brief.requirements.length && brief.needsClarifying) return this.clarify(job, station, brief.needsClarifying, brief.clarifyOptions);
 		if (!brief.requirements.length && (brief.split?.length ?? 0) > 1) return this.split(job, station, brief.split!);
 		this.writeBrief(job, brief.text);
 		const reproduces = job.config.playbook.stations.some((s) => s.reproduces);
@@ -1963,6 +1984,12 @@ export class FactoryRunner {
 		if (!project || !worktree || !from) throw new Error("Check needs the job's worktree.");
 		const check = await this.host.checkOf(project.path);
 		job = this.begin(job, station);
+		const again = join(this.dir(job), SETUP_AGAIN);
+		if (existsSync(again) && this.host.setUpAgain) {
+			const failed = await this.host.setUpAgain(job, signal);
+			if (failed) this.host.log(`Factory job ${job.id}: Setup after taking the base failed: ${failed}`);
+			rmSync(again, { force: true });
+		}
 		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
 		const brief = this.brief(job);
 		for (const r of brief.requirements) if (r.command) r.command = onBase(r.command, job.brief?.commit, from.commit);
@@ -2152,14 +2179,15 @@ export class FactoryRunner {
 		// Read as they are now, as scenarios are: a rule you add reaches the jobs under way.
 		const own = this.factories.rulesKept(job.factory).list;
 		const file = rulesInFile(await this.host.git(worktree, ["show", `${base.commit}:REVIEW.md`]).catch(() => ""));
-		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}${this.lightsOut(job) ? `\n\n${SAYS_WHAT_TO_SEE}` : ""}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
+		const forPersonPrompt = this.lightsOut(job) ? SAYS_WHAT_TO_SEE : `Before the verdict, write a "## For the person" part: one line for each thing the person should know before merging, blocking or not, or only "None".`;
+		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}\n\n${forPersonPrompt}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
 		if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
 		writeFileSync(join(this.dir(job), "review.md"), `${turn.text.trim()}\n`);
 		const { [station.id]: _said, ...others } = job.remarks ?? {};
-		const remarks = this.lightsOut(job) ? forThePerson(turn.text) : undefined;
+		const remarks = forThePerson(turn.text);
 		job = this.factories.saveJob({ ...this.factories.job(job.id), remarks: { ...others, ...(remarks ? { [station.id]: remarks } : {}) } });
 		const verdict = /verdict:\s*(ship|send back)\s*\.?\s*$/i.exec(turn.text.trim())?.[1]?.toLowerCase();
 		if (own.length || file.length) {

@@ -27,7 +27,7 @@ struct BackupCard: View {
                 if let failure { Text(failure).font(.system(size: 12)).foregroundStyle(Color.dsWarn).textSelection(.enabled) }
                 if let result {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result]) }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
             }
             .padding(.top, 12)

@@ -81,25 +81,30 @@ struct HomeView: View {
         .onDisappear { lastVisit = ISO8601DateFormatter().string(from: .now); engine.leftHome(true) }
     }
 
-    /// Opens and scrolls to the row a notification pointed at, once it's there.
+    /// Opens and scrolls to the row a notification pointed at, once it's there. Factory notifications go straight to Factories.
     private func reveal(_ proxy: ScrollViewProxy) {
         guard !focus.isEmpty else { return }
         let entries = Array(engine.needsYou.reversed())
         guard let i = entries.firstIndex(where: { $0.matches(focus) }) else { return }
         focus = ""
+        if let d = entries[i].decision, d.source.kind == .factory {
+            FactoryReviewFocus.open(job: d.source.ref)
+            return
+        }
         tab = .waiting
         if i >= Self.shown { showAll = true }
         expanded = entries[i].id
         withAnimation { proxy.scrollTo(entries[i].id, anchor: .center) }
     }
 
-    /// The first row starts open when what it holds is read before it's answered (59 WCQ1).
+    /// The first non-factory row starts open when what it holds is read before it's answered (59 WCQ1).
     private func openFirst() {
-        guard !openedFirst, let first = engine.needsYou.last else { return }
+        let nonFactory = engine.needsYou.filter { $0.decision?.source.kind != .factory }
+        guard !openedFirst, let first = nonFactory.last else { return }
         openedFirst = true
         if expanded == nil, first.decision?.isReviewed == true { expanded = first.id }
         // Captures: PIOPIO_DEMO_HOME_ROW=<n> opens that row, counted from the top.
-        if DebugAutomation.enabled, let n = ProcessInfo.processInfo.environment["PIOPIO_DEMO_HOME_ROW"].flatMap(Int.init) { expanded = engine.needsYou.reversed().dropFirst(n - 1).first?.id }
+        if DebugAutomation.enabled, let n = ProcessInfo.processInfo.environment["PIOPIO_DEMO_HOME_ROW"].flatMap(Int.init) { expanded = nonFactory.reversed().dropFirst(n - 1).first?.id }
     }
 
     /// Rows before "Show N more".
@@ -215,7 +220,12 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var waiting: some View {
-        let entries = Array(engine.needsYou.reversed())
+        let all = Array(engine.needsYou.reversed())
+        let factoryEntries = all.filter { $0.decision?.source.kind == .factory }
+        let entries = all.filter { $0.decision?.source.kind != .factory }
+        if !factoryEntries.isEmpty {
+            factorySummaryRow(factoryEntries)
+        }
         ForEach(rows(showAll ? entries : Array(entries.prefix(Self.shown)))) { row in
             switch row {
             case .waiting(let entry): WaitingItem(engine: engine, entry: entry, item: $item, expanded: $expanded).id(entry.id)
@@ -229,6 +239,35 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                 .contentShape(Rectangle())
         }
+    }
+
+    /// One calm grouped row for all waiting factory items so PRs never crowd Home (docs/design/factories-simplify.md).
+    private func factorySummaryRow(_ entries: [NeedsYouEntry]) -> some View {
+        let ready = entries.count { $0.decision?.title == "Ready to ship" || $0.decision?.title == "Trial done" }
+        let questions = entries.count { $0.decision?.title == "Needs clarifying" }
+        let other = entries.count - ready - questions
+        let parts = [
+            ready > 0 ? "\(ready) ready to merge" : nil,
+            questions > 0 ? "\(questions) \(questions == 1 ? "question" : "questions")" : nil,
+            other > 0 ? "\(other) \(other == 1 ? "decision" : "decisions")" : nil,
+        ].compactMap { $0 }.joined(separator: ", ")
+        return Button { FactoryReviewFocus.open() } label: {
+            HStack(spacing: 12) {
+                WaitingDot()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Factories · \(entries.count) waiting for you")
+                        .font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Color.dsFg)
+                    if !parts.isEmpty {
+                        Text(parts).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                    }
+                }
+                Spacer(minLength: 10)
+                Text("Review ›").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.dsLink)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(HomeRowStyle())
     }
 
     // MARK: While you were away
@@ -287,7 +326,7 @@ struct HomeView: View {
             HStack(spacing: 12) {
                 Text(now ? "now" : row.at.map(Self.clock) ?? "any")
                     .font(.system(size: 12, weight: now ? .semibold : .regular).monospacedDigit())
-                    .foregroundStyle(now ? Color.accentColor : past ? Color.dsFg3.opacity(0.8) : Color.dsFg2)
+                    .foregroundStyle(now ? Color.dsLink : past ? Color.dsFg3.opacity(0.8) : Color.dsFg2)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(width: 48, alignment: .leading)
                 (Text(label).foregroundStyle(past ? Color.dsFg3 : Color.dsFg).fontWeight(now ? .semibold : .regular) + Text(mark).foregroundStyle(Color.dsFg3))
@@ -296,7 +335,7 @@ struct HomeView: View {
                 Text(origin).font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineLimit(1)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(now ? Color.accentColor.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(now ? Color.dsLink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(HomeRowStyle())
@@ -804,7 +843,7 @@ struct AskBox: View {
                     Task { await engine.setApprovalMode(effectiveMode, for: project); mode = nil }
                 }
             }
-        } label: { Text(plan ? "Plan" : effectiveMode.title).foregroundStyle(!plan && effectiveMode == .fullAuto ? Color.accentColor : Color.dsFg2) }
+        } label: { Text(plan ? "Plan" : effectiveMode.title).foregroundStyle(!plan && effectiveMode == .fullAuto ? Color.dsLink : Color.dsFg2) }
             .menuStyle(.button).buttonStyle(ChipStyle()).menuIndicator(.hidden).fixedSize()
             .help(whereLine ?? effectiveMode.summary)
             .accessibilityLabel("Permissions: \(effectiveMode.title)")

@@ -47,7 +47,7 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 		},
 		"factories.activate": async (params, _call) => {
 			const p = params as Params<"factories.activate">;
-			const { left, carried } = await engine.factoryIntake.activate(p.id, [...(p.issues ?? []), ...(p.refs ?? [])], { ...(p.trial ? { trial: true } : {}) });
+			const { left, carried } = await engine.factoryIntake.activate(p.id, [...(p.issues ?? []), ...(p.refs ?? [])], { ...(p.trial ? { trial: true } : {}), ...(p.allOpen ? { allOpen: true } : {}) });
 			// The check on the base runs now, on the base as it is; the line starts after it (SF30).
 			void engine.factoryRunner.checkBase(p.id);
 			const factory = f().get(p.id);
@@ -464,11 +464,11 @@ export async function rulesView(engine: Engine, factory: Factory, there: readonl
 }
 
 function jobView(factory: Factory, job: Job, engine: Engine): FactoryJob {
-	const { config, touches: _t, failure: _f, gathered: _g, initiative: _i, oneJob: _o, corrections: _c, merging: _m, remarks: _r, ...rest } = job;
+	const { config, touches: _t, failure: _f, gathered: _g, initiative: _i, oneJob: _o, corrections: _c, merging: _m, remarks, ...rest } = job;
 	const initiative = initiativeView(job, engine);
 	const parent = job.item.part && engine.factories.store.job(job.item.part.of);
 	const same = engine.factories.sameFiles(job).map(({ job: o, files }) => ({ job: o.id, factory: o.factory, title: o.item.title, ...issueView(o.item.issue), files, station: o.config.playbook.stations.find((s) => s.id === o.station)?.name ?? o.station, status: o.status }));
 	const hold = engine.factories.hold(factory.id);
 	const earlier = job.trial && !sameConfig(config, engine.factories.snapshot(factory.id));
-	return { ...rest, ...(initiative ? { initiative } : {}), ...(parent?.initiative ? { partOf: { job: parent.id, title: parent.item.title, n: job.item.part!.n, of: parent.initiative.parts.length } } : {}), ...(same.length ? { sameFiles: same } : {}), ...(job.gate?.kind === "ship" && hold?.what === "main" ? { mainFailing: hold } : {}), ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
+	return { ...rest, ...(remarks && Object.keys(remarks).length ? { remarks } : {}), ...(initiative ? { initiative } : {}), ...(parent?.initiative ? { partOf: { job: parent.id, title: parent.item.title, n: job.item.part!.n, of: parent.initiative.parts.length } } : {}), ...(same.length ? { sameFiles: same } : {}), ...(job.gate?.kind === "ship" && hold?.what === "main" ? { mainFailing: hold } : {}), ...(earlier ? { earlierDraft: true } : {}), stations: playbookView(config.playbook, config.factory.bind).stations, limits: effectiveLimits(job, factory) };
 }

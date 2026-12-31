@@ -400,6 +400,13 @@ public struct AgentPerson: Codable, Sendable, Hashable {
     public init(contactId: String, name: String, role: Role, conversationId: String, started: Bool, lastAt: String? = nil, preview: String? = nil) { self.contactId = contactId; self.name = name; self.role = role; self.conversationId = conversationId; self.started = started; self.lastAt = lastAt; self.preview = preview }
 }
 
+/// What a coding agent last said of its plan (docs/spec/67), and when.
+public struct AgentPlan: Codable, Sendable, Hashable {
+    public var windows: [PlanWindow]
+    public var checkedAt: String
+    public init(windows: [PlanWindow], checkedAt: String) { self.windows = windows; self.checkedAt = checkedAt }
+}
+
 /// The params of `agents.runNow`.
 /// Run now: a schedule from the definition (its prompt), or any prompt.
 public struct AgentRunNowParams: Codable, Sendable, Hashable {
@@ -3189,8 +3196,9 @@ public struct FactoriesActivateParams: Codable, Sendable, Hashable, Identifiable
     public var id: String
     public var issues: [Int]?
     public var refs: [String]?
+    public var allOpen: Bool?
     public var trial: Bool?
-    public init(id: String, issues: [Int]? = nil, refs: [String]? = nil, trial: Bool? = nil) { self.id = id; self.issues = issues; self.refs = refs; self.trial = trial }
+    public init(id: String, issues: [Int]? = nil, refs: [String]? = nil, allOpen: Bool? = nil, trial: Bool? = nil) { self.id = id; self.issues = issues; self.refs = refs; self.allOpen = allOpen; self.trial = trial }
 }
 
 /// The result of `factories.activate`.
@@ -4310,6 +4318,7 @@ public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public var title: String
     public var head: String?
     public var question: String?
+    public var options: [String]?
     public var parts: [String]?
     public var problems: [String]?
     public var because: [String]?
@@ -4319,7 +4328,7 @@ public struct FactoryGate: Codable, Sendable, Hashable, Identifiable {
     public var hash: String
     public var answers: [String]
     public var at: String
-    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, parts: [String]? = nil, problems: [String]? = nil, because: [String]? = nil, part: Int? = nil, said: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.parts = parts; self.problems = problems; self.because = because; self.part = part; self.said = said; self.hash = hash; self.answers = answers; self.at = at }
+    public init(id: String, station: String, kind: Kind, title: String, head: String? = nil, question: String? = nil, options: [String]? = nil, parts: [String]? = nil, problems: [String]? = nil, because: [String]? = nil, part: Int? = nil, said: String? = nil, hash: String, answers: [String], at: String) { self.id = id; self.station = station; self.kind = kind; self.title = title; self.head = head; self.question = question; self.options = options; self.parts = parts; self.problems = problems; self.because = because; self.part = part; self.said = said; self.hash = hash; self.answers = answers; self.at = at }
 }
 
 public struct FactoryHold: Codable, Sendable, Hashable {
@@ -4594,6 +4603,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var reviewStands: String?
     public var merged: Merged?
     public var rules: [FactoryJobRule]?
+    public var remarks: [String: [String]]?
     public var mergedItself: Bool?
     public var reverted: Reverted?
     public var mergedBy: String?
@@ -4613,7 +4623,7 @@ public struct FactoryJob: Codable, Sendable, Hashable, Identifiable {
     public var createdAt: String
     public var updatedAt: String
     public var endedAt: String?
-    public init(id: String, factory: String, item: FactoryItem, trial: Bool? = nil, earlierDraft: Bool? = nil, carried: Carried? = nil, initiative: Initiative? = nil, partOf: PartOf? = nil, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, notes: [Note]? = nil, nothing: Bool? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, look: FactoryLook? = nil, sameFiles: [SameFile]? = nil, mainFailing: FactoryMainFailing? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, rules: [FactoryJobRule]? = nil, mergedItself: Bool? = nil, reverted: Reverted? = nil, mergedBy: String? = nil, itemChanged: String? = nil, itemEnded: String? = nil, itemKept: Bool? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.trial = trial; self.earlierDraft = earlierDraft; self.carried = carried; self.initiative = initiative; self.partOf = partOf; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.notes = notes; self.nothing = nothing; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.look = look; self.sameFiles = sameFiles; self.mainFailing = mainFailing; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.rules = rules; self.mergedItself = mergedItself; self.reverted = reverted; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.itemEnded = itemEnded; self.itemKept = itemKept; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
+    public init(id: String, factory: String, item: FactoryItem, trial: Bool? = nil, earlierDraft: Bool? = nil, carried: Carried? = nil, initiative: Initiative? = nil, partOf: PartOf? = nil, status: FactoryJobStatus, station: String, stations: [FactoryStation], steps: [FactoryStep], branch: String? = nil, worktree: String? = nil, brief: Brief? = nil, notes: [Note]? = nil, nothing: Bool? = nil, evidence: [FactoryEvidence], testsChanged: [String], reproduction: Reproduction? = nil, answers: [Answer]? = nil, diff: [Diff]? = nil, look: FactoryLook? = nil, sameFiles: [SameFile]? = nil, mainFailing: FactoryMainFailing? = nil, returns: Int, pr: Pr? = nil, ci: Ci? = nil, prComments: [PrComment]? = nil, baseMoved: BaseMoved? = nil, reviewStands: String? = nil, merged: Merged? = nil, rules: [FactoryJobRule]? = nil, remarks: [String: [String]]? = nil, mergedItself: Bool? = nil, reverted: Reverted? = nil, mergedBy: String? = nil, itemChanged: String? = nil, itemEnded: String? = nil, itemKept: Bool? = nil, base: Base? = nil, ops: [Op], gate: FactoryGate? = nil, limits: FactoryLimits, usd: Double, turns: Int, workMs: Double, youMs: Double, why: String? = nil, remindedAt: String? = nil, createdAt: String, updatedAt: String, endedAt: String? = nil) { self.id = id; self.factory = factory; self.item = item; self.trial = trial; self.earlierDraft = earlierDraft; self.carried = carried; self.initiative = initiative; self.partOf = partOf; self.status = status; self.station = station; self.stations = stations; self.steps = steps; self.branch = branch; self.worktree = worktree; self.brief = brief; self.notes = notes; self.nothing = nothing; self.evidence = evidence; self.testsChanged = testsChanged; self.reproduction = reproduction; self.answers = answers; self.diff = diff; self.look = look; self.sameFiles = sameFiles; self.mainFailing = mainFailing; self.returns = returns; self.pr = pr; self.ci = ci; self.prComments = prComments; self.baseMoved = baseMoved; self.reviewStands = reviewStands; self.merged = merged; self.rules = rules; self.remarks = remarks; self.mergedItself = mergedItself; self.reverted = reverted; self.mergedBy = mergedBy; self.itemChanged = itemChanged; self.itemEnded = itemEnded; self.itemKept = itemKept; self.base = base; self.ops = ops; self.gate = gate; self.limits = limits; self.usd = usd; self.turns = turns; self.workMs = workMs; self.youMs = youMs; self.why = why; self.remindedAt = remindedAt; self.createdAt = createdAt; self.updatedAt = updatedAt; self.endedAt = endedAt }
 }
 
 public struct FactoryJobRule: Codable, Sendable, Hashable, Identifiable {
@@ -6526,13 +6536,16 @@ public struct ModelInfo: Codable, Sendable, Hashable, Identifiable {
     /// USD per million tokens.
     public var pricing: Pricing
     public var supports: Supports
+    /// The thinking levels it offers, lowest first ("off", "minimal", "low", "medium", "high", "xhigh", "max"), as the
+    /// composer's Thinking submenu lists them (docs/design/model-picker A2). Absent or empty: nothing to set.
+    public var thinking: [String]?
     /// The provider's display name ("OpenAI", "OpenAI API", "OpenRouter").
     public var providerName: String?
     /// Who bills for it: "ChatGPT subscription", "OpenRouter credits", "OpenAI API billing" (docs/spec/10 FR2).
     public var billing: String?
     /// A model inside a coding agent (Claude Code), which runs the whole conversation (docs/spec/31).
     public var agent: Bool?
-    public init(provider: String, id: String, name: String, contextWindow: Double, maxOutputTokens: Double, pricing: Pricing, supports: Supports, providerName: String? = nil, billing: String? = nil, agent: Bool? = nil) { self.provider = provider; self.id = id; self.name = name; self.contextWindow = contextWindow; self.maxOutputTokens = maxOutputTokens; self.pricing = pricing; self.supports = supports; self.providerName = providerName; self.billing = billing; self.agent = agent }
+    public init(provider: String, id: String, name: String, contextWindow: Double, maxOutputTokens: Double, pricing: Pricing, supports: Supports, thinking: [String]? = nil, providerName: String? = nil, billing: String? = nil, agent: Bool? = nil) { self.provider = provider; self.id = id; self.name = name; self.contextWindow = contextWindow; self.maxOutputTokens = maxOutputTokens; self.pricing = pricing; self.supports = supports; self.thinking = thinking; self.providerName = providerName; self.billing = billing; self.agent = agent }
 }
 
 public struct ModelRef: Codable, Sendable, Hashable, Identifiable {
@@ -7093,6 +7106,24 @@ public struct PiopioBudget: Codable, Sendable, Hashable {
     public init(month: String, limitUsd: Double? = nil, spentUsd: Double, resets: String, state: State, held: [Held]) { self.month = month; self.limitUsd = limitUsd; self.spentUsd = spentUsd; self.resets = resets; self.state = state; self.held = held }
 }
 
+/// One window of a coding agent's plan and how much of it is used (docs/spec/67 QP4): the 5-hour session, the week, or
+/// the week for one model ("Opus").
+public struct PlanWindow: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case session, weekly, weeklyModel = "weekly_model", monthly
+        public var description: String { rawValue }
+    }
+    /// `monthly`: a plan whose main window is a month (Codex's Free and Go: docs/spec/70 CX8).
+    public var kind: Kind
+    /// For `weekly_model`: the model's name, as the agent gives it.
+    public var model: String?
+    /// How much is used, 0–100.
+    public var percent: Double
+    /// When it starts again (ISO 8601).
+    public var resetsAt: String?
+    public init(kind: Kind, model: String? = nil, percent: Double, resetsAt: String? = nil) { self.kind = kind; self.model = model; self.percent = percent; self.resetsAt = resetsAt }
+}
+
 /// A pull request's checks, summed up.
 public enum PrChecks: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
     case pending, passing, failing, none
@@ -7383,6 +7414,23 @@ public struct ProjectsCoordinatorGetResult: Codable, Sendable, Hashable {
     public init(ref: ContainerRef, askFirst: Bool, requests: [CoordinatorRequest]) { self.ref = ref; self.askFirst = askFirst; self.requests = requests }
 }
 
+/// The params of `projects.coordinator.moveIn`.
+/// Moves a conversation of the project into its coordinator, as a thread whose request is your first message there,
+/// or a thread out of it, an ordinary conversation again (docs/spec/61 CO-2). The coordinator isn't woken: its next
+/// turn's record says so.
+public struct ProjectsCoordinatorMoveInParams: Codable, Sendable, Hashable {
+    public var project: String
+    public var ref: ContainerRef
+    public init(project: String, ref: ContainerRef) { self.project = project; self.ref = ref }
+}
+
+/// The params of `projects.coordinator.moveOut`.
+public struct ProjectsCoordinatorMoveOutParams: Codable, Sendable, Hashable {
+    public var project: String
+    public var ref: ContainerRef
+    public init(project: String, ref: ContainerRef) { self.project = project; self.ref = ref }
+}
+
 /// The params of `projects.coordinator.remove`.
 public struct ProjectsCoordinatorRemoveParams: Codable, Sendable, Hashable {
     public var project: String
@@ -7552,7 +7600,10 @@ public struct ProviderInfo: Codable, Sendable, Hashable, Identifiable {
         public var signedIn: Bool
         public var install: String
         public var signIn: String
-        public init(path: String? = nil, version: String? = nil, signedIn: Bool, install: String, signIn: String) { self.path = path; self.version = version; self.signedIn = signedIn; self.install = install; self.signIn = signIn }
+        /// How much of its plan is used, as the agent itself last said (docs/spec/67): Claude Code only. Absent when it
+        /// couldn't say; empty windows on an API key, which has none.
+        public var plan: AgentPlan?
+        public init(path: String? = nil, version: String? = nil, signedIn: Bool, install: String, signIn: String, plan: AgentPlan? = nil) { self.path = path; self.version = version; self.signedIn = signedIn; self.install = install; self.signIn = signIn; self.plan = plan }
     }
     public var id: String
     public var name: String
@@ -7652,8 +7703,15 @@ public struct ProvidersListResult: Codable, Sendable, Hashable {
     public init(providers: [ProviderInfo]) { self.providers = providers }
 }
 
-/// The params of `sessions.queue.remove`.
-/// Withdraws one queued input.
+/// The notification of `providers.plan`.
+/// What a coding agent says of its plan changed (docs/spec/67): its `ProviderInfo.agent.plan` as it is now.
+public struct ProvidersPlanNotification: Codable, Sendable, Hashable {
+    public var provider: String
+    public var plan: AgentPlan
+    public init(provider: String, plan: AgentPlan) { self.provider = provider; self.plan = plan }
+}
+
+/// The params of `sessions.queue.remove` and `sessions.queue.steer`.
 public struct QueueRemoveParams: Codable, Sendable, Hashable {
     public var ref: ContainerRef
     public var queueId: String
@@ -7670,7 +7728,11 @@ public struct QueuedInput: Codable, Sendable, Hashable, Identifiable {
     public var text: String?
     /// A report from a side conversation, a thread or a background task, not your words: this shows in place of `text`, and it can't be edited or removed
     public var note: String?
-    public init(id: String, mode: Mode, text: String? = nil, note: String? = nil) { self.id = id; self.mode = mode; self.text = text; self.note = note }
+    /// Why a message sent to go now waits for the turn to end after all (docs/spec/67 MT6, MT8): "commands go after the turn", "Codex reads it when its turn ends"
+    public var waits: String?
+    /// A message waiting for the turn to end that can go within it instead: Send now (`sessions.queue.steer`, docs/design/j3-ideas)
+    public var now: Bool?
+    public init(id: String, mode: Mode, text: String? = nil, note: String? = nil, waits: String? = nil, now: Bool? = nil) { self.id = id; self.mode = mode; self.text = text; self.note = note; self.waits = waits; self.now = now }
 }
 
 /// The params of `projects.readFile`.
@@ -8243,6 +8305,11 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var station: String
         public init(factory: String, job: String, station: String) { self.factory = factory; self.job = job; self.station = station }
     }
+    public struct AdoptedWorktree: Codable, Sendable, Hashable {
+        public var from: String
+        public var at: String
+        public init(from: String, at: String) { self.from = from; self.at = at }
+    }
     public struct Parent: Codable, Sendable, Hashable, Identifiable {
         public enum State: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
             case queued, working, done, failed, stopped
@@ -8299,9 +8366,11 @@ public struct SessionSummary: Codable, Sendable, Hashable {
         public var checked: String?
         /// A coordinator's thread still queued: what it will be asked
         public var brief: String?
+        /// What it had cost when its latest turn ended: its coordinator's cost line adds its threads' (docs/spec/61 §6)
+        public var costUsd: Double?
         /// The tool call that started it (side_start, side_handoff, an offer's or a proposal's), for its line in the parent's transcript
         public var from: String?
-        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, files: Int? = nil, paths: [String]? = nil, checked: String? = nil, brief: String? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.files = files; self.paths = paths; self.checked = checked; self.brief = brief; self.from = from }
+        public init(parent: SessionSummary.Link, how: How, state: State, line: String? = nil, files: Int? = nil, paths: [String]? = nil, checked: String? = nil, brief: String? = nil, costUsd: Double? = nil, from: String? = nil) { self.parent = parent; self.how = how; self.state = state; self.line = line; self.files = files; self.paths = paths; self.checked = checked; self.brief = brief; self.costUsd = costUsd; self.from = from }
     }
     public struct Link: Codable, Sendable, Hashable, Identifiable {
         public var id: String
@@ -8355,6 +8424,9 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// Build: the latest review by an agent of this session's changes (or, for a review of a pull request, its own).
     public var review: ReviewInfo?
     public var worktree: WorktreeInfo?
+    /// Its agent made the worktree it now follows, from its own terminal (docs/design/j3-ideas): where it was before,
+    /// until you keep it or go back there (`sessions.worktree.adopted`).
+    public var adoptedWorktree: AdoptedWorktree?
     /// Project sessions: the profile they were created with (04-chat P2).
     public var profile: SessionProfile?
     /// A subagent's session: the parent session and the `task` call that started it; its state (queued while 3 others
@@ -8379,7 +8451,7 @@ public struct SessionSummary: Codable, Sendable, Hashable {
     /// Tools turned off in this conversation only (docs/design/session-panel, step 3): "connector:<id>" for a connected
     /// app, "mcp:<server>" for an MCP server. Settings decides what's on; this can only take things away.
     public var toolsOff: [String]?
-    public init(move: CloudMove? = nil, interrupted: Interruption? = nil, location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, factory: Factory? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.move = move; self.interrupted = interrupted; self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.factory = factory; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
+    public init(move: CloudMove? = nil, interrupted: Interruption? = nil, location: Location? = nil, temporary: Temporary? = nil, startedBy: StartedBy? = nil, learned: [String: LearnState]? = nil, app: String? = nil, factory: Factory? = nil, ref: ContainerRef, title: String, createdAt: String, updatedAt: String, cwd: String? = nil, model: ModelRef? = nil, projectPath: String? = nil, review: ReviewInfo? = nil, worktree: WorktreeInfo? = nil, adoptedWorktree: AdoptedWorktree? = nil, profile: SessionProfile? = nil, parent: Parent? = nil, helper: Helper? = nil, side: Side? = nil, sideProposals: [SideProposal]? = nil, pr: PR? = nil, continuedIn: Link? = nil, continuedFrom: Link? = nil, agent: AgentInfo? = nil, followUps: [String]? = nil, toolsOff: [String]? = nil) { self.move = move; self.interrupted = interrupted; self.location = location; self.temporary = temporary; self.startedBy = startedBy; self.learned = learned; self.app = app; self.factory = factory; self.ref = ref; self.title = title; self.createdAt = createdAt; self.updatedAt = updatedAt; self.cwd = cwd; self.model = model; self.projectPath = projectPath; self.review = review; self.worktree = worktree; self.adoptedWorktree = adoptedWorktree; self.profile = profile; self.parent = parent; self.helper = helper; self.side = side; self.sideProposals = sideProposals; self.pr = pr; self.continuedIn = continuedIn; self.continuedFrom = continuedFrom; self.agent = agent; self.followUps = followUps; self.toolsOff = toolsOff }
 }
 
 /// The params of `sessions.adoptBuild`.
@@ -9236,16 +9308,19 @@ public struct SystemItem: Codable, Sendable, Hashable, Identifiable {
     public var at: String
     public var level: Level
     public var text: String
+    /// The conversation moved to another runner here (docs/spec/62): "Now running in Claude Code · …".
+    public var runnerSwitch: Bool?
     /// A run of the agent, shown in its owner's conversation as a divider (docs/spec/21 D3); opens as `run:<id>`.
     public var run: Run?
-    public init(id: String, at: String, level: Level, text: String, run: Run? = nil) { self.id = id; self.at = at; self.level = level; self.text = text; self.run = run }
-    private enum CodingKeys: String, CodingKey { case id, at, level, text, run, kind }
+    public init(id: String, at: String, level: Level, text: String, runnerSwitch: Bool? = nil, run: Run? = nil) { self.id = id; self.at = at; self.level = level; self.text = text; self.runnerSwitch = runnerSwitch; self.run = run }
+    private enum CodingKeys: String, CodingKey { case id, at, level, text, runnerSwitch, run, kind }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try c.decode(String.self, forKey: .id)
         self.at = try c.decode(String.self, forKey: .at)
         self.level = try c.decode(Level.self, forKey: .level)
         self.text = try c.decode(String.self, forKey: .text)
+        self.runnerSwitch = try c.decodeIfPresent(Bool.self, forKey: .runnerSwitch)
         self.run = try c.decodeIfPresent(Run.self, forKey: .run)
     }
     public func encode(to encoder: Encoder) throws {
@@ -9255,6 +9330,7 @@ public struct SystemItem: Codable, Sendable, Hashable, Identifiable {
         try c.encode(self.at, forKey: .at)
         try c.encode(self.level, forKey: .level)
         try c.encode(self.text, forKey: .text)
+        try c.encodeIfPresent(self.runnerSwitch, forKey: .runnerSwitch)
         try c.encodeIfPresent(self.run, forKey: .run)
     }
 }
@@ -9313,7 +9389,7 @@ public enum TimelineItem: Codable, Sendable, Hashable {
 /// An item of the agent's checklist (piopio-todos): its title in a few words, a sentence on what it covers, how far it is.
 public struct Todo: Codable, Sendable, Hashable {
     public enum Status: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
-        case pending, inProgress = "in_progress", done
+        case pending, inProgress = "in_progress", waiting, done
         public var description: String { rawValue }
     }
     public var text: String
@@ -9323,6 +9399,11 @@ public struct Todo: Codable, Sendable, Hashable {
 }
 
 public enum ToolDetails: Codable, Sendable, Hashable {
+    public struct Ended: Codable, Sendable, Hashable {
+        public var exitCode: Int?
+        public var stopped: Bool?
+        public init(exitCode: Int? = nil, stopped: Bool? = nil) { self.exitCode = exitCode; self.stopped = stopped }
+    }
     public enum TaskStatus: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case started, queued, done, error, stopped
         public var description: String { rawValue }
@@ -9348,7 +9429,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     }
     case diff(path: String, diff: String)
     case file(path: String, language: String? = nil)
-    case terminal(command: String, exitCode: Int? = nil)
+    case terminal(command: String, exitCode: Int? = nil, process: String? = nil, ended: Ended? = nil, leftRunning: Bool? = nil, movedForMessage: Bool? = nil)
     case json(JSONValue)
     /// The agent's checklist (piopio-todos).
     case todos([Todo])
@@ -9371,14 +9452,14 @@ public enum ToolDetails: Codable, Sendable, Hashable {
     case automation(automation: AutomationSummary, changed: Bool? = nil)
     /// Piopio made a factory's draft (docs/spec/56 §5.4): its card, with Review Draft and Undo.
     case factory(FactoryDraft)
-    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed, factory }
+    private enum CodingKeys: String, CodingKey { case type, path, diff, language, command, exitCode, process, ended, leftRunning, movedForMessage, value, items, sessionId, status, costUsd, files, image, conversations, withheld, file, summary, steps, risks, outcome, edited, note, agent, joined, automation, changed, factory }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let tag = try c.decode(String.self, forKey: .type)
         switch tag {
         case "diff": self = .diff(path: try c.decode(String.self, forKey: .path), diff: try c.decode(String.self, forKey: .diff))
         case "file": self = .file(path: try c.decode(String.self, forKey: .path), language: try c.decodeIfPresent(String.self, forKey: .language))
-        case "terminal": self = .terminal(command: try c.decode(String.self, forKey: .command), exitCode: try c.decodeIfPresent(Int.self, forKey: .exitCode))
+        case "terminal": self = .terminal(command: try c.decode(String.self, forKey: .command), exitCode: try c.decodeIfPresent(Int.self, forKey: .exitCode), process: try c.decodeIfPresent(String.self, forKey: .process), ended: try c.decodeIfPresent(Ended.self, forKey: .ended), leftRunning: try c.decodeIfPresent(Bool.self, forKey: .leftRunning), movedForMessage: try c.decodeIfPresent(Bool.self, forKey: .movedForMessage))
         case "json": self = .json(try c.decode(JSONValue.self, forKey: .value))
         case "todos": self = .todos(try c.decode([Todo].self, forKey: .items))
         case "task": self = .task(sessionId: try c.decodeIfPresent(String.self, forKey: .sessionId), status: try c.decodeIfPresent(TaskStatus.self, forKey: .status), costUsd: try c.decodeIfPresent(Double.self, forKey: .costUsd))
@@ -9396,7 +9477,7 @@ public enum ToolDetails: Codable, Sendable, Hashable {
         switch self {
         case .diff(let path, let diff): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("diff", forKey: .type); try c.encode(path, forKey: .path); try c.encode(diff, forKey: .diff)
         case .file(let path, let language): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("file", forKey: .type); try c.encode(path, forKey: .path); try c.encodeIfPresent(language, forKey: .language)
-        case .terminal(let command, let exitCode): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("terminal", forKey: .type); try c.encode(command, forKey: .command); try c.encodeIfPresent(exitCode, forKey: .exitCode)
+        case .terminal(let command, let exitCode, let process, let ended, let leftRunning, let movedForMessage): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("terminal", forKey: .type); try c.encode(command, forKey: .command); try c.encodeIfPresent(exitCode, forKey: .exitCode); try c.encodeIfPresent(process, forKey: .process); try c.encodeIfPresent(ended, forKey: .ended); try c.encodeIfPresent(leftRunning, forKey: .leftRunning); try c.encodeIfPresent(movedForMessage, forKey: .movedForMessage)
         case .json(let value): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("json", forKey: .type); try c.encode(value, forKey: .value)
         case .todos(let items): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("todos", forKey: .type); try c.encode(items, forKey: .items)
         case .task(let sessionId, let status, let costUsd): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("task", forKey: .type); try c.encodeIfPresent(sessionId, forKey: .sessionId); try c.encodeIfPresent(status, forKey: .status); try c.encodeIfPresent(costUsd, forKey: .costUsd)
@@ -9642,6 +9723,19 @@ public enum WorkOn: Codable, Sendable, Hashable {
         case .worktree(let branch, let base): var c = encoder.container(keyedBy: CodingKeys.self); try c.encode("worktree", forKey: .kind); try c.encode(branch, forKey: .branch); try c.encodeIfPresent(base, forKey: .base)
         }
     }
+}
+
+/// The params of `sessions.worktree.adopted`.
+/// A worktree the agent made that the conversation now follows (`SessionSummary.adoptedWorktree`): `keep` stays
+/// there, `stay` goes back to the folder it was in. The worktree itself is left as it is.
+public struct WorktreeAdoptedParams: Codable, Sendable, Hashable {
+    public enum Action: String, Codable, Sendable, Hashable, CaseIterable, CustomStringConvertible {
+        case keep, stay
+        public var description: String { rawValue }
+    }
+    public var ref: ContainerRef
+    public var action: Action
+    public init(ref: ContainerRef, action: Action) { self.ref = ref; self.action = action }
 }
 
 /// A Build session in its own worktree (docs/spec/05-build BP5).
@@ -9940,6 +10034,8 @@ public enum ProtocolTypes {
         "projects.coordinator.add": ProjectsCoordinatorAddParams.self,
         "projects.coordinator.configure": ProjectsCoordinatorConfigureParams.self,
         "projects.coordinator.get": ProjectsCoordinatorGetParams.self,
+        "projects.coordinator.moveIn": ProjectsCoordinatorMoveInParams.self,
+        "projects.coordinator.moveOut": ProjectsCoordinatorMoveOutParams.self,
         "projects.coordinator.remove": ProjectsCoordinatorRemoveParams.self,
         "projects.create": ProjectsCreateParams.self,
         "projects.files": FilesParams.self,
@@ -9996,6 +10092,7 @@ public enum ProtocolTypes {
         "sessions.processOutput": ProcessOutputParams.self,
         "sessions.processStop": ProcessStopParams.self,
         "sessions.queue.remove": QueueRemoveParams.self,
+        "sessions.queue.steer": QueueRemoveParams.self,
         "sessions.regenerate": ItemParams.self,
         "sessions.rename": RenameParams.self,
         "sessions.respond": RespondParams.self,
@@ -10013,6 +10110,7 @@ public enum ProtocolTypes {
         "sessions.switchBranch": SwitchBranchParams.self,
         "sessions.tree": RefParams.self,
         "sessions.unsubscribe": UnsubscribeParams.self,
+        "sessions.worktree.adopted": WorktreeAdoptedParams.self,
         "settings.get": Empty.self,
         "settings.set": SettingsPatch.self,
         "skills.delete": SkillsDeleteParams.self,
@@ -10299,6 +10397,8 @@ public enum ProtocolTypes {
         "projects.coordinator.add": ProjectsCoordinatorAddResult.self,
         "projects.coordinator.configure": Empty.self,
         "projects.coordinator.get": ProjectsCoordinatorGetResult.self,
+        "projects.coordinator.moveIn": Empty.self,
+        "projects.coordinator.moveOut": Empty.self,
         "projects.coordinator.remove": ProjectsCoordinatorRemoveResult.self,
         "projects.create": ProjectsAddResult.self,
         "projects.files": FilesResult.self,
@@ -10355,6 +10455,7 @@ public enum ProtocolTypes {
         "sessions.processOutput": ProcessOutputResult.self,
         "sessions.processStop": SessionsProcessStopResult.self,
         "sessions.queue.remove": Empty.self,
+        "sessions.queue.steer": Empty.self,
         "sessions.regenerate": Empty.self,
         "sessions.rename": Empty.self,
         "sessions.respond": Empty.self,
@@ -10372,6 +10473,7 @@ public enum ProtocolTypes {
         "sessions.switchBranch": Empty.self,
         "sessions.tree": TreeResult.self,
         "sessions.unsubscribe": Empty.self,
+        "sessions.worktree.adopted": Empty.self,
         "settings.get": EngineSettings.self,
         "settings.set": EngineSettings.self,
         "skills.delete": Trashed.self,
@@ -10422,6 +10524,7 @@ public enum ProtocolTypes {
         "projects.changed": ProjectsChanged.self,
         "providers.auth": ProviderAuthNotification.self,
         "providers.changed": Empty.self,
+        "providers.plan": ProvidersPlanNotification.self,
         "session.attention": SessionAttention.self,
         "session.events": SessionEventsNotification.self,
         "session.live": SessionLiveNotification.self,

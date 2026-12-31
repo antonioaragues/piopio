@@ -11,7 +11,14 @@ struct CostDetails: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(thread == nil ? "Piopio request costs" : "Cost estimate").font(.headline)
             if let thread {
-                LabeledContent("Conversation model estimate", value: money(thread.state?.usage.costUsd ?? 0))
+                let own = thread.state?.usage.costUsd ?? 0
+                LabeledContent("Conversation model estimate", value: money(own))
+                // A coordinator's threads, each its own conversation (docs/spec/61 §6).
+                if let threads = engine.coordinatorThreadsCost(thread.ref.id) {
+                    LabeledContent("Its threads (\(threads.count))", value: money(threads.usd))
+                    LabeledContent("In all", value: money(own + threads.usd))
+                    Text("Each thread as of the end of its latest turn. A thread moved out of the coordinator stops counting here.").font(.caption)
+                }
                 Text("Includes model usage reported in this conversation. Subagent costs may already be included.").font(.caption)
             }
             if let extra {
@@ -28,7 +35,7 @@ struct CostDetails: View {
             Text("Provider billing is authoritative. OpenRouter key totals can include other apps and exclude other providers. Missing or subscription pricing is not a promise of zero cost.")
                 .font(.caption).foregroundStyle(Color.dsFg2)
             Button("Spend in Overview ›") { OverviewTab.spend.open() }
-                .buttonStyle(.plain).foregroundStyle(Color.accentColor)
+                .buttonStyle(.plain).foregroundStyle(Color.dsLink)
         }
         .font(.system(size: 12)).padding(18).frame(width: 340)
         .task {

@@ -70,7 +70,7 @@ struct AgentAvatar: View {
     var body: some View {
         let avatar = summary.agent?.avatar
         ZStack {
-            Circle().fill(Color.accentColor.opacity(avatar == nil ? 0.85 : 0.14))
+            Circle().fill(Color.dsLink.opacity(avatar == nil ? 0.85 : 0.14))
             if let avatar {
                 AvatarGlyph(avatar: avatar, size: size * 0.55, color: .dsFg)
             } else {
@@ -612,7 +612,7 @@ struct AgentMemoryView: View {
                     }
                     Spacer()
                     Button { pin(r) } label: { Image(systemName: r.pinned == true ? "pin.fill" : "pin").font(.system(size: 11)) }
-                        .buttonStyle(.plain).foregroundStyle(r.pinned == true ? Color.accentColor : Color.dsFg3).help("Pinned facts are always in the agent's notes")
+                        .buttonStyle(.plain).foregroundStyle(r.pinned == true ? Color.dsLink : Color.dsFg3).help("Pinned facts are always in the agent's notes")
                     Button { forget(r) } label: { Image(systemName: "trash").font(.system(size: 11)) }.buttonStyle(.plain).foregroundStyle(Color.dsFg3)
                 }
                 .padding(.vertical, 2)

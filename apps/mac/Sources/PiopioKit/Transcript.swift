@@ -6,6 +6,9 @@ public struct Transcript: Sendable {
     public private(set) var ref: ContainerRef
     public private(set) var items: [TimelineItem]
     public private(set) var state: SessionState
+    /// Goes up when an item comes, changes or goes, or the state changes; not as text streams in. What's worked out
+    /// from the whole transcript (a turn's fold) is kept until it moves.
+    public private(set) var structure = 0
 
     public init(snapshot: Snapshot) {
         ref = snapshot.ref
@@ -18,6 +21,7 @@ public struct Transcript: Sendable {
     }
 
     public mutating func apply(_ event: SessionEvent) {
+        if case .itemDelta = event {} else if case .unknown = event {} else { structure += 1 }
         switch event {
         case .itemAdded(let item, let before):
             if let i = index(of: item.id) { items[i] = item } else if let before, let b = index(of: before) { items.insert(item, at: b) } else { items.append(item) }
@@ -35,7 +39,9 @@ public struct Transcript: Sendable {
         case .state(let s):
             state = s
         case .resnapshot(let snapshot):
+            let next = structure
             self = Transcript(snapshot: snapshot)
+            structure = next
         case .unknown:
             break
         }
