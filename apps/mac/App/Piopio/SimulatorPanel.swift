@@ -352,8 +352,9 @@ struct SimulatorPanel: View {
                     // On the screen's own frame: `frame(maxWidth:)` takes the panel's width and centres it.
                     .deviceFrame(DeviceFrame.kind(for: device, screen: androidSize), turn: turn)
                     .overlay { marks(size: androidSize.map { Self.turned($0, turn) }) }
-                    .frame(maxWidth: size.width / 2)
             }
+                // Outside the comments: their layer is the screen's own size, so a click reads where it is on it.
+                .frame(maxWidth: size.width / 2)
                 .layoutPriority(1)
                 .padding(DeviceFrame.margin)
                 .task(id: serial) { androidSize = await AndroidTools.size(serial) }
@@ -366,8 +367,8 @@ struct SimulatorPanel: View {
                         .aspectRatio(size.width / size.height, contentMode: .fit)
                         .deviceFrame(DeviceFrame.kind(for: device, screen: screen.size), turn: turn)
                         .overlay { marks(size: size) }
-                        .frame(maxWidth: size.width / 2)
                 }
+                    .frame(maxWidth: size.width / 2)
                     .layoutPriority(1)
                     .padding(device.platform == "tvOS" ? 8 : DeviceFrame.margin)
                 // An Apple TV isn't touched: its remote, as the arrow keys, Return, Esc and Space also are here.

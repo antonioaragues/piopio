@@ -518,8 +518,7 @@ public enum ScreenAnchors {
             a.frame = frame(box.rect)
         } else if let control {
             // Its words are its own, or the labels inside it; with none (an icon), its id says which.
-            let inside = boxes.filter { !$0.text.isEmpty && control.rect.contains($0.rect) }.prefix(3).map(\.text).joined(separator: " ")
-            let words = control.text.isEmpty ? inside : control.text
+            let words = Self.words(control, boxes)
             a.role = control.role ?? "control"
             if !words.isEmpty { a.name = words }
             a.selector = control.id
@@ -546,19 +545,31 @@ public enum ScreenAnchors {
     /// a pin with no words stays at its point. Nil when its words aren't on the screen any more (Unplaced).
     public static func place(_ a: CommentAnchor, boxes: [Box]) -> CGPoint? {
         let point = CGPoint(x: a.x, y: a.y)
-        // An Android element: by its id first, the one nearest where it was.
+        // An Android element: by its id, the one nearest where it was. A list's rows share an id, so a pin with words
+        // takes only one with the same words (its own, or a label inside it); one with none (an icon), by the id alone.
         if let id = a.selector, let was = a.frame {
             let origin = CGPoint(x: was.x, y: was.y)
-            if let box = boxes.filter({ $0.id == id }).min(by: { distance($0.rect.origin, origin) < distance($1.rect.origin, origin) }) {
+            let name = a.name ?? ""
+            let says = { (b: Box) in words(b, boxes) == name || (b.text.isEmpty && boxes.contains { $0.text == name && b.rect.contains($0.rect) }) }
+            let same = boxes.filter { $0.id == id && (name.isEmpty || says($0)) }
+            if let box = same.min(by: { distance($0.rect.origin, origin) < distance($1.rect.origin, origin) }) {
                 return CGPoint(x: box.rect.minX + (point.x - origin.x), y: box.rect.minY + (point.y - origin.y))
             }
         }
         guard let name = a.name, !name.isEmpty else { return a.selector == nil ? point : nil }
-        let same = boxes.filter { $0.text == name }
+        // Its own words, or a control with none of its own named by the labels inside it (a row of a list).
+        var same = boxes.filter { $0.text == name }
+        if same.isEmpty { same = boxes.filter { $0.clickable && $0.text.isEmpty && words($0, boxes) == name } }
         let matches = same.isEmpty ? boxes.filter { $0.text.localizedCaseInsensitiveCompare(name) == .orderedSame } : same
         let was = a.frame.map { CGPoint(x: $0.x, y: $0.y) } ?? point
         guard let box = matches.min(by: { distance($0.rect.origin, was) < distance($1.rect.origin, was) }) else { return nil }
         return CGPoint(x: box.rect.minX + (point.x - was.x), y: box.rect.minY + (point.y - was.y))
+    }
+
+    /// A box's words: its own, or for a control with none, the first three labels inside it.
+    private static func words(_ b: Box, _ boxes: [Box]) -> String {
+        guard b.text.isEmpty else { return b.text }
+        return boxes.filter { !$0.text.isEmpty && b.rect.contains($0.rect) }.prefix(3).map(\.text).joined(separator: " ")
     }
 
     private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }

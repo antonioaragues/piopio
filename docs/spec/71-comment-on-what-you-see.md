@@ -1,6 +1,6 @@
 # 71 · Comentar lo que ves: mocks y la app web, con el agente
 
-**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) C2 (la app web en la vista previa, y Añadir al mensaje, §12) C3 (cómo quedó: antes y después, Antes, la exportación y el teléfono, §13) C4 (Piopio pregunta en una chincheta, §14) y C5 (la pantalla del simulador, §15) construidas el 2026-12-31: está toda la spec, salvo Android en el simulador.** Escrita el 2026-12-31, a partir de una petición del usuario
+**Propuesta. Diseño elegido el 2026-12-31 (dirección A de los mocks); las decisiones siguen sin confirmar. C1 (mocks comentables: visuales y archivos HTML, §11) C2 (la app web en la vista previa, y Añadir al mensaje, §12) C3 (cómo quedó: antes y después, Antes, la exportación y el teléfono, §13) C4 (Piopio pregunta en una chincheta, §14) y C5 (la pantalla del simulador, §15) construidas el 2026-12-31, Android incluido (§16): está toda la spec.** Escrita el 2026-12-31, a partir de una petición del usuario
 ("que podamos ver un mock y hacer comentarios sobre el mock; entonces Piopio actúa sobre esos comentarios y responde.
 Y lo mismo con la app web"). Amplía 25 (visuales), 25 §7 (archivos HTML), 22 §6 (la vista previa) y absorbe la parte C
 de 52 (*Pick an element*, PE1–PE4, propuesta y sin construir). Mocks de la fase C0:
@@ -400,3 +400,33 @@ Arreglado al probar: el recorte de una palabra corta salía muy justo y la chinc
 **Pruebas:** en `comments.test.ts`, el mensaje de la pantalla y `comments_ask` sobre ella; en `CommentLayerTests.swift`,
 anclar a las palabras, la más cercana, sin palabras, seguirlas cuando se mueven, sin sitio cuando se van, y el tamaño
 mínimo del recorte.
+
+## 16. C5 en Android (2026-12-31)
+
+Las chinchetas en la pantalla de un dispositivo Android del panel Simulador (68 S6). Aquí sí hay elementos: el
+dispositivo dice su disposición con `uiautomator dump`, como la lee el `elementAt` del motor para `simulator_tap`.
+
+- **`AndroidLayout.boxes`** convierte la disposición en cajas (fracciones de la pantalla tal como se ve, girada): cada
+  elemento con palabras (texto o `content-desc`) o que admite un clic, con su `resource-id` y su clase ("Button").
+- **Una chincheta toma el elemento**: las palabras más pequeñas bajo el punto, y si están dentro de un control, ese
+  control (su id, su clase y su caja); dentro de un control pero fuera de su etiqueta, el mismo control con las
+  palabras de dentro; un icono sin palabras, por su id. El mensaje lo nombra: "«Add a bird» (a Button, id
+  com.birds:id/add) on the screen, 46% across and 45% down, its box 9–90% across, 42–49% down".
+- **Se reencuentra por su id y sus palabras**: las filas de una lista comparten id (`android:id/title`), así que una
+  chincheta con palabras solo toma un elemento con ese id y esas palabras (las suyas o las de una etiqueta dentro); uno
+  sin palabras, por el id solo; si no, por las palabras; si no, Sin sitio.
+- **La misma capa**, con dos fuentes (`ScreenCommentLayer.Source`): el simulador de Xcode (Vision cada 2 s) y Android
+  (`uiautomator` cada 3 s, que tarda más; `screencap` para los recortes y la vista entera, ya girada). El botón, en la
+  cabecera de Android junto a Rotar.
+- El mensaje dice ahora "the device's screen in the Simulator view" y pide lanzar la app otra vez "on the device", para
+  los dos.
+
+**Probado en la app real** con el emulador `Piopio_Pixel` arrancado para la prueba (y apagado después) y una sesión de
+Build en una carpeta con un proyecto Gradle de Android: el panel enseña el emulador con el botón de comentar; un clic
+junto a "Gallery" en el inicio deja el borrador 1, y enviado llega como "«Gallery» on the screen, 31% across and 86%
+down, its words' box 21–40% across, 69–85% down" (el lanzador no da `resource-id` a sus iconos). No se pudo probar una
+lista con ids (Ajustes) porque el disco se llenó a mitad de la prueba; la regla de id y palabras tiene su prueba.
+
+**Pruebas:** en `CommentLayerTests.swift`, la disposición de uiautomator, la etiqueta dentro de un botón, el clic dentro
+del botón fuera de su etiqueta, la descripción como palabras, el icono por su id, seguir un botón que baja, y la fila
+de una lista tras desplazarla; en `comments.test.ts`, el mensaje con la clase y el id.

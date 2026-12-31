@@ -218,4 +218,37 @@ To change it, edit /p/docs/design/settings/b.html. Then answer each one with com
     #expect(abs(p.x - (0.1 + (1000.0 - 960) / 1080)) < 1e-9)
     // Gone: Unplaced.
     #expect(ScreenAnchors.place(icon, boxes: []) == nil)
+
+    // A list's rows share an id: after a scroll the pin stays on its own row's words, not the row now where it was.
+    let row = ScreenAnchors.anchor(at: CGPoint(x: 0.3, y: 0.205), boxes: [ScreenAnchors.Box(text: "Network", rect: CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.02), id: "android:id/title", role: "TextView")])
+    let scrolled = [ScreenAnchors.Box(text: "Display", rect: CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.02), id: "android:id/title", role: "TextView"),
+                    ScreenAnchors.Box(text: "Network", rect: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.02), id: "android:id/title", role: "TextView")]
+    #expect(abs((ScreenAnchors.place(row, boxes: scrolled)?.y ?? 0) - 0.105) < 1e-9)
+    #expect(ScreenAnchors.place(row, boxes: [scrolled[0]]) == nil)
+}
+
+@Test func onAndroidAPinOnARowWithNoIdOfItsOwnFindsTheRowAgain() throws {
+    // Android's Settings, as uiautomator gives it: each row takes the click, with no id and no words of its own; its
+    // title and summary are labels inside it, and every row's title has the same id.
+    func settings(top: Int) -> String {
+        let rows = [("Network & internet", "Mobile, Wi‑Fi, hotspot"), ("Apps", "Recent apps, default apps"), ("Battery", "Charged")]
+        let nodes = rows.enumerated().map { i, r in
+            let y = top + i * 231
+            return """
+            <node text="" resource-id="" class="android.widget.LinearLayout" clickable="true" bounds="[0,\(y)][1080,\(y + 231)]">
+            <node text="\(r.0.replacingOccurrences(of: "&", with: "&amp;"))" resource-id="android:id/title" class="android.widget.TextView" clickable="false" bounds="[189,\(y + 54)][625,\(y + 125)]" />
+            <node text="\(r.1)" resource-id="android:id/summary" class="android.widget.TextView" clickable="false" bounds="[189,\(y + 125)][540,\(y + 176)]" /></node>
+            """
+        }.joined()
+        return "<hierarchy rotation=\"0\"><node text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" clickable=\"false\" bounds=\"[0,0][1080,2400]\">\(nodes)</node></hierarchy>"
+    }
+    let size = CGSize(width: 1080, height: 2400)
+    let boxes = AndroidLayout.boxes(settings(top: 770), size: size)
+    // A click on "Apps": its row, named by the labels in it.
+    let a = ScreenAnchors.anchor(at: CGPoint(x: 300.0 / 1080, y: 1060.0 / 2400), boxes: boxes)
+    #expect(a.name == "Apps Recent apps, default apps" && a.selector == nil && a.role == "LinearLayout")
+    // Where it is now, and after the list scrolls up a row: on the Apps row still.
+    #expect(abs((ScreenAnchors.place(a, boxes: boxes)?.y ?? 0) - 1060.0 / 2400) < 1e-9)
+    let scrolled = AndroidLayout.boxes(settings(top: 539), size: size)
+    #expect(abs((ScreenAnchors.place(a, boxes: scrolled)?.y ?? 0) - (1060.0 - 231) / 2400) < 1e-9)
 }

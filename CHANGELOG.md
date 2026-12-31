@@ -65,9 +65,9 @@ menus, then checks the result before it answers. It asks before using each app, 
   Pick the colour of what waits for you, make the conversation's text bigger, or make a theme of your own in a
   file: New theme… starts one from the theme you use, and Piopio changes as you save it.
 - **Comment on what you see:** open a visual or an HTML page beside the conversation, or your web app in the Browser's
-  preview, or your iPhone app in the Simulator view, pin what should change and write on it. Piopio gets every comment
-  with where it is, changes the page and answers on each pin, with a picture of the spot before and after, and can ask
-  you on a pin of its own; you resolve them. ⌥-click adds an element to your message instead.
+  preview, or your iPhone or Android app in the Simulator view, pin what should change and write on it. Piopio gets
+  every comment with where it is, changes the page and answers on each pin, with a picture of the spot before and
+  after, and can ask you on a pin of its own; you resolve them. ⌥-click adds an element to your message instead.
 - **Dictate instead of typing:** click the microphone beside Send, hold it, or press ⌥⌘D, and say what you'd type.
   The words land in the box in grey while they may change, knowing your project's files and your agents' names, and are
   tidied when you stop (⌘Z for the words as heard). Nothing is sent until you press Return, and it's all heard on your
