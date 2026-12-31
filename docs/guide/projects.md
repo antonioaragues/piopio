@@ -14,7 +14,7 @@ Then press **+** on the project and ask:
 
 > Look through this folder and tell me what it does and how to try it.
 
-A folder without code opens in **Read only**, so nothing in it changes until you choose another [mode](permissions.md#in-a-project-you-choose-how-much-it-asks).
+A folder without code opens in **Read only**, so nothing in it changes until you choose another [mode](permissions.md#in-a-project-you-choose-how-much-it-asks). Piopio knows code by the files at the top of the folder: Git, a package or build file (`package.json`, `Package.swift`, `build.gradle` or `build.gradle.kts`, `Cargo.toml` and the like), an Xcode project, an XcodeGen `project.yml` or a Flutter `pubspec.yaml`.
 
 ## Ask for the result, not the steps
 

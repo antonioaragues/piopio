@@ -148,6 +148,9 @@ menus, then checks the result before it answers. It asks before using each app, 
   says what it touched ("Tapped “Add a bird”"), and the same step done again folds into "· 3 times".
 - Turn the simulator: Rotate Left in the Simulator view, or ask Piopio, turns an iPhone, iPad or Android device to see
   your app in landscape; the log under the screen can be made taller.
+- In **Read only**, an app project has the simulator too: Piopio looks at the screen and reads the log, and asks
+  before it builds, runs or taps. An Android Studio project with Kotlin build files, or a folder with only an Xcode
+  project, now opens as code instead of in Read only.
 - Apple TV apps too: Piopio builds them for the tvOS simulator and moves through them with the remote, and the
   Simulator view shows a remote under the screen.
 - Android apps too: with Android Studio's SDK, Piopio builds the app with its gradlew, starts the emulator, and taps,

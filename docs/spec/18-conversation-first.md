@@ -110,7 +110,8 @@ line: a conversation without a folder can't touch your files.
 **Permissions ▾**, shown only with a folder.
 - **The default is the project's own**, `ProjectInfo.approvalMode`, which gains `read_only`. The chip can change it
   for new conversations in that project ("Use … for new conversations here", as `EditModeChip` does today).
-- **New folders:** a folder without code markers (`detectLens` today: no package.json, .git, Cargo.toml…) starts
+- **New folders:** a folder without code markers (`detectLens` today: no package.json, .git, Cargo.toml, a Gradle build
+  or settings file in Groovy or Kotlin, an Xcode project or workspace, project.yml, pubspec.yaml…) starts
   in **Read only**; a code repository starts in Auto-edit, as now.
 - **Existing projects (migration):**
   - Lenses `["chat"]` only: `read_only`.

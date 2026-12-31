@@ -2133,8 +2133,13 @@ export class Sessions {
 	 * The iOS Simulator (roadmap PAR9): a Build session, not a review or a chat lens, in a project that builds for iOS,
 	 * on a Mac. isIosProject reads a few small files when the session opens.
 	 */
+	/**
+	 * Whether a conversation gets the simulator: a folder conversation whose project builds for one, in every mode. In
+	 * Read only it lists, looks and reads the log freely, and asks before it builds, starts, runs, touches or turns
+	 * (policy.ts), as the guide says; the Simulator view shows too.
+	 */
 	private simulatorFor(entry: CatalogEntry): boolean {
-		if (process.platform !== "darwin" || entry.ref.kind !== "build" || entry.reviewFor || entry.profile === "chat") return false;
+		if (process.platform !== "darwin" || entry.ref.kind !== "build" || entry.reviewFor) return false;
 		const place = entry.cwd ?? entry.projectPath;
 		return Boolean(place && isIosProject(place));
 	}

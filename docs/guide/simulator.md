@@ -16,7 +16,7 @@ Ask in a conversation of the project, as you would ask someone to check your app
 
 Piopio builds the app, starts a simulator, installs and runs it, and looks at the screen before it says a change works. It taps, swipes and types by itself, without moving your pointer and without computer use. What the app printed, and any crash, comes back to it too.
 
-Tapping and typing in the simulator is allowed in every mode except **Read only**, where Piopio asks first. Building, starting a simulator and running the app ask in **Ask**, like other commands.
+Tapping and typing in the simulator is allowed in every mode except **Read only**, where Piopio asks first. Building, starting a simulator and running the app ask in **Ask** and **Read only**, like other commands. Looking at the screen and reading the app's log never ask, so in **Read only** you can still ask how the app looks.
 
 ## Watch it in the Simulator view
 

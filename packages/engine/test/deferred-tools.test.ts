@@ -2,7 +2,7 @@
  * Tools that wait for tool_search (performance plan 2026-12, tools/deferred.ts): what Build and chats declare in their
  * first request, how a deferred tool loads, and a budget for what every request carries before the conversation.
  */
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, resolveTranscript, toToolDeclaration, type FauxResponseStep, type Tool } from "@earendil-works/pi-ai";
@@ -199,3 +199,19 @@ test("make_factory, called in a chat: its card's draft is on the timeline, on it
 	expect(a.engine.factories.get(made!.details!.factory!.id).state).toBe("draft");
 	expect(a.engine.factories.jobs(made!.details!.factory!.id)).toEqual([]);
 }, 60_000);
+
+/**
+ * An iOS project in Read only gets the simulator (spec 68 §4.10): looking at it is a read, and what changes it asks
+ * (policy.ts). It once had none at all in Read only, though the guide said its taps asked.
+ */
+test.skipIf(process.platform !== "darwin")("an iOS project's conversation has the simulator in Read only too", async () => {
+	const a = await start();
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-deferred-ios-")));
+	writeFileSync(join(folder, "project.yml"), "name: Birds\ntargets:\n  Birds:\n    type: application\n    platform: iOS\n");
+	for (const mode of ["read_only", "auto_edit"] as const) {
+		const { ref } = (await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: mode })) as { ref: unknown };
+		await turn(a, ref, `TEST:sim${mode} Hello`);
+		const tools = a.requests.get(`sim${mode}`)![0]!.tools;
+		for (const name of ["simulator_devices", "simulator_screenshot", "simulator_logs", "simulator_run"]) expect(tools.has(name), `${mode} ${name}`).toBe(true);
+	}
+});

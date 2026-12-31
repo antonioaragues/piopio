@@ -462,6 +462,24 @@ De los bocetos [Round2.html](../design/simulator-panel/Round2.html): eligió 1A,
   vivo y derecha en apaisado (screenrecord empezado de nuevo, girado), con "Tapped “ADD A BIRD” · 2 times" en la
   conversación y "birds: 2" en el log; al volver a vertical se rehízo igual y el toque dio en el botón.
 
+### 4.10 El simulador en Solo lectura, y los proyectos que no se reconocían (2026-12-31)
+
+Lo vio la prueba del panel con Android: la conversación empezó en Solo lectura y todos los pasos fallaron.
+
+- **Proyectos que no se reconocían.** `detectLens` (`projects.ts`) busca unos archivos para saber si una carpeta es
+  código. No tenía `build.gradle.kts` ni `settings.gradle(.kts)`, el formato por defecto de Android Studio, que además
+  no crea un repositorio git. Un proyecto Android nuevo se abría como carpeta de documentos, en Solo lectura. Ahora
+  cuentan también esos archivos, `project.yml`, `pubspec.yaml` y cualquier carpeta `.xcodeproj` o `.xcworkspace`
+  (`test/project-lens.test.ts`).
+- **En Solo lectura no había simulador.** `simulatorFor` (`sessions.ts`) dejaba fuera el perfil de chat, que es el de
+  Solo lectura, desde PAR9. No se cargaban las herramientas ni aparecía el panel, aunque la guía decía que en Solo
+  lectura los toques preguntan, y la spec 05 que listar, mirar y leer el log están permitidos. Ahora el simulador
+  está en todos los modos.
+  - En Solo lectura, listar, mirar y leer el log no preguntan (`READ_ONLY_TOOLS` en `policy.ts`).
+  - Preguntan compilar, arrancar, lanzar, abrir un enlace, tocar y girar.
+  - Hay tests de la política, y uno del motor con un proyecto iOS en Solo lectura y en Auto-edit
+    (`test/deferred-tools.test.ts`).
+
 ## 5. Preguntas abiertas
 
 - **¿watchOS y visionOS?** Propuesta: fuera hasta que alguien lo pida. El reloj no tiene mando ni toques útiles por

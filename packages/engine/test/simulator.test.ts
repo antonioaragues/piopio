@@ -268,10 +268,11 @@ describe("the tools", () => {
 describe("approvals", () => {
 	it("looking and reading the log are reads; starting, building and running ask in Ask and Read only", () => {
 		for (const tool of ["simulator_devices", "simulator_screenshot", "simulator_logs"]) expect(decide("read_only", tool, {}, "/p", []).action).toBe("allow");
-		for (const tool of ["simulator_build", "simulator_run", "simulator_boot", "simulator_open_url"]) {
-			expect(decide("ask", tool, {}, "/p", []).action).toBe("ask");
+		for (const tool of ["simulator_build", "simulator_run", "simulator_boot", "simulator_open_url", "simulator_tap", "simulator_rotate"]) {
+			expect(decide("read_only", tool, {}, "/p", []).action, tool).toBe("ask");
 			expect(decide("auto_edit", tool, {}, "/p", []).action).toBe("allow");
 		}
+		for (const tool of ["simulator_build", "simulator_run", "simulator_boot", "simulator_open_url"]) expect(decide("ask", tool, {}, "/p", []).action).toBe("ask");
 	});
 });
 

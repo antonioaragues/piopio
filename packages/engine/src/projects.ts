@@ -4,7 +4,7 @@
  * other). Kept in projects.json.
  */
 import { CODING_AGENT_SETUP, detectCheck, type CodingAgentId } from "@piopio/pi-extensions";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "@earendil-works/pi-coding-agent";
 import { agentSetupIn, agentTrusted, claudeCodeTrusted, piTrust } from "./project-trust.js";
@@ -37,10 +37,21 @@ const AGENTS_TEMPLATE = (name: string, instructions?: string) =>
 const NOTES_TEMPLATE = "# Notes\n\n<!-- Decisions, numbers and dates this project's conversations keep for each other. -->\n";
 
 /** Files that make a folder a code project (04-chat P1); anything else starts in Read only (18 §4). */
-const CODE_MARKERS = [".git", "package.json", "Package.swift", "Cargo.toml", "go.mod", "pyproject.toml", "requirements.txt", "Gemfile", "pom.xml", "build.gradle", "Makefile", "CMakeLists.txt", "composer.json", "deno.json", "mix.exs"];
+const CODE_MARKERS = [".git", "package.json", "Package.swift", "Cargo.toml", "go.mod", "pyproject.toml", "requirements.txt", "Gemfile", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "project.yml", "pubspec.yaml", "Makefile", "CMakeLists.txt", "composer.json", "deno.json", "mix.exs"];
+/** Folders that make a project by their kind: an Xcode project or workspace, whatever its name. */
+const CODE_SUFFIXES = [".xcodeproj", ".xcworkspace"];
 
+/**
+ * Whether a folder is code (Build, with its modes) or other work (Read only to start): by the files a project has at its
+ * top. Android Studio's Kotlin build files and an Xcode project count without git, which neither makes by default.
+ */
 export function detectLens(path: string): Lens {
-	return CODE_MARKERS.some((m) => existsSync(join(path, m))) ? "build" : "chat";
+	if (CODE_MARKERS.some((m) => existsSync(join(path, m)))) return "build";
+	try {
+		return readdirSync(path).some((name) => CODE_SUFFIXES.some((s) => name.endsWith(s))) ? "build" : "chat";
+	} catch {
+		return "chat";
+	}
 }
 
 export class Projects {
