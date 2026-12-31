@@ -187,9 +187,14 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			const path = there ? engine.workshop!.worktree(there, `factory-base-${id}`) : join(engine.options.paths.home, "worktrees", project?.id ?? "other", `factory-base-${id}`);
 			const branch = `factory-base/${id}`;
 			if (!there) mkdirSync(join(path, ".."), { recursive: true });
-			const setup = await setUpWorktree({ repo, branch, base: commit, path }, host, { signal });
+			const remove = async () => void (await tearDownWorktree({ repo, branch, path, force: true }, host));
+			// One that failed halfway (git couldn't write its index, found in FA-0b's run) goes too: nobody else would remove it.
+			const setup = await setUpWorktree({ repo, branch, base: commit, path }, host, { signal }).catch(async (error: unknown) => {
+				await remove().catch(() => undefined);
+				throw error;
+			});
 			if (!setup.ok && setup.skipped !== "none") log(`Factory base worktree: Setup ${setup.timedOut ? "timed out" : `exited ${setup.exit}`}`);
-			return { path, remove: async () => void (await tearDownWorktree({ repo, branch, path, force: true }, host)) };
+			return { path, remove };
 		},
 		push: (cwd, branch, commit) => (inWorkshop(cwd) ? engine.github.push(cwd, commit, branch) : engine.github.pushBranch(cwd, branch, { noHooks: true })),
 		remoteHead: (cwd, branch) => engine.github.remoteHead(cwd, branch),
