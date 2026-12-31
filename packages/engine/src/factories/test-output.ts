@@ -14,6 +14,13 @@ export const saysNoTests = (output: string): boolean => NO_TESTS.test(stripVTCon
 /** Test names and results from a runner's output, where it reports them (vitest, jest, node --test, XCTest, Swift Testing, pytest, go test, cargo test). */
 export function parseTests(output: string): TestResult[] {
 	const out: TestResult[] = [];
+	// pytest names a test twice when it fails: once as it ran, and once in its summary at the end. They're one test.
+	const pytestSeen = new Set<string>();
+	const pushPytest = (name: string, result: TestResult["result"]) => {
+		if (pytestSeen.has(name)) return;
+		pytestSeen.add(name);
+		out.push({ name, result });
+	};
 	// In colour when the tool wants it: Vitest colours its output wherever `CI` is set, as it is here.
 	for (const line of stripVTControlCharacters(output).split(/\r?\n/)) {
 		// Swift Testing: "✘ Test parses() failed after 0.01 seconds with 1 issue." (the time isn't part of its name).
@@ -44,10 +51,22 @@ export function parseTests(output: string): TestResult[] {
 			out.push({ name: tap[2]!, result: tap[3] ? "skipped" : tap[1] ? "failed" : "passed" });
 			continue;
 		}
-		// pytest's summary: "FAILED tests/test_cart.py::test_empty - assert 1 == 0".
-		const pytest = /^(PASSED|FAILED|SKIPPED)\s+(\S+::\S+)/.exec(line);
+		// pytest -v, each test as it runs: "tests/test_cart.py::test_empty FAILED [ 66%]", and for a skip
+		// "tests/test_cart.py::test_skip SKIPPED (unconditional skip) [100%]". The percentage and the reason are the
+		// runner's, not part of the name, and a name may hold spaces and brackets.
+		const pytestRun = /^(.+?)\s+(PASSED|FAILED|SKIPPED)(?:\s+\(.*\))?\s+\[\s*\d+%\]\s*$/.exec(line);
+		if (pytestRun) {
+			pushPytest(pytestRun[1]!.trim(), pytestRun[2]!.toLowerCase() as TestResult["result"]);
+			continue;
+		}
+		// pytest's summary: "FAILED tests/test_cart.py::test_empty - assert 1 == 0", where the name is what comes
+		// before its message and may hold spaces and brackets. A name the run already gave wins over splitting at
+		// the first " - ", since an id may hold one: "test_calc[1 - 2]".
+		const pytest = /^(PASSED|FAILED|SKIPPED)\s+(\S+::.+)$/.exec(line);
 		if (pytest) {
-			out.push({ name: pytest[2]!, result: pytest[1]!.toLowerCase() as TestResult["result"] });
+			const said = pytest[2]!;
+			const name = [...pytestSeen].filter((n) => said.startsWith(n) && (said.length === n.length || said.startsWith(" - ", n.length))).sort((a, b) => b.length - a.length)[0];
+			pushPytest(name ?? said.replace(/\s+- .*$/, ""), pytest[1]!.toLowerCase() as TestResult["result"]);
 			continue;
 		}
 		const vitest = /^\s*([✓✔×✗↓]|PASS|FAIL|SKIP)\s+(.+?)(?:\s+\d+ms)?\s*$/.exec(line);
