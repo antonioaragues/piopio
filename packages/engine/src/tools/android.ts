@@ -6,14 +6,52 @@
  * devices and go straight from the engine, as `simctl` does (AN7).
  */
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 export type ExecResult = { code: number; stdout: string; stderr: string };
 export type Exec = (file: string, args: readonly string[], options?: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string>; input?: string }) => Promise<ExecResult>;
 /** Starts a program that keeps running on its own (the emulator). Replaceable in tests. */
-export type Launch = (file: string, args: readonly string[]) => void;
+export type Launch = (file: string, args: readonly string[]) => Launched | void;
+/** A launched program: its last output once it has ended, undefined while it runs. */
+export type Launched = { ended: () => string | undefined };
+
+/** The default launch: detached, so it outlives the engine, with its output in a file to read if it ends early. */
+function launchLogged(file: string, args: readonly string[]): Launched {
+	const log = join(tmpdir(), `piopio-emulator-${process.pid}-${Date.now()}.log`);
+	const fd = openSync(log, "w");
+	const child = spawn(file, [...args], { detached: true, stdio: ["ignore", fd, fd] });
+	closeSync(fd);
+	let ended = false;
+	child.on("exit", () => (ended = true));
+	child.on("error", () => (ended = true));
+	child.unref();
+	return {
+		ended: () => {
+			if (!ended) return undefined;
+			try {
+				return readFileSync(log, "utf8").slice(-8_000);
+			} catch {
+				return "";
+			}
+		},
+	};
+}
+
+/**
+ * Why the emulator stopped while starting, from its output: its FATAL / ERROR lines (else its last lines), and what to
+ * do when the disk is full, its most common cause (68 §4.11).
+ */
+export function emulatorFailure(output: string): string {
+	const lines = output.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+	const bad = lines
+		.filter((l) => /\b(FATAL|ERROR|PANIC)\b/.test(l))
+		.map((l) => l.replace(/^(?:emulator:\s*)?(?:FATAL|ERROR|PANIC)\s*[|:]\s*/, ""));
+	const said = (bad.length ? bad : lines).slice(-3).join(" ").slice(0, 600);
+	const disk = /not enough (?:disk )?space|no space left|disk (?:is )?full|ENOSPC|insufficient (?:disk )?space/i.test(output);
+	return [said || "it gave no reason.", disk ? "The disk is nearly full: free some space, then try again." : ""].filter(Boolean).join(" ");
+}
 
 /** The SDK's tools, or undefined when there's no SDK with platform-tools. */
 export type AndroidSdk = { root: string; adb: string; emulator: string; aapt2?: string };
@@ -116,7 +154,7 @@ export class Android {
 	constructor(
 		readonly sdk: AndroidSdk,
 		private readonly exec: Exec,
-		private readonly launch: Launch = (file, args) => spawn(file, [...args], { detached: true, stdio: "ignore" }).unref(),
+		private readonly launch: Launch = launchLogged,
 		private readonly home = homedir(),
 	) {}
 
@@ -161,12 +199,20 @@ export class Android {
 	async boot(avd: string, signal?: AbortSignal, timeoutMs = 240_000): Promise<string | { error: string }> {
 		await this.devices(signal);
 		const known = this.serials.get(avd);
+		let launched: Launched | void = undefined;
 		if (!known) {
 			if (!existsSync(this.sdk.emulator)) return { error: "The SDK has no emulator: add it in Android Studio › SDK Manager › SDK Tools." };
-			this.launch(this.sdk.emulator, ["-avd", avd, "-no-snapshot-save", "-no-boot-anim"]);
+			launched = this.launch(this.sdk.emulator, ["-avd", avd, "-no-snapshot-save", "-no-boot-anim"]);
 		}
 		const until = Date.now() + timeoutMs;
 		while (Date.now() < until && !signal?.aborted) {
+			// It ended before showing up in adb: it failed (no disk, a broken AVD…), and says why. Not a wait to the end.
+			const output = launched ? launched.ended() : undefined;
+			if (output !== undefined) {
+				await this.devices(signal);
+				if (!this.serials.get(avd)) return { error: `${avd} stopped while starting: ${emulatorFailure(output)}` };
+				launched = undefined;
+			}
 			if (!this.serials.get(avd)) await this.devices(signal);
 			const serial = this.serials.get(avd);
 			if (serial) {

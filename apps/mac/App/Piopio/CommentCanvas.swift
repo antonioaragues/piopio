@@ -36,6 +36,8 @@ struct CommentCanvas<Page: View>: View {
     @Binding var showList: Bool
     /// The tray shows with nothing to count or send (the View tab); the Browser keeps it for when you comment.
     var trayWhenIdle = true
+    /// How far what the page draws may reach outside it: a device's frame around its screen (68 §4.12). Pins stay on it.
+    var overflow: CGFloat = 0
     @ViewBuilder let page: () -> Page
 
     @State private var selected: String?
@@ -61,7 +63,7 @@ struct CommentCanvas<Page: View>: View {
                         if showList { list }
                     }
                 }
-                .clipped()
+                .clipShape(Rectangle().inset(by: -overflow))
             if showsTray { tray }
         }
         .task(id: refID) { await center.load(thread.ref, engine: engine) }

@@ -77,19 +77,43 @@ enum AndroidTools {
     }
 
     /// Starts the virtual device and waits until Android has booted (four minutes at most).
-    static func boot(_ avd: String) async {
-        guard let emulator else { return }
+    /// Starts the virtual device and waits until Android has booted; why not, when it doesn't (68 §4.11). The emulator's
+    /// output goes to a file, read when it ends before showing up in adb: no disk, a broken AVD…
+    static func boot(_ avd: String) async -> String? {
+        guard let emulator else { return "The SDK has no emulator: add it in Android Studio › SDK Manager › SDK Tools." }
+        let log = FileManager.default.temporaryDirectory.appending(path: "piopio-emulator-\(UUID().uuidString).log")
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        let out = try? FileHandle(forWritingTo: log)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: emulator)
         p.arguments = ["-avd", avd, "-no-snapshot-save", "-no-boot-anim"]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        try? p.run()
+        p.standardOutput = out ?? FileHandle.nullDevice
+        p.standardError = out ?? FileHandle.nullDevice
+        do { try p.run() } catch { return "The emulator couldn't be started: \(error.localizedDescription)" }
+        try? out?.close()
+        var watching = true
         for _ in 0..<120 {
             try? await Task.sleep(for: .seconds(2))
-            guard let serial = await devices().first(where: { $0.avd == avd })?.serial else { continue }
-            if await adb(serial, ["shell", "getprop", "sys.boot_completed"]).output.trimmingCharacters(in: .whitespacesAndNewlines) == "1" { return }
+            let serial = await devices().first(where: { $0.avd == avd })?.serial
+            if watching, !p.isRunning {
+                guard serial != nil else { return "\(avd.replacingOccurrences(of: "_", with: " ")) stopped while starting: " + failure((try? String(contentsOf: log, encoding: .utf8)) ?? "") }
+                watching = false
+            }
+            guard let serial else { continue }
+            if await adb(serial, ["shell", "getprop", "sys.boot_completed"]).output.trimmingCharacters(in: .whitespacesAndNewlines) == "1" { return nil }
         }
+        return "\(avd.replacingOccurrences(of: "_", with: " ")) didn't finish starting in 4 minutes."
+    }
+
+    /// Why the emulator stopped, from its output: its FATAL / ERROR lines, else its last ones, and what to do when the
+    /// disk is full (as the engine's emulatorFailure, packages/engine/src/tools/android.ts).
+    nonisolated static func failure(_ output: String) -> String {
+        let lines = output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let bad = lines.filter { $0.range(of: #"\b(FATAL|ERROR|PANIC)\b"#, options: .regularExpression) != nil }
+            .map { $0.replacingOccurrences(of: #"^(?:emulator:\s*)?(?:FATAL|ERROR|PANIC)\s*[|:]\s*"#, with: "", options: .regularExpression) }
+        let said = String((bad.isEmpty ? lines : bad).suffix(3).joined(separator: " ").prefix(600))
+        let disk = output.range(of: #"not enough (disk )?space|no space left|disk (is )?full|ENOSPC|insufficient (disk )?space"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return [said.isEmpty ? "it gave no reason." : said, disk ? "The disk is nearly full: free some space, then try again." : ""].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     static func shutDown(_ serial: String) async { _ = await adb(serial, ["emu", "kill"]) }

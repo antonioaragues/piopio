@@ -225,7 +225,7 @@ struct CommentableScreen<Screen: View>: View {
 
     var body: some View {
         if let engine, device.platform != "tvOS" {
-            CommentCanvas(engine: engine, thread: thread, surface: Self.surface(device), layer: layer, showList: $showList, trayWhenIdle: false) {
+            CommentCanvas(engine: engine, thread: thread, surface: Self.surface(device), layer: layer, showList: $showList, trayWhenIdle: false, overflow: DeviceFrame.margin) {
                 content().overlay { ScreenCommentInput(layer: layer) }
             }
             .onAppear { layer.show(source) }

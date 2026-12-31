@@ -735,7 +735,28 @@ export class Sessions {
 	/** Before a message of yours goes: the model it should go to (docs/spec/62 UO6). A change that fails doesn't stop it. */
 	async beforeSending(ref: ContainerRef): Promise<void> {
 		const entry = this.entries.get(ref.id);
-		if (entry) await this.whenOut.beforeSending(entry).catch((error: unknown) => this.log(`“${entry.title}”: ${(error as Error).message}`));
+		if (!entry) return;
+		await this.whenOut.beforeSending(entry).catch((error: unknown) => this.log(`“${entry.title}”: ${(error as Error).message}`));
+		await this.simulatorArrived(entry).catch((error: unknown) => this.log(`“${entry.title}”: ${(error as Error).message}`));
+	}
+
+	/** Whether each open runtime was made with the simulator's tools (`simulatorFor` when it opened). */
+	private withSimulator = new Map<string, boolean>();
+
+	/**
+	 * An app project made during the conversation (spec 68 §4.11): the runtime opened when the folder built nothing has
+	 * no simulator. Before the next message it closes and opens again with it, as after a worktree is adopted; idle
+	 * only, so a turn is never cut.
+	 */
+	private async simulatorArrived(entry: CatalogEntry): Promise<void> {
+		const open = this.open.get(entry.ref.id);
+		if (!open || this.withSimulator.get(entry.ref.id) !== false || !this.simulatorFor(entry)) return;
+		const runtime = await open.catch(() => undefined);
+		if (!runtime || runtime.snapshot().state.status !== "idle" || this.open.get(entry.ref.id) !== open) return;
+		this.open.delete(entry.ref.id);
+		await runtime.close();
+		this.onRuntimeReplaced?.(entry.ref);
+		this.log(`${named(entry)}: its project builds an app now, so it gets the simulator.`);
 	}
 
 	private async keepNotes(ref: ContainerRef, texts: readonly string[]): Promise<void> {
@@ -2531,6 +2552,7 @@ export class Sessions {
 
 	private async openRuntime(entry: CatalogEntry): Promise<Runtime> {
 		if (entry.ref.kind !== "build") await this.chat?.resources.ready();
+		this.withSimulator.set(entry.ref.id, this.simulatorFor(entry));
 		const runtime = await this.withSegments(entry, await this.createRuntime(entry));
 		if (!this.search.isIndexed(entry.ref.id)) this.search.replaceSession(entry.ref.id, entry.title, entry.updatedAt, runtime.snapshot().items);
 		this.usage.record(entry, runtime.snapshot().items);

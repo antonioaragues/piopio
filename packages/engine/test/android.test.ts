@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { Android, androidAppModule, androidSdk, elementAt, isAndroidFolder, typable, type Exec } from "../src/tools/android.js";
+import { Android, androidAppModule, androidSdk, elementAt, emulatorFailure, isAndroidFolder, typable, type Exec } from "../src/tools/android.js";
 import { projectPlatforms, simulatorTools } from "../src/tools/simulator-tools.js";
 
 const dirs: string[] = [];
@@ -104,6 +104,42 @@ describe("the backend", () => {
 		}, folder());
 		expect(await android.boot("Piopio_Pixel")).toBe("emulator-5554");
 		expect(launched).toEqual(["$SDK/emulator/emulator -avd Piopio_Pixel -no-snapshot-save -no-boot-anim"]);
+	});
+
+	it("says at once why an emulator that stopped while starting didn't start (68 §4.11)", async () => {
+		const root = sdk();
+		const base = device(root, false);
+		const exec: Exec = async (file, args, options) => {
+			if (args.join(" ") === "devices") return { code: 0, stdout: "List of devices attached\n", stderr: "" };
+			return base.exec(file, args, options);
+		};
+		const output = "INFO         | Android emulator version 36.1.9\nFATAL        | Not enough space to create userdata partition. Available: 512.00 MB at /Users/me/.android/avd, need 7372.80 MB.\n";
+		const android = new Android(androidSdk({ ANDROID_HOME: root })!, exec, () => ({ ended: () => output }), folder());
+		const started = Date.now();
+		expect(await android.boot("Piopio_Pixel", undefined, 60_000)).toEqual({
+			error: "Piopio_Pixel stopped while starting: Not enough space to create userdata partition. Available: 512.00 MB at /Users/me/.android/avd, need 7372.80 MB. The disk is nearly full: free some space, then try again.",
+		});
+		expect(Date.now() - started).toBeLessThan(2_000);
+	});
+
+	it("reads the real emulator's output when it ends early", async () => {
+		const root = sdk();
+		writeFileSync(join(root, "emulator/emulator"), "#!/bin/sh\necho 'FATAL        | Not enough disk space to run AVD.' >&2\nexit 1\n");
+		const base = device(root, false);
+		const exec: Exec = async (file, args, options) => {
+			if (args.join(" ") === "devices") return { code: 0, stdout: "List of devices attached\n", stderr: "" };
+			return base.exec(file, args, options);
+		};
+		const android = new Android(androidSdk({ ANDROID_HOME: root })!, exec, undefined, folder());
+		expect(await android.boot("Piopio_Pixel", undefined, 20_000)).toEqual({
+			error: "Piopio_Pixel stopped while starting: Not enough disk space to run AVD. The disk is nearly full: free some space, then try again.",
+		});
+	});
+
+	it("tells an emulator's reason from its output", () => {
+		expect(emulatorFailure("emulator: ERROR: Unknown AVD name [Nope], use -list-avds to see valid list.\n")).toBe("Unknown AVD name [Nope], use -list-avds to see valid list.");
+		expect(emulatorFailure("qemu: could not write: No space left on device\n")).toBe("qemu: could not write: No space left on device The disk is nearly full: free some space, then try again.");
+		expect(emulatorFailure("")).toBe("it gave no reason.");
 	});
 
 	it("installs, launches, taps in pixels, types and reads the app's log", async () => {

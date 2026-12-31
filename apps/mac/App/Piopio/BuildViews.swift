@@ -224,7 +224,7 @@ struct BuildSessionView: View {
                                      onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } },
                                      engine: engine, thread: session)
                     case .simulator:
-                        SimulatorPanel(session: session, refID: summary.ref.id, onStop: { Task { await session.stop() } },
+                        SimulatorPanel(session: session, refID: summary.ref.id, folder: summary.cwd ?? summary.projectPath, onStop: { Task { await session.stop() } },
                                        onClose: { withAnimation(.easeOut(duration: 0.2)) { showInspector = false } },
                                        engine: engine)
                     case .view:
@@ -520,15 +520,19 @@ struct BuildSessionView: View {
     }
 
     /// Whether this session has the simulator, and the Simulator view opened when a new step starts, runs or opens a link.
+    /// In every mode, Read only too (spec 68 §4.10). A folder that builds nothing yet is looked at again every few
+    /// seconds: an app project made in the conversation gets the view as the engine gives it the tools (§4.11).
     private func watchSimulator() async {
         let folder = summary.cwd ?? summary.projectPath
-        let apple = await Task.detached { folder.map(SimulatorCenter.isAppleProject) ?? false }.value
-        appleProject = apple && !chatLens
-        guard appleProject else { return }
+        var looked = Date.distantPast
         simulatorSeen = Self.simulatorStart(session)
         while !Task.isCancelled {
+            if !appleProject, Date().timeIntervalSince(looked) >= 3 {
+                looked = Date()
+                appleProject = await Task.detached { folder.map(SimulatorCenter.isAppleProject) ?? false }.value
+            }
             try? await Task.sleep(for: .seconds(1.5))
-            guard let latest = Self.simulatorStart(session), latest != simulatorSeen else { continue }
+            guard appleProject, let latest = Self.simulatorStart(session), latest != simulatorSeen else { continue }
             simulatorSeen = latest
             if !(panelShown && inspectorTab == .simulator) { withAnimation(.easeOut(duration: 0.15)) { reveal(.simulator) } }
         }

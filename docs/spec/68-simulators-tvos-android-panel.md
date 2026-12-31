@@ -480,6 +480,52 @@ Lo vio la prueba del panel con Android: la conversación empezó en Solo lectura
   - Hay tests de la política, y uno del motor con un proyecto iOS en Solo lectura y en Auto-edit
     (`test/deferred-tools.test.ts`).
 
+### 4.11 Un proyecto Android creado en la conversación, y los errores al arrancar (2026-12-31)
+
+Lo vio el usuario al crear un proyecto Android en una carpeta vacía ("test sim"): no salía el simulador, después salía
+el de iPhone, y con el disco lleno el botón Start no decía nada.
+
+- **El simulador llega en el siguiente mensaje.** El motor y la app miraban una sola vez, al abrir la conversación, si
+  la carpeta construía una app.
+  - **Motor:** `openRuntime` recuerda si el runtime se abrió con el simulador. Antes de cada mensaje,
+    `simulatorArrived` (`sessions.ts`) lo cierra y lo abre de nuevo con él, si la carpeta construye una app ahora y la
+    conversación está parada (`test/deferred-tools.test.ts`).
+  - **App:** `watchSimulator` (`BuildViews.swift`) vuelve a mirar la carpeta cada 3 s mientras no construye nada, y
+    entonces aparece el botón de la vista.
+- **Un proyecto solo Android enseña el emulador.** El motor ya elegía Android para `simulator_boot` sin plataforma
+  (`defaultPlatform`). El panel enseñaba un iPhone, y Start arrancaba ese. Ahora `appPlatforms`
+  (`SimulatorPanel.swift`) lee para qué construye la carpeta, y `device(for:prefer:)` enseña primero un dispositivo de
+  esa plataforma cuando no hay iOS.
+- **Por qué no arranca, dicho al momento.** El emulador escribe su salida en un archivo. Si se cierra antes de salir en
+  `adb`, el motor (`emulatorFailure` en `android.ts`) y el panel (`AndroidTools.failure`) dan sus líneas FATAL o ERROR, y
+  si es por falta de disco dicen que se libere espacio. Antes, el motor esperaba 240 s para decir "didn't finish
+  starting", y el panel no decía nada. En iOS, el panel da el error de `simctl bootstatus`, que el motor ya daba.
+  - El botón pasa a **Try again** y el motivo sale debajo (`test/android.test.ts`, también con un emulador falso que
+    se cierra).
+
+### 4.12 El marco del móvil y la barra bajo él (2026-12-31)
+
+El usuario quería el marco de un móvil real, como el panel de Claude, y la barra de herramientas en otro sitio: estaba
+en la cabecera, junto al nombre del dispositivo. De dos bocetos eligió la barra debajo del móvil (A) frente a al lado (B).
+
+- **El marco** (`DeviceFrame.swift`): iPhone con la isla dinámica y sus botones a los lados, Pixel con el agujero de la
+  cámara y los botones a la derecha, y un marco de tableta para iPad y para un Android de pantalla ancha; ninguno para
+  una TV.
+  - Se dibuja alrededor de la pantalla sin cambiar su tamaño: el bisel detrás, saliéndose, la pantalla recortada con
+    sus esquinas redondas, y la isla o el agujero encima, sin recoger clics. Así los toques, las chinchetas de los
+    comentarios (71 C5) y las marcas del agente siguen midiendo sobre la pantalla. El panel deja `DeviceFrame.margin`
+    alrededor, y `CommentCanvas` deja que la pantalla dibuje ese margen fuera de su recorte (`overflow`).
+  - Va justo tras `aspectRatio`, antes de `frame(maxWidth:)`, que ensancha la vista al ancho del panel; las marcas del
+    agente también, que antes se medían sobre ese ancho.
+  - Probado en la app con el modelo de pruebas: el Pixel derecho y girado (los botones arriba y el agujero a la
+    izquierda), y un iPhone 18 Pro con su isla alineada con la barra de estado.
+  - Gira con el dispositivo (`turn`, en cuartos de vuelta a la izquierda). El modificador se aplica siempre, también sin
+    marco, para que la pantalla no se cree de nuevo cuando se sabe el tamaño de un Android.
+  - Las medidas son fracciones del lado corto de la pantalla, aproximadas a un iPhone 17 y un Pixel 9.
+- **La barra** (`toolbar`): Atrás en Android, Inicio, Girar, los comentarios y la foto al mensaje, en una píldora bajo
+  el móvil. La cabecera se queda con el dispositivo, Más y Cerrar. Un Apple TV conserva su mando, e Inicio y la foto
+  van en la píldora.
+
 ## 5. Preguntas abiertas
 
 - **¿watchOS y visionOS?** Propuesta: fuera hasta que alguien lo pida. El reloj no tiene mando ni toques útiles por

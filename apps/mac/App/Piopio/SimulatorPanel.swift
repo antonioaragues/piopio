@@ -59,9 +59,15 @@ final class SimulatorCenter {
 
     /// The device a conversation shows: the one picked or followed, else the one it holds, else the booted iPhone or
     /// Apple TV, else the first iPhone listed (as the engine's `pickDevice`).
-    func device(for ref: String) -> PanelDevice? {
+    /// The device the view shows for a conversation: the one you picked or the agent used, the one it holds, else one of
+    /// the project's platform (`prefer`: "Android" or "tvOS" for a project that builds only for that), else an iPhone.
+    func device(for ref: String, prefer platform: String? = nil) -> PanelDevice? {
         if let id = chosen[ref], let d = devices.first(where: { $0.id == id }) { return d }
         if let id = holders.first(where: { $0.value == ref })?.key, let d = devices.first(where: { $0.id == id }) { return d }
+        if let platform, platform != "iOS" {
+            let same = devices.filter { $0.platform == platform }
+            if let d = same.first(where: { $0.booted }) ?? same.first { return d }
+        }
         let phones = devices.filter { $0.platform == "iOS" }
         return phones.first { $0.booted } ?? devices.first { $0.booted } ?? phones.first { $0.name.hasPrefix("iPhone") } ?? phones.first
     }
@@ -88,10 +94,40 @@ final class SimulatorCenter {
         return .success(s)
     }
 
-    /// Starts a device and waits until it can run apps.
-    func boot(_ device: PanelDevice) async {
-        if device.isAndroid { await AndroidTools.boot(String(device.id.dropFirst("android:".count))) } else { _ = await Self.run("/usr/bin/xcrun", ["simctl", "bootstatus", device.id, "-b"]) }
+    /// Starts a device and waits until it can run apps; why not, when it doesn't (68 §4.11).
+    func boot(_ device: PanelDevice) async -> String? {
+        var why: String?
+        if device.isAndroid {
+            why = await AndroidTools.boot(String(device.id.dropFirst("android:".count)))
+        } else {
+            let r = await Self.capture("/usr/bin/xcrun", ["simctl", "bootstatus", device.id, "-b"])
+            if r.status != 0 {
+                let lines = r.output.split(whereSeparator: \.isNewline).map(String.init).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                let said = lines.suffix(4).joined(separator: "\n")
+                let disk = r.output.range(of: #"no space left|not enough (disk )?space|ENOSPC"#, options: [.regularExpression, .caseInsensitive]) != nil
+                why = "\(device.name) didn't start: " + (said.isEmpty ? "exit \(r.status)." : said) + (disk ? "\nThe disk is nearly full: free some space, then try again." : "")
+            }
+        }
         refresh()
+        return why
+    }
+
+    /// Runs a tool and gives its exit status with what it wrote, output and errors together.
+    private nonisolated static func capture(_ tool: String, _ args: [String]) async -> (status: Int32, output: String) {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: tool)
+                p.arguments = args
+                let pipe = Pipe()
+                p.standardOutput = pipe
+                p.standardError = pipe
+                do { try p.run() } catch { return done.resume(returning: (-1, error.localizedDescription)) }
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                p.waitUntilExit()
+                done.resume(returning: (p.terminationStatus, String(decoding: data, as: UTF8.self)))
+            }
+        }
     }
 
     func shutDown(_ device: PanelDevice) async {
@@ -148,30 +184,46 @@ final class SimulatorCenter {
 
     /// A project that builds for iOS, tvOS or Android, here or one folder down: the engine gives such a Build session the
     /// simulator tools (packages/engine/src/tools/simulator-tools.ts `projectPlatforms`), so the panel shows there.
-    nonisolated static func isAppleProject(_ folder: String) -> Bool {
+    nonisolated static func isAppleProject(_ folder: String) -> Bool { !appPlatforms(folder).isEmpty }
+
+    /// What the project builds for, here or one folder down: "iOS", "tvOS", "Android" (as the engine's projectPlatforms).
+    nonisolated static func appPlatforms(_ folder: String) -> Set<String> {
         let fm = FileManager.default
         let top = URL(fileURLWithPath: folder)
         let below = ((try? fm.contentsOfDirectory(atPath: folder)) ?? [])
             .filter { !$0.hasPrefix(".") && !$0.contains(".") && $0 != "node_modules" && $0 != "build" }
             .map { top.appending(path: $0) }
+        var found = Set<String>()
         for dir in [top] + below {
             for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] {
                 let url = dir.appending(path: name)
                 func read(_ u: URL) -> String { (try? String(contentsOf: u, encoding: .utf8)) ?? "" }
-                if name.hasSuffix(".xcodeproj"), let p = Optional(read(url.appending(path: "project.pbxproj"))), p.contains("SDKROOT = iphoneos") || p.contains("SDKROOT = appletvos") { return true }
-                if name == "project.yml" || name == "project.yaml", read(url).range(of: #"\b(iOS|tvOS)\b"#, options: .regularExpression) != nil { return true }
-                if name == "Package.swift", let p = Optional(read(url)), p.contains(".iOS(") || p.contains(".tvOS(") { return true }
+                if name.hasSuffix(".xcodeproj") {
+                    let p = read(url.appending(path: "project.pbxproj"))
+                    if p.contains("SDKROOT = iphoneos") { found.insert("iOS") }
+                    if p.contains("SDKROOT = appletvos") { found.insert("tvOS") }
+                }
+                if name == "project.yml" || name == "project.yaml" {
+                    let p = read(url)
+                    if p.range(of: #"\biOS\b"#, options: .regularExpression) != nil { found.insert("iOS") }
+                    if p.range(of: #"\btvOS\b"#, options: .regularExpression) != nil { found.insert("tvOS") }
+                }
+                if name == "Package.swift" {
+                    let p = read(url)
+                    if p.contains(".iOS(") { found.insert("iOS") }
+                    if p.contains(".tvOS(") { found.insert("tvOS") }
+                }
             }
             // An Android app's Gradle build (68 S5): settings.gradle with a module applying com.android.application.
             let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
             if names.contains("settings.gradle") || names.contains("settings.gradle.kts") {
                 let modules = [dir] + names.filter { !$0.hasPrefix(".") && !$0.contains(".") }.map { dir.appending(path: $0) }
                 for m in modules {
-                    for f in ["build.gradle", "build.gradle.kts"] where ((try? String(contentsOf: m.appending(path: f), encoding: .utf8)) ?? "").contains("com.android.application") { return true }
+                    for f in ["build.gradle", "build.gradle.kts"] where ((try? String(contentsOf: m.appending(path: f), encoding: .utf8)) ?? "").contains("com.android.application") { found.insert("Android") }
                 }
             }
         }
-        return false
+        return found
     }
 }
 
@@ -199,6 +251,8 @@ struct SimulatorError: Error {
 struct SimulatorPanel: View {
     let session: ThreadModel
     let refID: String
+    /// The conversation's folder: a project that builds only for Android (or Apple TV) shows that kind of device first.
+    var folder: String?
     var onStop: (() -> Void)?
     var onClose: (() -> Void)?
     /// For comments on the screen (docs/spec/71 C5, SimulatorComments.swift): the engine they go through.
@@ -208,6 +262,7 @@ struct SimulatorPanel: View {
     @State private var commentList = false
     @State private var youDriving = false
     @State private var booting = false
+    @State private var bootError: String?
     @State private var note: String?
     /// The running app's log under the screen (round 2, 2A).
     @State private var log = AppLog()
@@ -217,16 +272,18 @@ struct SimulatorPanel: View {
     /// for an Apple device and after each turn for Android; the screen is drawn that way.
     @State private var turn = 0
     @State private var turnedBy: String?
+    /// "Android" or "tvOS" when the project builds only for that, read from its folder.
+    @State private var prefer: String?
 
     var body: some View {
-        let device = center.device(for: refID)
+        let device = center.device(for: refID, prefer: prefer)
         VStack(spacing: 0) {
             header(device)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 drivingBar(agentUsing: agentUsing(at: context.date))
                     .onChange(of: context.date) { _, _ in
                         followAgent()
-                        log.follow(device: center.device(for: refID), bundle: runningApp)
+                        log.follow(device: center.device(for: refID, prefer: prefer), bundle: runningApp)
                         readTurn()
                     }
             }
@@ -237,6 +294,7 @@ struct SimulatorPanel: View {
             } else if let device {
                 if device.booted {
                     screen(device)
+                    if shows(device) { toolbar(device) }
                     // The screen sits under the header and what's left goes to the log (round 2, 1A).
                     Spacer(minLength: 0)
                     LogDrawer(log: log, app: runningApp.map(Self.appName)) { errors in
@@ -245,11 +303,21 @@ struct SimulatorPanel: View {
                     }
                 } else {
                     message(symbol: device.isAndroid ? "candybarphone" : "iphone", title: "\(device.name) is off", detail: "Start it to see your app here, or ask in the chat.") {
-                        Button(booting ? "Starting…" : "Start") {
-                            booting = true
-                            Task { await center.boot(device); booting = false }
+                        VStack(spacing: 10) {
+                            Button(booting ? "Starting…" : bootError == nil ? "Start" : "Try again") {
+                                booting = true
+                                bootError = nil
+                                Task { bootError = await center.boot(device); booting = false }
+                            }
+                            .buttonStyle(PillStyle(kind: .primary)).disabled(booting)
+                            // Why it didn't start, in its own words (68 §4.11): never a button that just stops spinning.
+                            if let bootError {
+                                Label(bootError, systemImage: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11)).foregroundStyle(Color.dsFg2)
+                                    .multilineTextAlignment(.leading).textSelection(.enabled)
+                                    .frame(maxWidth: 320, alignment: .leading)
+                            }
                         }
-                        .buttonStyle(PillStyle(kind: .primary)).disabled(booting)
                     }
                 }
             } else {
@@ -261,6 +329,11 @@ struct SimulatorPanel: View {
         }
         .onAppear { center.load() }
         .onDisappear { log.stop() }
+        .task(id: folder ?? "") {
+            guard let folder else { return }
+            let platforms = await Task.detached { SimulatorCenter.appPlatforms(folder) }.value
+            prefer = platforms.contains("iOS") ? nil : platforms.contains("Android") ? "Android" : platforms.contains("tvOS") ? "tvOS" : nil
+        }
     }
 
     /// A running device's screen, at its own shape, as wide as the panel allows and never more than half its pixels;
@@ -273,11 +346,13 @@ struct SimulatorPanel: View {
             CommentableScreen(engine: engine, thread: session, device: device, source: .android(serial: serial, size: size), layer: screenComments, showList: $commentList) {
                 AndroidScreen(serial: serial, turn: turn) { tookOver() }
                     .aspectRatio(size.width / size.height, contentMode: .fit)
-                    .frame(maxWidth: size.width / 2)
+                    // On the screen's own frame: `frame(maxWidth:)` takes the panel's width and centres it.
+                    .deviceFrame(DeviceFrame.kind(for: device, screen: androidSize), turn: turn)
                     .overlay { marks(size: androidSize.map { Self.turned($0, turn) }) }
+                    .frame(maxWidth: size.width / 2)
             }
                 .layoutPriority(1)
-                .padding([.horizontal, .bottom], 8)
+                .padding(DeviceFrame.margin)
                 .task(id: serial) { androidSize = await AndroidTools.size(serial) }
         } else {
             switch center.screen(device) {
@@ -286,11 +361,12 @@ struct SimulatorPanel: View {
                 CommentableScreen(engine: engine, thread: session, device: device, source: .simulator(screen), layer: screenComments, showList: $commentList) {
                     SimulatorScreen(screen: screen, turn: turn) { tookOver() }
                         .aspectRatio(size.width / size.height, contentMode: .fit)
-                        .frame(maxWidth: size.width / 2)
+                        .deviceFrame(DeviceFrame.kind(for: device, screen: screen.size), turn: turn)
                         .overlay { marks(size: size) }
+                        .frame(maxWidth: size.width / 2)
                 }
                     .layoutPriority(1)
-                    .padding([.horizontal, .bottom], 8)
+                    .padding(device.platform == "tvOS" ? 8 : DeviceFrame.margin)
                 // An Apple TV isn't touched: its remote, as the arrow keys, Return, Esc and Space also are here.
                 if device.platform == "tvOS" { remote }
             case .failure(let error):
@@ -322,7 +398,8 @@ struct SimulatorPanel: View {
                             .padding(.horizontal, 8).padding(.vertical, 5)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .padding(8)
+                            // Clear of the frame's rounded corners (68 §4.12).
+                            .padding(.horizontal, 12).padding(.bottom, 14)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                 }
@@ -336,31 +413,7 @@ struct SimulatorPanel: View {
             devicePicker(device)
             if let device { Text(device.runtime).font(.system(size: 12)).foregroundStyle(Color.dsFg3).lineLimit(1) }
             Spacer(minLength: 4)
-            if let device, device.booted, device.isAndroid, let serial = device.serial {
-                Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.back)]) } label: { Image(systemName: "chevron.backward") }
-                    .buttonStyle(IconButtonStyle()).help("Back").accessibilityLabel("Back")
-                Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.home)]) } label: { Image(systemName: "house") }
-                    .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
-                rotateButton(device)
-                // Comments on the screen (71 C5): pins on its elements.
-                if engine != nil {
-                    CommentButton(layer: screenComments, compact: true) { if screenComments.on { commentList = false } }
-                    BeforeButton(refID: refID, surface: CommentableScreen<EmptyView>.surface(device))
-                }
-                Button { picture(device) } label: { Image(systemName: "camera") }
-                    .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
-            } else if let device, device.booted {
-                Button { send { $0.button("home") } } label: { Image(systemName: "house") }
-                    .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
-                if device.platform != "tvOS" { rotateButton(device) }
-                // Comments on the screen (71 C5): pins on what you see, as on a page.
-                if engine != nil, device.platform != "tvOS" {
-                    CommentButton(layer: screenComments, compact: true) { if screenComments.on { commentList = false } }
-                    BeforeButton(refID: refID, surface: CommentableScreen<EmptyView>.surface(device))
-                }
-                Button { picture(device) } label: { Image(systemName: "camera") }
-                    .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
-            }
+            // The device's own buttons sit under it, in `toolbar` (68 §4.12); here only the device, More and Close.
             Menu {
                 if let device, device.booted {
                     Button("Light Appearance") { Task { await center.appearance(false, on: device) } }
@@ -379,6 +432,41 @@ struct SimulatorPanel: View {
         }
         .padding(.leading, 10).padding(.trailing, 8)
         .frame(height: 48)
+    }
+
+    /// The device's buttons in a pill under it, as a phone's own (68 §4.12): Back on Android, Home, Rotate Left, the
+    /// screen's comments and the picture to your message. An Apple TV keeps its remote, and only Home and the picture here.
+    private func toolbar(_ device: PanelDevice) -> some View {
+        HStack(spacing: 2) {
+            if device.isAndroid, let serial = device.serial {
+                Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.back)]) } label: { Image(systemName: "chevron.backward") }
+                    .buttonStyle(IconButtonStyle()).help("Back").accessibilityLabel("Back")
+                Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.home)]) } label: { Image(systemName: "house") }
+                    .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
+            } else {
+                Button { send { $0.button("home") } } label: { Image(systemName: "house") }
+                    .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
+            }
+            if device.platform != "tvOS" { rotateButton(device) }
+            // Comments on the screen (71 C5): pins on what you see, as on a page.
+            if engine != nil, device.platform != "tvOS" {
+                CommentButton(layer: screenComments, compact: true) { if screenComments.on { commentList = false } }
+                BeforeButton(refID: refID, surface: CommentableScreen<EmptyView>.surface(device))
+            }
+            Button { picture(device) } label: { Image(systemName: "camera") }
+                .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .background(Color.dsCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.dsLine, lineWidth: 0.5))
+        .padding(.bottom, 10)
+    }
+
+    /// Whether the screen shows, so its buttons do: an Android device that runs, or an Apple one Piopio can draw.
+    private func shows(_ device: PanelDevice) -> Bool {
+        if device.isAndroid { return device.serial != nil }
+        if case .success = center.screen(device) { return true }
+        return false
     }
 
     /// The device as plain text, a menu of the Mac's simulators by kind (grey rule 6: no chevron).
@@ -526,7 +614,7 @@ struct SimulatorPanel: View {
     /// Which way the device is turned now: an Apple device's from what piopio-sim or this panel last turned it to;
     /// Android's again after the agent turned it (each simulator_rotate step), not every second.
     private func readTurn() {
-        guard let device = center.device(for: refID), device.booted else { return }
+        guard let device = center.device(for: refID, prefer: prefer), device.booted else { return }
         if device.isAndroid, let serial = device.serial {
             let last = simulatorTools.last { $0.tool == "simulator_rotate" && $0.status == .done }?.id ?? ""
             guard turnedBy != "\(serial) \(last)" else { return }
@@ -601,7 +689,7 @@ struct SimulatorPanel: View {
     }
 
     private func send(_ action: @escaping @Sendable (PSScreen) -> String?) {
-        guard let device = center.device(for: refID), !device.isAndroid, case .success(let screen) = center.screen(device) else { return }
+        guard let device = center.device(for: refID, prefer: prefer), !device.isAndroid, case .success(let screen) = center.screen(device) else { return }
         SimulatorInput.shared.run(screen, action)
     }
 

@@ -47,7 +47,7 @@ Only you close a comment: **Resolve** in its pin, or **Resolve done** in the bar
 
 ## Comment on your iPhone app
 
-In the [Simulator view](simulator.md) of a project conversation, the comment button sits in its header, next to Rotate. Click it, then click or drag on the device's screen: your clicks make pins instead of tapping the app, and the bar under the screen sends them as on a page.
+In the [Simulator view](simulator.md) of a project conversation, the comment button sits in the bar under the phone, next to Rotate. Click it, then click or drag on the device's screen: your clicks make pins instead of tapping the app, and the bar under the screen sends them as on a page.
 
 The device's screen is a picture, not a page, so a pin holds on to the words under it (a button's title, a label) instead of an element: Piopio reads them from the screen, and gets them with where they are. When the app changes and those words move, the pin moves with them; when they're no longer on the screen (another screen of the app is showing), the pin hides until they come back. A pin away from any words stays where you put it. Piopio changes your app's code and runs it again to answer.
 

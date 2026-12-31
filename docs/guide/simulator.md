@@ -20,15 +20,22 @@ Tapping and typing in the simulator is allowed in every mode except **Read only*
 
 ## Watch it in the Simulator view
 
-The **Simulator** view (the iPhone icon at the top of the conversation) opens by itself when Piopio starts a simulator, runs the app or opens a link in it. It shows the screen live, as large as the panel allows.
+The **Simulator** view (the iPhone icon at the top of the conversation) opens by itself when Piopio starts a simulator, runs the app or opens a link in it. It shows the screen live, as large as the panel allows, inside the frame of a phone: an iPhone's for iOS, a Pixel's for Android, and a tablet's for an iPad or an Android tablet. The frame turns with the device.
+
+If the project is made during the conversation, in a folder that was empty, the icon appears once its files are there, and Piopio can use the simulator from your next message.
 
 At the top:
 
-- **The device:** the simulator Piopio used last. Click its name to pick another, and the view stays on it instead of following Piopio.
+- **The device:** the simulator Piopio used last, or before that one for the project: an Android emulator if the project only builds for Android. Click its name to pick another, and the view stays on it instead of following Piopio.
+- **More** switches the simulator between light and dark, shuts it down, or opens it in Xcode's Simulator app.
+
+Under the phone, the device's own buttons:
+
+- **Back**, on Android only, goes back a screen.
 - **Home** goes to the home screen.
 - **Rotate Left** turns an iPhone, iPad or Android device a quarter turn each time, to see your app in landscape. Ask Piopio to turn it too.
+- **Comment** pins what should change on the screen, as in [comments on what you see](comments.md).
 - **The camera** adds a picture of the screen to your message.
-- **More** switches the simulator between light and dark, shuts it down, or opens it in Xcode's Simulator app.
 
 While Piopio uses the simulator, a bar says **Piopio is using the simulator**, a ring shows where it touches, and a caption on the screen says each step. **Stop** ends its turn and leaves the app as it is, for you.
 
@@ -57,9 +64,9 @@ If the project builds for both iPhone and Apple TV, ask for the one you mean:
 Piopio builds the app with the project's own `gradlew`, starts the emulator, installs the app and uses it as on an iPhone: it taps, swipes, types and presses keys, Back among them, and reads what the app printed. Two things are different:
 
 - It types plain letters, digits, spaces and a few signs. For an ñ, an accent or an emoji it tells you instead of typing something else.
-- In the Simulator view, an Android device has **Back** beside **Home**, and Esc on your keyboard is Back too.
+- In the Simulator view, an Android device has **Back** beside **Home** under the phone, and Esc on your keyboard is Back too.
 
-The emulator needs a lot of free space: with Android 35 it won't start with less than about 7 GB free on the disk.
+The emulator needs a lot of free space: with Android 35 it won't start with less than about 7 GB free on the disk. When it stops while starting, Piopio and the Simulator view say why, in the emulator's words, and tell you to free some space when that's the cause.
 
 ## One simulator per conversation
 
@@ -73,5 +80,5 @@ Click to tap, drag to swipe, and type with the panel selected. As soon as you do
 
 ## When it can't show
 
-- **The simulator is off:** **Start** turns it on.
+- **The simulator is off:** **Start** turns it on. If it doesn't start, the reason shows under the button, which becomes **Try again**.
 - **The simulator can't be shown here:** Piopio shows the simulator through parts of Xcode that can change with a new version. If yours isn't one it understands, it says why and offers **Open in Simulator**. Piopio still builds, runs and looks at the app in the conversation, and taps through computer use if you turned it on.

@@ -242,3 +242,25 @@ test.skipIf(process.platform !== "darwin")("an iOS project's conversation has th
 		for (const name of ["simulator_devices", "simulator_screenshot", "simulator_logs", "simulator_run"]) expect(tools.has(name), `${mode} ${name}`).toBe(true);
 	}
 });
+
+/**
+ * An app project made during the conversation (spec 68 §4.11): the folder built nothing when the conversation opened,
+ * and from the next message the simulator is there.
+ */
+test.skipIf(process.platform !== "darwin")("a conversation gets the simulator once its folder becomes an app project", async () => {
+	const a = await start();
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "piopio-deferred-new-app-")));
+	writeFileSync(join(folder, "NOTES.md"), "# A bird counter\n");
+	const { ref } = (await a.client.call("sessions.create", { kind: "build", cwd: folder, approvalMode: "auto_edit" })) as { ref: unknown };
+	await turn(a, ref, "TEST:empty Hello");
+	expect(a.requests.get("empty")![0]!.tools.has("simulator_screenshot")).toBe(false);
+	writeFileSync(join(folder, "project.yml"), "name: Birds\ntargets:\n  Birds:\n    type: application\n    platform: iOS\n");
+	await turn(a, ref, "Now run it");
+	// Requests are kept under the conversation's first marker: the second message's is the newest there.
+	const requests = a.requests.get("empty")!;
+	expect(requests.length).toBeGreaterThan(1);
+	expect(requests.at(-1)!.tools.has("simulator_screenshot")).toBe(true);
+	// The conversation goes on: what it said before is still there.
+	const items = ((await a.client.call("sessions.open", { ref })) as { items: { kind: string }[] }).items;
+	expect(items.filter((i) => i.kind === "user")).toHaveLength(2);
+});
