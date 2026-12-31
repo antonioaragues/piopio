@@ -8,7 +8,7 @@ Right-click the project in the sidebar and choose **Add Coordinator…**, then *
 
 Each project can have one: once it does, **Add Coordinator…** is no longer in the menu. The conversations you already have stay as they are, and **+** still starts an ordinary one.
 
-It runs on Piopio’s own agent, so you need a [model connected](connect-a-model.md). Each thread is a conversation of its own, so it uses more than doing the same work in one. The cost at the bottom of its panel adds its threads’, as each stood when its last turn ended, and says **with threads**. Press it to see each part.
+It runs on Piopio’s own agent, so you need a [model connected](connect-a-model.md). Each thread is a conversation of its own, so it uses more than doing the same work in one. The cost at the bottom of **Threads**, and of the other panels beside its conversation, adds its threads’, as each stood when its last turn ended, and says **with threads**. Press it to see each part.
 
 ## Ask for several things at once
 

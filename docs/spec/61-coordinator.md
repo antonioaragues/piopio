@@ -320,7 +320,8 @@ what doesn't depend on the trial's result. **The suggestion** ("Add a coordinato
 it still waits for the trial. Mockups were approved in the conversation that built it.
 
 - **The cost line.** A thread's `side.costUsd` is what it had cost when its latest turn ended (`sideSettled`, or when it
-  moved in). The Inspector's footer adds its threads' to the coordinator's own and says "$2.71 with threads"; its popover
+  moved in). The Inspector's footer, which the Threads panel has too since the same day (the mockup drew it there), adds
+  its threads' to the coordinator's own and says "$2.71 with threads"; its popover
   has the conversation, "Its threads (N)" and "In all". A thread at work counts as of its last turn, and one moved out
   stops counting. `CoordinatorThreads.costUsd` adds them up, in PiopioKit.
 - **Move to Coordinator.** In a conversation's menu in the sidebar, when its project has a coordinator that can take it
@@ -341,6 +342,9 @@ it still waits for the trial. Mockups were approved in the conversation that bui
   write to it and answer what it asks, as any other. Ready to review says to review and merge on the Mac; a proposal says
   to start or dismiss it there. The phone's access is unchanged: nothing new is allowed from it. The example has a
   coordinator in the bike shop, with a thread to review and one at work.
+- **Seen in the app** (a copy apart, with the scripted model and data of its own): Move to Coordinator and Move Out of
+  Coordinator in their menus, the thread in Done and back in the sidebar, and "$0.00 with threads" with its popover. The
+  phone's screens weren't seen: the simulator was paired.
 - **Tests.** `coordinator.test.ts` (a conversation moved in: its state, its request, not woken, its report, moved out);
   `CoordinatorThreadsTests` (the sum, who can move in); `PhoneTests` (the project's coordinator and its threads apart).
 

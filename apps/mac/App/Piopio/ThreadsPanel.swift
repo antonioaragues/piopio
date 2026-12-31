@@ -80,6 +80,8 @@ struct ThreadsPanel: View {
                     .padding(.bottom, 16)
                 }
             }
+            // What the coordinator and its threads have cost, as at the foot of every other panel (docs/spec/61 §6).
+            InspectorFooter(engine: engine, thread: engine.thread(coordinator.ref))
         }
     }
 
