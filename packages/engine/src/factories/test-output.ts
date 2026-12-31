@@ -132,8 +132,9 @@ export function testCounts(command: string, output: string): TestCounts | undefi
 	for (const [line] of text.matchAll(/^test result: .*\d+ passed; \d+ failed;.*$/gm)) add(count(line, "passed"), count(line, "failed"), count(line, "ignored"));
 	// pytest: "==== 1 skipped, 2 deselected in 0.01s ====".
 	for (const [line] of text.matchAll(/^=*\s*\d+ (?:passed|failed|skipped|deselected|xfailed|xpassed|warnings?|errors?)\b.* in [\d.]+s\b.*$/gm)) add(count(line, "passed") + count(line, "xfailed") + count(line, "xpassed"), count(line, "failed"), count(line, "skipped"));
-	// mocha: "1 passing (5ms)", then "1 pending" and "1 failing" on lines of their own.
-	const mocha = (word: string) => Number(new RegExp(`^\\s*(\\d+) ${word}\\b`, "m").exec(text)?.[1] ?? 0);
+	// mocha: "1 passing (5ms)", then "1 pending" and "1 failing" on lines of their own. A monorepo's packages each
+	// print a summary, so they add up, and a run that reported "0 passing" is a run all the same.
+	const mocha = (word: string) => [...text.matchAll(new RegExp(`^\\s*(\\d+) ${word}\\b`, "gm"))].reduce((n, m) => n + Number(m[1]), 0);
 	if (/^\s*\d+ passing \(/m.test(text)) add(mocha("passing"), mocha("failing"), mocha("pending"));
 	// go test names its tests only with -v.
 	const go = [...text.matchAll(/^--- (PASS|FAIL|SKIP): /gm)].map((m) => m[1]);
