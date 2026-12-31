@@ -69,7 +69,7 @@ struct CloudDiagramCard: View {
         let down = place.state == .unreachable
         return Button { open(.place) } label: {
             node(symbol: place.isServer ? "server.rack" : "cloud", title: place.title,
-                 dot: down ? .dsRed : place.state == .needsSetup ? .accentColor : nil,
+                 dot: down ? .dsRed : place.state == .needsSetup ? .dsLink : nil,
                  state: down ? "Can’t reach it" : place.state == .needsSetup ? "Needs setup" : "Running",
                  agents: place.agents, note: down ? "unknown" : nil, empty: down ? "Agents unknown" : "No agents yet", dim: down)
         }

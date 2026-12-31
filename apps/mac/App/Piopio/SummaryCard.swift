@@ -11,7 +11,7 @@ struct SummaryLink: View {
     init(_ title: String, action: @escaping () -> Void) { self.title = title; self.action = action }
 
     var body: some View {
-        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+        Button(title, action: action).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             .lineLimit(1).fixedSize()
     }
 }

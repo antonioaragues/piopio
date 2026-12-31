@@ -7,8 +7,8 @@ import SwiftUI
 struct FactoryHistoryView: View {
     let engine: EngineController
     let detail: FactoriesGetResult
-    @Binding var tab: FactoryTab
     @Binding var item: SidebarItem
+    var onPickJob: (() -> Void)? = nil
     @State private var error: String?
 
     private struct Week: Identifiable {
@@ -31,7 +31,6 @@ struct FactoryHistoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            FactoryTitleRow(factory: detail.factory, tab: $tab) { EmptyView() }
             if let error { Text(error).font(.system(size: 12)).foregroundStyle(Color.dsRed).fixedSize(horizontal: false, vertical: true) }
             if weeks.isEmpty {
                 Text("Nothing has finished yet. Shipped, declined, cancelled and failed jobs stay here, with what each one took.").font(.system(size: 13)).foregroundStyle(Color.dsFg2)

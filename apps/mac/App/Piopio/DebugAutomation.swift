@@ -1,5 +1,6 @@
 import AppKit
 import PiopioKit
+import PiopioTranscript
 
 /// Development hooks for scripted smoke tests and design captures. Inactive unless the env vars are set.
 ///   PIOPIO_DEMO_PROMPT  create a thread and send this message once the engine is ready (PIOPIO_DEMO_PROMPT_MODEL: on this model)
@@ -109,6 +110,21 @@ enum DebugAutomation {
         if let appearance = env["PIOPIO_DEMO_APPEARANCE"] {
             NSApp.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }
+        // PIOPIO_DEMO_THEME=<theme>[:<waiting colour>[:<text size>]] (Theme.swift ids: midnight:rose:large): switches
+        // to that look after PIOPIO_DEMO_THEME_DELAY seconds (default 8), without saving it, to see the app change in place.
+        // To start in a theme instead, pass it as a default: Piopio -theme paper -textSize larger.
+        if let raw = env["PIOPIO_DEMO_THEME"] {
+            let parts = raw.split(separator: ":").map(String.init)
+            Task {
+                try? await Task.sleep(for: .seconds(Double(env["PIOPIO_DEMO_THEME_DELAY"] ?? "") ?? 8))
+                var choice = Look.shared.choice
+                choice.theme = Themes.named(parts.first)
+                if parts.count > 1, let w = WaitingColor(rawValue: parts[1]) { choice.waiting = w }
+                if parts.count > 2, let s = TextSize(rawValue: parts[2]) { choice.textSize = s }
+                Look.shared.set(choice, save: false)
+                if choice.theme.darkOnly { NSApp.appearance = NSAppearance(named: .darkAqua) }
+            }
+        }
         // PIOPIO_DEMO_HOVER_PROBE="x,y;c:x,y;…" (main-window points from the top left, "c:" clicks there first): after
         // PIOPIO_DEMO_HOVER_DELAY seconds (default 8), moves the mouse through the points as events, leaves the I-beam set
         // as a text field would, moves once more and writes the cursor at each point, and the view under it, to
@@ -126,6 +142,13 @@ enum DebugAutomation {
             Task {
                 try? await Task.sleep(for: .seconds(Double(env["PIOPIO_DEMO_ITEM_DELAY"] ?? "") ?? 10))
                 NotificationCenter.default.post(name: .selectItem, object: raw)
+            }
+        }
+        // PIOPIO_DEMO_SIDEBAR_FILTER=<words> (docs/design/sidebar-filter): Filter by Name open with them typed, after 6 seconds.
+        if let words = env["PIOPIO_DEMO_SIDEBAR_FILTER"] {
+            Task {
+                try? await Task.sleep(for: .seconds(6))
+                NotificationCenter.default.post(name: .focusSidebarFilter, object: words)
             }
         }
         // PIOPIO_DEMO_TEMPORARY=box|new|first|chat (docs/spec/14 M4): Home's box with Temporary on; the New conversation page
@@ -499,6 +522,11 @@ enum DebugAutomation {
             Task {
                 NotificationCenter.default.post(name: .setMode, object: AppMode.build)
                 guard let project = await engine.addProject(URL(fileURLWithPath: folder)) else { return }
+                // PIOPIO_DEMO_COORDINATOR=1: give it a coordinator and open it (its sidebar row, docs/spec/61 §4.1).
+                if env["PIOPIO_DEMO_COORDINATOR"] == "1", let ref = try? await engine.addCoordinator(to: project, askFirst: false) {
+                    NotificationCenter.default.post(name: .selectBuildSession, object: ref.id)
+                    return
+                }
                 // PIOPIO_DEMO_PROJECT_ONLY=1: just add it (the empty state with a project).
                 if env["PIOPIO_DEMO_PROJECT_ONLY"] == "1" { return }
                 // PIOPIO_DEMO_NEW_SESSION=<prompt>: open the new session sheet with this prompt (PIOPIO_DEMO_WORKTREE=1: on a worktree).
@@ -697,6 +725,8 @@ enum DebugAutomation {
         case "popover": NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
         // A popover opened from another (an agent's models at the side of the picker).
         case "popover-last": NSApp.windows.last { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }
+        // The model picker's side menu (a row's models, or Thinking's levels): a panel on the popover.
+        case "submenu": NSApp.windows.first { $0.isVisible && $0 is NSPanel && String(describing: type(of: $0.parent ?? $0)).contains("Popover") }
         case "settings": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") ?? false) }
         // About Piopio (open it with PIOPIO_DEMO_ABOUT=1).
         case "about": NSApp.windows.first { $0.isVisible && ($0.identifier?.rawValue.contains(AboutView.windowID) ?? false) }

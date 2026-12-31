@@ -14,15 +14,15 @@ The project needs Git, a repository on GitHub and your GitHub sign-in. It also h
 
 Jobs run on your Mac, and only while it’s awake. To have it work with your Mac closed, [move it to your server](#move-it-to-your-server).
 
-## Choose what kind of factory
+## Create a factory
 
-Press **Factories** in the sidebar and pick one:
+Press **Factories** in the sidebar (or right-click a git project and choose **New Factory…**). Describe in one sentence what you want it to keep doing, or pick one of the three starters (**Issues to PRs**, **Fix bugs, test first**, **Weekly upkeep**):
 
 - **Issue to PR** takes any change. It writes a brief, makes the change, checks it, reviews it and opens a draft pull request.
 - **Bug fixer** first decides whether it’s one clear bug, then writes a test that fails because of it, and only then fixes it.
 - **Dependency keeper**, **Test writer** and **Docs keeper** [find their own work](#have-it-find-its-own-work), once a week.
 
-A yellow step is one that waits for you. Choose the project and press **Make Draft**. Nothing runs yet. When you already have a factory, **New Factory…** is at the top of the same page. You can also right-click a project in the sidebar and choose **New Factory…**: the project is already chosen.
+Piopio shows a draft card with what it will take (and how many open issues match right now), when it asks you and its limits. You can adjust the draft directly on the card or by typing a change below it, try one issue privately with **Try One Issue…**, choose whether to **Start with the N open issues**, and press **Turn On** right there.
 
 You can also ask in a project’s conversation:
 
@@ -30,11 +30,12 @@ You can also ask in a project’s conversation:
 
 ## Set it up and turn it on
 
-A draft opens on **Setup**. Look at these before anything else:
+A draft opens on its full **Setup** page, with the essentials first and finer controls folded under **Advanced**. Once active, open the right-hand **Details** panel (`⌘I`) to change the essentials directly (running state, GitHub issues and label, when it asks you, jobs at once and spending limits), open **History**, or choose **More settings** to open its full **Setup** page:
 
 - **Where work comes from:** turn on GitHub issues and give the label they carry, take [issues from Linear or Jira](#take-issues-from-linear-or-jira), or leave them off and add changes to the queue yourself.
-- **On a schedule:** the same work [every so often](#give-it-work-on-a-schedule).
-- **Limits:** the most a job and a day may spend, and how long a job may work.
+- **Asks you:** **Only before merging** (`Hands-off`) by default, **The brief, and before merging** (`Supervised`), or **Never: it merges by itself** (`Lights out`).
+- **Limits:** how many jobs run at once, and the most a job and a day may spend.
+- **Advanced:** the line’s steps and models, the base check, scenarios, review rules, paths worth a closer look, and fine-grained limits.
 
 **Try One Issue…** does a real run that sends nothing to GitHub. It does spend, within the same limits.
 
@@ -48,7 +49,7 @@ Three factories look for work once a week, on a day you can change:
 - **Test writer** looks at the changes that came without tests and writes tests for up to three behaviors, the riskiest first. It changes only tests.
 - **Docs keeper** compares what was merged since the last time with your documentation, and corrects what’s wrong or missing. It changes only documentation.
 
-Each waits for you at the brief and at the pull request, like the others. If there’s nothing to do it doesn’t ask: the job goes to **History** with the reason, and costs nothing when no model had to look.
+Each runs in **Hands-off** by default and asks you at the pull request, like the others. If there’s nothing to do it doesn’t ask: the job goes to **History** with the reason, and costs nothing when no model had to look.
 
 Test writer runs each test on the code from before the change too, where it should fail. If it passes there as well, the pull request’s evidence says it doesn’t show that change. You can still merge it. In Rust, where tests live inside the code files, Test writer isn’t much use yet.
 
@@ -70,7 +71,7 @@ An [automation](agents.md#make-an-automation) can look for work and a factory ca
 
 Each run that finds something becomes one item, and a run with nothing to report adds none. The item waits in **Intake** until you press **Accept**. **Open the Run** shows how it was found.
 
-If an automation starts at a time, **Start without asking** puts what it finds straight into the queue. The factory still asks you about the brief, unless it’s [Hands-off](#let-it-start-without-asking). One that starts with an email, a file or a URL reads what others send, so what it finds always waits for your Accept.
+If an automation starts at a time, **Start without asking** puts what it finds straight into the queue. In **Hands-off** (the default) it goes straight to a pull request unless something needs your answer; in **Supervised** it asks you about the brief first. One that starts with an email, a file or a URL reads what others send, so what it finds always waits for your Accept.
 
 Automations run on your Mac, so a factory on your server can’t take from them.
 
@@ -102,12 +103,14 @@ A factory [on your server](#move-it-to-your-server) can’t take issues from Lin
 
 ## Decide when it asks
 
-A job waits for you twice, and at a note if [its line](#change-its-steps) has a step that asks:
+By default, a new factory starts in **Hands-off**: it writes its brief internally, makes the change, runs the checks and opens a pull request, then waits for you to merge. It still pauses before coding when something is unclear or sensitive, or on every job if you choose **Supervised** in **Setup**. It also waits at a note if [its line](#change-its-steps) has a step that asks:
 
-1. **The brief.** It says what will change and how it’ll be checked: each requirement has its command under it, or says that no command checks it. Approve it, edit it or decline it. No code changes before that.
-2. **The pull request.** You see the evidence for each requirement and the review. Press a requirement to see the command that checked it, the tests it ran and its output. Merge it, send it back with a note or close it.
+1. **The brief.** Shown before coding in **Supervised**, or in **Hands-off** when the factory can’t vouch for it. It summarizes what will change and lists **Done when** in plain words; open **Technical details** to see the exact verification commands, what’s out of scope and the expected files. Approve it, edit it or decline it. No code changes before that.
+2. **The pull request.** Shows what changed, the diff size, whether checks, CI and Review passed, and anything that needs attention (failed or unproved checks, Review remarks, what’s worth a closer look, existing tests changed, or whether the base moved). Open **Evidence and details** to inspect each requirement’s command, tests, output, Review notes and the full brief. Merge it, send it back with a note or close it.
 
-Both are also on **Home**, under **Waiting on you**. Press the row to open it. For a pull request, what to look at comes first: anything that failed or isn’t proved, what’s worth a closer look, the existing tests the job changed, and whether the project moved on since. What’s proved is folded into one line; press it to see each requirement and the command that checked it.
+When any factory has something waiting for you, **Home** shows a single grouped row under **Waiting on you** that opens **Factories** directly in **Review**, so pull requests never crowd your Home page. Opening **Factories** in the sidebar does the same when something waits; otherwise it shows all your factories. Inside **Review**, each pull request starts with what changed and what was checked in plain words, with **Show code diff** and **Technical details, commands and full review** expandable right below, and **Merge (`⌘↩`)** moving straight to the next item.
+
+**Merge** merges what you reviewed straight away, in **Review** and on the job’s page alike. **Update and Merge…**, for a pull request whose base moved, asks first: it brings the base in, runs Check again and merges only if it passes. **Decline…** asks too, wherever you find it: the job ends, and the factory won’t take that issue again unless you take it back from **Left out**.
 
 A new test counts as proof when it fails without the change and passes with it, each time in a clean copy of the project. If yours has to be built before its tests run, put that command in **Setup**, under **Code** in the project’s settings. Without it, those tests can’t run in a clean copy and the job says they prove nothing.
 
@@ -121,7 +124,7 @@ A check that runs no test isn’t proof either, though the command ends well: th
 - Touches a folder or file you chose.
 - Is a lot to read at once: more than 400 lines, without lock files or generated code.
 
-Press **Show These Files** to read only those. It doesn’t stop the job, and a change without it still deserves a read. To add your own folders or change the number of lines, open the factory’s **Setup** and find **Worth a closer look**.
+Press **Show These Files** to read only those. It doesn’t stop the job, and a change without it still deserves a read. To add your own folders or change the number of lines, open the factory’s **Setup**, expand **Advanced** and find **Worth a closer look**.
 
 If the pull request’s checks fail on GitHub, the factory runs them again once. If they fail again, the job goes back to be fixed.
 
@@ -154,7 +157,7 @@ Trials don’t split work into jobs.
 
 The agent that writes the code also writes its test, so it could make a change that only passes that test. A **scenario** is a check of yours that it never sees.
 
-1. On **Setup**, under **The check, on the base**, press **New Scenario…**.
+1. On **Setup**, expand **Advanced** and under **The check, on the base**, press **New Scenario…**.
 2. Write what happens and what should happen, such as “Someone buys three things that add up to 50 €” and “Shipping is free from 50 €”.
 3. Press **Write It**. A model reads the project and writes the command that checks it, and Piopio runs it on the project as it is now. Read what it saw. You can change the command, or write your own.
 4. Leave **Critical** on if a failure should send the job back, then press **Save**.
@@ -169,7 +172,7 @@ Scenarios are kept in Piopio, never in the repository. If the factory [moves to 
 
 Most factories have a **Review** step, where another agent reads the change. Your rules tell it what matters to you, such as “Prices are written with money(), never by hand”.
 
-1. On **Setup**, under **Your rules for Review**, press **New Rule…**.
+1. On **Setup**, expand **Advanced** and under **Your rules for Review**, press **New Rule…**.
 2. Write it in one line.
 3. Turn on **Send the job back** if a change that breaks it should be fixed before you see it. Leave it off to be told before you merge.
 4. Press **Save**.
@@ -180,25 +183,32 @@ Your rules are for every factory of the project. They’re kept in Piopio, not i
 
 ## See how it's going
 
-**Factories** shows each factory as its line, with how many jobs are at each step. A yellow number waits for you, and the row under the line says what it asks: press **Review** to open it.
+Inside a factory, everything lives in one stream with no tabs:
 
-A factory that's on also has a row in its project, in the sidebar, marked with a package. It says how many jobs are being worked on, and its yellow number how many wait for you. Press it to open the factory.
+- **Waiting on you** is always at the top, with cards for pull requests ready to merge, briefs, questions (with one-click proposed answers when available, or your own words) and anything else that needs your answer.
+- **Working now** and **Next** show running jobs and the queue in compact grey lines.
+- **Done** shows recent finished jobs and a link to **see why** issues were left out (which opens Intake).
+- The bottom field only adds new work to the queue.
+- Click the summary in the header (or **History** in the inspector) to open History, and press the right-side inspector button to change settings.
 
-## Let it start without asking
+**Factories** in the sidebar adapts to what needs you:
 
-A factory asks you twice for each job: about the brief, and before the merge. You can keep only the second one.
+- With no factories yet, it opens straight into the one-sentence creator.
+- With items waiting on you, it opens the review deck across all your factories: pull requests and questions on the left, the summary, anything to look at first and the diff inline on the right, with **Merge (`⌘↩`)** advancing to the next one.
+- With nothing waiting on you (or when you press **All Factories**), it shows a calm overview of what’s running now, your factories and recent merges. If something new arrives while you’re looking at the overview, the screen doesn’t move under your cursor: a **1 new waiting · Review** button appears at the top and opens it.
 
-1. Open the factory and then **Setup**. Under **When it asks you**, choose **Hands-off**.
-2. Press **Save**. Jobs that had already started go on as they were.
+A factory that's on also has a row in its project, in the sidebar, marked with a package. It says how many jobs are being worked on, and its yellow number how many wait for you. Press it to open the factory’s stream.
 
-The factory approves its own briefs from then on. It still asks you about one when:
+## Choose Hands-off or Supervised
+
+New factories start in **Hands-off**: the factory approves its own brief and only asks you before merging. It still pauses before coding when:
 
 - something critical has no command that proves it, or no test will show the bug
 - it doesn't say which files it will change, or it will change CI, stored data, agents’ instructions, a file that may hold a key, or one of the paths you set under **Worth a closer look**
 - it needs an answer, or the work is too big for one job
 - someone outside the repository wrote it
 
-When the job is ready to merge, its page starts with the brief you haven't read. Nothing merges without you. To go back, choose **Supervised**.
+Nothing merges without you. If you want to review and approve the brief before every job writes code, open **Setup**, choose **Supervised** under **When it asks you**, and press **Save**. Jobs that had already started go on as they were.
 
 ## Let it merge on its own
 
@@ -278,7 +288,7 @@ To return it, press **Bring Back to This Mac…** in the same place. Its jobs an
 
 ## Change its steps
 
-A factory’s line is yours to shape. Open **Setup** and press **Edit the Line…**.
+A factory’s line is yours to shape. Open **Setup**, expand **Advanced**, and press **Edit the Line…**.
 
 - **Move** a step by dragging it, or with **Move Up** and **Move Down** in its **…** menu.
 - **Add a Step** offers Triage, Research, Design, Implement, Check and Review. Each starts with instructions you can change.

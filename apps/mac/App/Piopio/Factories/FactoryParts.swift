@@ -39,9 +39,9 @@ enum FactoryWords {
     /// "This Mac, while it's awake" (SF18), or "On your server" (SF42).
     static func place(_ f: Factory) -> String { f.place == .server ? "On your server" : "This Mac, while it's awake" }
 
-    /// "piopio · This Mac, while it's awake · Supervised".
+    /// "piopio · Only before merging".
     static func subtitle(_ f: Factory) -> String {
-        f.state == .draft ? "\(f.projectName) · \(f.trial.map(ongoing) == true ? "Draft, with a trial" : "Draft, nothing runs")" : "\(f.projectName) · \(place(f)) · \(preset(f.preset))"
+        f.state == .draft ? "\(f.projectName) · \(f.trial.map(ongoing) == true ? "Draft, with a trial" : "Draft, nothing runs")" : "\(f.projectName) · \(asksWords(f.preset))"
     }
 
     static func preset(_ p: Factory.Preset) -> String {
@@ -49,6 +49,14 @@ enum FactoryWords {
         case .supervised: "Supervised"
         case .handsOff: "Hands-off"
         case .lightsOut: "Lights out"
+        }
+    }
+
+    static func asksWords(_ p: Factory.Preset) -> String {
+        switch p {
+        case .handsOff: "Only before merging"
+        case .supervised: "The brief, and before merging"
+        case .lightsOut: "Never: it merges by itself"
         }
     }
 
@@ -421,6 +429,8 @@ struct FactoryBrief {
     var changes = ""
     var requirements: [Requirement] = []
     var wontDo = ""
+    var wontDoItems: [String] = []
+    var touches: [String] = []
     var clarify = ""
     var text = ""
 
@@ -440,6 +450,8 @@ struct FactoryBrief {
         }
         changes = part("what changes")
         wontDo = part("won't do").isEmpty ? part("won’t do") : part("won't do")
+        wontDoItems = Self.bullets(wontDo)
+        touches = Self.bullets(part("touches"))
         clarify = part("needs clarifying")
         for line in part("done when").components(separatedBy: .newlines) {
             guard let match = line.firstMatch(of: /^\s*(\d+)[.)]\s+(.*)$/) else { continue }
@@ -453,13 +465,45 @@ struct FactoryBrief {
         if changes.isEmpty, requirements.isEmpty, clarify.isEmpty { changes = raw.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
+    private static func bullets(_ section: String) -> [String] {
+        section.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .map { $0.replacing(/^[-*•]\s+/, with: "") }
+    }
+
     /// "about 1 min to read".
     var reading: String {
         let words = text.split(whereSeparator: \.isWhitespace).count
         return "about \(max(1, Int((Double(words) / 200).rounded()))) min to read"
     }
 
+    /// First plain sentence of "What changes", for compact cards.
+    var summary: String {
+        let trimmed = changes.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let firstPara = trimmed.components(separatedBy: "\n\n").first ?? trimmed
+        let flat = firstPara.replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
+        if let m = flat.firstMatch(of: /^(.+?[.!?])(?:\s|$)/) { return String(m.1) }
+        return flat
+    }
+
     func requirement(_ id: String) -> Requirement? { Int(id).flatMap { n in requirements.first { $0.n == n } } }
+}
+
+extension FactoryJob {
+    /// Non-blocking remarks Review left for you across review stations (SF56).
+    var reviewRemarks: [String] {
+        stations.filter { $0.kind == .review }.flatMap { remarks?[$0.id] ?? [] }
+    }
+
+    /// True only when every Review station explicitly reported no remarks and no rule is broken (same signal as Lights out).
+    var reviewClear: Bool {
+        let reviews = stations.filter { $0.kind == .review }
+        guard !reviews.isEmpty else { return false }
+        let broken = rules.map { !FactoryRuleWords.broken($0).isEmpty } ?? false
+        return !broken && reviews.allSatisfy { remarks?[$0.id]?.isEmpty == true }
+    }
 }
 
 /// One of a job's three ceilings (SF17, SF28): "34 of 90 min" over a thin bar.

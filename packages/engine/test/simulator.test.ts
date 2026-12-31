@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { decide } from "@piopio/pi-extensions";
-import { findBuildable, isIosProject, parseDevices, pickDevice, simulatorExtension, simulatorTools, type Exec, type ExecResult, type RunLine } from "../src/tools/simulator-tools.js";
+import { findBuildable, isIosProject, listedSchemes, sameScreen, parseDevices, pickDevice, simulatorExtension, simulatorTools, type Exec, type ExecResult, type RunLine } from "../src/tools/simulator-tools.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -149,24 +150,54 @@ describe("the tools", () => {
 		mkdirSync(app);
 		writeFileSync(join(app, "Info.plist"), "<plist/>");
 		const { exec, calls } = simulator("NEW-1");
-		const r = await simulatorTools({ cwd: dir, exec, settleMs: 0 }).simulator_run({ app: "Birds.app" });
+		const r = await simulatorTools({ cwd: dir, exec, settleMs: 0, outputDir: folder() }).simulator_run({ app: "Birds.app" });
 		expect(r.isError).toBeUndefined();
 		expect(calls).toContain(`xcrun simctl install NEW-1 ${app}`);
-		expect(calls).toContain("xcrun simctl launch --terminate-running-process NEW-1 com.example.Birds");
+		const launch = calls.find((c) => c.startsWith("xcrun simctl launch "))!;
+		expect(launch).toMatch(/^xcrun simctl launch --terminate-running-process --stdout=\S+NEW-1-com\.example\.Birds\.out\.txt --stderr=\S+NEW-1-com\.example\.Birds\.err\.txt NEW-1 com\.example\.Birds$/);
 		expect(r.content[0]).toMatchObject({ text: "com.example.Birds is running on iPhone 18 Pro." });
 		expect(r.content[1]).toMatchObject({ type: "image" });
 	});
 
-	it("reads only the app's log when given its bundle id", async () => {
+	it("reads only the app's log when given its bundle id, with what it printed", async () => {
 		const { exec, calls } = simulator("NEW-1", (file, args) => {
 			if (args[1] === "get_app_container") return { stdout: "/sim/Birds.app\n" };
 			if (args[1] === "spawn") return { stdout: "Timestamp               Ty Process[PID:TID]\n2026-12-16 10:00:01 E  Birds[12:34] Fatal error: Index out of range\n" };
+			if (args[1] === "launch") {
+				for (const a of args) if (a.startsWith("--stdout=")) appendFileSync(a.slice(9), "Birds started with 3 birds\n");
+				for (const a of args) if (a.startsWith("--stderr=")) writeFileSync(a.slice(9), "objc[6981]: Class AXSpringBoardUtilities is implemented in both /a and /b. One of the two will be used.\n");
+			}
 			return undefined;
 		});
-		const r = await simulatorTools({ cwd: folder(), exec }).simulator_logs({ bundle_id: "com.example.Birds" });
-		expect(calls).toContain('xcrun simctl spawn NEW-1 log show --last 2m --style compact --predicate process == "Birds"');
-		expect(r.content[0]).toMatchObject({ text: expect.stringContaining("Fatal error: Index out of range") });
-		expect(r.content[0]).toMatchObject({ text: expect.not.stringContaining("Timestamp") });
+		const outputDir = folder();
+		writeFileSync(join(outputDir, "NEW-1-com.example.Birds.out.txt"), "From the launch before\n");
+		const tools = simulatorTools({ cwd: folder(), exec, settleMs: 0, outputDir });
+		await tools.simulator_run({ bundle_id: "com.example.Birds" });
+		const r = await tools.simulator_logs({ bundle_id: "com.example.Birds" });
+		expect(calls).toContain('xcrun simctl spawn NEW-1 log show --last 2m --style compact --predicate process == "Birds" AND (senderImagePath CONTAINS "/Birds.app/" OR messageType == fault) AND NOT eventMessage BEGINSWITH "BUG in libdispatch"');
+		const said = (r.content[0] as { text: string }).text;
+		expect(said).toContain("Its output (stdout) since simulator_run launched it:\nBirds started with 3 birds");
+		expect(said).not.toContain("Its errors");
+		expect(said).not.toContain("From the launch before");
+		expect(said).toContain("Fatal error: Index out of range");
+		expect(said).not.toContain("Timestamp");
+	});
+
+	// 68 S0: a real first launch was still a blank screen after the pause, so the picture waits for the screen to settle.
+	it("waits for the screen to stop changing before the picture after a launch", async () => {
+		let n = 0;
+		const frames = ["BLANK", "BLANK-2", "APP", "APP", "APP"];
+		const { exec, calls } = simulator("NEW-1", (file, args) => {
+			if (file === "xcrun" && args[1] === "io") {
+				writeFileSync(args[args.length - 1]!, Buffer.from(frames[Math.min(n++, frames.length - 1)]!));
+				return {};
+			}
+			return undefined;
+		});
+		const r = await simulatorTools({ cwd: folder(), exec, settleMs: 1, outputDir: folder() }).simulator_run({ bundle_id: "com.example.Birds" });
+		expect(calls.filter((c) => c.includes(" io ")).length).toBe(5);
+		expect(r.content[1]).toMatchObject({ data: Buffer.from("APP").toString("base64") });
+		expect(r.content[0]).toMatchObject({ text: "com.example.Birds is running on iPhone 18 Pro." });
 	});
 
 	describe("building", () => {
@@ -243,3 +274,51 @@ describe("approvals", () => {
 		}
 	});
 });
+
+// 68 S0: on a real build Xcode's warnings came first, one with braces, and the schemes couldn't be read.
+it("reads the schemes after Xcode's warnings", () => {
+	const output = [
+		"2026-12-31 00:05:37.133 xcodebuild[62903:11750355] [MT] DVTAssertions: Warning in DVTFrameworks/DVTFoundation/FileTypes/DVTFileDataTypeDetection.m:80",
+		"Thread:   <_NSMainThread: 0x1059013a0>{number = 1, name = main}",
+		"Resolved source packages:",
+		"{",
+		'  "project" : {',
+		'    "name" : "PiopioPhone",',
+		'    "schemes" : [',
+		'      "PiopioKit",',
+		'      "PiopioPhone"',
+		"    ],",
+		'    "targets" : [ "PiopioPhone" ]',
+		"  }",
+		"}",
+	].join("\n");
+	expect(listedSchemes(output)).toEqual(["PiopioKit", "PiopioPhone"]);
+	expect(listedSchemes(`noise\n${JSON.stringify({ workspace: { schemes: ["App"] } })}`)).toEqual(["App"]);
+	expect(listedSchemes("xcodebuild: error: nothing here")).toEqual([]);
+});
+
+// 68 S0: the status bar's signal dots kept a still app from ever looking settled.
+it("compares screens without their status bar", () => {
+	// A 1-pixel-wide grey PNG, 100 rows high, each row a filter byte and a value.
+	const png = (rows: number[]) => {
+		const chunk = (type: string, data: Buffer) => {
+			const head = Buffer.alloc(8);
+			head.writeUInt32BE(data.length);
+			head.write(type, 4, "latin1");
+			return Buffer.concat([head, data, Buffer.alloc(4)]);
+		};
+		const ihdr = Buffer.alloc(13);
+		ihdr.writeUInt32BE(1, 0);
+		ihdr.writeUInt32BE(rows.length, 4);
+		ihdr[8] = 8;
+		return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.from(rows.flatMap((v) => [0, v])))), chunk("IEND", Buffer.alloc(0))]);
+	};
+	const screen = Array.from({ length: 100 }, () => 255);
+	const dots = screen.map((v, i) => (i === 3 ? 0 : v));
+	const button = screen.map((v, i) => (i === 50 ? 0 : v));
+	expect(sameScreen(png(screen), png(dots))).toBe(true);
+	expect(sameScreen(png(screen), png(button))).toBe(false);
+	expect(sameScreen(Buffer.from("APP"), Buffer.from("APP"))).toBe(true);
+	expect(sameScreen(Buffer.from("APP"), Buffer.from("BLANK"))).toBe(false);
+});
+

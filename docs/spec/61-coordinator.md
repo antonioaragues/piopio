@@ -72,7 +72,8 @@ So the machinery exists. What's new is the rule for when to use it, how reports 
 
 ### 4.1 The sidebar
 
-**Coordinator** is the first row in its project, with how many wait on you, in yolk ([waiting](../design/waiting/README.md)), or the ring while
+**Coordinator** is the first row in its project, marked like a factory's row (`point.3.connected.trianglepath.dotted`, where the factory has
+its package), with how many wait on you, in yolk ([waiting](../design/waiting/README.md)), or the ring while
 any works. Under it are your own conversations. The coordinator doesn't read, steer or list them, except through
 `read_conversation` as any conversation can.
 

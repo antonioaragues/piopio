@@ -16,7 +16,11 @@ struct ConversationView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 if let transcript {
-                    ForEach(transcript.items) { ItemView(item: $0, root: summary?.cwd, open: { step = $0 }) }
+                    let (layout, fold) = folds.of(transcript)
+                    // A turn's work reads in its first line; what folded into it isn't drawn again.
+                    ForEach(transcript.items.filter { fold.headOf[$0.id] == nil }) { item in
+                        ItemView(item: item, root: summary?.cwd, layout: layout, fold: fold, processes: transcript.state.processes ?? [], open: { step = $0 })
+                    }
                     if transcript.items.isEmpty {
                         ContentUnavailableView("What's on your mind?", systemImage: "bubble.left", description: Text("This chat runs \(place == .cloud ? "in your cloud, with your Mac on or off" : "on your Mac")."))
                             .padding(.top, 60)
@@ -52,9 +56,14 @@ struct ConversationView: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .sheet(item: $step) { StepsSheet(steps: $0, root: summary?.cwd) }
+        .sheet(item: $step) { head in
+            StepsSheet(steps: head, parts: store.transcripts[ref.key].flatMap { folds.of($0).fold.parts[head.id] }, root: summary?.cwd)
+        }
         .task { await store.open(ref) }
     }
+
+    /// Each turn folded into its first line, worked out again only when the transcript's items or state change.
+    @State private var folds = TurnFolds()
 
     private var asleep: some View {
         Label(store.mac.words, systemImage: store.mac.symbol)
@@ -167,5 +176,21 @@ private struct Dock: View {
             .foregroundStyle(filled ? Color.inverse : .fg2).frame(width: 34, height: 34)
             .background(filled ? AnyShapeStyle(Color.fg) : AnyShapeStyle(Color.chip), in: .circle)
             .padding(5).contentShape(.rect).padding(-5)
+    }
+}
+
+/// A conversation's turns folded into their first lines and where each plan shows, kept while the transcript's items
+/// and state stay the same (text streaming in, the keyboard or a scroll draw the view again without changing them).
+final class TurnFolds {
+    private var key: String?
+    private var value = (layout: ToolWords.StepsLayout(), fold: TurnFold())
+
+    func of(_ transcript: Transcript) -> (layout: ToolWords.StepsLayout, fold: TurnFold) {
+        let key = "\(transcript.ref.key)#\(transcript.structure)"
+        guard key != self.key else { return value }
+        self.key = key
+        let running = transcript.state.status == .running || transcript.state.status == .waitingApproval
+        value = (ToolWords.stepsLayout(in: transcript.items, activeTodos: transcript.state.todos ?? []), TurnFold.of(transcript.items, running: running))
+        return value
     }
 }

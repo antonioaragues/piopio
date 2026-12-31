@@ -48,7 +48,7 @@ import { closerLook, DEFAULT_LOOK, parseNumstat } from "./look.js";
 import { logArgs, mayBeReverted, parseLog, revertOf } from "./reverts.js";
 import { ruled, rulesInFile, rulesPrompt, sendsBack, toldOfRules } from "./rules.js";
 import { gather, DOC_FILE, TEST_FILE } from "./gather.js";
-import { firstLine, listed, nothingToDo, parseBrief, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
+import { firstLine, listed, nothingToDo, parseBrief, parseClarify, straightCommands, parseTriage, reproductionOf, type Brief, type Requirement } from "./brief.js";
 import { effectiveLimits, FINISHED, fixerOf, isRequirement, issueId, issueName, WAITING_CANCEL_DAYS, WAITING_REMIND_DAYS, type CiState, type Evidence, type Gate, type Hold, type IssueId, type IssueRef, type Job, type Op, type PrComment, type Station, type StepResult } from "./model.js";
 import { IS_A_PART, parsePlan, partOfWhat, PLAN, planIssues, type Plan } from "./initiatives.js";
 import { CRITERIA, TRACKER_NAME } from "./trackers.js";
@@ -1444,9 +1444,12 @@ export class FactoryRunner {
 	}
 
 	/** Triage or Specify needs an answer (SF6): yours, or the issue's author's, asked there. */
-	private clarify(job: Job, station: Station, question: string): "wait" {
+	private clarify(job: Job, station: Station, rawQuestion: string, givenOptions?: string[]): "wait" {
+		const parsed = givenOptions ? { question: rawQuestion, options: givenOptions } : parseClarify(rawQuestion);
+		const question = parsed.question;
+		const options = parsed.options?.length ? parsed.options : undefined;
 		job = this.end(job.id, { status: "done", summary: "Needs clarifying" });
-		return this.wait(job, { kind: "clarify", station: station.id, title: "Needs clarifying", question, content: question, answers: [...(job.item.issue ? ["post"] : []), "answer", "decline"] });
+		return this.wait(job, { kind: "clarify", station: station.id, title: "Needs clarifying", question, ...(options ? { options } : {}), content: question, answers: [...(job.item.issue ? ["post"] : []), "answer", "decline"] });
 	}
 
 	/** Triage or Specify found more than one job in the item (SF6). */
@@ -1581,7 +1584,7 @@ export class FactoryRunner {
 		}
 		if (plan) return this.askPlan(job, station, plan, commit);
 		const brief = parseBrief(turn.text);
-		if (!brief.requirements.length && brief.needsClarifying) return this.clarify(job, station, brief.needsClarifying);
+		if (!brief.requirements.length && brief.needsClarifying) return this.clarify(job, station, brief.needsClarifying, brief.clarifyOptions);
 		if (!brief.requirements.length && (brief.split?.length ?? 0) > 1) return this.split(job, station, brief.split!);
 		this.writeBrief(job, brief.text);
 		const reproduces = job.config.playbook.stations.some((s) => s.reproduces);
@@ -2152,14 +2155,15 @@ export class FactoryRunner {
 		// Read as they are now, as scenarios are: a rule you add reaches the jobs under way.
 		const own = this.factories.rulesKept(job.factory).list;
 		const file = rulesInFile(await this.host.git(worktree, ["show", `${base.commit}:REVIEW.md`]).catch(() => ""));
-		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}${this.lightsOut(job) ? `\n\n${SAYS_WHAT_TO_SEE}` : ""}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
+		const forPersonPrompt = this.lightsOut(job) ? SAYS_WHAT_TO_SEE : `Before the verdict, write a "## For the person" part: one line for each thing the person should know before merging, blocking or not, or only "None".`;
+		const text = `${station.instructions}\n\nThe brief (job.md):\n\n${this.factories.readFile(job, "job.md") ?? ""}${this.notesText(job, station)}${checkedText(job, head)}\n\n${forPersonPrompt}${rulesPrompt(own, file)}\n\nThe diff is attached; read any file in this worktree you need.`;
 		const turn = await this.host.startStation({ job, station, title: `${station.name} · ${job.item.title}`, text, cwd: worktree, attachment: { name: "changes.diff", text: diff.slice(0, 400_000) }, signal });
 		w.conversation = turn.conversation;
 		job = this.spend(job.id, turn);
 		if (turn.error) throw new Error(`${station.name} stopped: ${turn.error}`);
 		writeFileSync(join(this.dir(job), "review.md"), `${turn.text.trim()}\n`);
 		const { [station.id]: _said, ...others } = job.remarks ?? {};
-		const remarks = this.lightsOut(job) ? forThePerson(turn.text) : undefined;
+		const remarks = forThePerson(turn.text);
 		job = this.factories.saveJob({ ...this.factories.job(job.id), remarks: { ...others, ...(remarks ? { [station.id]: remarks } : {}) } });
 		const verdict = /verdict:\s*(ship|send back)\s*\.?\s*$/i.exec(turn.text.trim())?.[1]?.toLowerCase();
 		if (own.length || file.length) {

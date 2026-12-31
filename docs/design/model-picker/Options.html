@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model picker options</title>
+<meta name="claude:search" content="Mock-ups of a chat app composer's model picker: a compact native-style menu with three ways to set thinking per model, ways to fit long model names, a plain menu instead of a bubble, and four earlier directions (native menu, runner tabs, recent models first, two columns). Each shows the popover open above the composer with sample models and coding agents, plus notes on what it changes. Light and dark.">
+<style>
+/* Piopio's grey ink tokens (docs/design/grey). Four options in a grid, each a composer with its picker open. */
+:root {
+  --win:#fcfcfb; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --link:#2f6fde; --page:#e9e9e6;
+  --bubble:#f0f0ed; --card:#ffffff; --warn:#a8741a; --warns:#f6efd9; --shadow:0 12px 36px rgba(0,0,0,.14);
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --win:#1e1e1d; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --warn:#d9b05a; --warns:rgba(217,176,90,.12); --shadow:0 12px 36px rgba(0,0,0,.5); color-scheme:dark;
+} }
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --warn:#d9b05a; --warns:rgba(217,176,90,.12); --shadow:0 12px 36px rgba(0,0,0,.5); color-scheme:dark;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 var(--font); -webkit-font-smoothing:antialiased; overflow-x:clip; }
+main { max-width:1280px; margin:0 auto; padding:36px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px)); }
+header h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header p { color:var(--fg2); margin:0 0 4px; max-width:820px; font-size:14px; }
+header .small { font-size:12px; color:var(--fg3); }
+.grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:32px 28px; margin-top:28px; }
+@media (max-width:1100px) { .grid { grid-template-columns:minmax(0, 1fr); max-width:680px; } }
+.label { display:flex; gap:10px; align-items:baseline; margin:0 0 10px; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; }
+.label h2 { font-size:15px; margin:0; font-weight:600; }
+.note { color:var(--fg2); margin:12px 0 0; padding-left:18px; font-size:13px; }
+.note li { margin:4px 0; }
+.note b { color:var(--fg); font-weight:600; }
+
+/* stage: the bottom of a chat, composer and popover */
+.scroll { overflow-x:auto; border-radius:12px; }
+.stage { position:relative; height:600px; min-width:560px; background:var(--win); border-radius:12px; box-shadow:0 0 0 .5px var(--line); overflow:hidden; }
+.stage.tall { height:640px; }
+.composer { position:absolute; left:20px; right:20px; bottom:18px; height:86px; background:var(--card); border-radius:16px; box-shadow:0 0 0 .5px var(--line), 0 2px 8px rgba(0,0,0,.04); padding:12px 14px; }
+.composer .ph { color:var(--fg3); font-size:14px; }
+.composer .row { position:absolute; left:12px; right:12px; bottom:10px; display:flex; align-items:center; gap:8px; }
+.composer .plus { color:var(--fg2); font-size:18px; width:22px; text-align:center; }
+.composer .sp { flex:1; }
+.chip { display:inline-flex; align-items:center; gap:5px; height:24px; padding:0 8px; border-radius:7px; background:var(--chip); color:var(--fg); font-size:12.5px; white-space:nowrap; }
+.chip i { color:var(--fg3); font-style:normal; }
+.send { width:26px; height:26px; border-radius:50%; background:var(--chip); color:var(--fg3); display:grid; place-items:center; font-size:13px; }
+.term { display:inline-grid; place-items:center; width:14px; height:11px; border:1.2px solid currentColor; border-radius:2.5px; font-size:6.5px; font-weight:700; line-height:1; color:var(--fg2); flex:none; }
+.term::before { content:">_"; transform:translate(-1px,-.5px); }
+.tile { width:24px; height:24px; border-radius:6px; background:var(--bubble); display:grid; place-items:center; flex:none; }
+.tile.p { font-size:11px; font-weight:600; color:var(--fg2); }
+
+/* popover */
+.pop { position:absolute; right:28px; bottom:112px; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line), var(--shadow); overflow:hidden; }
+.hr { height:.5px; background:var(--line); }
+.search { height:36px; display:flex; align-items:center; padding:0 14px; color:var(--fg3); font-size:13px; gap:8px; }
+.search kbd { margin-left:auto; font:11px var(--font); color:var(--fg3); }
+.sec { font-size:11.5px; color:var(--fg3); padding:8px 14px 3px; display:flex; justify-content:space-between; }
+.it { display:flex; align-items:center; gap:8px; height:28px; padding:0 8px; margin:0 5px; border-radius:6px; white-space:nowrap; font-size:13px; cursor:default; }
+.it.on { background:var(--chip); }
+.it .ck { width:12px; color:var(--fg2); font-size:11px; flex:none; text-align:center; }
+.it .t { overflow:hidden; text-overflow:ellipsis; }
+.it .r { margin-left:auto; color:var(--fg3); font-size:12px; flex:none; display:flex; align-items:center; gap:6px; }
+.it .r.w { color:var(--warn); }
+.it .chev { color:var(--fg3); font-size:11px; }
+.it .dim { color:var(--fg3); }
+.foot { height:34px; display:flex; align-items:center; padding:0 14px; font-size:12px; }
+.foot a { color:var(--link); text-decoration:none; }
+.foot span { margin-left:auto; color:var(--fg3); font-size:11px; }
+.pad { padding:5px 0; }
+
+/* compact segmented: thinking */
+.think { display:flex; align-items:center; gap:10px; padding:8px 14px; }
+.think .l { font-size:13px; }
+.seg { margin-left:auto; display:flex; background:var(--field); border-radius:7px; padding:2px; }
+.seg span { font-size:11.5px; padding:2px 8px; border-radius:5px; color:var(--fg2); }
+.seg span.on { background:var(--card); color:var(--fg); box-shadow:0 0 0 .5px var(--line), 0 1px 2px rgba(0,0,0,.08); }
+
+/* A: native menu + submenu */
+.a .pop { width:280px; right:230px; }
+.sub { position:absolute; z-index:2; width:200px; background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line), var(--shadow); padding:5px 0; }
+.sub .meter { padding:6px 14px 4px; font-size:11.5px; color:var(--warn); }
+.a .wrap { position:absolute; right:0; bottom:0; top:0; left:0; }
+
+/* B: runner tabs */
+.b .pop { width:360px; }
+.tabs { display:flex; gap:4px; padding:8px 10px 6px; }
+.tab { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; height:30px; border-radius:8px; font-size:12.5px; color:var(--fg2); border:0; background:none; font-family:inherit; cursor:pointer; }
+.tab:hover { background:var(--chip); }
+.tab.on { background:var(--inv); color:var(--invfg); }
+.tab.on .term { color:var(--invfg); }
+.tab:focus-visible { outline:2px solid var(--link); outline-offset:1px; }
+.blurb { padding:2px 14px 8px; font-size:12px; color:var(--fg2); }
+.blurb .w { color:var(--warn); }
+.bar { height:4px; border-radius:2px; background:var(--field); margin:6px 0 0; overflow:hidden; }
+.bar i { display:block; height:100%; background:var(--warn); border-radius:2px; }
+.list { height:216px; overflow:hidden; padding:4px 0; }
+
+/* C: recent first */
+.c .pop { width:340px; }
+.big { display:flex; align-items:center; gap:10px; padding:7px 9px; margin:0 5px; border-radius:8px; }
+.big.on { background:var(--chip); }
+.big .tx { display:flex; flex-direction:column; min-width:0; }
+.big .n { font-size:13px; }
+.big .s { font-size:12px; color:var(--fg2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.big .s.w { color:var(--warn); }
+.big .ck { margin-left:auto; color:var(--fg2); font-size:11px; }
+.big .seg { margin:6px 0 2px; align-self:flex-start; }
+.more { display:flex; align-items:center; height:34px; padding:0 14px; color:var(--fg); font-size:13px; gap:8px; }
+.more span { margin-left:auto; color:var(--fg3); font-size:11.5px; }
+
+/* D: columns */
+.d .pop { width:520px; right:24px; }
+.cols { display:grid; grid-template-columns:170px minmax(0, 1fr); height:300px; }
+.left { border-right:.5px solid var(--line); padding:5px 0; background:color-mix(in srgb, var(--field) 35%, transparent); }
+.left .it { cursor:pointer; }
+.left .it:hover { background:var(--chip); }
+.left .it.on { background:var(--chip); font-weight:500; }
+.right { display:flex; flex-direction:column; }
+.right .head { padding:9px 14px 6px; font-size:12px; color:var(--fg2); }
+.right .head b { color:var(--fg); font-weight:600; font-size:13px; display:block; }
+.right .head .w { color:var(--warn); }
+.right .ms { flex:1; padding:2px 0; overflow:hidden; }
+.right .think { border-top:.5px solid var(--line); }
+
+/* Round 2: A with thinking from the model */
+h2.round { font-size:17px; font-weight:600; margin:40px 0 4px; }
+p.round { color:var(--fg2); margin:0 0 4px; max-width:820px; font-size:14px; }
+.r2 .pop { width:300px; right:230px; }
+.seg.five span { padding:2px 6px; }
+.levels { margin-top:28px; overflow-x:auto; }
+.levels table { border-collapse:collapse; width:100%; min-width:520px; background:var(--card); border-radius:12px; box-shadow:0 0 0 .5px var(--line); overflow:hidden; }
+.levels th, .levels td { text-align:left; padding:9px 14px; border-bottom:.5px solid var(--line); font-size:13px; vertical-align:top; }
+.levels th { color:var(--fg3); font-weight:500; font-size:12px; }
+.levels tr:last-child td { border-bottom:0; }
+.levels td.m { white-space:nowrap; }
+.levels .dim { color:var(--fg3); }
+.desc { margin-left:auto; color:var(--fg3); font-size:12px; }
+.cap { padding:6px 14px 4px; font-size:11.5px; color:var(--fg3); }
+.chip.k { gap:3px; }
+.chip.on { background:var(--inv); color:var(--invfg); }
+.chip.on i { color:var(--invfg); opacity:.7; }
+.mini { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+.mini .rowx { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:10px; box-shadow:0 0 0 .5px var(--line); padding:7px 12px; font-size:12.5px; flex-wrap:wrap; }
+.mini .rowx .who { color:var(--fg2); min-width:150px; }
+.mini .rowx .seg { margin-left:auto; }
+.mini .rowx .none { margin-left:auto; color:var(--fg3); font-size:12px; }
+
+/* Round 3: long names in a search, and the menu's shape */
+.stage.short { height:430px; }
+.r3 .pop { width:300px; right:28px; bottom:112px; }
+.r3 .pop.wide { width:360px; }
+.r3 .pop.plain { border-radius:10px; bottom:110px; }
+.r3 .pop.bubble { overflow:visible; border-radius:16px; bottom:122px; }
+.r3 .pop.bubble::after { content:""; position:absolute; left:50%; bottom:-7px; width:14px; height:14px; background:var(--card); transform:rotate(45deg); box-shadow:.5px .5px 0 var(--line); }
+.tip { position:absolute; right:40px; bottom:150px; background:var(--fg); color:var(--win); font-size:11.5px; padding:4px 8px; border-radius:5px; white-space:nowrap; box-shadow:var(--shadow); }
+.r3 .sec { padding-top:6px; }
+@media (prefers-reduced-motion: no-preference) { .tab, .left .it { transition:background .12s; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>The composer's model picker</h1>
+  <p>Today's picker splits Models and Agents with two headings and hints, hides an agent's models in a hover submenu, keeps a fixed 440 pt height with empty space, and puts Thinking in a large control at the bottom. Round 1 tried four directions; you chose A. Round 2 makes its Thinking follow the model (A2, built). Round 3: long names in a search, and a plain menu instead of a bubble.</p>
+  <p class="small">Sample models, plans and percentages.</p>
+</header>
+
+<h2 class="round">Round 3 · Long names, and the menu's shape</h2>
+<p class="round">While searching, every row repeats “OpenRouter” on the right and names that only differ at the end get cut (“DeepSeek V4.1 Flash 121…”). And the picker opens as a bubble with an arrow, unlike its own side menus. Sample names.</p>
+
+<div class="grid">
+
+<section class="r3">
+  <div class="label"><b>N1</b><h2>Results under their provider</h2></div>
+  <div class="scroll"><div class="stage short"><div class="pop plain"><div class="search">deep</div><div class="hr"></div><div class="pad"><div class="sec">OpenRouter</div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek Flash Latest (TEE)</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V3.2 (TEE)</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1017</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1017 (thinking)</span></div><div class="it on"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214 (thinking)</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214 (TEE)</span></div></div><div class="hr"></div><div class="foot"><a href="#">Manage models…</a><span>⌘↩ sets as default</span></div></div><div class="composer"><div class="ph">Reply to Codex…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>6.3 Astra · Codex</span><span class="send">↑</span></div></div></div></div>
+  <ul class="note">
+    <li><b>Who runs it becomes a heading,</b> as in the menu itself, instead of a word on every row: names get the whole width and fit.</li>
+    <li>Results from several providers show several headings (OpenRouter, then Claude Code…), what you used lately first in each.</li>
+    <li>A name that still doesn't fit is cut in the middle (N2), and the tooltip has the whole of it.</li>
+  </ul>
+</section>
+
+<section class="r3">
+  <div class="label"><b>N2</b><h2>Cut in the middle, whole in the tooltip</h2></div>
+  <div class="scroll"><div class="stage short"><div class="pop plain"><div class="search">deep</div><div class="hr"></div><div class="pad"><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek Flash Latest (TEE)</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V3.2 (TEE)</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1017</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4… 1017 (thinking)</span><span class="r">OpenRouter</span></div><div class="it on"><span class="ck"></span><span class="t">DeepSeek V4… 1214 (thinking)</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214 (TEE)</span><span class="r">OpenRouter</span></div></div><div class="hr"></div><div class="foot"><a href="#">Manage models…</a><span>⌘↩ sets as default</span></div></div><div class="tip">DeepSeek V4.1 Flash 1214 (thinking) · deepseek/deepseek-v4.1-flash-1214:thinking</div><div class="composer"><div class="ph">Reply to Codex…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>6.3 Astra · Codex</span><span class="send">↑</span></div></div></div></div>
+  <ul class="note">
+    <li><b>Keeps the end, where these names differ:</b> “DeepSeek V4… 1214 (thinking)”, as Finder shortens file names.</li>
+    <li>Pointing at a row for a moment shows the full name and its id. A tooltip alone is slow to find, so it backs up N1 rather than replacing it.</li>
+  </ul>
+</section>
+
+<section class="r3">
+  <div class="label"><b>N3</b><h2>A wider menu</h2></div>
+  <div class="scroll"><div class="stage short"><div class="pop plain wide"><div class="search">deep</div><div class="hr"></div><div class="pad"><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek Flash Latest (TEE)</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V3.2 (TEE)</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1017</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1017 (thinking)</span><span class="r">OpenRouter</span></div><div class="it on"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214 (thinking)</span><span class="r">OpenRouter</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214 (TEE)</span><span class="r">OpenRouter</span></div></div><div class="hr"></div><div class="foot"><a href="#">Manage models…</a><span>⌘↩ sets as default</span></div></div><div class="composer"><div class="ph">Reply to Codex…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>6.3 Astra · Codex</span><span class="send">↑</span></div></div></div></div>
+  <ul class="note">
+    <li><b>360 pt instead of 300:</b> the provider stays on every row and most names fit.</li>
+    <li>The longest still get cut, and the menu takes more room in a narrow window.</li>
+  </ul>
+</section>
+
+<section class="r3">
+  <div class="label"><b>S</b><h2>Bubble or plain menu</h2></div>
+  <div class="scroll"><div class="stage short">
+    <div class="pop bubble" style="right:300px;width:230px"><div class="search">deep</div><div class="hr"></div><div class="pad"><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek Flash Latest (TEE)</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V3.2 (TEE)</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1017</span></div></div><div class="hr"></div><div class="foot"><a href="#">Manage models…</a></div></div>
+    <div class="pop plain" style="right:28px;width:230px"><div class="search">deep</div><div class="hr"></div><div class="pad"><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1214</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek Flash Latest (TEE)</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V3.2 (TEE)</span></div><div class="it"><span class="ck"></span><span class="t">DeepSeek V4.1 Flash 1017</span></div></div><div class="hr"></div><div class="foot"><a href="#">Manage models…</a></div></div>
+    <div class="composer"><div class="ph">Reply to Codex…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>6.3 Astra · Codex</span><span class="send">↑</span></div></div>
+  </div></div>
+  <ul class="note">
+    <li><b>Left, today:</b> a popover, rounder, with an arrow pointing at the chip.</li>
+    <li><b>Right, a plain menu:</b> no arrow, the same 10 pt corners and shadow as the side menus, its right edge on the chip's and 6 pt above it, as the Mac's own pop-up menus open. It closes on a click outside or esc, as now.</li>
+  </ul>
+</section>
+
+</div>
+
+<h2 class="round">Round 2 · A, with Thinking from the model</h2>
+<p class="round">Each model has its own levels, or none. Claude Code has no Off but has Extra high and Max; a model that doesn't reason has nothing to set. Today the picker always offers Off / Low / Medium / High and Piopio quietly maps them (Off becomes Low in Claude Code). Three ways to show the model's own levels in option A.</p>
+
+<div class="grid">
+
+<section class="r2">
+  <div class="label"><b>A1</b><h2>The row follows the model</h2></div>
+  <div class="scroll"><div class="stage">
+    <div class="pop">
+      <div class="search">Type to search <kbd>⌘↩ default</kbd></div>
+      <div class="hr"></div>
+      <div class="pad">
+        <div class="sec">Recent</div>
+        <div class="it"><span class="ck">✓</span><span class="term"></span><span class="t">Opus 5.5</span><span class="r w">92 %</span></div>
+        <div class="it"><span class="ck"></span><span class="t">Sonnet 5.6</span><span class="r">OpenRouter</span></div>
+        <div class="it"><span class="ck"></span><span class="t">GPT-5.2</span><span class="r">ChatGPT</span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="pad">
+        <div class="it"><span class="ck"></span><span class="t">OpenRouter</span><span class="r">312 <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="t">ChatGPT</span><span class="r">6 <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="term"></span><span class="t">Claude Code</span><span class="r">Max plan <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="term"></span><span class="t">Codex</span><span class="r">Plus plan <span class="chev">›</span></span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="think"><span class="l">Thinking</span><div class="seg five"><span>Low</span><span class="on">Med</span><span>High</span><span>Extra</span><span>Max</span></div></div>
+      <div class="hr"></div>
+      <div class="foot"><a href="#">Manage models…</a></div>
+    </div>
+    <div class="composer"><div class="ph">Reply to Claude Code…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>Opus 5.5 · Claude Code <i>medium</i></span><span class="send">↑</span></div></div>
+  </div></div>
+  <div class="mini">
+    <div class="rowx"><span class="who">GPT-5.2 · ChatGPT</span><div class="seg"><span>Off</span><span>Low</span><span class="on">Med</span><span>High</span></div></div>
+    <div class="rowx"><span class="who">Kimi K2 · OpenRouter</span><span class="none">no Thinking row</span></div>
+  </div>
+  <ul class="note">
+    <li><b>Same place as today,</b> but the buttons are the chosen model's: five for Claude Code, four for GPT-5.2, and the row disappears for a model that doesn't reason.</li>
+    <li>Switching model can change the buttons under your pointer, and five levels crowd a 300 pt menu.</li>
+  </ul>
+</section>
+
+<section class="r2">
+  <div class="label"><b>A2</b><h2>Thinking as a submenu</h2></div>
+  <div class="scroll"><div class="stage">
+    <div class="pop">
+      <div class="search">Type to search <kbd>⌘↩ default</kbd></div>
+      <div class="hr"></div>
+      <div class="pad">
+        <div class="sec">Recent</div>
+        <div class="it"><span class="ck">✓</span><span class="term"></span><span class="t">Opus 5.5</span><span class="r w">92 %</span></div>
+        <div class="it"><span class="ck"></span><span class="t">Sonnet 5.6</span><span class="r">OpenRouter</span></div>
+        <div class="it"><span class="ck"></span><span class="t">GPT-5.2</span><span class="r">ChatGPT</span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="pad">
+        <div class="it"><span class="ck"></span><span class="t">OpenRouter</span><span class="r">312 <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="t">ChatGPT</span><span class="r">6 <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="term"></span><span class="t">Claude Code</span><span class="r">Max plan <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="term"></span><span class="t">Codex</span><span class="r">Plus plan <span class="chev">›</span></span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="pad"><div class="it on"><span class="ck"></span><span class="t">Thinking</span><span class="r">Medium <span class="chev">›</span></span></div></div>
+      <div class="hr"></div>
+      <div class="foot"><a href="#">Manage models…</a></div>
+    </div>
+    <div class="sub" style="right:20px;bottom:112px;width:220px">
+      <div class="cap">Opus 5.5 in Claude Code</div>
+      <div class="it"><span class="ck"></span><span class="t">Low</span><span class="desc">quickest</span></div>
+      <div class="it on"><span class="ck">✓</span><span class="t">Medium</span></div>
+      <div class="it"><span class="ck"></span><span class="t">High</span></div>
+      <div class="it"><span class="ck"></span><span class="t">Extra high</span></div>
+      <div class="it"><span class="ck"></span><span class="t">Max</span><span class="desc">slowest, most thorough</span></div>
+      <div class="hr" style="margin:4px 0"></div>
+      <div class="cap">⌘T moves to the next level</div>
+    </div>
+    <div class="composer"><div class="ph">Reply to Claude Code…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>Opus 5.5 · Claude Code <i>medium</i></span><span class="send">↑</span></div></div>
+  </div></div>
+  <ul class="note">
+    <li><b>The most menu-like:</b> one more row, “Thinking · Medium ›”, whose submenu lists exactly the levels this model offers, with their full names.</li>
+    <li>A model that doesn't reason has no row; one that always thinks shows “Always on”, greyed.</li>
+    <li>Room for any number of levels and a word on the ends. One more hover to change it.</li>
+  </ul>
+</section>
+
+<section class="r2">
+  <div class="label"><b>A3</b><h2>Its own chip</h2></div>
+  <div class="scroll"><div class="stage">
+    <div class="pop" style="width:220px;right:58px">
+      <div class="cap">Thinking · Opus 5.5 in Claude Code</div>
+      <div class="pad" style="padding-top:0">
+        <div class="it"><span class="ck"></span><span class="t">Low</span><span class="desc">quickest</span></div>
+        <div class="it on"><span class="ck">✓</span><span class="t">Medium</span></div>
+        <div class="it"><span class="ck"></span><span class="t">High</span></div>
+        <div class="it"><span class="ck"></span><span class="t">Extra high</span></div>
+        <div class="it"><span class="ck"></span><span class="t">Max</span><span class="desc">most thorough</span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="foot"><span style="margin-left:0">⌘T moves to the next level</span></div>
+    </div>
+    <div class="composer"><div class="ph">Reply to Claude Code…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>Opus 5.5 · Claude Code</span><span class="chip k on">medium <i>⌄</i></span><span class="send">↑</span></div></div>
+  </div></div>
+  <ul class="note">
+    <li><b>Two choices, two chips:</b> the model chip opens A with only models; “medium ⌄” beside it opens the levels of the model in use.</li>
+    <li>The chip is absent for a model without levels, so you see at a glance whether there's anything to set.</li>
+    <li>Picking a model and its thinking are two clicks instead of one menu; the composer row gets a bit busier.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="label"><b>·</b><h2>What each model offers</h2></div>
+  <div class="levels"><table>
+    <tr><th>Model</th><th>Thinking levels</th></tr>
+    <tr><td class="m">Opus 5.5 · Claude Code</td><td>Low · Medium · High · Extra high · Max</td></tr>
+    <tr><td class="m">GPT-5.2 Codex · Codex</td><td>Whatever Codex lists, e.g. Low · Medium · High · Extra high</td></tr>
+    <tr><td class="m">GPT-5.2 · ChatGPT</td><td>Off · Low · Medium · High</td></tr>
+    <tr><td class="m">Kimi K2 · OpenRouter</td><td class="dim">None: doesn't reason</td></tr>
+  </table></div>
+  <ul class="note">
+    <li>Claude Code's list is what Piopio can send it today. Codex and other ACP agents report their own list. The others are samples.</li>
+    <li>The engine would need to tell the app each model's levels; today it only says whether a model reasons.</li>
+  </ul>
+</section>
+
+</div>
+
+<h2 class="round">Round 1 · four directions</h2>
+<div class="grid">
+
+<!-- A -->
+<section class="a">
+  <div class="label"><b>A</b><h2>A real menu</h2></div>
+  <div class="scroll"><div class="stage">
+    <div class="pop">
+      <div class="search">Type to search <kbd>⌘↩ default</kbd></div>
+      <div class="hr"></div>
+      <div class="pad">
+        <div class="sec">Recent</div>
+        <div class="it"><span class="ck">✓</span><span class="term"></span><span class="t">Opus 5.5</span><span class="r w">92 %</span></div>
+        <div class="it"><span class="ck"></span><span class="t">Sonnet 5.6</span><span class="r">OpenRouter</span></div>
+        <div class="it"><span class="ck"></span><span class="t">GPT-5.2</span><span class="r">ChatGPT</span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="pad">
+        <div class="it"><span class="ck"></span><span class="t">OpenRouter</span><span class="r">312 <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="t">ChatGPT</span><span class="r">6 <span class="chev">›</span></span></div>
+        <div class="it on"><span class="ck"></span><span class="term"></span><span class="t">Claude Code</span><span class="r">Max plan <span class="chev">›</span></span></div>
+        <div class="it"><span class="ck"></span><span class="term"></span><span class="t">Codex</span><span class="r">Plus plan <span class="chev">›</span></span></div>
+      </div>
+      <div class="hr"></div>
+      <div class="think"><span class="l">Thinking</span><div class="seg"><span>Off</span><span>Low</span><span class="on">Med</span><span>High</span></div></div>
+      <div class="hr"></div>
+      <div class="foot"><a href="#">Manage models…</a></div>
+    </div>
+    <div class="sub" style="right:24px;bottom:72px">
+        <div class="it"><span class="ck">✓</span><span class="t">Opus 5.5</span></div>
+        <div class="it on"><span class="ck"></span><span class="t">Sonnet 5.6</span></div>
+        <div class="it"><span class="ck"></span><span class="t">Fable 5.2</span></div>
+        <div class="it"><span class="ck"></span><span class="t">Haiku 5.5</span></div>
+        <div class="hr" style="margin:4px 0"></div>
+        <div class="it"><span class="ck"></span><span class="t dim">Older models</span><span class="r">6 <span class="chev">›</span></span></div>
+        <div class="hr" style="margin:4px 0"></div>
+        <div class="meter">Session 92 % used · resets 23:45</div>
+      </div>
+    <div class="composer"><div class="ph">Reply to Claude Code…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>Opus 5.5 · Claude Code <i>medium</i></span><span class="send">↑</span></div></div>
+  </div></div>
+  <ul class="note">
+    <li><b>Looks and behaves like a Mac menu:</b> one line per item, 28 pt rows, the height of what it holds. No headings, no hints.</li>
+    <li>Your last three models first; every provider and agent is one row that opens its models to the side, the same way.</li>
+    <li>Thinking becomes a small inline control. Search appears as you type.</li>
+    <li>Keeps the hover submenu, now for providers too: the most compact, but 300 OpenRouter models in a submenu needs search to be usable.</li>
+  </ul>
+</section>
+
+<!-- B -->
+<section class="b">
+  <div class="label"><b>B</b><h2>Who runs it, then the model</h2></div>
+  <div class="scroll"><div class="stage">
+    <div class="pop">
+      <div class="tabs" role="tablist" id="b-tabs">
+        <button class="tab" data-k="piopio" id="b-piopio">Piopio</button>
+        <button class="tab on" data-k="cc" id="b-cc"><span class="term"></span>Claude Code</button>
+        <button class="tab" data-k="codex" id="b-codex"><span class="term"></span>Codex</button>
+      </div>
+      <div class="blurb" id="b-blurb"></div>
+      <div class="hr"></div>
+      <div class="list" id="b-list"></div>
+      <div class="hr"></div>
+      <div class="think"><span class="l">Thinking</span><div class="seg"><span>Off</span><span>Low</span><span class="on">Med</span><span>High</span></div></div>
+      <div class="hr"></div>
+      <div class="foot"><a href="#">Manage models…</a><span>⌘↩ sets as default</span></div>
+    </div>
+    <div class="composer"><div class="ph">Reply to Claude Code…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>Opus 5.5 · Claude Code <i>medium</i></span><span class="send">↑</span></div></div>
+  </div></div>
+  <ul class="note">
+    <li><b>Two decisions, in order:</b> who runs the conversation (Piopio's own agent, Claude Code, Codex), then which model. Click the tabs.</li>
+    <li>No submenu and no Models/Agents split: an agent's models are just the list under its tab, its plan and usage in one line above them.</li>
+    <li>The line under the tabs explains the difference once, instead of a hint on every heading.</li>
+    <li>With no coding agent set up, the tabs disappear and it's a plain list.</li>
+  </ul>
+</section>
+
+<!-- C -->
+<section class="c">
+  <div class="label"><b>C</b><h2>Your few, then everything</h2></div>
+  <div class="scroll"><div class="stage">
+    <div class="pop">
+      <div class="search">Search all models and agents <kbd>⌘↩ default</kbd></div>
+      <div class="hr"></div>
+      <div class="pad">
+        <div class="big on"><span class="tile"><span class="term"></span></span><div class="tx"><span class="n">Opus 5.5 · Claude Code</span><span class="s w">Session 92 % used · resets 23:45</span><div class="seg"><span>Off</span><span>Low</span><span class="on">Medium</span><span>High</span></div></div><span class="ck">✓</span></div>
+        <div class="big"><span class="tile"><span class="term"></span></span><div class="tx"><span class="n">Sonnet 5.6 · Claude Code</span><span class="s">Max plan</span></div></div>
+        <div class="big"><span class="tile p">OR</span><div class="tx"><span class="n">Sonnet 5.6 · OpenRouter</span><span class="s">Anthropic · mid-priced, reads images</span></div></div>
+        <div class="big"><span class="tile p">G</span><div class="tx"><span class="n">GPT-5.2 · ChatGPT</span><span class="s">In your Plus plan · thinks first</span></div></div>
+        <div class="big"><span class="tile p">OR</span><div class="tx"><span class="n">Kimi K2 · OpenRouter</span><span class="s">Moonshot · low cost</span></div></div>
+      </div>
+      <div class="hr"></div>
+      <div class="more">All models and agents <span>318 ›</span></div>
+    </div>
+    <div class="composer"><div class="ph">Reply to Claude Code…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>Opus 5.5 · Claude Code <i>medium</i></span><span class="send">↑</span></div></div>
+  </div></div>
+  <ul class="note">
+    <li><b>Built for switching among the four or five you use:</b> the picker opens on them, each named with who runs it, and you pin the ones you want to keep there.</li>
+    <li>Thinking sits under the current model, the only one it applies to.</li>
+    <li>“All models and agents” turns the popover into today's full list (or B's tabs). Typing searches everything at once.</li>
+    <li>Most opens are one click; the long tail is one step further away.</li>
+  </ul>
+</section>
+
+<!-- D -->
+<section class="d">
+  <div class="label"><b>D</b><h2>Two columns</h2></div>
+  <div class="scroll"><div class="stage">
+    <div class="pop">
+      <div class="search">Search models and agents <kbd>⌘↩ default</kbd></div>
+      <div class="hr"></div>
+      <div class="cols">
+        <div class="left" id="d-left"></div>
+        <div class="right">
+          <div class="head" id="d-head"></div>
+          <div class="ms" id="d-list"></div>
+          <div class="think"><span class="l">Thinking</span><div class="seg"><span>Off</span><span>Low</span><span class="on">Med</span><span>High</span></div></div>
+        </div>
+      </div>
+      <div class="hr"></div>
+      <div class="foot"><a href="#">Manage models…</a></div>
+    </div>
+    <div class="composer"><div class="ph">Reply to Claude Code…</div><div class="row"><span class="plus">+</span><span class="sp"></span><span class="chip"><span class="term"></span>Opus 5.5 · Claude Code <i>medium</i></span><span class="send">↑</span></div></div>
+  </div></div>
+  <ul class="note">
+    <li><b>Where it runs on the left, its models on the right,</b> like a column browser. Click the left column.</li>
+    <li>Providers and agents are the same kind of row; agents just carry the terminal mark and their plan.</li>
+    <li>Everything visible without hover or timing; the right column has room for the plan meter.</li>
+    <li>Wider (520 pt) than today's 340: fine above the composer, tight in a narrow side conversation.</li>
+  </ul>
+</section>
+
+</div>
+</main>
+<script>
+{
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const item = (m, sel) => `<div class="it${sel === m.n ? ' on' : ''}"><span class="ck">${sel === m.n ? '✓' : ''}</span><span class="t${m.dim ? ' dim' : ''}">${esc(m.n)}</span><span class="r${m.w ? ' w' : ''}">${esc(m.r || '')}</span></div>`;
+  const sec = t => `<div class="sec">${esc(t)}</div>`;
+
+  // B: tabs
+  const B = {
+    piopio: { blurb: 'Piopio\u2019s own agent, with any model you\u2019ve connected. Billed per use.', sel: '', rows: [
+      sec('OpenRouter'), { n:'Sonnet 5.6', r:'mid-priced' }, { n:'Gemini 3 Pro', r:'premium' }, { n:'Kimi K2', r:'low cost' }, { n:'DeepSeek V4', r:'low cost' },
+      sec('ChatGPT'), { n:'GPT-5.2', r:'in your plan' }, { n:'GPT-5.2 mini', r:'in your plan' } ] },
+    cc: { blurb: '<span>Claude Code runs the whole conversation on your Max plan.</span> <span class="w">Session 92 % used · resets 23:45</span><div class="bar"><i style="width:92%"></i></div>', sel: 'Opus 5.5', rows: [
+      { n:'Opus 5.5', r:'' }, { n:'Sonnet 5.6', r:'' }, { n:'Fable 5.2', r:'' }, { n:'Haiku 5.5', r:'' }, { n:'Older models', r:'6 ›', dim:true } ] },
+    codex: { blurb: 'Codex runs the whole conversation on your ChatGPT Plus plan.', sel: '', rows: [
+      { n:'GPT-5.2 Codex', r:'' }, { n:'GPT-5.2', r:'' }, { n:'GPT-5.2 mini', r:'' } ] }
+  };
+  const bShow = k => {
+    const v = B[k];
+    document.querySelectorAll('#b-tabs .tab').forEach(t => t.classList.toggle('on', t.dataset.k === k));
+    document.getElementById('b-blurb').innerHTML = v.blurb;
+    document.getElementById('b-list').innerHTML = v.rows.map(r => typeof r === 'string' ? r : item(r, v.sel)).join('');
+  };
+  document.getElementById('b-tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) bShow(t.dataset.k); });
+  bShow('cc');
+
+  // D: columns
+  const D = [
+    { k:'recent', n:'Recent', head:'<b>Recent</b>Last used, in any of them', sel:'Opus 5.5 · Claude Code', rows:[ { n:'Opus 5.5 · Claude Code', r:'' }, { n:'Sonnet 5.6 · OpenRouter', r:'' }, { n:'GPT-5.2 · ChatGPT', r:'' }, { n:'Kimi K2 · OpenRouter', r:'' } ] },
+    { k:'or', n:'OpenRouter', r:'312', head:'<b>OpenRouter</b>Piopio\u2019s agent · billed per use', sel:'', rows:[ { n:'Sonnet 5.6', r:'mid-priced' }, { n:'Gemini 3 Pro', r:'premium' }, { n:'Kimi K2', r:'low cost' }, { n:'DeepSeek V4', r:'low cost' }, { n:'Show all 312', r:'', dim:true } ] },
+    { k:'gpt', n:'ChatGPT', r:'6', head:'<b>ChatGPT</b>Piopio\u2019s agent · your Plus plan', sel:'', rows:[ { n:'GPT-5.2', r:'thinks first' }, { n:'GPT-5.2 mini', r:'fast' } ] },
+    { k:'ol', n:'Ollama', r:'3', head:'<b>Ollama</b>Runs on this Mac · free', sel:'', rows:[ { n:'Qwen 3 14B', r:'' }, { n:'Llama 4 8B', r:'' }, { n:'Gemma 3 12B', r:'' } ] },
+    { div:true },
+    { k:'cc', n:'Claude Code', agent:true, head:'<b>Claude Code</b>Runs the whole conversation · Max plan<br><span class="w">Session 92 % used · resets 23:45</span><div class="bar"><i style="width:92%"></i></div>', sel:'Opus 5.5', rows:[ { n:'Opus 5.5', r:'' }, { n:'Sonnet 5.6', r:'' }, { n:'Fable 5.2', r:'' }, { n:'Haiku 5.5', r:'' }, { n:'Older models', r:'6 ›', dim:true } ] },
+    { k:'cx', n:'Codex', agent:true, head:'<b>Codex</b>Runs the whole conversation · Plus plan', sel:'', rows:[ { n:'GPT-5.2 Codex', r:'' }, { n:'GPT-5.2', r:'' } ] }
+  ];
+  const dShow = k => {
+    document.getElementById('d-left').innerHTML = D.map(c => c.div ? '<div class="hr" style="margin:5px 0"></div>' :
+      `<div class="it${c.k === k ? ' on' : ''}" data-k="${c.k}">${c.agent ? '<span class="term"></span>' : ''}<span class="t">${esc(c.n)}</span><span class="r">${esc(c.r || '')}</span></div>`).join('');
+    const c = D.find(x => x.k === k);
+    document.getElementById('d-head').innerHTML = c.head;
+    document.getElementById('d-list').innerHTML = c.rows.map(r => item(r, c.sel)).join('');
+  };
+  document.getElementById('d-left').addEventListener('click', e => { const t = e.target.closest('[data-k]'); if (t) dShow(t.dataset.k); });
+  dShow('cc');
+}
+</script>
+</body>
+</html>

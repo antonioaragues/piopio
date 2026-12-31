@@ -53,7 +53,7 @@ struct FilesPanel: View {
             }
             InspectorFooter(engine: engine, thread: session)
         }
-        .task(id: session.revision / 4) { changes = await session.changes(since: .session) }
+        .task(id: session.filesRevision) { changes = await session.changes(since: .session) }
         .onReceive(NotificationCenter.default.publisher(for: .focusFileFilter)) { _ in preview = nil; searching = true }
     }
 

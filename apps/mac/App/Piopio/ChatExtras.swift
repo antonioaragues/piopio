@@ -84,7 +84,7 @@ struct ChatPane: View {
             HStack(spacing: 4) {
                 FinePrint("What conversations know about you is in")
                 Button("Memory") { openSettings(.memory) }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
             }
             .padding(.top, 12)
         }
@@ -118,7 +118,7 @@ struct AboutMeEditor: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTitle(title: "Facts", detail: limited ? nil : "\(facts.count) fact\(facts.count == 1 ? "" : "s")") {
                 if !revisions.isEmpty {
-                    Button("History") { showingHistory = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    Button("History") { showingHistory = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
             }
             factList.padding(.bottom, 12)
@@ -189,7 +189,7 @@ struct AboutMeEditor: View {
             Text(fact.label).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.dsFg3).frame(width: 80, alignment: .leading).lineLimit(1)
             if editing == fact.line {
                 TextField("", text: $draft).textFieldStyle(.roundedBorder).font(.system(size: 13)).onSubmit { replace(fact, with: draft) }
-                Button("Save") { replace(fact, with: draft) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                Button("Save") { replace(fact, with: draft) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 Button("Cancel") { editing = nil }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsFg2)
             } else {
                 Text(fact.text).font(.system(size: 13)).foregroundStyle(Color.dsFg).fixedSize(horizontal: false, vertical: true)
@@ -339,7 +339,7 @@ private struct AboutMeHistorySheet: View {
                                         changed()
                                     }
                                 }
-                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                             }
                         }
                         .padding(.horizontal, 14).padding(.vertical, 10)

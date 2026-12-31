@@ -81,7 +81,7 @@ struct AgentIdentityCard: View {
                     .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(AgentHue.color(summary.ref.id).opacity(0.18)).padding(-6))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("I'm \(def.name)").font(.system(size: 20, weight: .semibold))
-                    Button("Rename · change icon", action: rename).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                    Button("Rename · change icon", action: rename).buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                 }
             }
             .padding(.leading, 6).padding(.top, 6)

@@ -1,3 +1,4 @@
+import Foundation
 import PiopioKit
 import Testing
 
@@ -79,5 +80,31 @@ struct SidebarListsTests {
     @Test func aFactorysConversationNamesItsJob() {
         #expect(FactoryRow.job(title: "Implement · Dark mode", station: "Implement") == "Dark mode")
         #expect(FactoryRow.job(title: "Renamed by hand", station: "Implement") == "Renamed by hand")
+    }
+}
+
+/// The row's "how long ago" and the side conversations' tree (docs/design/j3-ideas).
+struct RowAgoAndTreeTests {
+    @Test func agoInFewLetters() {
+        let now = Date(timeIntervalSince1970: 1_000_000_000)
+        let ago = { (s: Double) in RowAgo.short(since: now.addingTimeInterval(-s), now: now) }
+        #expect(ago(20) == "now")
+        #expect(ago(12 * 60) == "12m")
+        #expect(ago(3 * 3600 + 59) == "3h")
+        #expect(ago(2 * 86_400) == "2d")
+        #expect(ago(15 * 86_400) == "2w")
+        #expect(ago(100 * 86_400) == "3mo")
+        #expect(ago(800 * 86_400) == "2y")
+        #expect(RowAgo.short(since: now.addingTimeInterval(30), now: now) == "now")
+    }
+
+    @Test func treeLines() {
+        // a, a's two children (the first with its own child), then b.
+        let shapes = SidebarTree.shapes([0, 1, 2, 1, 0])
+        #expect(shapes[0] == .init(last: true, through: []))
+        #expect(shapes[1] == .init(last: false, through: []))
+        #expect(shapes[2] == .init(last: true, through: [true]))
+        #expect(shapes[3] == .init(last: true, through: []))
+        #expect(shapes[4] == .init(last: true, through: []))
     }
 }

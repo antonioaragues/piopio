@@ -5,6 +5,7 @@
  * and keeps Piopio's copy of the transcript (pi-shaped messages, as `TimelineBuilder` reads them) with Claude Code's
  * session id, so a reopened conversation shows its history and continues the same Claude Code session.
  */
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, resolve, sep } from "node:path";
 import { readsOnly } from "@piopio/pi-extensions";
@@ -81,7 +82,8 @@ export function piopioTool(name: string, input: Record<string, unknown>): { name
 	const path = typeof input.file_path === "string" ? input.file_path : typeof input.notebook_path === "string" ? input.notebook_path : undefined;
 	switch (name) {
 		case "Bash":
-			return { name: "bash", args: input };
+			// Its own background flag, as Piopio's: the command reads as one left running.
+			return { name: "bash", args: input.run_in_background === true ? { ...input, background: true } : input };
 		case "Read":
 			return { name: "read", args: { ...input, ...(path ? { path } : {}) } };
 		case "Write":
@@ -98,13 +100,158 @@ export function piopioTool(name: string, input: Record<string, unknown>): { name
 			return { name: "web_search", args: input };
 		case "WebFetch":
 			return { name: "web_fetch", args: input };
-		case "TodoWrite": {
-			const todos = Array.isArray(input.todos) ? (input.todos as { content?: unknown; status?: unknown }[]) : [];
-			const items = todos.map((t) => ({ text: String(t.content ?? ""), status: t.status === "completed" ? "done" : t.status === "in_progress" ? "in_progress" : "pending" }));
-			return { name: "todo", args: { ...input, items } };
-		}
+		case "TodoWrite":
+			return new ClaudeTaskTracker().apply(name, input)!;
+		case "TaskCreate":
+		case "TaskUpdate":
+			return { name: "todo", args: input };
 		default:
 			return { name, args: input };
+	}
+}
+
+type TrackedTask = { id: string; text: string; status: "pending" | "in_progress" | "done"; activeForm?: string };
+
+function taskStatus(status: unknown): "pending" | "in_progress" | "done" {
+	return status === "completed" || status === "done" ? "done" : status === "in_progress" ? "in_progress" : "pending";
+}
+
+function parseCreatedTaskId(output: string): string | undefined {
+	const trimmed = output.trim();
+	if (!trimmed) return undefined;
+	if (trimmed.startsWith("{")) {
+		try {
+			const parsed = JSON.parse(trimmed) as { task?: { id?: unknown }; id?: unknown };
+			const id = parsed.task?.id ?? parsed.id;
+			if (id !== undefined && id !== null && String(id).trim()) return String(id).trim();
+		} catch {
+			// Fall back to text parsing below.
+		}
+	}
+	return /\bTask\s+#([^\s:.,;]+)/i.exec(trimmed)?.[1];
+}
+
+/**
+ * Turns Claude Code's checklist tools (`TodoWrite`, `TaskCreate`, `TaskUpdate`) into Piopio's `todo` tool arguments
+ * (`items` + optional `focus`), keeping the task list across calls and reconciling IDs from `TaskCreate` results.
+ */
+export class ClaudeTaskTracker {
+	private tasks: TrackedTask[] = [];
+	private nextId = 1;
+
+	constructor(initial?: readonly { text: string; status: string }[]) {
+		if (!initial?.length) return;
+		this.tasks = initial.map((t, i) => ({
+			id: String(i + 1),
+			text: t.text,
+			status: taskStatus(t.status),
+		}));
+		this.nextId = this.tasks.length + 1;
+	}
+
+	/**
+	 * The list as a session left it, replayed from its stored `todo` calls (they keep Claude Code's own arguments) and
+	 * `TaskCreate` results, so Claude Code's own task ids ("#10") still match after the session is reopened. A session
+	 * with no such calls (an ACP agent's, or pi's before a handoff) starts from `fallback`.
+	 */
+	static replay(messages: readonly unknown[], fallback?: readonly { text: string; status: string }[]): ClaudeTaskTracker {
+		const tracker = new ClaudeTaskTracker();
+		const created = new Map<string, TrackedTask>();
+		let replayed = false;
+		for (const m of messages) {
+			const msg = m as { role?: string; content?: unknown; toolCallId?: string; isError?: boolean };
+			if (msg.role === "assistant" && Array.isArray(msg.content)) {
+				for (const b of msg.content as { type?: string; id?: string; name?: string; arguments?: Record<string, unknown> }[]) {
+					if (b.type !== "toolCall" || b.name !== "todo" || !b.arguments) continue;
+					const a = b.arguments;
+					const original = Array.isArray(a.todos) ? "TodoWrite" : a.taskId !== undefined && a.taskId !== null ? "TaskUpdate" : typeof a.subject === "string" ? "TaskCreate" : undefined;
+					if (!original) continue;
+					const r = tracker.apply(original, a);
+					replayed = true;
+					if (r?.createdTask && b.id) created.set(b.id, r.createdTask);
+				}
+			} else if (msg.role === "toolResult" && msg.toolCallId && created.has(msg.toolCallId)) {
+				const text = Array.isArray(msg.content) ? (msg.content as { type?: string; text?: string }[]).map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("") : String(msg.content ?? "");
+				tracker.onCreateResult(created.get(msg.toolCallId)!, text, Boolean(msg.isError));
+				created.delete(msg.toolCallId);
+			}
+		}
+		return replayed || !fallback?.length ? tracker : new ClaudeTaskTracker(fallback);
+	}
+
+	/** Translates `TodoWrite`, `TaskCreate`, or `TaskUpdate` into `{ name: "todo", args }`, or returns undefined for other tools. */
+	apply(name: string, input: Record<string, unknown>): { name: "todo"; args: Record<string, unknown>; createdTask?: TrackedTask } | undefined {
+		if (name === "TodoWrite") {
+			const todos = Array.isArray(input.todos) ? (input.todos as { content?: unknown; status?: unknown; activeForm?: unknown }[]) : [];
+			this.tasks = todos.map((t, i) => ({
+				id: String(i + 1),
+				text: String(t.content ?? ""),
+				status: taskStatus(t.status),
+				...(typeof t.activeForm === "string" && t.activeForm.trim() ? { activeForm: t.activeForm.trim() } : {}),
+			}));
+			this.nextId = this.tasks.length + 1;
+			return { name: "todo", args: { ...input, ...this.payload() } };
+		}
+		if (name === "TaskCreate") {
+			const id = String(this.nextId++);
+			const text = typeof input.subject === "string" ? input.subject.trim() : "";
+			const activeForm = typeof input.activeForm === "string" && input.activeForm.trim() ? input.activeForm.trim() : undefined;
+			const task: TrackedTask = { id, text: text || `Task ${id}`, status: "pending", ...(activeForm ? { activeForm } : {}) };
+			this.tasks.push(task);
+			return { name: "todo", args: { ...input, ...this.payload() }, createdTask: task };
+		}
+		if (name === "TaskUpdate") {
+			const rawId = input.taskId === undefined || input.taskId === null ? "" : String(input.taskId);
+			const index = this.findIndex(rawId);
+			if (input.status === "deleted") {
+				if (index >= 0) this.tasks.splice(index, 1);
+				return { name: "todo", args: { ...input, ...this.payload() } };
+			}
+			const existing = index >= 0 ? this.tasks[index] : undefined;
+			const subject = typeof input.subject === "string" && input.subject.trim() ? input.subject.trim() : undefined;
+			const activeForm = typeof input.activeForm === "string" && input.activeForm.trim() ? input.activeForm.trim() : undefined;
+			if (existing) {
+				if (subject) existing.text = subject;
+				if (input.status !== undefined) existing.status = taskStatus(input.status);
+				if (activeForm) existing.activeForm = activeForm;
+			} else if (subject) {
+				const id = rawId || String(this.nextId++);
+				this.tasks.push({ id, text: subject, status: taskStatus(input.status), ...(activeForm ? { activeForm } : {}) });
+				const numeric = Number(id);
+				if (Number.isInteger(numeric) && numeric >= this.nextId) this.nextId = numeric + 1;
+			}
+			return { name: "todo", args: { ...input, ...this.payload() } };
+		}
+		return undefined;
+	}
+
+	/** Reconciles the tentative ID assigned on `TaskCreate` with the authoritative ID from its result (or drops it on error). */
+	onCreateResult(task: TrackedTask, output: string, isError: boolean): void {
+		if (isError) {
+			const i = this.tasks.indexOf(task);
+			if (i >= 0) this.tasks.splice(i, 1);
+			return;
+		}
+		const id = parseCreatedTaskId(output);
+		if (!id) return;
+		task.id = id;
+		const numeric = Number(id);
+		if (Number.isInteger(numeric) && numeric >= this.nextId) this.nextId = numeric + 1;
+	}
+
+	private findIndex(id: string): number {
+		if (!id) return -1;
+		const exact = this.tasks.findIndex((t) => t.id === id);
+		if (exact >= 0) return exact;
+		const numeric = Number(id);
+		if (Number.isInteger(numeric) && numeric >= 1 && numeric <= this.tasks.length) return numeric - 1;
+		return -1;
+	}
+
+	private payload(): { items: { text: string; status: "pending" | "in_progress" | "done" }[]; focus?: string } {
+		const items = this.tasks.map(({ text, status }) => ({ text, status }));
+		const active = this.tasks.find((t) => t.status === "in_progress" && t.activeForm);
+		return { items, ...(active?.activeForm ? { focus: active.activeForm } : {}) };
 	}
 }
 
@@ -206,7 +353,8 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	private query?: AgentQuery;
 	private inbox?: Inbox;
 	private current?: Streaming;
-	private readonly toolStarted = new Map<string, { name: string; input: Record<string, unknown>; at: number }>();
+	private readonly tasks: ClaudeTaskTracker;
+	private readonly toolStarted = new Map<string, { name: string; toolName: string; input: Record<string, unknown>; at: number; createdTask?: TrackedTask }>();
 	private stderr = "";
 	/**
 	 * Claude Code signed in with an API key (not a plan): what it reports spending is spending (docs/spec/31 CA6 covers
@@ -218,12 +366,20 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	private restart = false;
 	/** Whether the running session started in Claude Code's sandbox: set when it starts, so a change restarts it. */
 	private querySandboxed = false;
+	/** Bash commands and subagents running in the foreground, by tool call: they keep Claude from reading a message (MT2). */
+	private readonly foreground = new Set<string>();
+	/** Those moved to the background so Claude could read your message: their cards say so. */
+	private readonly moved = new Set<string>();
+	private moving = false;
+	/** Messages taken back before Claude Code had them queued: taken back as soon as it does. */
+	private readonly takeBack = new Set<string>();
 
 	protected readonly agentName = CLAUDE_CODE_NAME;
 	protected readonly provider = CLAUDE_CODE;
 
 	private constructor(private readonly options: ClaudeCodeOpenOptions) {
 		super(options);
+		this.tasks = ClaudeTaskTracker.replay(this.stored.messages, this.builder.snapshot().state.todos);
 		this.broker.onAdded = (prompt) => options.onAttention?.(prompt.kind === "question" ? "question" : "approval", prompt.title);
 	}
 
@@ -239,6 +395,78 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	protected async send(input: Input): Promise<void> {
 		await this.ensureQuery();
 		this.inbox!.push({ type: "user", message: { role: "user", content: this.content(input) }, parent_tool_use_id: null });
+	}
+
+	/** A message sent to go now: Claude Code reads it within the turn, except a slash command, which it holds for after (MT6). */
+	protected steerable(input: Input): true | string {
+		if (/^\s*\//.test(input.text)) return "commands go after the turn";
+		return this.query && this.inbox ? true : super.steerable(input);
+	}
+
+	/** At priority "next", with an id of its own: Claude reads it at its next step (MT1), never cutting an answer (MT3). */
+	protected async steer(input: Input): Promise<void> {
+		const id = randomUUID();
+		this.steering.push({ id, input, queued: false });
+		const text = [input.text, ...(input.note ? [input.note] : [])].join("\n\n");
+		this.inbox!.push({ type: "user", message: { role: "user", content: this.content({ ...input, text }) }, parent_tool_use_id: null, priority: "next", uuid: id });
+		void this.moveForSteer();
+	}
+
+	/** Only once Claude Code has it queued; before that, as soon as it does (MT5). Once it read it, it stays. */
+	protected async withdrawSteer(id: string): Promise<void> {
+		const steer = this.steering.find((x) => x.id === id);
+		if (!steer?.queued) {
+			this.takeBack.add(id);
+			return;
+		}
+		const taken = await this.query?.cancelAsyncMessage?.(id).catch(() => false);
+		if (taken) this.steerGone(id);
+	}
+
+	/** Where a message sent to go now is in Claude Code's queue (checked on the real CLI 2.1.358, P0 §4). */
+	private lifecycle(id: string, state: string): void {
+		const steer = this.steering.find((x) => x.id === id);
+		if (state === "queued") {
+			if (steer) steer.queued = true;
+			if (this.takeBack.delete(id) || steer?.withdraw) void this.query?.cancelAsyncMessage?.(id).catch(() => false);
+		} else if (state === "started") {
+			this.takeBack.delete(id);
+			this.steerRead(id);
+		} else if (state === "cancelled") {
+			this.takeBack.delete(id);
+			this.steerGone(id);
+		}
+	}
+
+	/**
+	 * A message waits while a Bash command or a subagent runs in the foreground: it moves to the background, so Claude reads
+	 * the message at once and the command goes on (MT2). Claude Code takes about three seconds to make one a task it can
+	 * move, so this runs again when one is (`task_started`), and once a second while it says not yet.
+	 */
+	private async moveForSteer(): Promise<void> {
+		if (this.moving) return;
+		this.moving = true;
+		try {
+			for (let tries = 0; tries < 15; tries++) {
+				const q = this.query;
+				const ids = [...this.foreground].filter((id) => !this.moved.has(id));
+				if (!q?.backgroundTasks || !ids.length || !this.steering.some((x) => !x.withdraw)) return;
+				let notYet = false;
+				for (const id of ids) {
+					// It throws when background tasks are off: the message waits for the step to end.
+					const moved = await q.backgroundTasks(id).catch(() => undefined);
+					if (moved === undefined) return;
+					if (moved) {
+						this.moved.add(id);
+						this.foreground.delete(id);
+					} else notYet = true;
+				}
+				if (!notYet) return;
+				await new Promise((r) => setTimeout(r, 1000));
+			}
+		} finally {
+			this.moving = false;
+		}
 	}
 
 	/** The message as Claude Code reads it: words, text files inline, images as image blocks. */
@@ -267,7 +495,14 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 		const piopio = this.options.tools ? collectTools(this.options.tools(this.ask)) : undefined;
 		this.piopioTurn = piopio?.turn;
 		const tools = piopio ? await piopio.prompt().catch(() => "") : "";
-		const append = this.options.handed ? `${tools}\n\nAnother agent handed you this task and reads only your last message: put your whole answer in it.${this.options.approvalMode() === "read_only" ? ` ${READ_ONLY}` : ""}`.trim() : tools;
+		const checklist = "Your built-in task/todo tools (TaskCreate/TaskUpdate or TodoWrite) update Piopio's checklist directly.";
+		const append = [
+			tools,
+			checklist,
+			...(this.options.handed ? [`Another agent handed you this task and reads only your last message: put your whole answer in it.${this.options.approvalMode() === "read_only" ? ` ${READ_ONLY}` : ""}`] : []),
+		]
+			.filter(Boolean)
+			.join("\n\n");
 		this.inbox = new Inbox();
 		this.stderr = "";
 		// A resumed session's first result carries its earlier turns' total, which its messages already count.
@@ -301,6 +536,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 				...(this.querySandboxed ? { sandbox: { enabled: true, failIfUnavailable: false, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true } } : {}),
 			},
 		});
+		this.options.agent.opened(this.query);
 		void this.pump(this.query);
 	}
 
@@ -317,11 +553,32 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			}
 			if (this.busy) this.fail(message);
 		} finally {
+			this.options.agent.closed(q);
 			if (this.query === q) {
 				this.query = undefined;
 				this.inbox = undefined;
 			}
 		}
+	}
+
+	/**
+	 * A command Claude Code left running in the background ended (its task notification names the call): its result
+	 * says so as Piopio's own do, "It already ended (exit 3).", so its line and the turn's answer show how it went.
+	 */
+	private backgroundEnded(callId: string, status: string, summary: string): void {
+		const result = this.stored.messages.find((m) => (m as { role?: string; toolCallId?: string }).role === "toolResult" && (m as { toolCallId?: string }).toolCallId === callId) as { content?: PiContentBlock[]; details?: Record<string, unknown> } | undefined;
+		if (!result) return;
+		const code = /exit code (-?\d+)/i.exec(summary)?.[1] ?? (status === "completed" ? "0" : undefined);
+		const note = status === "stopped" ? "It was stopped." : code !== undefined ? `It already ended (exit ${code}).` : "It already ended (failed).";
+		const text = textOf(result.content ?? []);
+		if (text.includes(note)) return;
+		const output = `${text}\n${note}`;
+		result.content = [{ type: "text", text: output }, ...(result.content ?? []).filter((b) => b.type !== "text")];
+		const ended = status === "stopped" ? { stopped: true } : code !== undefined ? { exitCode: Number(code) } : {};
+		result.details = { ...(result.details ?? {}), ended };
+		this.builder.toolEnd(callId, output, false, undefined, { details: result.details, content: result.content });
+		this.save();
+		this.emit();
 	}
 
 	private apply(m: AgentMessage): void {
@@ -334,6 +591,18 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			}
 			return;
 		}
+		if (m.type === "command_lifecycle" && typeof m.command_uuid === "string") return this.lifecycle(m.command_uuid, String(m.state ?? ""));
+		if (m.type === "system" && m.subtype === "task_started" && typeof m.tool_use_id === "string") {
+			if (m.is_backgrounded === false) {
+				this.foreground.add(m.tool_use_id);
+				void this.moveForSteer();
+			}
+			return;
+		}
+		if (m.type === "system" && m.subtype === "task_notification" && typeof m.tool_use_id === "string") {
+			this.foreground.delete(m.tool_use_id);
+			return this.backgroundEnded(m.tool_use_id, String(m.status ?? ""), String(m.summary ?? ""));
+		}
 		if (m.type === "rate_limit_event") return this.rateLimit(m.rate_limit_info as RateLimitInfo | undefined);
 		if (m.type === "stream_event") return this.streamEvent(m.event as { type: string; index?: number; delta?: { type: string; text?: string; thinking?: string }; message?: { id?: string } });
 		if (m.type === "assistant") return this.assistant(m);
@@ -343,6 +612,8 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 
 	/** How its plan is doing (docs/spec/62): only refused, or going on with paid extra usage, matters. */
 	private rateLimit(info: RateLimitInfo | undefined): void {
+		// Its session and week, for Settings and for the next conversation (docs/spec/67 QP3).
+		this.options.agent.noteRateLimit(info);
 		const rejected = info?.status === "rejected" && !info.isUsingOverage;
 		if (!info || (!rejected && !info.isUsingOverage)) return;
 		const family = /^seven_day_(opus|sonnet)$/.exec(info.rateLimitType ?? "")?.[1];
@@ -385,9 +656,10 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			else if (b.type === "thinking" && b.thinking) s.blocks.push({ type: "thinking", thinking: b.thinking });
 			else if (b.type === "tool_use" && b.id && b.name) {
 				const input = b.input ?? {};
-				const tool = piopioTool(b.name, input);
+				const tracked = this.tasks.apply(b.name, input);
+				const tool = tracked ?? piopioTool(b.name, input);
 				s.blocks.push({ type: "toolCall", id: b.id, name: tool.name, arguments: tool.args });
-				this.toolStarted.set(b.id, { name: b.name, input, at: Date.now() });
+				this.toolStarted.set(b.id, { name: b.name, toolName: tool.name, input, at: Date.now(), ...(tracked?.createdTask ? { createdTask: tracked.createdTask } : {}) });
 				if (b.name.startsWith(PIOPIO_MCP_PREFIX)) this.piopioCalls.push({ id: b.id, name: tool.name, input: JSON.stringify(input) });
 			}
 		}
@@ -427,13 +699,17 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 			const callId = r.tool_use_id!;
 			const started = this.toolStarted.get(callId);
 			this.toolStarted.delete(callId);
-			const tool = piopioTool(started?.name ?? "tool", started?.input ?? {});
+			const toolName = started?.toolName ?? piopioTool(started?.name ?? "tool", started?.input ?? {}).name;
 			const output = textOf(r.content);
+			if (started?.createdTask) this.tasks.onCreateResult(started.createdTask, output, Boolean(r.is_error));
 			const images = imagesOf(r.content);
-			const patch = tool.name === "edit" && !r.is_error ? editPatch(started?.input ?? {}) : undefined;
-			const details = patch ? { details: { patch } } : this.takeDetails(callId);
+			const patch = toolName === "edit" && !r.is_error ? editPatch(started?.input ?? {}) : undefined;
+			const taken = patch ? { details: { patch } } : this.takeDetails(callId);
+			this.foreground.delete(callId);
+			// Moved so Claude could read your message: its card says so (MT2), and its end comes as a task notification.
+			const details = this.moved.has(callId) ? { details: { ...((taken.details as Record<string, unknown> | undefined) ?? {}), movedForMessage: true } } : taken;
 			const piContent: PiContentBlock[] = [{ type: "text", text: output }, ...images];
-			this.stored.messages.push({ role: "toolResult", toolCallId: callId, toolName: tool.name, content: piContent, ...details, isError: Boolean(r.is_error), timestamp: Date.now() });
+			this.stored.messages.push({ role: "toolResult", toolCallId: callId, toolName, content: piContent, ...details, isError: Boolean(r.is_error), timestamp: Date.now() });
 			this.builder.toolEnd(callId, output, Boolean(r.is_error), started ? Date.now() - started.at : undefined, { ...details, content: piContent });
 		}
 		this.save();
@@ -538,6 +814,7 @@ export class ClaudeCodeRuntime extends CodingAgentRuntime {
 	/** Ends Claude Code's session; the next message starts it again, resumed (a new effort, docs/spec/31). */
 	private endQuery(): void {
 		this.inbox?.end();
+		if (this.query) this.options.agent.closed(this.query);
 		this.query?.close();
 		this.query = undefined;
 		this.inbox = undefined;

@@ -11,7 +11,7 @@ const NO_TESTS = /no tests? (?:files? )?(?:found|ran|were run|matched|collected|
 /** Whether the output says, in a runner's words, that it found no test. */
 export const saysNoTests = (output: string): boolean => NO_TESTS.test(stripVTControlCharacters(output));
 
-/** Test names and results from a runner's output, where it reports them (vitest, jest, node --test, XCTest, Swift Testing, pytest, go test). */
+/** Test names and results from a runner's output, where it reports them (vitest, jest, node --test, XCTest, Swift Testing, pytest, go test, cargo test). */
 export function parseTests(output: string): TestResult[] {
 	const out: TestResult[] = [];
 	// The ids pytest's -v printed whole: its short summary prints them again, and a test is named once.
@@ -31,6 +31,13 @@ export function parseTests(output: string): TestResult[] {
 		const node = /^\s*([✔✖﹣])\s+(.+?) \(\d+(?:\.\d+)?ms\)(?: # (SKIP|TODO)\b.*)?\s*$/.exec(line);
 		if (node) {
 			out.push({ name: node[2]!, result: node[3] || node[1] === "﹣" ? "skipped" : node[1] === "✔" ? "passed" : "failed" });
+			continue;
+		}
+		// cargo test: "test math::sum ... ok", "test math::divide ... FAILED", "test math::slow ... ignored" (its word for
+		// skipped). Its "test result: …" summary has no " ... " and so isn't a test.
+		const rust = /^test (.+?) \.\.\. (ok|FAILED|ignored)\s*$/.exec(line);
+		if (rust) {
+			out.push({ name: rust[1]!, result: rust[2] === "ok" ? "passed" : rust[2] === "ignored" ? "skipped" : "failed" });
 			continue;
 		}
 		// TAP, as node --test writes it when asked: "ok 1 - adds", "not ok 2 - breaks", "ok 3 - later # SKIP".

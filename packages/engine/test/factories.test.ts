@@ -26,11 +26,11 @@ function setup(project: Partial<FactoryProject> = {}) {
 /** A factory that's on: a draft, activated. */
 const made = (factories: Factories) => factories.activate(factories.create({ project: "p1" }).id);
 
-test("a factory needs a git project you trust, and starts Supervised, on this Mac, with the confirmed limits", () => {
+test("a factory needs a git project you trust, and starts Hands-off, on this Mac, with the confirmed limits", () => {
 	expect(() => setup({ git: false }).factories.create({ project: "p1" })).toThrow(/isn't a git repository/);
 	const { factories, changed } = setup();
 	const f = factories.create({ project: "p1" });
-	expect(f).toMatchObject({ name: "Issue to PR in shop", playbook: "builtin:issue-to-pr", state: "draft", preset: "supervised", place: "mac" });
+	expect(f).toMatchObject({ name: "Issue to PR in shop", playbook: "builtin:issue-to-pr", state: "draft", preset: "hands_off", place: "mac" });
 	expect(f.limits).toEqual({ atOnce: 2, perJobUsd: 3, perDayUsd: 15, jobMinutes: 90, jobTurns: 150, waitingForYou: 3, rounds: 8, returns: 2, outputCap: 16_000 });
 	expect(changed).toEqual([f.id]);
 	// A draft can wait for the project to be trusted; running its scripts can't (56 §7).

@@ -141,7 +141,7 @@ struct ProviderSignInSheet: View {
                 } else if let url = login.url {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(login.instructions ?? "Finish signing in in your browser. This sheet updates when you're done.").font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
-                        Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accentColor)
+                        Button("Open the browser again") { NSWorkspace.shared.open(url) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.dsLink)
                     }
                 }
                 if let prompt = login.prompt { promptView(prompt) }

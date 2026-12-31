@@ -25,6 +25,8 @@ export interface Runtime {
 	regenerate?(itemId: string): Promise<void>;
 	switchBranch?(branch: string): Promise<void>;
 	removeQueued?(queueId: string): Promise<void>;
+	/** Send now: a message waiting for the turn to end goes within it, as if sent with ⌥↩ (`QueuedInput.now`). */
+	steerQueued?(queueId: string): Promise<void>;
 	/** Messages that go after the turn now starting, in its own queue, as if they had been sent while it ran (docs/spec/58 PU6). */
 	queueAfter?(messages: readonly { text: string; mode: "steer" | "followUp" }[]): Promise<void>;
 }

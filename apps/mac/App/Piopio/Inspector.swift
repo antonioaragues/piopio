@@ -49,7 +49,7 @@ struct InspectorPanel: View {
             }
             InspectorFooter(engine: engine, thread: session)
         }
-        .task(id: session.revision / 4) { files = await session.changes(since: .session) } // events arrive in quick batches
+        .task(id: session.filesRevision) { files = await session.changes(since: .session) }
         .onChange(of: session.state?.status) { _, _ in Task { files = await session.changes(since: .session) } }
         .onChange(of: changesOpen) { _, open in Self.remember(open, for: summary.ref.id) }
     }
@@ -82,12 +82,14 @@ struct InspectorFooter: View {
                             let fraction = min(1, max(0, tokens / context.window))
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.dsTrack)
-                                Capsule().fill(fraction >= 0.85 ? Color.dsFg : Color.dsFg2).frame(width: 32 * fraction)
+                                Capsule().fill(ContextPopover.nearlyFull(context) ? Color.dsWarn : Color.dsFg2).frame(width: 32 * fraction)
                             }
                             .frame(width: 32, height: 3)
                         }
+                        // From 85% the bar and its words are amber (docs/design/j3-ideas), like the composer's notice.
                         Text("\(context.tokens.map(ContextPopover.short) ?? "—") of \(ContextPopover.short(context.window))")
                             .monospacedDigit().lineLimit(1).fixedSize()
+                            .foregroundStyle(ContextPopover.nearlyFull(context) ? Color.dsWarn : Color.dsFg3)
                         Image(systemName: "chevron.up").font(.system(size: 8, weight: .semibold))
                     }
                     .contentShape(Rectangle())
@@ -160,17 +162,15 @@ struct SessionTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // No plan, no Plan block (docs/design/plan-flow): then the block above it is the last. Background, when
-            // there is any, is always the last (docs/spec/43 BG5).
-            let plan = PlanBlock.shown(session) != nil
-            let tail = plan || background != nil
+            // The live steps checklist now lives in the transcript, not the Inspector.
+            // Background, when there is any, is always the last block (docs/spec/43 BG5).
+            let tail = background != nil
             setup.inspectorBlock()
             ToolsBlock(engine: engine, thread: session, summary: summary).inspectorBlock()
             SkillsBlock(thread: session).inspectorBlock()
             ReadBlock(thread: session, cwd: summary.cwd, openFile: onOpenFile, showInFiles: onShowInFiles)
                 .inspectorBlock(last: chatLens && !tail)
             if !chatLens { changes.inspectorBlock(last: !tail) }
-            if plan { PlanBlock(session: session).inspectorBlock(last: background == nil) }
             if let background { background.inspectorBlock(last: true) }
         }
         .padding(.horizontal, 18)
@@ -554,204 +554,3 @@ struct BlockSubheading: View {
     }
 }
 
-/// The plan as a timeline (docs/design/plan-timeline, 1a in grey ink): a rail of markers joined by a line, done steps
-/// checked in `fg3`, the current one ringed in ink with its detail open, the rest just their titles. Clicking a step
-/// with a detail opens or closes it; the agent alone moves the plan along.
-///
-/// One plan (docs/design/plan-flow): a plan mode proposal waiting for you shows here as "Proposed", in place of any
-/// older list, with the same steps as the card in the transcript; one sent back reads "Revising…" while the agent
-/// works on it; an approved one shows its steps until the agent writes its todo list, which is the plan from then on.
-/// With none of these there is no Plan block at all (`shown` is nil), and once every step of the agent's list is
-/// done the block leaves the column (2026-12-16: a finished plan has nothing left to follow).
-///
-/// The agent's list folds to its head ("Plan  2 of 5 ›"), as other blocks do. It starts open; what you chose is kept
-/// per session for that list, and a new list (other steps) starts over. A proposal waiting for you never folds.
-struct PlanBlock: View {
-    let session: ThreadModel
-    /// Steps (by title) whose detail is flipped from its default: open for the current one, closed for the rest.
-    @State private var flipped: Set<String> = []
-    /// What you chose for this session's list, if you did.
-    @State private var choice: FoldChoice?
-
-    /// Open or folded, for the list with these steps.
-    struct FoldChoice: Equatable { var list: String; var open: Bool }
-
-    enum Shown { case todos([Todo]), proposed([Todo]), approved([Todo]), revising }
-
-    @MainActor static func shown(_ session: ThreadModel) -> Shown? {
-        if let latest = PlanContent.latest(in: session.document.items) {
-            let steps = latest.plan.steps.map(Self.step)
-            switch latest.plan.state {
-            case .pending: return .proposed(steps)
-            case .changes where session.isRunning: return .revising
-            case .approved, .approvedEdited: if !latest.todosSince { return .approved(steps) }
-            default: break
-            }
-        }
-        let todos = session.todos
-        return todos.isEmpty || todos.allSatisfy({ $0.status == .done }) ? nil : .todos(todos)
-    }
-
-    /// A proposed step as a timeline row: its bold lead ("**PIO-7 Precios:** …") or first clause as the title, the
-    /// whole step as the detail.
-    static func step(_ text: String) -> Todo {
-        let plain = PlanContent.plain(text).trimmingCharacters(in: .whitespacesAndNewlines)
-        var title = plain
-        if text.hasPrefix("**"), let close = text.dropFirst(2).range(of: "**") {
-            title = String(text.dropFirst(2)[..<close.lowerBound])
-        } else if let cut = plain.firstIndex(where: { ":—(".contains($0) }), plain.distance(from: plain.startIndex, to: cut) >= 8 {
-            title = String(plain[..<cut])
-        }
-        title = title.trimmingCharacters(in: CharacterSet(charactersIn: " :.,"))
-        return Todo(text: title, detail: title == plain ? nil : plain, status: .pending)
-    }
-
-    var body: some View {
-        if let shown = Self.shown(session) {
-            VStack(alignment: .leading, spacing: 12) {
-                switch shown {
-                case .todos(let todos):
-                    let open = fold(todos)
-                    BlockFold(title: "Plan", line: counter(todos), open: open, help: open.wrappedValue ? "Fold the plan" : "Show the plan's steps")
-                    if open.wrappedValue { timeline(todos) }
-                default:
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Plan").font(.system(size: 13, weight: .semibold))
-                        Spacer(minLength: 8)
-                        trailing(shown)
-                    }
-                    switch shown {
-                    case .proposed(let steps), .approved(let steps): timeline(steps)
-                    default: Text("It's changing the plan as you asked.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-                    }
-                }
-            }
-            .animation(.easeOut(duration: 0.2), value: session.todos.map(\.status))
-            .onAppear { choice = Self.remembered(session.ref.id) }
-            .onChange(of: session.ref.id) { _, id in choice = Self.remembered(id) }
-        }
-    }
-
-    /// Whether the list shows its steps: what you chose for this list, else open.
-    private func fold(_ todos: [Todo]) -> Binding<Bool> {
-        let list = Self.signature(todos)
-        let open = choice?.list == list ? choice!.open : true
-        let id = session.ref.id
-        return Binding(get: { open }, set: { now in
-            choice = FoldChoice(list: list, open: now)
-            Self.remember(choice!, for: id)
-        })
-    }
-
-    /// A list is the same plan while its steps are: their statuses change, their titles don't.
-    static func signature(_ todos: [Todo]) -> String { todos.map(\.text).joined(separator: "\n") }
-
-    private static let foldKey = "inspectorPlanFold"
-
-    static func remembered(_ id: String) -> FoldChoice? {
-        guard let saved = (UserDefaults.standard.dictionary(forKey: foldKey) as? [String: [String: Any]])?[id],
-              let list = saved["list"] as? String, let open = saved["open"] as? Bool else { return nil }
-        return FoldChoice(list: list, open: open)
-    }
-
-    static func remember(_ choice: FoldChoice, for id: String) {
-        var all = (UserDefaults.standard.dictionary(forKey: foldKey) as? [String: [String: Any]]) ?? [:]
-        all[id] = ["list": choice.list, "open": choice.open]
-        UserDefaults.standard.set(all, forKey: foldKey)
-    }
-
-    @ViewBuilder private func trailing(_ shown: Shown) -> some View {
-        switch shown {
-        case .todos:
-            EmptyView() // its head is a BlockFold, with the counter
-        case .proposed(let steps):
-            HStack(spacing: 5) {
-                WaitingDot()
-                Text("Proposed · \(steps.count == 1 ? "1 step" : "\(steps.count) steps")").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-            }
-            .help("Waiting for you: answer in the box below the conversation")
-        case .approved(let steps):
-            Text("0 of \(steps.count)").font(.system(size: 12).monospacedDigit()).foregroundStyle(Color.dsFg3)
-        case .revising:
-            Text("Revising…").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
-        }
-    }
-
-    /// "2 of 6".
-    private func counter(_ todos: [Todo]) -> String {
-        "\(todos.filter { $0.status == .done }.count) of \(todos.count)"
-    }
-
-    private func timeline(_ todos: [Todo]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(todos.enumerated()), id: \.offset) { index, todo in
-                step(todo, last: index == todos.count - 1)
-            }
-        }
-    }
-
-    private func isOpen(_ todo: Todo) -> Bool {
-        guard todo.detail != nil else { return false }
-        return (todo.status == .inProgress) != flipped.contains(todo.text)
-    }
-
-    /// The rail (marker, then the line down to the next step) beside the title and, when open, the detail.
-    private func step(_ todo: Todo, last: Bool) -> some View {
-        let open = isOpen(todo)
-        return HStack(alignment: .top, spacing: 10) {
-            VStack(spacing: 3) {
-                marker(todo.status).padding(.top, 1.5)
-                if !last {
-                    Rectangle()
-                        .fill(todo.status == .done ? Color.dsFg3 : Color.dsFg3.opacity(0.28))
-                        .frame(width: 1.5).frame(minHeight: 8, maxHeight: .infinity)
-                }
-            }
-            .frame(width: 16)
-            .frame(maxHeight: .infinity, alignment: .top)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(todo.text)
-                        .font(.system(size: 13, weight: todo.status == .inProgress ? .semibold : .regular))
-                        .foregroundStyle(todo.status == .done ? Color.dsFg3 : todo.status == .inProgress ? Color.dsFg : Color.dsFg2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    if todo.status == .inProgress { Text("now").font(.system(size: 12)).foregroundStyle(Color.dsFg3) }
-                }
-                if open, let detail = todo.detail {
-                    Text(detail)
-                        .font(.system(size: 12)).foregroundStyle(Color.dsFg2).lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .transition(.opacity)
-                }
-            }
-            .padding(.bottom, last ? 0 : 14)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard todo.detail != nil else { return }
-            withAnimation(.easeOut(duration: 0.18)) {
-                if flipped.contains(todo.text) { flipped.remove(todo.text) } else { flipped.insert(todo.text) }
-            }
-        }
-        .help(todo.detail.map { open ? "" : $0 } ?? "")
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(todo.status == .done ? "Done" : todo.status == .inProgress ? "In progress" : "To do")
-        .accessibilityHint(todo.detail == nil ? "" : open ? "Hides what this step covers" : "Shows what this step covers")
-        .accessibilityAddTraits(todo.detail == nil ? [] : .isButton)
-    }
-
-    /// Done: a filled `fg3` disc with a check. Current: an ink ring. To do: a faint ring.
-    @ViewBuilder private func marker(_ status: Todo.Status) -> some View {
-        switch status {
-        case .done:
-            Circle().fill(Color.dsFg3).frame(width: 14, height: 14)
-                .overlay { Image(systemName: "checkmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(Color.dsWin) }
-        case .inProgress:
-            Circle().fill(Color.dsWin).overlay { Circle().strokeBorder(Color.dsFg, lineWidth: 2) }.frame(width: 14, height: 14)
-        default:
-            Circle().strokeBorder(Color.dsFg3.opacity(0.6), lineWidth: 1.5).frame(width: 14, height: 14)
-        }
-    }
-}

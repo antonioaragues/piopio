@@ -454,6 +454,8 @@ export type Gate = {
 	head?: string;
 	/** `clarify`: the question, as it'd be posted on the issue. */
 	question?: string;
+	/** `clarify`: proposed short answers the user can pick in one click. */
+	options?: string[];
 	/** `split`: the jobs found in the item, one line each. */
 	parts?: string[];
 	/** `plan`: what stops it from being approved. */

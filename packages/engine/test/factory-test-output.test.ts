@@ -52,6 +52,36 @@ test("a plain script run by node --test counts by its exit, as it has no tests t
 	expect(ranNothing("node --test plain.test.mjs", "✔ plain.test.mjs (77.131125ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0")).toBeUndefined();
 });
 
+// cargo test, a failing run: what it says of each test, then what it repeats of the ones that failed.
+const RUST = `running 3 tests
+test math::sum ... ok
+test math::divide ... FAILED
+test math::slow ... ignored
+
+failures:
+
+---- math::divide stdout ----
+
+failures:
+    math::divide
+
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+`;
+
+test("Rust: a test that passed, one that failed and one ignored", () => {
+	expect(parseTests(RUST)).toEqual([
+		{ name: "math::sum", result: "passed" },
+		{ name: "math::divide", result: "failed" },
+		{ name: "math::slow", result: "skipped" },
+	]);
+});
+
+test("Rust: its summary and failure list aren't tests", () => {
+	// The count line, the failures list, the captured output and the totals say nothing of a test of their own.
+	expect(parseTests(RUST)).toHaveLength(3);
+	expect(parseTests(RUST).map((t) => t.name)).toEqual(["math::sum", "math::divide", "math::slow"]);
+});
+
 const VITEST = (files: string, tests: string) => ` RUN  v5.0.5 /shop\n\n Test Files  ${files}\n      Tests  ${tests}\n   Start at  13:15:42\n   Duration  224ms`;
 const SWIFT = `◇ Test run started.\n➜ Test two() skipped: "x"\n`;
 const XCTEST = (n: string) => `Test Suite 'Selected tests' passed at 2026-12-28 13:16:00.137.\n\t Executed ${n} (0 unexpected) in 0.002 (0.003) seconds`;
