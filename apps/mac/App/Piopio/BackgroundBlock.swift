@@ -203,7 +203,7 @@ private struct BackgroundRowView: View {
                     Button(action: stop) {
                         Image(systemName: "stop.fill").font(.system(size: 8)).foregroundStyle(Color.dsFg2)
                             .frame(width: 20, height: 18)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06)))
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Color.dsChip))
                     }
                     .buttonStyle(.plain)
                     .help(row.kind == .command ? "Stop it and what it started" : "Stop this subagent")
@@ -215,7 +215,7 @@ private struct BackgroundRowView: View {
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Color.primary.opacity(0.05) : .clear))
+        .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? Color.dsChip : .clear))
         .padding(.horizontal, -6)
         .contentShape(Rectangle())
         .onTapGesture(perform: open)

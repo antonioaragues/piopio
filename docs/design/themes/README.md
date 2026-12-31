@@ -39,5 +39,9 @@ window).
   SwiftUI body is observed (Observation), so views draw again. AppKit views are told to draw again; transcripts render
   their items again (`Look.didChange`).
 - Status colours (green, amber, red, diff backgrounds) and the terminal's palette are the same in every theme.
+- Sheets get the theme's window colour (`ThemedSheets`, when one opens and when the look changes); SwiftUI leaves them
+  the system's. Visuals and apps take the tokens as CSS variables in a `<style id="piopio-tokens">`, which open pages
+  get again when the look changes. The window around the content card (`SideBackground`) reaches under the title bar.
+- Left to the system on purpose: alerts, menus, tooltips, switches, focus rings and text selection.
 - `ThemeTests` checks Piopio's values didn't move and that every theme reads: fg ≥ 7:1 and fg2 ≥ 4.5:1 on the window,
   links ≥ 4.5:1, High contrast's fg3 ≥ 4.5:1, and the tray's text on its tint in every theme and colour.

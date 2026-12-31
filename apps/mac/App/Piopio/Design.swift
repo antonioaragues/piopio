@@ -11,15 +11,46 @@ struct SideBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        if Look.shared.choice.translucentSidebar && !reduceTransparency {
-            ZStack {
-                BehindWindowMaterial()
-                Color.dsSide.opacity(0.55)
+        // Under the title bar too, as `.background(Color.dsSide)` was: a view in `.background { }` stops at the safe
+        // area, and the strip above showed the system's window colour, not the theme's.
+        Group {
+            if Look.shared.choice.translucentSidebar && !reduceTransparency {
+                ZStack {
+                    BehindWindowMaterial()
+                    Color.dsSide.opacity(0.55)
+                }
+            } else {
+                Color.dsSide
             }
-        } else {
-            Color.dsSide
         }
+        .ignoresSafeArea()
     }
+}
+
+/// Sheets in the theme's colours: SwiftUI gives a sheet the system's window colour, which shows round its content in
+/// any theme but Piopio. Painted when one opens and again when the look changes.
+@MainActor
+enum ThemedSheets {
+    private static var observers: [Any] = []
+
+    static func install() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        // Posted on the main queue: the window is read there.
+        observers.append(center.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { note in
+            nonisolated(unsafe) let window = note.object as? NSWindow
+            MainActor.assumeIsolated { window?.attachedSheet.map(paint) }
+        })
+        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
+            nonisolated(unsafe) let window = note.object as? NSWindow
+            MainActor.assumeIsolated { if let window, window.sheetParent != nil { paint(window) } }
+        })
+        observers.append(center.addObserver(forName: Look.didChange, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { NSApp.windows.filter { $0.sheetParent != nil }.forEach(paint) }
+        })
+    }
+
+    private static func paint(_ sheet: NSWindow) { sheet.backgroundColor = DS.win }
 }
 
 /// What's behind the window, blurred (`NSVisualEffectView`, `.behindWindow`): SwiftUI's materials only blur what's in

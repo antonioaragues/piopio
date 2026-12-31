@@ -148,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             AppAppearance.current.apply()
             CursorKeeper.install()
+            ThemedSheets.install()
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { AppDelegate.poweringOff = true }
             }
