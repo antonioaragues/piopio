@@ -139,7 +139,10 @@ menus, then checks the result before it answers. It asks before using each app, 
 - Each conversation keeps its own simulator, and Piopio turns off the simulators it started once the conversation is
   deleted or hasn't used them for 30 minutes.
 - The Simulator view puts the screen at the top, shows the app's log under it (opening by itself on a crash), and marks
-  where Piopio touches; in the conversation, each simulator step shows the screen after it, with the touched point.
+  where Piopio touches; in the conversation, each simulator step shows the screen after it, with the touched point,
+  says what it touched ("Tapped “Add a bird”"), and the same step done again folds into "· 3 times".
+- Turn the simulator: Rotate Left in the Simulator view, or ask Piopio, turns an iPhone, iPad or Android device to see
+  your app in landscape; the log under the screen can be made taller.
 - Apple TV apps too: Piopio builds them for the tvOS simulator and moves through them with the remote, and the
   Simulator view shows a remote under the screen.
 - Android apps too: with Android Studio's SDK, Piopio builds the app with its gradlew, starts the emulator, and taps,

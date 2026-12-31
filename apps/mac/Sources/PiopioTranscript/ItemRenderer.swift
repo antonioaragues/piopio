@@ -632,7 +632,8 @@ nonisolated struct ItemRenderer: Sendable {
         let all = line.all
         let card = DisclosureCard(kind: .activity, title: "", body: "")
         let todos = line.todos
-        let nested: [DisclosureCard] = ToolWords.turnTrace(parts).map { entry in
+        let nested: [DisclosureCard] = ToolWords.groupRepeats(ToolWords.turnTrace(parts)).map { run in
+            let entry = run.entry
             switch entry {
             case .thought(let x):
                 // The answer thinking now streams its thought into the line (TranscriptDocument adds it to `thinking`).
@@ -648,8 +649,11 @@ nonisolated struct ItemRenderer: Sendable {
                 return said
             case .divider(let title):
                 return DisclosureCard(kind: .divider, title: title, body: "")
-            case .tool(let t):
+            case .tool(var t):
+                // The same touch again and again is one step: the last one's picture, all their time.
+                if run.times > 1 { t.durationMs = run.ms }
                 let step = toolCard(t, root: root)
+                if run.times > 1 { step.detail += " · \(run.times) times" }
                 if TurnFold.isBackgroundCommand(t) { step.trailing = backgroundStatus(t, processes: processes).line }
                 // A simulator step shows what it saw, with a ring where it touched (docs/design/simulator-panel round 2, 3B).
                 if t.tool.hasPrefix("simulator_"), let attachments { step.images = Self.simulatorImages(t, attachments: attachments) }

@@ -26,6 +26,7 @@ At the top:
 
 - **The device:** the simulator Piopio used last. Click its name to pick another, and the view stays on it instead of following Piopio.
 - **Home** goes to the home screen.
+- **Rotate Left** turns an iPhone, iPad or Android device a quarter turn each time, to see your app in landscape. Ask Piopio to turn it too.
 - **The camera** adds a picture of the screen to your message.
 - **More** switches the simulator between light and dark, shuts it down, or opens it in Xcode's Simulator app.
 
@@ -33,7 +34,7 @@ While Piopio uses the simulator, a bar says **Piopio is using the simulator**, a
 
 ## Read the app's log
 
-Under the screen, the **Log** line shows the newest thing the app printed, for the app Piopio ran last. Click it to open the log:
+Under the screen, the **Log** line shows the newest thing the app printed, for the app Piopio ran last. Click it to open the log, and drag its top edge to make it taller:
 
 - **App** shows what the app printed and its own errors; **Errors** only the errors; **Everything** adds what the system said about the app too.
 - The buttons beside it copy the log or clear it.
@@ -41,7 +42,7 @@ Under the screen, the **Log** line shows the newest thing the app printed, for t
 
 ## See what it did
 
-In the conversation, the steps Piopio took in the simulator fold into one line. Open it to see each one in plain words ("Tapped 322, 350", "Typed “Ana”", "Pressed home"), with the picture of the screen after it, a ring where it touched, and how long it took. Click a picture to see it large.
+In the conversation, the steps Piopio took in the simulator fold into one line. Open it to see each one in plain words ("Tapped “Add a bird”", "Typed “Ana”", "Pressed home"), with the picture of the screen after it, a ring where it touched, and how long it took. A tap says the words on the screen where it touched, or the point when there were none there; the same step done several times in a row is one line, "· 3 times". Click a picture to see it large.
 
 ## Apple TV
 

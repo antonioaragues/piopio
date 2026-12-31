@@ -36,7 +36,17 @@ typedef NS_ENUM(NSInteger, PSTouchPhase) {
 /// How touches are built: whole as this Xcode makes them (Xcode 27.3), or with idb's second payload added.
 @property (nonatomic, readonly) BOOL completeTouches;
 
-/// A finger down, moved or up at a point given as fractions of the screen (0…1 from the top left). Nil when sent.
+/// Which way the device is turned, as UIDeviceOrientation numbers it: 1 portrait, 2 upside down, 3 landscape left
+/// (turned counterclockwise: its top on the left), 4 landscape right. Remembered per device and boot, for every
+/// process that shows or touches it (Piopio's panel and piopio-sim); a device that booted since is upright again.
+@property (nonatomic, readonly) int orientation;
+/// The screen in pixels as it's seen, turned: `size` with its sides swapped in landscape.
+@property (nonatomic, readonly) CGSize shownSize;
+/// Turns the device (1…4, as `orientation`), as Simulator's Rotate does: through its PurpleWorkspacePort.
+- (nullable NSString *)rotate:(int)orientation;
+
+/// A finger down, moved or up at a point given as fractions of the screen as it's seen, turned (0…1 from the top
+/// left). Nil when sent.
 - (nullable NSString *)touch:(PSTouchPhase)phase x:(double)x y:(double)y;
 - (nullable NSString *)tapX:(double)x y:(double)y;
 - (nullable NSString *)swipeFromX:(double)x1 y:(double)y1 toX:(double)x2 y:(double)y2 milliseconds:(int)ms;
@@ -46,6 +56,10 @@ typedef NS_ENUM(NSInteger, PSTouchPhase) {
 - (nullable NSString *)pressKey:(unsigned int)usage modifier:(unsigned int)modifier;
 /// home, lock, side or siri.
 - (nullable NSString *)button:(NSString *)name;
+
+/// The words on the screen at a point given as fractions (the button or label a tap there would hit), read with
+/// Vision's text recognition from the screen as it is: nil when there are none near it.
+- (nullable NSString *)textAtX:(double)x y:(double)y;
 
 /// The screen as it is now, or nil when this Xcode doesn't share it.
 - (nullable IOSurface *)surface;

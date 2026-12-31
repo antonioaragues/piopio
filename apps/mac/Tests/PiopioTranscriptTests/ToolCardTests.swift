@@ -437,6 +437,7 @@ private func pngFile(width: Int, height: Int) -> String {
     #expect(ItemRenderer.toolTitle(step("simulator_swipe", ["from_x": .number(300), "from_y": .number(1000), "to_x": .number(300), "to_y": .number(200)])) == ("Swiped", "300, 1000 → 300, 200"))
     #expect(ItemRenderer.toolTitle(step("simulator_type", ["text": .string("Ana Ñu")])) == ("Typed", "“Ana Ñu”"))
     #expect(ItemRenderer.toolTitle(step("simulator_press", ["key": .string("home")], .error)) == ("Couldn't press", "home"))
+    #expect(ItemRenderer.toolTitle(step("simulator_rotate", ["orientation": .string("landscape_right")])) == ("Turned", "landscape right"))
     let used = ToolWords.activitySummary([
         step("simulator_build", ["scheme": .string("Birds")]),
         step("simulator_run", [:], output: "dev.piopio.sample.Birds is running on iPhone 18 Pro."),
@@ -445,6 +446,22 @@ private func pngFile(width: Int, height: Int) -> String {
     ])
     #expect(used == ["built the app", "used the simulator · iPhone 18 Pro (3 steps)"])
     #expect(ToolWords.activitySummary([step("simulator_screenshot", [:], output: "iPhone 18 Pro's screen.")]) == ["looked at the simulator"])
+}
+
+/// A tap says the words under it when the engine read some; the same touch again and again is one step.
+@Test func simulatorTapsNameWhatTheyHitAndRepeatsFold() {
+    func tap(_ id: String, _ x: Double, output: String, ms: Double = 1000) -> ToolItem {
+        ToolItem(id: id, at: "", callId: id, tool: "simulator_tap", args: .object(["x": .number(x), "y": .number(350)]), status: .done, output: output, durationMs: ms)
+    }
+    let named = tap("a", 322, output: "Tapped “Add a bird” at 322, 350 on iPhone 18 Pro.")
+    #expect(ItemRenderer.toolTitle(named) == ("Tapped", "“Add a bird”"))
+    let runs = ToolWords.groupRepeats([.tool(named), .tool(tap("b", 322, output: "Tapped “Add a bird” at 322, 350 on iPhone 18 Pro.")), .tool(tap("c", 322, output: "x")), .tool(tap("d", 10, output: "Tapped at 10, 350 on iPhone 18 Pro."))])
+    #expect(runs.map(\.times) == [3, 1])
+    #expect(runs[0].ms == 3000)
+    let card = ItemRenderer.stepsCard(StepsItem(id: "s", at: "", tools: [named, tap("b", 322, output: "Tapped “Add a bird” at 322, 350 on iPhone 18 Pro."), tap("d", 10, output: "Tapped at 10, 350 on iPhone 18 Pro.")]))
+    guard case .cards(let steps) = card.content else { Issue.record("no steps"); return }
+    #expect(steps.map(\.detail) == ["“Add a bird” · 2 times", "10, 350"])
+    #expect(steps[0].trailing == "2s")
 }
 
 /// A simulator step's picture gets a ring where the tap landed, as fractions of the picture it returned.

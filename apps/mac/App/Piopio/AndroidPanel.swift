@@ -106,6 +106,18 @@ enum AndroidTools {
     /// Android's key codes for the panel's buttons and the Mac's keys (KeyEvent.KEYCODE_*).
     static let home = 3, back = 4
 
+    /// How the device is turned, in quarter turns counterclockwise (Surface.ROTATION_*): user_rotation while the
+    /// sensor's own turning is off, as simulator_rotate and Rotate Left leave it; upright otherwise.
+    static func turn(_ serial: String) async -> Int {
+        let auto = await adb(serial, ["shell", "settings", "get", "system", "accelerometer_rotation"]).output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard auto == "0" else { return 0 }
+        return Int(await adb(serial, ["shell", "settings", "get", "system", "user_rotation"]).output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
+    static func rotate(_ serial: String, _ turn: Int) async {
+        _ = await adb(serial, ["shell", "settings put system accelerometer_rotation 0 && settings put system user_rotation \(turn)"])
+    }
+
     /// The screen in pixels (`wm size`).
     static func size(_ serial: String) async -> CGSize? {
         let said = await adb(serial, ["shell", "wm", "size"]).output
@@ -155,11 +167,13 @@ final class AndroidInput: @unchecked Sendable {
 /// An Android device's screen, live while it shows.
 struct AndroidScreen: NSViewRepresentable {
     let serial: String
+    var turn = 0
     let onInput: () -> Void
 
     func makeNSView(context: Context) -> AndroidScreenView {
         let view = AndroidScreenView()
         view.onInput = onInput
+        view.turn = turn
         view.serial = serial
         return view
     }
@@ -167,6 +181,7 @@ struct AndroidScreen: NSViewRepresentable {
     func updateNSView(_ view: AndroidScreenView, context: Context) {
         view.onInput = onInput
         if view.serial != serial { view.serial = serial }
+        if view.turn != turn { view.turn = turn }
     }
 
     static func dismantleNSView(_ view: AndroidScreenView, coordinator: ()) { view.serial = nil }
@@ -182,8 +197,19 @@ final class AndroidScreenView: NSView {
             start()
         }
     }
+    /// Quarter turns counterclockwise. screenrecord keeps the shape it started with, so a turn starts it again, turned.
+    var turn = 0 {
+        didSet {
+            guard turn != oldValue, serial != nil else { return }
+            stop()
+            needsLayout = true
+            start()
+        }
+    }
     private let display = CALayer()
     private var device: CGSize?
+    /// The screen as it's seen, turned.
+    private var shown: CGSize? { device.map { turn % 2 == 1 ? CGSize(width: $0.height, height: $0.width) : $0 } }
     private var recorder: Process?
     private let decoder = H264Stream()
     private let frames = FrameDecoder()
@@ -229,7 +255,7 @@ final class AndroidScreenView: NSView {
 
     /// As large as the view allows at the device's shape, never more than half its pixels.
     private var fitted: CGRect {
-        guard let size = device, size.width > 0, size.height > 0 else { return bounds }
+        guard let size = shown, size.width > 0, size.height > 0 else { return bounds }
         let fit = min(bounds.width / size.width, bounds.height / size.height, 0.5)
         let w = size.width * fit, h = size.height * fit
         return CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h).integral
@@ -245,7 +271,7 @@ final class AndroidScreenView: NSView {
             guard let self, mine == self.generation else { return }
             if self.device == nil { self.device = await AndroidTools.size(serial); self.needsLayout = true }
             guard mine == self.generation, self.window != nil, self.recorder == nil else { return }
-            let size = self.device ?? CGSize(width: 1080, height: 2400)
+            let size = self.shown ?? CGSize(width: 1080, height: 2400)
             // Half the pixels, even numbers (the encoder wants them).
             let w = Int(size.width / 2) & ~1, h = Int(size.height / 2) & ~1
             let p = Process()
@@ -306,7 +332,7 @@ final class AndroidScreenView: NSView {
     // MARK: Your hands
 
     private func pixel(_ event: NSEvent) -> (Int, Int)? {
-        guard let size = device else { return nil }
+        guard let size = shown else { return nil }
         let p = convert(event.locationInWindow, from: nil)
         let r = display.frame
         let x = min(max((p.x - r.minX) / max(r.width, 1), 0), 1), y = min(max((p.y - r.minY) / max(r.height, 1), 0), 1)

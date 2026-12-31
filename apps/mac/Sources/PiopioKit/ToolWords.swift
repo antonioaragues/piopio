@@ -523,6 +523,8 @@ public enum ToolWords {
             return (running ? "Listing simulators" : "Listed simulators", "")
         // Using the app (docs/spec/68 S3; docs/design/simulator-panel round 2, 3B).
         case "simulator_tap":
+            // What it touched, in the screen's own words when the engine read some there ("Tapped “Add a bird” at 322, 350").
+            if let output = t.output, let named = output.firstMatch(of: #/^Tapped (“[^”]+”) at /#) { return (failed ? "Couldn't tap" : "Tapped", String(named.1)) }
             return (running ? "Tapping" : failed ? "Couldn't tap" : "Tapped", point(t, "x", "y"))
         case "simulator_swipe":
             return (running ? "Swiping" : failed ? "Couldn't swipe" : "Swiped", point(t, "from_x", "from_y").isEmpty ? "" : "\(point(t, "from_x", "from_y")) → \(point(t, "to_x", "to_y"))")
@@ -531,6 +533,8 @@ public enum ToolWords {
             return (running ? "Typing" : failed ? "Couldn't type" : "Typed", typed.isEmpty ? "" : "“\(typed.count > 40 ? String(typed.prefix(40)) + "…" : typed)”")
         case "simulator_press":
             return (running ? "Pressing" : failed ? "Couldn't press" : "Pressed", t.args["key"]?.stringValue ?? "")
+        case "simulator_rotate":
+            return (running ? "Turning" : failed ? "Couldn't turn" : "Turned", (t.args["orientation"]?.stringValue ?? "").replacingOccurrences(of: "_", with: " "))
         case "task" where TaskAgents.name(t) != nil:
             let who = TaskAgents.name(t) ?? "Subagent"
             return (running ? "\(who) working" : who, t.args["description"]?.stringValue ?? "")

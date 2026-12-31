@@ -1,7 +1,10 @@
 // See PiopioSimulator.h. What was learned on Xcode 27.3 is in docs/research/simulator-s1-2026-12-31.md and spec 68 §4.2.
 #import "PiopioSimulator.h"
 #import <AppKit/AppKit.h>
+#import <CoreImage/CoreImage.h>
+#import <Vision/Vision.h>
 #include <dlfcn.h>
+#include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <malloc/malloc.h>
 #include <objc/message.h>
@@ -97,6 +100,27 @@ static void *touchMessage(double x, double y, PSTouchPhase phase) {
 
 static double clamp(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
+/// A point as seen on a turned device, as the touch screen has it (always upright): turned counterclockwise (3), the
+/// top left seen is the screen's top right.
+static CGPoint physical(double x, double y, int orientation) {
+    switch (orientation) {
+    case 2: return CGPointMake(1 - x, 1 - y);
+    case 3: return CGPointMake(1 - y, x);
+    case 4: return CGPointMake(y, 1 - x);
+    default: return CGPointMake(x, y);
+    }
+}
+
+/// How the upright screen's pixels turn to be seen (CGImagePropertyOrientation): left, right, or down.
+static CGImagePropertyOrientation seen(int orientation) {
+    switch (orientation) {
+    case 2: return kCGImagePropertyOrientationDown;
+    case 3: return kCGImagePropertyOrientationLeft;
+    case 4: return kCGImagePropertyOrientationRight;
+    default: return kCGImagePropertyOrientationUp;
+    }
+}
+
 @interface PSDevice ()
 @property (nonatomic, readwrite, copy) NSString *udid, *name, *runtime, *platform;
 @property (nonatomic, readwrite) BOOL booted;
@@ -133,8 +157,60 @@ static double clamp(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
     return failed ? failed.localizedDescription : nil;
 }
 
+/// ~/Library/Caches/Piopio/simulator-orientation/<udid>: "<orientation> <when it booted>".
+- (NSURL *)orientationFile {
+    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+    return [[caches URLByAppendingPathComponent:@"Piopio/simulator-orientation" isDirectory:YES] URLByAppendingPathComponent:self.device.udid];
+}
+
+/// When the device last booted, as a number: what it was turned to before then no longer holds.
+- (NSString *)bootSession {
+    id booted = value(self.device.simDevice, @"lastBootedAt");
+    return [booted isKindOfClass:NSDate.class] ? [NSString stringWithFormat:@"%.0f", [booted timeIntervalSince1970]] : @"-";
+}
+
+- (int)orientation {
+    NSString *saved = [NSString stringWithContentsOfURL:[self orientationFile] encoding:NSUTF8StringEncoding error:nil];
+    NSArray<NSString *> *words = [saved componentsSeparatedByString:@" "];
+    if (words.count != 2 || ![words[1] isEqualToString:[self bootSession]]) return 1;
+    int o = words[0].intValue;
+    return o >= 1 && o <= 4 ? o : 1;
+}
+
+- (CGSize)shownSize {
+    int o = self.orientation;
+    return o == 3 || o == 4 ? CGSizeMake(self.size.height, self.size.width) : self.size;
+}
+
+- (nullable NSString *)rotate:(int)orientation {
+    if (orientation < 1 || orientation > 4) return @"orientation is 1 to 4";
+    NSError *error = nil;
+    SEL lookup = NSSelectorFromString(@"lookup:error:");
+    if (![self.device.simDevice respondsToSelector:lookup]) return @"this Xcode can't turn the device";
+    mach_port_t (*find)(id, SEL, NSString *, NSError **) = (void *)[self.device.simDevice methodForSelector:lookup];
+    mach_port_t port = find(self.device.simDevice, lookup, @"PurpleWorkspacePort", &error);
+    if (port == MACH_PORT_NULL) return error.localizedDescription ?: @"the device has no PurpleWorkspacePort";
+    // A GSEvent, as Simulator sends it: device orientation changed (50) from the host (0x20000), its 4-byte value.
+    uint8_t message[112] = {0};
+    mach_msg_header_t *header = (mach_msg_header_t *)message;
+    header->msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0);
+    header->msgh_size = 108;
+    header->msgh_remote_port = port;
+    header->msgh_id = 0x7B;
+    *(uint32_t *)(message + 0x18) = 50 | 0x20000;
+    *(uint32_t *)(message + 0x48) = 4;
+    *(uint32_t *)(message + 0x4C) = (uint32_t)orientation;
+    kern_return_t sent = mach_msg(header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, 108, 0, MACH_PORT_NULL, 2000, MACH_PORT_NULL);
+    if (sent != KERN_SUCCESS) return [NSString stringWithFormat:@"the device didn't take it (%d)", sent];
+    NSURL *file = [self orientationFile];
+    [NSFileManager.defaultManager createDirectoryAtURL:file.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+    [[NSString stringWithFormat:@"%d %@", orientation, [self bootSession]] writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    return nil;
+}
+
 - (nullable NSString *)touch:(PSTouchPhase)phase x:(double)x y:(double)y {
-    return [self send:touchMessage(clamp(x), clamp(y), phase)];
+    CGPoint p = physical(clamp(x), clamp(y), self.orientation);
+    return [self send:touchMessage(p.x, p.y, phase)];
 }
 
 - (nullable NSString *)tapX:(double)x y:(double)y {
@@ -178,6 +254,33 @@ static double clamp(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
     NSString *failed = [self send:buttonFn(source.unsignedIntValue, 1, 0x33)];
     usleep(60000);
     return failed ?: [self send:buttonFn(source.unsignedIntValue, 2, 0x33)];
+}
+
+- (nullable NSString *)textAtX:(double)x y:(double)y {
+    IOSurface *surface = [self surface];
+    if (!surface) return nil;
+    CIImage *image = [CIImage imageWithIOSurface:(IOSurfaceRef)surface];
+    VNRecognizeTextRequest *request = [VNRecognizeTextRequest new];
+    request.recognitionLevel = VNRequestTextRecognitionLevelFast;
+    request.usesLanguageCorrection = NO;
+    // Read as it's seen, turned with the device: the boxes, and the point, are then in what's seen.
+    VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCIImage:image orientation:seen(self.orientation) options:@{}];
+    if (![handler performRequests:@[request] error:nil]) return nil;
+    // Vision's boxes start at the bottom left; the point at the top left.
+    CGPoint point = CGPointMake(clamp(x), 1 - clamp(y));
+    NSString *best = nil;
+    double bestDistance = 0.08;  // a word this near counts when none is under the point
+    for (VNRecognizedTextObservation *o in request.results) {
+        NSString *text = [o topCandidates:1].firstObject.string;
+        if (!text.length) continue;
+        CGRect box = o.boundingBox;
+        if (CGRectContainsPoint(CGRectInset(box, -0.01, -0.01), point)) return text;
+        double dx = MAX(0, MAX(CGRectGetMinX(box) - point.x, point.x - CGRectGetMaxX(box)));
+        double dy = MAX(0, MAX(CGRectGetMinY(box) - point.y, point.y - CGRectGetMaxY(box)));
+        double distance = sqrt(dx * dx + dy * dy);
+        if (distance < bestDistance) { bestDistance = distance; best = text; }
+    }
+    return best;
 }
 
 - (nullable IOSurface *)surface {

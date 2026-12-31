@@ -203,14 +203,38 @@ struct LogDrawer: View {
     @Bindable var log: AppLog
     let app: String?
     let onSend: (String) -> Void
+    /// The open log's height, dragged by its top edge and kept for next time; the screen above gives way.
+    @AppStorage("simulatorLogHeight") private var height = 170.0
+    @State private var dragFrom: Double?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(Color.dsLine).frame(height: 0.5)
+            edge
             header
             if log.open { content }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The top edge: a line, and while the log is open a handle a few points tall to drag it up or down.
+    private var edge: some View {
+        Rectangle().fill(Color.dsLine).frame(height: 0.5)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, log.open ? 3 : 0)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                guard log.open else { return }
+                if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { drag in
+                    guard log.open else { return }
+                    let from = dragFrom ?? height
+                    dragFrom = from
+                    height = min(max(from - drag.translation.height, 80), 520)
+                }
+                .onEnded { _ in dragFrom = nil })
+            .padding(.vertical, log.open ? -3 : 0)
     }
 
     private var header: some View {
@@ -278,7 +302,7 @@ struct LogDrawer: View {
                 .onChange(of: log.shown.last?.id) { _, id in if let id { reader.scrollTo(id, anchor: .bottom) } }
                 .onAppear { if let id = log.shown.last?.id { reader.scrollTo(id, anchor: .bottom) } }
             }
-            .frame(height: 170)
+            .frame(height: height)
         }
     }
 }

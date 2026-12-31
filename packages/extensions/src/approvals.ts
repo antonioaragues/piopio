@@ -113,6 +113,8 @@ export function describe(tool: string, input: Record<string, unknown>): { title:
 			return { title: "Type in the simulator", detail: String(input.text ?? "").slice(0, 400) };
 		case "simulator_press":
 			return { title: "Press a key in the simulator", detail: String(input.key ?? "") };
+		case "simulator_rotate":
+			return { title: "Turn the simulator", detail: String(input.orientation ?? "") };
 		case "task": {
 			const agent = input.agent === "claude" ? "Claude Code" : input.agent === "codex" ? "Codex" : input.agent === "antigravity" ? "Antigravity" : undefined;
 			return { title: agent ? `Hand a task to ${agent}` : "Start a subagent", detail: String(input.description ?? input.prompt ?? "").slice(0, 200) };

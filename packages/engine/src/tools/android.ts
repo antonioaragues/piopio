@@ -110,6 +110,8 @@ export function typable(text: string): boolean {
 export class Android {
 	private serials = new Map<string, string>();
 	private sizes = new Map<string, { width: number; height: number }>();
+	/** How each device is turned (0…3, Surface.ROTATION_*), once read or set. */
+	private turns = new Map<string, number>();
 
 	constructor(
 		readonly sdk: AndroidSdk,
@@ -231,16 +233,54 @@ export class Android {
 		return r.code === 0 && !/Error/.test(r.stdout) ? undefined : (r.stdout + r.stderr).trim().split("\n").slice(-3).join("\n");
 	}
 
+	/**
+	 * What a touch at a point (fractions of the screen) would hit, in its own words: the text or description of the
+	 * smallest element there that has some, from the screen's layout (uiautomator). Undefined when it can't tell.
+	 */
+	async describe(serial: string, x: number, y: number, signal?: AbortSignal): Promise<string | undefined> {
+		const size = await this.shown(serial, signal);
+		if (!size) return undefined;
+		const r = await this.adb(serial, ["exec-out", "uiautomator", "dump", "/dev/tty"], signal, 10_000);
+		if (r.code !== 0) return undefined;
+		return elementAt(r.stdout, x * size.width, y * size.height);
+	}
+
+	/** How the device is turned: 0 upright, 1 a quarter counterclockwise, 2 upside down, 3 a quarter clockwise. */
+	async turn(serial: string, signal?: AbortSignal): Promise<number> {
+		const known = this.turns.get(serial);
+		if (known !== undefined) return known;
+		const auto = await this.adb(serial, ["shell", "settings", "get", "system", "accelerometer_rotation"], signal, 10_000);
+		const user = await this.adb(serial, ["shell", "settings", "get", "system", "user_rotation"], signal, 10_000);
+		const turn = auto.stdout.trim() === "0" ? Number(user.stdout.trim()) || 0 : 0;
+		this.turns.set(serial, turn);
+		return turn;
+	}
+
+	/** Turns the device (0…3, as `turn`), with the sensor's own turning off so it stays. */
+	async rotate(serial: string, turn: number, signal?: AbortSignal): Promise<string | undefined> {
+		const r = await this.adb(serial, ["shell", `settings put system accelerometer_rotation 0 && settings put system user_rotation ${turn}`], signal, 15_000);
+		if (r.code !== 0) return r.stderr.trim() || `settings exited ${r.code}`;
+		this.turns.set(serial, turn);
+		return undefined;
+	}
+
+	/** The screen as it's seen, turned: `input` takes its points that way. */
+	private async shown(serial: string, signal?: AbortSignal): Promise<{ width: number; height: number } | undefined> {
+		const size = await this.size(serial, signal);
+		if (!size) return undefined;
+		return (await this.turn(serial, signal)) % 2 === 1 ? { width: size.height, height: size.width } : size;
+	}
+
 	/** A touch at a point given as fractions of the screen. */
 	async tap(serial: string, x: number, y: number, signal?: AbortSignal): Promise<string | undefined> {
-		const size = await this.size(serial, signal);
+		const size = await this.shown(serial, signal);
 		if (!size) return "Couldn't tell the screen's size.";
 		const r = await this.adb(serial, ["shell", "input", "tap", String(Math.round(x * size.width)), String(Math.round(y * size.height))], signal, 15_000);
 		return r.code === 0 ? undefined : r.stderr.trim() || `input exited ${r.code}`;
 	}
 
 	async swipe(serial: string, x1: number, y1: number, x2: number, y2: number, ms: number, signal?: AbortSignal): Promise<string | undefined> {
-		const size = await this.size(serial, signal);
+		const size = await this.shown(serial, signal);
 		if (!size) return "Couldn't tell the screen's size.";
 		const px = (f: number, side: number) => String(Math.round(f * side));
 		const r = await this.adb(serial, ["shell", "input", "swipe", px(x1, size.width), px(y1, size.height), px(x2, size.width), px(y2, size.height), String(ms)], signal, 30_000);
@@ -281,4 +321,31 @@ export class Android {
 		if (pkg && !pid) return `${pkg} isn't running, so its log can't be told apart. Run it again with simulator_run.`;
 		return r.stdout.split("\n").filter((l) => l.trim() && !l.startsWith("---------"));
 	}
+}
+
+/**
+ * The words of what's at a point in a uiautomator dump: the smallest element there with a text or a description, or
+ * failing that the words inside the smallest clickable element there (a button whose label is a child).
+ */
+export function elementAt(xml: string, x: number, y: number): string | undefined {
+	const unescape = (v: string) => v.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+	type Node = { words: string; clickable: boolean; box: [number, number, number, number] };
+	const nodes: Node[] = [];
+	for (const m of xml.matchAll(/<node\b([^>]*)>?/g)) {
+		const attr = (name: string) => m[1]!.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1] ?? "";
+		const box = attr("bounds").match(/\[(\d+),(\d+)\]\[(\d+),(\d+)\]/);
+		if (!box) continue;
+		nodes.push({ words: unescape(attr("text") || attr("content-desc")).trim(), clickable: attr("clickable") === "true", box: [Number(box[1]), Number(box[2]), Number(box[3]), Number(box[4])] });
+	}
+	const inside = (n: Node, px: number, py: number) => px >= n.box[0] && px <= n.box[2] && py >= n.box[1] && py <= n.box[3];
+	const area = (n: Node) => (n.box[2] - n.box[0]) * (n.box[3] - n.box[1]);
+	const smallest = (list: Node[]) => list.sort((a, b) => area(a) - area(b))[0];
+	const worded = smallest(nodes.filter((n) => n.words && inside(n, x, y)));
+	const button = smallest(nodes.filter((n) => n.clickable && inside(n, x, y)));
+	// A label inside the button that's pressed says more than the button's own box, which may be the whole row.
+	if (button && (!worded || area(worded) > area(button))) {
+		const words = nodes.filter((n) => n.words && n !== button && n.box[0] >= button.box[0] && n.box[2] <= button.box[2] && n.box[1] >= button.box[1] && n.box[3] <= button.box[3]).map((n) => n.words);
+		if (words.length) return words.slice(0, 3).join(" ");
+	}
+	return worded?.words;
 }

@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { Android, androidAppModule, androidSdk, isAndroidFolder, typable, type Exec } from "../src/tools/android.js";
+import { Android, androidAppModule, androidSdk, elementAt, isAndroidFolder, typable, type Exec } from "../src/tools/android.js";
 import { projectPlatforms, simulatorTools } from "../src/tools/simulator-tools.js";
 
 const dirs: string[] = [];
@@ -139,6 +139,7 @@ describe("the tools on an Android device", () => {
 		const exec: Exec = async (file, args, options) => {
 			if (file === "xcrun" && args[1] === "list") return { code: 1, stdout: "", stderr: "no Xcode" };
 			if (args.includes("screencap")) return { code: 0, stdout: "", stderr: "" };
+			if (args.includes("uiautomator")) return { code: 0, stdout: '<hierarchy><node text="" clickable="true" bounds="[400,500][700,700]"><node text="Add a bird" clickable="false" bounds="[450,560][650,640]" /></node></hierarchy>', stderr: "" };
 			if (args[0] === "-s" && args[2] === "pull") {
 				const png = Buffer.alloc(33);
 				Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png, 0);
@@ -156,12 +157,34 @@ describe("the tools on an Android device", () => {
 		expect(listed.content[0]).toMatchObject({ text: expect.stringContaining("● Piopio Pixel · Android · android:Piopio_Pixel (running)") });
 		await tools.simulator_screenshot({ device: "Piopio Pixel" });
 		const tapped = await tools.simulator_tap({ x: 270, y: 300, device: "Piopio Pixel" });
-		expect(tapped.content[0]).toMatchObject({ text: "Tapped at 270, 300 on Piopio Pixel." });
+		expect(tapped.content[0]).toMatchObject({ text: "Tapped “Add a bird” at 270, 300 on Piopio Pixel." });
 		expect(calls).toContain("$SDK/platform-tools/adb -s emulator-5554 shell input tap 540 600");
+		// Turned, the screen's sides swap: the same fractions of the turned picture land on the turned screen.
+		const turned = await tools.simulator_rotate({ orientation: "landscape", device: "Piopio Pixel" });
+		expect(turned.content[0]).toMatchObject({ text: "Turned Piopio Pixel to landscape (turned left)." });
+		expect(calls).toContain("$SDK/platform-tools/adb -s emulator-5554 shell settings put system accelerometer_rotation 0 && settings put system user_rotation 1");
+		await tools.simulator_tap({ x: 270, y: 300, device: "Piopio Pixel" });
+		expect(calls).toContain("$SDK/platform-tools/adb -s emulator-5554 shell input tap 1200 270");
+		await tools.simulator_rotate({ orientation: "portrait", device: "Piopio Pixel" });
 		await tools.simulator_press({ key: "back", device: "Piopio Pixel" });
 		expect(calls).toContain("$SDK/platform-tools/adb -s emulator-5554 shell input keyevent 4");
 		const refused = await tools.simulator_type({ text: "ñu", device: "Piopio Pixel" });
 		expect(refused.isError).toBe(true);
 		expect(refused.content[0]).toMatchObject({ text: expect.stringContaining("only ASCII") });
+	});
+});
+
+describe("what a tap on Android hits", () => {
+	const xml = `<?xml version='1.0' ?><hierarchy rotation="0">
+<node text="" content-desc="" clickable="false" bounds="[0,0][1080,2400]">
+<node text="Birds" content-desc="" clickable="false" bounds="[40,100][400,200]" />
+<node text="" content-desc="" clickable="true" bounds="[0,300][1080,500]"><node text="Robin &amp; co" clickable="false" bounds="[40,340][500,420]" /><node text="2 seen" clickable="false" bounds="[40,420][300,480]" /></node>
+<node text="" content-desc="Add" clickable="true" bounds="[900,2200][1040,2340]" />
+</node></hierarchy>`;
+	it("names the label under the point, the words in a pressed row, or an icon's description", () => {
+		expect(elementAt(xml, 100, 150)).toBe("Birds");
+		expect(elementAt(xml, 800, 450)).toBe("Robin & co 2 seen");
+		expect(elementAt(xml, 950, 2250)).toBe("Add");
+		expect(elementAt(xml, 500, 1500)).toBeUndefined();
 	});
 });

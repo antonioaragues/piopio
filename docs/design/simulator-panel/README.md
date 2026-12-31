@@ -34,7 +34,8 @@ to improve it, for the three changes chosen to mock first:
 
 **The user chose 1A, 2A and 3** (2026-12-31), built the same day (spec 68 §4.8): `SimulatorPanel.swift` (layout and the
 ring and caption), `SimulatorLog.swift` (the drawer), and the transcript's step rows (`Cards.swift`, `ItemRenderer`,
-`ToolWords`). As built: the drawer's height is fixed at 170 pt (not dragged yet); repeated steps aren't folded into
-"· 3 times"; a step's words give the point ("Tapped 322, 350"), not the element under it; the folded line says
+`ToolWords`). As built: the folded line says
 "Worked for…" once the turn ends, as every turn's does, and "Used the simulator · iPhone 18 Pro (6 steps)" while it
-works or when a step failed.
+works or when a step failed. The rest of the mock came later the same day (spec 68 §4.9): the drawer's height drags,
+repeated steps fold into "· 3 times", a tap names the words under it ("Tapped “Add a bird”"), and the header's Rotate
+Left turns the device.

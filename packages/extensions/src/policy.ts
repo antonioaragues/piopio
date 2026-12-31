@@ -43,7 +43,7 @@ const RUNNERS = new Set(["npm", "pnpm", "yarn", "npx", "bun", "bunx", "deno", "n
 /** The browser's acting tools (docs/spec/22 W2): each site asks first on its own, so Build's modes only keep them out of Read only. */
 const BROWSER_ACT_TOOLS = new Set(["browser_click", "browser_type", "browser_select", "browser_key"]);
 /** Touching the simulator (docs/spec/68 S3): like clicking on a page, it can change the app's state, not your files. */
-const SIMULATOR_ACT_TOOLS = new Set(["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press"]);
+const SIMULATOR_ACT_TOOLS = new Set(["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press", "simulator_rotate"]);
 const READ_ONLY_TOOLS = new Set(["simulator_devices", "simulator_screenshot", "simulator_logs", "browser_console", "browser_requests", "web_search", "web_fetch", "todo", "propose_plan", "read_skill", "task", "task_wait", "task_stop", "task_send", "browser_open", "browser_read", "browser_map", "browser_find", "browser_screenshot", "browser_scroll", "browser_back", "browser_tabs", "browser_wait"]);
 
 export function decide(mode: ApprovalMode, tool: string, input: Record<string, unknown>, cwd: string, rules: readonly Rule[], home = homedir(), readOnlyTool: (tool: string) => boolean = () => false): Decision {

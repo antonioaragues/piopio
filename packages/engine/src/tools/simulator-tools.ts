@@ -131,7 +131,7 @@ const SECTION_INPUT = `This project builds an app for the simulator, and you hav
   shows its screen. Build, run, then look before you say a change works.
 - simulator_tap, simulator_swipe, simulator_type and simulator_press use the app as a person would. Points are pixels
   of the last picture of that simulator you were shown; each comes back with a new picture. Tap a text field before
-  you type in it.
+  you type in it. simulator_rotate turns the device, to check a layout in landscape.
 - simulator_screenshot shows the screen as it is now; simulator_logs with the bundle id reads what the app printed and
   logged (crashes too).
 - simulator_open_url opens a link or a deep link in the simulator.`;
@@ -274,6 +274,10 @@ export function pickDevice(devices: readonly Device[], wanted?: string, platform
 }
 
 /** An Apple TV has no touch screen (68 TV3). */
+/** simulator_rotate's words, as quarter turns counterclockwise (Android's Surface.ROTATION_*). */
+const ROTATIONS: Record<string, number> = { portrait: 0, landscape: 1, landscape_left: 1, upside_down: 2, landscape_right: 3 };
+const ORIENTATION_WORDS = ["portrait", "landscape (turned left)", "upside down", "landscape (turned right)"];
+
 const NO_TOUCH = "An Apple TV isn't touched: move the focus with simulator_press up, down, left or right, and select with select.";
 
 /** A platform the model named: "tvOS", "tvos", "Apple TV"… */
@@ -519,6 +523,13 @@ export function simulatorTools(options: SimulatorOptions) {
 
 	const input = simulatorInput(options);
 
+	/** "Tapped “Add a bird” at 322, 350 on iPhone 18 Pro." — the words under the point, when there were any. */
+	const tapped = (p: { x: number; y: number }, d: Device, hit: string | undefined): string => {
+		const words = hit?.replace(/\s+/g, " ").trim();
+		const named = words ? `“${words.length > 40 ? `${words.slice(0, 39)}…` : words}” at ` : "at ";
+		return `Tapped ${named}${Math.round(p.x)}, ${Math.round(p.y)} on ${d.name}.`;
+	};
+
 	/**
 	 * A touch or a key on a running device, then the picture once the screen settles. `at` turns a point of the last
 	 * picture the model saw into fractions of the screen; with no picture yet, it takes one to learn the size.
@@ -549,7 +560,7 @@ export function simulatorTools(options: SimulatorOptions) {
 		};
 		const said = d.platform === "Android" ? (droid ? await droid(d, serial(d), at) : "That isn't something an Android emulator can do here.") : await does(d, link, at);
 		// A refusal or a failure comes back as it is; what was done comes back with the screen after it.
-		if (!/^(Tapped|Swiped|Typed|Pressed) /.test(said)) return fail(said, { device: d.name });
+		if (!/^(Tapped|Swiped|Typed|Pressed|Turned) /.test(said)) return fail(said, { device: d.name });
 		hold(d);
 		return withPicture(d, said, signal, firstMs);
 	};
@@ -737,11 +748,15 @@ export function simulatorTools(options: SimulatorOptions) {
 				if (d.platform === "tvOS") return NO_TOUCH;
 				const point = await at(p.x, p.y);
 				if (typeof point === "string") return point;
-				return (await link.send(`tap ${point.x} ${point.y}`, signal)) ?? `Tapped at ${Math.round(p.x)}, ${Math.round(p.y)} on ${d.name}.`;
+				// What's there before the touch changes it: the words a person would see under their finger.
+				const said = await link.send(`describe ${point.x} ${point.y}`, signal);
+				const hit = said?.startsWith("text ") ? said.slice(5) : undefined;
+				return (await link.send(`tap ${point.x} ${point.y}`, signal)) ?? tapped(p, d, hit);
 			}, 300, async (d, serial, at) => {
 				const point = await at(p.x, p.y);
 				if (typeof point === "string") return point;
-				return (await android!.tap(serial, Number(point.x), Number(point.y), signal)) ?? `Tapped at ${Math.round(p.x)}, ${Math.round(p.y)} on ${d.name}.`;
+				const hit = await android!.describe(serial, Number(point.x), Number(point.y), signal).catch(() => undefined);
+				return (await android!.tap(serial, Number(point.x), Number(point.y), signal)) ?? tapped(p, d, hit);
 			});
 		},
 
@@ -807,6 +822,18 @@ export function simulatorTools(options: SimulatorOptions) {
 				if (code === undefined) return `No key called "${p.key}" on ${d.name}. It knows ${Object.keys(ANDROID_KEYS).join(", ")}.`;
 				return (await android!.key(serial, code, signal)) ?? `Pressed ${p.key} on ${d.name}.`;
 			});
+		},
+
+		async simulator_rotate(p: { orientation: string; device?: string }, signal?: AbortSignal): Promise<Result> {
+			const wanted = p.orientation?.trim().toLowerCase().replace(/[\s-]+/g, "_") ?? "";
+			const turn = ROTATIONS[wanted];
+			if (turn === undefined) return fail(`No orientation called "${p.orientation}". simulator_rotate knows ${Object.keys(ROTATIONS).join(", ")}.`);
+			return act(p.device, signal, async (d, link) => {
+				if (d.platform === "tvOS") return "An Apple TV doesn't turn.";
+				// UIDeviceOrientation: 1 portrait, 2 upside down, 3 landscape left, 4 landscape right.
+				const failed = await link.send(`rotate ${[1, 3, 2, 4][turn]}`, signal);
+				return failed ?? `Turned ${d.name} to ${ORIENTATION_WORDS[turn]}.`;
+			}, 900, async (d, serial) => (await android!.rotate(serial, turn, signal)) ?? `Turned ${d.name} to ${ORIENTATION_WORDS[turn]}.`);
 		},
 
 		async simulator_screenshot(p: { device?: string }, signal?: AbortSignal): Promise<Result> {
@@ -927,6 +954,12 @@ export const SIMULATOR_TOOLS: Def[] = [
 		description: "Presses a key or button on the running simulator: home, lock, return, escape, delete, tab, space, up, down, left or right; on an Apple TV the remote's up, down, left, right, select, menu, play_pause and home. Then shows the screen.",
 		parameters: Type.Object({ key: Type.String(), device }),
 	},
+	{
+		name: "simulator_rotate",
+		label: "Turn the simulator",
+		description: "Turns the running iPhone, iPad or Android device: portrait, landscape (turned left, its top on the left), landscape_right or upside_down; then shows the screen, turned. Points of later touches are pixels of that turned picture. An app that only supports portrait stays as it is.",
+		parameters: Type.Object({ orientation: Type.String(), device }),
+	},
 	{ name: "simulator_screenshot", label: "Look at the simulator", description: "A picture of the running simulator's screen as it is now.", parameters: Type.Object({ device }) },
 	{
 		name: "simulator_logs",
@@ -941,7 +974,7 @@ export const SIMULATOR_TOOLS: Def[] = [
 ];
 
 /** The tools that touch the device: only with piopio-sim (68 S3). */
-export const INPUT_TOOLS = new Set(["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press"]);
+export const INPUT_TOOLS = new Set(["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press", "simulator_rotate"]);
 
 /** The tools as a pi extension (Build sessions and, through claude-code-tools, coding agents). */
 export function simulatorExtension(options: SimulatorOptions): ExtensionFactory {

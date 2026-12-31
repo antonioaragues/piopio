@@ -209,6 +209,10 @@ struct SimulatorPanel: View {
     @State private var log = AppLog()
     /// An Android device's screen in pixels, for its shape and the agent's touches.
     @State private var androidSize: CGSize?
+    /// How the device is turned, in quarter turns counterclockwise (0 upright, 1 landscape left …), as read each second
+    /// for an Apple device and after each turn for Android; the screen is drawn that way.
+    @State private var turn = 0
+    @State private var turnedBy: String?
 
     var body: some View {
         let device = center.device(for: refID)
@@ -219,6 +223,7 @@ struct SimulatorPanel: View {
                     .onChange(of: context.date) { _, _ in
                         followAgent()
                         log.follow(device: center.device(for: refID), bundle: runningApp)
+                        readTurn()
                     }
             }
             if let failure = center.failure, device?.isAndroid != true {
@@ -259,20 +264,20 @@ struct SimulatorPanel: View {
     @ViewBuilder
     private func screen(_ device: PanelDevice) -> some View {
         if device.isAndroid, let serial = device.serial {
-            let size = androidSize ?? CGSize(width: 1080, height: 2400)
+            let size = Self.turned(androidSize ?? CGSize(width: 1080, height: 2400), turn)
             // Android (68 S6): screenrecord's stream, and adb for your hands.
-            AndroidScreen(serial: serial) { tookOver() }
+            AndroidScreen(serial: serial, turn: turn) { tookOver() }
                 .aspectRatio(size.width / size.height, contentMode: .fit)
                 .frame(maxWidth: size.width / 2)
-                .overlay { marks(size: androidSize) }
+                .overlay { marks(size: androidSize.map { Self.turned($0, turn) }) }
                 .layoutPriority(1)
                 .padding([.horizontal, .bottom], 8)
                 .task(id: serial) { androidSize = await AndroidTools.size(serial) }
         } else {
             switch center.screen(device) {
             case .success(let screen):
-                let size = screen.size.width > 0 ? screen.size : CGSize(width: 1206, height: 2622)
-                SimulatorScreen(screen: screen) { tookOver() }
+                let size = Self.turned(screen.size.width > 0 ? screen.size : CGSize(width: 1206, height: 2622), turn)
+                SimulatorScreen(screen: screen, turn: turn) { tookOver() }
                     .aspectRatio(size.width / size.height, contentMode: .fit)
                     .frame(maxWidth: size.width / 2)
                     .overlay { marks(size: size) }
@@ -328,11 +333,13 @@ struct SimulatorPanel: View {
                     .buttonStyle(IconButtonStyle()).help("Back").accessibilityLabel("Back")
                 Button { tookOver(); AndroidInput.shared.send(serial, ["shell", "input", "keyevent", String(AndroidTools.home)]) } label: { Image(systemName: "house") }
                     .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
+                rotateButton(device)
                 Button { picture(device) } label: { Image(systemName: "camera") }
                     .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
             } else if let device, device.booted {
                 Button { send { $0.button("home") } } label: { Image(systemName: "house") }
                     .buttonStyle(IconButtonStyle()).help("Home").accessibilityLabel("Home")
+                if device.platform != "tvOS" { rotateButton(device) }
                 Button { picture(device) } label: { Image(systemName: "camera") }
                     .buttonStyle(IconButtonStyle()).help("Add a picture of the screen to your message").accessibilityLabel("Picture to the message")
             }
@@ -481,6 +488,41 @@ struct SimulatorPanel: View {
         return nil
     }
 
+    /// Rotate Left, as Simulator's: a quarter turn counterclockwise each time, round to upright again.
+    private func rotateButton(_ device: PanelDevice) -> some View {
+        Button {
+            tookOver()
+            let next = (turn + 1) % 4
+            turn = next
+            if device.isAndroid, let serial = device.serial {
+                Task { await AndroidTools.rotate(serial, next) }
+            } else {
+                // UIDeviceOrientation: 1 portrait, 3 landscape left, 2 upside down, 4 landscape right.
+                let orientation = Int32([1, 3, 2, 4][next])
+                send { $0.rotate(orientation) }
+            }
+        } label: { Image(systemName: "rotate.left") }
+            .buttonStyle(IconButtonStyle()).help("Rotate Left").accessibilityLabel("Rotate left")
+    }
+
+    /// Which way the device is turned now: an Apple device's from what piopio-sim or this panel last turned it to;
+    /// Android's again after the agent turned it (each simulator_rotate step), not every second.
+    private func readTurn() {
+        guard let device = center.device(for: refID), device.booted else { return }
+        if device.isAndroid, let serial = device.serial {
+            let last = simulatorTools.last { $0.tool == "simulator_rotate" && $0.status == .done }?.id ?? ""
+            guard turnedBy != "\(serial) \(last)" else { return }
+            turnedBy = "\(serial) \(last)"
+            Task { turn = await AndroidTools.turn(serial) }
+        } else if case .success(let screen) = center.screen(device) {
+            let now = [1: 0, 3: 1, 2: 2, 4: 3][Int(screen.orientation)] ?? 0
+            if now != turn { turn = now }
+        }
+    }
+
+    /// A size as it's seen turned: its sides swapped a quarter turn either way.
+    static func turned(_ size: CGSize, _ turn: Int) -> CGSize { turn % 2 == 1 ? CGSize(width: size.height, height: size.width) : size }
+
     /// The panel shows the device the agent used last: its steps' words name it ("… on iPhone 18 Pro.").
     private func followAgent() {
         guard let last = simulatorTools.last else { return }
@@ -515,7 +557,7 @@ struct SimulatorPanel: View {
     /// pixels of the picture the agent saw: the screen scaled so its longer side is at most 1400 (simulator-tools.ts).
     private func tapMark(at now: Date, size: CGSize?) -> (point: CGPoint?, caption: String?) {
         guard let last = simulatorTools.last else { return (nil, nil) }
-        let acts: Set<String> = ["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press", "simulator_run", "simulator_open_url"]
+        let acts: Set<String> = ["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press", "simulator_rotate", "simulator_run", "simulator_open_url"]
         let started = ISO8601DateFormatter().date(from: last.at)
         let fresh = last.status == .running || started.map { now.timeIntervalSince($0) < 4 } ?? false
         var point: CGPoint?
@@ -555,7 +597,8 @@ struct SimulatorPanel: View {
             return
         }
         guard case .success(let screen) = center.screen(device), let surface = screen.surface() else { return }
-        let image = CIImage(ioSurface: surface)
+        // As it's seen: turned with the device.
+        let image = CIImage(ioSurface: surface).oriented([1: .up, 2: .down, 3: .left, 4: .right][Int(screen.orientation)] ?? .up)
         guard let png = CIContext().pngRepresentation(of: image, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return }
         do {
             session.composerAttachments.append(try AttachmentLoader.load(imageData: png, name: "\(device.name).png"))
@@ -608,11 +651,13 @@ final class SimulatorInput: @unchecked Sendable {
 /// permission), streamed only while the view is in a window.
 private struct SimulatorScreen: NSViewRepresentable {
     let screen: PSScreen
+    let turn: Int
     let onInput: () -> Void
 
     func makeNSView(context: Context) -> SimulatorScreenView {
         let view = SimulatorScreenView()
         view.screen = screen
+        view.turn = turn
         view.onInput = onInput
         return view
     }
@@ -620,6 +665,7 @@ private struct SimulatorScreen: NSViewRepresentable {
     func updateNSView(_ view: SimulatorScreenView, context: Context) {
         view.onInput = onInput
         if view.screen !== screen { view.screen = screen }
+        if view.turn != turn { view.turn = turn }
     }
 
     static func dismantleNSView(_ view: SimulatorScreenView, coordinator: ()) { view.screen = nil }
@@ -633,6 +679,8 @@ final class SimulatorScreenView: NSView {
             watch()
         }
     }
+    /// Quarter turns counterclockwise: the layer shows the upright framebuffer turned that way.
+    var turn = 0 { didSet { needsLayout = true } }
     private let screenLayer = CALayer()
     private var polling: Timer?
 
@@ -666,13 +714,20 @@ final class SimulatorScreenView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        screenLayer.frame = fitted
+        // The framebuffer is always upright: the layer keeps its shape and turns, filling the turned rectangle.
+        let r = fitted
+        screenLayer.transform = CATransform3DIdentity
+        screenLayer.bounds = CGRect(origin: .zero, size: turn % 2 == 1 ? CGSize(width: r.height, height: r.width) : r.size)
+        screenLayer.position = CGPoint(x: r.midX, y: r.midY)
+        // The view is flipped, so a turn counterclockwise on screen is a negative angle here.
+        screenLayer.transform = CATransform3DMakeRotation(-CGFloat(turn) * .pi / 2, 0, 0, 1)
         CATransaction.commit()
     }
 
     /// The screen's rectangle: as large as the view allows at the device's shape, never larger than the device in points.
     private var fitted: CGRect {
-        guard let size = screen?.size, size.width > 0, size.height > 0 else { return bounds }
+        guard let upright = screen?.size, upright.width > 0, upright.height > 0 else { return bounds }
+        let size = SimulatorPanel.turned(upright, turn)
         // A device's pixels are two or three to its point: half its pixels is as large as it ever needs to be.
         let fit = min(bounds.width / size.width, bounds.height / size.height, 0.5)
         let w = size.width * fit, h = size.height * fit

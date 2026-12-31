@@ -11,7 +11,10 @@
 //   swipe <x1> <y1> <x2> <y2> <ms>      a drag from one point to another, in about that many milliseconds
 //   key <usage> [shift|command]         a keyboard key by its HID usage (a = 4, return = 40)
 //   button <home|lock|side|siri>        a hardware button
-//   → ok | error <why>
+//   rotate <1|2|3|4>                    turn the device: portrait, upside down, landscape left, landscape right
+//   describe <x> <y>                    the words on the screen at that point (what a tap there would hit)
+// Points are fractions of the screen as it's seen, turned with the device.
+//   → ok | text <words> | none | error <why>
 @import Foundation;
 @import PiopioSimulator;
 #include <stdio.h>
@@ -32,6 +35,7 @@ static NSString *run(PSScreen *screen, NSArray<NSString *> *words) {
         return [screen pressKey:(unsigned int)words[1].intValue modifier:modifier];
     }
     if ([name isEqualToString:@"button"] && words.count == 2) return [screen button:words[1]];
+    if ([name isEqualToString:@"rotate"] && words.count == 2) return [screen rotate:words[1].intValue];
     return [NSString stringWithFormat:@"unknown command: %@", [words componentsJoinedByString:@" "]];
 }
 
@@ -57,7 +61,15 @@ int main(int argc, const char **argv) {
             @autoreleasepool {
                 NSString *text = [@(line) stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
                 if (!text.length) continue;
-                NSString *failed = run(screen, [text componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet]);
+                NSArray<NSString *> *words = [text componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+                // describe answers with words, not ok: what a tap at that point would hit, on one line.
+                if ([words.firstObject isEqualToString:@"describe"] && words.count == 3) {
+                    NSString *said = [screen textAtX:words[1].doubleValue y:words[2].doubleValue];
+                    NSString *flat = [[said componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet] componentsJoinedByString:@" "];
+                    reply(flat.length ? [@"text " stringByAppendingString:flat] : @"none");
+                    continue;
+                }
+                NSString *failed = run(screen, words);
                 reply(failed ? [@"error " stringByAppendingString:failed] : @"ok");
             }
         }

@@ -409,8 +409,49 @@ De los bocetos [Round2.html](../design/simulator-panel/Round2.html): eligió 1A,
   Hay tests de Swift para las palabras, la línea plegada y el aro.
 - **Lo que se vio de PN6:** una conversación de una prueba anterior seguía teniendo el iPhone, así que la siguiente
   recibió el rechazo, como debe. El archivo de reservas es de todo el Mac, también entre carpetas de Piopio distintas.
-- **Sin hacer:** arrastrar la altura del cajón, agrupar los pasos repetidos ("· 3 times") y nombrar el elemento tocado
-  en vez del punto.
+- **Lo que quedó sin hacer** se hizo después, en §4.9.
+
+### 4.9 Lo que faltaba del panel, hecho el 2026-12-31
+
+- **Nombrar lo que toca.** Antes de tocar, el motor lee qué hay en ese punto, y el paso dice "Tapped “Add a bird” at
+  322, 350". Si no hay nada que leer, dice solo el punto.
+  - **En los simuladores de Xcode** no hay árbol de accesibilidad sin XCTest. `piopio-sim describe <x> <y>` lee el
+    texto de la pantalla con Vision (`VNRecognizeTextRequest`, rápido y sin corrección de idioma). Devuelve la línea
+    que contiene el punto, o la más cercana a menos de un 8 % de la pantalla.
+  - **Un piopio-sim antiguo** contesta "unknown command" a `describe`, y el paso dice solo el punto.
+  - **En Android** se usa el árbol de la pantalla: `uiautomator dump`, con `elementAt` en `android.ts`.
+    - Da el texto o la descripción del elemento más pequeño que contiene el punto.
+    - Si se pulsa una fila o un botón cuyo texto está en sus hijos, da las palabras de dentro (hasta tres).
+  - **En la conversación,** `ToolWords` muestra las palabras entre comillas ("Tapped “Add a bird”").
+- **Agrupar pasos repetidos.** `ToolWords.groupRepeats` junta toques, deslizamientos, teclas y textos seguidos que son
+  iguales (mismos argumentos) y salieron bien. La fila dice "· 3 times", con la foto del último y el tiempo de todos.
+- **La altura del cajón del log se arrastra** desde su borde de arriba, entre 80 y 520 pt, y se guarda
+  (`simulatorLogHeight`). La pantalla de arriba se encoge.
+- **Girar el dispositivo.**
+  - **Cómo gira en Xcode 27.** Ya no hay Simulator.app, y DeviceHub gira con XCTest (`setDeviceOrientation:` de
+    XCUIAutomation, a través de testmanagerd), que es demasiado pesado para esto.
+  - **Cómo gira Piopio.** Envía el evento de siempre de Simulator: un GSEvent "device orientation changed" (50, con la
+    marca de host 0x20000) al puerto `PurpleWorkspacePort` del dispositivo (`SimDevice lookup:error:`). El formato es el
+    de idb: mensaje de 108 bytes, `msgh_id` 0x7B, tamaño 4 en 0x48 y el valor en 0x4C.
+    - Los números son los de UIDeviceOrientation: 1 vertical, 2 boca abajo, 3 apaisado a la izquierda (girado en sentido
+      contrario a las agujas, con su parte de arriba a la izquierda) y 4 apaisado a la derecha.
+    - Probado en iOS 27.3: Safari gira, `simctl io screenshot` sale apaisada (2622 × 1206), y un toque en "Yahoo" en
+      apaisado abre Yahoo.
+  - **Toques y lectura en apaisado.** El framebuffer y la pantalla táctil siguen en vertical. `PSScreen` guarda la
+    orientación por dispositivo en `~/Library/Caches/Piopio/simulator-orientation/<udid>`, junto a la hora de arranque
+    (`lastBootedAt`): un dispositivo que ha arrancado después vuelve a estar en vertical.
+    - Los puntos de `touch` son fracciones de lo que se ve y se pasan a la pantalla en vertical: con 3, (u, v) va a
+      (1 − v, u).
+    - Vision lee la imagen con su orientación (`.left`, `.right` o `.down`), así que sus cajas ya están en lo que se ve.
+  - **En Android:** `settings put system user_rotation` con el giro automático apagado. `input` toma los puntos en la
+    pantalla girada, así que solo se cambian los lados del tamaño (`shown`).
+  - **Herramienta.** `simulator_rotate` acepta portrait, landscape (= landscape_left), landscape_right y upside_down.
+    Va entre las herramientas que tocan (`INPUT_TOOLS`, `SIMULATOR_ACT_TOOLS`), y en un Apple TV dice que no gira.
+  - **Panel.** El botón Rotate Left de la cabecera da un cuarto de vuelta cada vez.
+    - **Apple:** la capa de la pantalla gira con su forma (`CATransform3DMakeRotation`), y la foto que añade a tu mensaje
+      sale girada.
+    - **Android:** screenrecord mantiene la forma con la que empezó, así que se reinicia girado.
+    - **Qué orientación hay:** en Apple el panel la lee cada segundo; en Android, después de cada `simulator_rotate`.
 
 ## 5. Preguntas abiertas
 

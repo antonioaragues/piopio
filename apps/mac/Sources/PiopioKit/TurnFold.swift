@@ -244,6 +244,23 @@ extension ToolWords {
         case tool(ToolItem)
     }
 
+    /// The same touch or key done again and again in a row ("Tapped “Next” · 3 times", docs/design/simulator-panel
+    /// round 2): one entry with how many times and their time together. Other entries stay as they are, with 1.
+    public static let repeatable: Set<String> = ["simulator_tap", "simulator_swipe", "simulator_press", "simulator_type"]
+    public static func groupRepeats(_ entries: [TurnEntry]) -> [(entry: TurnEntry, times: Int, ms: Double?)] {
+        var out: [(entry: TurnEntry, times: Int, ms: Double?)] = []
+        for entry in entries {
+            if case .tool(let t) = entry, repeatable.contains(t.tool), t.status == .done, let last = out.last,
+               case .tool(let before) = last.entry, before.tool == t.tool, before.status == .done, before.args == t.args {
+                let ms = last.ms.map { $0 + (t.durationMs ?? 0) } ?? t.durationMs
+                out[out.count - 1] = (entry, last.times + 1, ms)
+                continue
+            }
+            if case .tool(let t) = entry { out.append((entry, 1, t.durationMs)) } else { out.append((entry, 1, nil)) }
+        }
+        return out
+    }
+
     /// A whole turn's trace: thoughts, what it wrote along the way and its tools, with a soft divider each time the
     /// checklist moves to another step and work follows (as `traceEntries` does for one line, across the turn). Raw
     /// `todo` calls stay out: the steps pill owns them.

@@ -56,10 +56,22 @@ describe("the input tools", () => {
 		const tools = simulatorTools({ cwd: folder(), exec, settleMs: 0, input });
 		await tools.simulator_screenshot({});
 		const r = await tools.simulator_tap({ x: 300, y: 650 });
-		expect(sent).toEqual(["tap 0.50000 0.50000"]);
+		expect(sent).toEqual(["describe 0.50000 0.50000", "tap 0.50000 0.50000"]);
 		expect(r.isError).toBeUndefined();
 		expect(r.content[0]).toMatchObject({ text: "Tapped at 300, 650 on iPhone 18 Pro." });
 		expect(r.content[1]).toMatchObject({ type: "image" });
+	});
+
+	it("says the words it touched, when the screen has some there (an older helper's refusal says none)", async () => {
+		const { exec } = simulator();
+		const { input } = fakeInput((c) => (c.startsWith("describe") ? "text Add a bird" : undefined));
+		const tools = simulatorTools({ cwd: folder(), exec, settleMs: 0, input });
+		await tools.simulator_screenshot({});
+		expect((await tools.simulator_tap({ x: 300, y: 650 })).content[0]).toMatchObject({ text: "Tapped “Add a bird” at 300, 650 on iPhone 18 Pro." });
+		const old = fakeInput((c) => (c.startsWith("describe") ? "unknown command: describe 0.5 0.5" : undefined));
+		const before = simulatorTools({ cwd: folder(), exec, settleMs: 0, input: old.input });
+		await before.simulator_screenshot({});
+		expect((await before.simulator_tap({ x: 300, y: 650 })).content[0]).toMatchObject({ text: "Tapped at 300, 650 on iPhone 18 Pro." });
 	});
 
 	it("takes a picture first when it hasn't shown one, and refuses a point outside it", async () => {
@@ -68,7 +80,7 @@ describe("the input tools", () => {
 		const tools = simulatorTools({ cwd: folder(), exec, settleMs: 0, input });
 		expect((await tools.simulator_tap({ x: 60, y: 130 })).isError).toBeUndefined();
 		expect(calls.some((c) => c.includes(" io NEW-1 screenshot"))).toBe(true);
-		expect(sent).toEqual(["tap 0.10000 0.10000"]);
+		expect(sent).toEqual(["describe 0.10000 0.10000", "tap 0.10000 0.10000"]);
 		const outside = await tools.simulator_tap({ x: 900, y: 10 });
 		expect(outside.isError).toBe(true);
 		expect(outside.content[0]).toMatchObject({ text: "900, 10 is outside the last picture, which is 600 × 1300." });
@@ -103,6 +115,21 @@ describe("the input tools", () => {
 		expect(sent).toEqual(["button home", "key 40"]);
 		expect(unknown.isError).toBe(true);
 		expect(unknown.content[0]).toMatchObject({ text: expect.stringContaining("home, lock, return") });
+	});
+
+	it("turns the device by name, as UIDeviceOrientation numbers it, and refuses a name it doesn't know", async () => {
+		const { exec } = simulator();
+		const { input, sent } = fakeInput();
+		const tools = simulatorTools({ cwd: folder(), exec, settleMs: 0, input });
+		const turned = await tools.simulator_rotate({ orientation: "landscape" });
+		await tools.simulator_rotate({ orientation: "Landscape right" });
+		await tools.simulator_rotate({ orientation: "portrait" });
+		expect(sent).toEqual(["rotate 3", "rotate 4", "rotate 1"]);
+		expect(turned.content[0]).toMatchObject({ text: "Turned iPhone 18 Pro to landscape (turned left)." });
+		expect(turned.content[1]).toMatchObject({ type: "image" });
+		const unknown = await tools.simulator_rotate({ orientation: "sideways" });
+		expect(unknown.isError).toBe(true);
+		expect(unknown.content[0]).toMatchObject({ text: expect.stringContaining("portrait, landscape") });
 	});
 
 	it("says why it can't touch, with computer use as the way round", async () => {
@@ -216,6 +243,7 @@ describe("an Apple TV", () => {
 		const tap = await tools.simulator_tap({ x: 10, y: 10, device: "Apple TV 4K (4th generation)" });
 		expect(tap.isError).toBe(true);
 		expect(tap.content[0]).toMatchObject({ text: expect.stringContaining("An Apple TV isn't touched") });
+		expect((await tools.simulator_rotate({ orientation: "landscape", device: "Apple TV 4K (4th generation)" })).content[0]).toMatchObject({ text: "An Apple TV doesn't turn." });
 		expect(sent).toHaveLength(5);
 	});
 });
