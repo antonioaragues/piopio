@@ -689,6 +689,9 @@ test("a job at the Ship gate whose worktree went gets it back from its branch: i
 	expect(job.gate).toMatchObject({ kind: "ship", answers: ["merge", "send_back", "close_pr"] });
 	expect(job.steps.slice(-4)[0]).toMatchObject({ station: "ship", summary: "Merged main in · 1 commit · the job's own diff didn't change" });
 	expect(job.returns).toBe(0);
+	// What Setup built came from the old base: Check set up again first, once (FA-0b's run: a stale build failed it).
+	expect(s.calls.filter((c) => c === `setup-again:${job.id}`)).toHaveLength(1);
+	expect(existsSync(join(s.factories.store.jobDir(job), "setup-again"))).toBe(false);
 });
 
 test("when main moves, Merge becomes Update and merge: main merged in, Check again, the review stands if the diff didn't change (SF13)", async () => {

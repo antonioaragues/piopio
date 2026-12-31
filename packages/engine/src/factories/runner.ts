@@ -38,7 +38,7 @@
 import { outsideText } from "@piopio/pi-extensions";
 import { observedIn, scenarioKey, TOLD_OF_SCENARIOS, toldOf, type ScenarioTry } from "./scenarios.js";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EngineError } from "../models.js";
 import { corrected, edited } from "./corrections.js";
@@ -121,6 +121,8 @@ export type RunnerHost = {
 	endWorktree(job: Job): Promise<void>;
 	/** Puts the job's worktree back from its branch, with Setup, when its folder went before the job ended; else nothing. */
 	restoreWorktree?(job: Job): Promise<void>;
+	/** Runs the project's Setup again in the job's worktree (what it builds may have changed with the base); its last lines when it failed. */
+	setUpAgain?(job: Job, signal: AbortSignal): Promise<string | undefined>;
 	/**
 	 * Why a station's last model request was refused before it was sent (SF17: it could cost more than the job, the
 	 * day or the month has left, or its model has no known price), once; nothing when none was.
@@ -164,6 +166,9 @@ const REVERTS_EVERY_MS = 30 * 60_000;
 const FAILED_TAIL = 4_000;
 /** Linux's `sh` (dash) asked to run a file that isn't there: it exits 2, as a failing test may; macOS's exits 127. */
 const NO_SCRIPT = /^(?:\S*\/)?(?:da|a)?sh: (?:\d+: )?can(?:no|')t open /im;
+
+/** In a job's folder: the base came in since Setup last ran, so Check runs Setup first. */
+const SETUP_AGAIN = "setup-again";
 
 /** Why the job stops here, if its limits say so (SF17, SF28). */
 function overLimit(job: Job, limits: ReturnType<typeof effectiveLimits>): string | undefined {
@@ -1091,6 +1096,8 @@ export class FactoryRunner {
 		} catch {
 			const conflicts = (await this.host.git(cwd, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "")).trim().split("\n").filter(Boolean);
 			await this.host.git(cwd, ["merge", "--abort"]).catch(() => "");
+			// Implement merges it in, so Check after it sets up again too.
+			writeFileSync(join(this.dir(job), SETUP_AGAIN), `${head}\n`);
 			job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head } });
 			job = this.begin(job, ship);
 			this.end(job.id, { status: "sent_back", summary: `Merging ${base.branch} in conflicts${conflicts.length ? ` · ${conflicts.join(", ")}` : ""}` });
@@ -1098,6 +1105,9 @@ export class FactoryRunner {
 			if (this.sendBack(this.factories.job(job.id), { ...ship, name: "Update" }, what) === "again") this.factories.saveJob({ ...this.factories.job(job.id), status: "queued" });
 			return;
 		}
+		// What Setup built (a workspace's own packages, say) was built from the old base: Check sets up again first, or
+		// it judges the job by stale output (found in FA-0b's run, 2026-12-31). Kept on disk, so a quit doesn't lose it.
+		if (commits) writeFileSync(join(this.dir(job), SETUP_AGAIN), `${head}\n`);
 		const same = before === ownDiff(await this.host.git(cwd, ["diff", `${head}...HEAD`]));
 		job = this.factories.saveJob({ ...strip(this.factories.job(job.id)), base: { branch: base.branch, commit: head }, status: "queued", station: again.id, ...(same && o.stands !== false ? { reviewStands: reviewed } : {}) });
 		job = this.begin(job, ship);
@@ -1974,6 +1984,12 @@ export class FactoryRunner {
 		if (!project || !worktree || !from) throw new Error("Check needs the job's worktree.");
 		const check = await this.host.checkOf(project.path);
 		job = this.begin(job, station);
+		const again = join(this.dir(job), SETUP_AGAIN);
+		if (existsSync(again) && this.host.setUpAgain) {
+			const failed = await this.host.setUpAgain(job, signal);
+			if (failed) this.host.log(`Factory job ${job.id}: Setup after taking the base failed: ${failed}`);
+			rmSync(again, { force: true });
+		}
 		const head = (await this.host.git(worktree, ["rev-parse", "HEAD"])).trim();
 		const brief = this.brief(job);
 		for (const r of brief.requirements) if (r.command) r.command = onBase(r.command, job.brief?.commit, from.commit);

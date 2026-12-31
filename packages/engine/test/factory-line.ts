@@ -173,6 +173,10 @@ export function setup(script: Script = {}) {
 			if (!job.worktree || !job.branch) return;
 			if (await restoreWorktree({ repo, branch: job.branch, path: job.worktree }, { scripts: () => ({ trusted: true }), commandLine: (c) => c, shell: "/bin/sh" })) calls.push(`restored:${job.id}`);
 		},
+		async setUpAgain(job) {
+			calls.push(`setup-again:${job.id}`);
+			return undefined;
+		},
 		async endWorktree(job) {
 			calls.push(`end:${job.status}`);
 			if (job.worktree && existsSync(job.worktree)) git(repo, "worktree", "remove", "--force", job.worktree);

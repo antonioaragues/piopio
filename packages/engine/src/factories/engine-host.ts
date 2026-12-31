@@ -14,7 +14,7 @@ import { workshopCheck } from "../workshop/build.js";
 import { EngineError } from "../models.js";
 import type { Runtime } from "../runtimes/runtime.js";
 import type { Engine } from "../server.js";
-import { restoreWorktree, setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
+import { restoreWorktree, runSetup, setUpWorktree, tearDownWorktree } from "../worktree-setup.js";
 import { awakeTimer } from "../wake.js";
 import { runCommand, runWorkshopCommand } from "./command.js";
 import type { Job, Station } from "./model.js";
@@ -294,6 +294,13 @@ export function factoryRunnerHost(engine: Engine, log: (line: string) => void): 
 			})().finally(() => restoring.delete(job.id));
 			restoring.set(job.id, done);
 			return done;
+		},
+		async setUpAgain(job, signal) {
+			if (!job.worktree) return undefined;
+			const repo = engine.projects.get(job.config.factory.project).path;
+			confined(repo);
+			const setup = await runSetup(repo, job.worktree, await worktrees(repo, job.trial), { signal });
+			return setup.ok || setup.skipped !== "none" ? undefined : `${setup.timedOut ? "timed out" : `exited ${setup.exit}`}${setup.lastLines ? `: ${setup.lastLines.split("\n").slice(-3).join(" ⏎ ")}` : ""}`;
 		},
 		keepAwake(on) {
 			if (process.platform !== "darwin") return;
