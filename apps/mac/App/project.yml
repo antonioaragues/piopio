@@ -69,6 +69,12 @@ targets:
         codeSign: false
         copy:
           destination: executables
+      # Touching the iOS simulator through Xcode's SimulatorKit (docs/spec/68 S3).
+      - target: piopio-sim
+        embed: true
+        codeSign: false
+        copy:
+          destination: executables
       # The engine's secrets with no app connected (02-architecture §7). An app bundle, so it keeps its own
       # signature and provisioning profile (codeSign: false: Xcode signs it in its own target).
       - target: piopio-secrets
@@ -137,6 +143,18 @@ targets:
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: NO
         SKIP_INSTALL: YES
+  piopio-sim:
+    type: tool
+    platform: macOS
+    sources: [SimulatorInput]
+    settings:
+      base:
+        PRODUCT_NAME: piopio-sim
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
+        CLANG_ENABLE_OBJC_ARC: YES
   piopio-fm:
     type: tool
     platform: macOS

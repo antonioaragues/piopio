@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { parseBrief, straightCommands } from "../src/factories/brief.js";
@@ -661,6 +661,37 @@ test("a requirement that compares with the commit the brief was written on follo
 	const e = job.evidence.find((x) => x.requirement === "2")!;
 	expect(e).toMatchObject({ result: "passed", command: expect.stringContaining(git(s.repo, "rev-parse", "main").trim()) });
 	expect(job.returns).toBe(0);
+});
+
+// Found in FA-0b's run (2026-12-31): four jobs at the Ship gate had lost their worktrees' folders, and every two minutes
+// reading their pull requests failed with "no origin on GitHub"; Update and merge said git wasn't there.
+test("a job at the Ship gate whose worktree went gets it back from its branch: its pull request is read, and Update and merge goes on", async () => {
+	const s = setup({ check: "test -f README.md" });
+	let job = await s.start();
+	job = await s.answer(job, "approve");
+	expect(job.gate?.kind).toBe("ship");
+	const head = job.gate!.head!;
+	rmSync(job.worktree!, { recursive: true, force: true });
+	await s.runner.watchPullRequests();
+	expect(s.calls).toContain(`restored:${job.id}`);
+	expect(git(job.worktree!, "rev-parse", "HEAD").trim()).toBe(head);
+
+	rmSync(job.worktree!, { recursive: true, force: true });
+	onMain(s.repo, "other.txt", "elsewhere\n");
+	await expect(s.runner.answer(job.id, { gate: job.gate!.id, answer: "merge", head })).rejects.toThrow(/base moved 1 commit/);
+	job = s.factories.job(job.id);
+	await s.runner.answer(job.id, { gate: job.gate!.id, answer: "update_merge", head: job.gate!.head! });
+	for (let i = 0; i < 400 && s.factories.job(job.id).status !== "waiting_you"; i++) {
+		if (s.factories.job(job.id).status === "waiting_ci") await s.runner.watchPullRequests();
+		await new Promise((r) => setTimeout(r, 25));
+	}
+	job = s.factories.job(job.id);
+	expect(job.gate).toMatchObject({ kind: "ship", answers: ["merge", "send_back", "close_pr"] });
+	expect(job.steps.slice(-4)[0]).toMatchObject({ station: "ship", summary: "Merged main in · 1 commit · the job's own diff didn't change" });
+	expect(job.returns).toBe(0);
+	// What Setup built came from the old base: Check set up again first, once (FA-0b's run: a stale build failed it).
+	expect(s.calls.filter((c) => c === `setup-again:${job.id}`)).toHaveLength(1);
+	expect(existsSync(join(s.factories.store.jobDir(job), "setup-again"))).toBe(false);
 });
 
 test("when main moves, Merge becomes Update and merge: main merged in, Check again, the review stands if the diff didn't change (SF13)", async () => {

@@ -194,14 +194,41 @@ struct ProjectView: View {
     var body: some View {
         let project = store.home.projects.first { $0.id == id }
         ScrollView {
-            if let sessions = project?.sessions, !sessions.isEmpty {
-                RowCard { ForEach(sessions) { SessionRow(session: $0) } }.padding(16).frame(maxWidth: 640).frame(maxWidth: .infinity)
+            if let project, project.coordinator != nil || !project.sessions.isEmpty {
+                // Its coordinator first, with how many of its threads wait on you; the threads are in it (docs/spec/61 CO14).
+                RowCard {
+                    if let coordinator = project.coordinator { CoordinatorRow(coordinator: coordinator, threads: project.grouped) }
+                    ForEach(project.sessions) { SessionRow(session: $0) }
+                }
+                .padding(16).frame(maxWidth: 640).frame(maxWidth: .infinity)
             } else {
                 ContentUnavailableView("No conversations yet", systemImage: "folder", description: Text("Start one in this project from your Mac."))
             }
         }
         .background(Color.ground)
         .navigationTitle(project?.info.name ?? "Project").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// A project's coordinator (docs/spec/61), marked as on the Mac: how many of its threads wait on you, else the ring
+/// while any works.
+struct CoordinatorRow: View {
+    let coordinator: SessionSummary
+    let threads: CoordinatorThreads
+    @Environment(PhoneStore.self) private var store
+
+    var body: some View {
+        NavigationLink(value: Route.conversation(coordinator.ref)) {
+            Row(title: coordinator.title, subtitle: "Starts a thread for each piece of work", trailing: threads.waiting > 0 ? "\(threads.waiting)" : nil) {
+                Group {
+                    if threads.waiting > 0 { NeedsYouDot() }
+                    else if threads.isWorking || store.live[coordinator.id] == .running { RunningRing() }
+                    else { Image(systemName: "point.3.connected.trianglepath.dotted").font(.subheadline).foregroundStyle(Color.fg2) }
+                }
+                .frame(width: 28)
+            }
+        }
+        .accessibilityValue(threads.waiting > 0 ? "\(threads.waiting) waiting on you" : "")
     }
 }
 

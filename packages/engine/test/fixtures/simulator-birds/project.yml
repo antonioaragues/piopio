@@ -1,0 +1,16 @@
+# A small iPhone app for the simulator tools' real test (test/simulator-real.test.ts, docs/spec/68 S0 and S3).
+# Regenerate Birds.xcodeproj with `xcodegen generate` after changing this file.
+name: Birds
+options:
+  bundleIdPrefix: dev.piopio.sample
+targets:
+  Birds:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Birds]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      CODE_SIGNING_ALLOWED: NO
+      SWIFT_VERSION: "5.0"

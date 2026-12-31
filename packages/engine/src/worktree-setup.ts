@@ -9,10 +9,11 @@
  * `tearDownWorktree` with the host `Sessions.worktreeHost()` gives it.
  */
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { type Launch, ProcessManager } from "@piopio/pi-extensions";
-import { addWorktree, inWorkshop, mergeWorktree, removeWorktree } from "./git.js";
+import { addWorktree, git, inWorkshop, mergeWorktree, removeWorktree, validBranch } from "./git.js";
+import { EngineError } from "./models.js";
 import type { NetworkFilter } from "./network-filter.js";
 import { gitKey, oneAtATime } from "./sessions/one-at-a-time.js";
 
@@ -202,6 +203,27 @@ export async function runArchive(repo: string, worktree: string, host: WorktreeH
  */
 export async function setUpWorktree(params: { repo: string; branch: string; base: string; path: string }, host: WorktreeHost, run: ScriptRun = {}): Promise<SetupOutcome> {
 	await oneAtATime(gitKey(params.repo), () => addWorktree(params.repo, params.path, params.branch, params.base));
+	return runSetup(params.repo, params.path, host, run);
+}
+
+/**
+ * A worktree whose folder went while its work wasn't finished (a cleanup, a restore from a backup) put back where it
+ * was, on its `branch`, with Setup again: the conversation that worked there finds its folder, and nothing committed is
+ * lost. `fetch` brings the branch from origin when the repository no longer has it. Nothing happens when it's there.
+ */
+export async function restoreWorktree(params: { repo: string; branch: string; path: string; fetch?: () => Promise<unknown> }, host: WorktreeHost, run: ScriptRun = {}): Promise<SetupOutcome | undefined> {
+	if (inWorkshop(params.path) ? await git(params.path, ["rev-parse", "--git-dir"]).then(() => true, () => false) : existsSync(params.path)) return undefined;
+	validBranch(params.branch);
+	await oneAtATime(gitKey(params.repo), async () => {
+		await git(params.repo, ["worktree", "prune"]);
+		const here = await git(params.repo, ["rev-parse", "--verify", "--quiet", `refs/heads/${params.branch}`]).then(() => true, () => false);
+		if (!here) {
+			if (!params.fetch) throw new EngineError("NOT_FOUND", `Its branch ${params.branch} isn't in the repository any more.`);
+			await params.fetch();
+		}
+		if (!inWorkshop(params.path)) mkdirSync(dirname(params.path), { recursive: true });
+		await git(params.repo, ["worktree", "add", "-q", "--", params.path, params.branch]);
+	});
 	return runSetup(params.repo, params.path, host, run);
 }
 

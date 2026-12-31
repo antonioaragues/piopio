@@ -20,6 +20,7 @@ let main = contents.appending(path: "Resources/engine/main.js").path
 for key in ProcessInfo.processInfo.environment.keys where key.hasPrefix("NODE_") { unsetenv(key) }
 #if !(DEBUG || PIOPIO_AUTOMATION)
 unsetenv("PIOPIO_FM")
+unsetenv("PIOPIO_SIM")
 unsetenv("PIOPIO_SECRETS_HELPER")
 #endif
 let env = ProcessInfo.processInfo.environment
@@ -38,6 +39,9 @@ if (try? FileManager.default.createDirectory(atPath: compileCache, withIntermedi
 // Apple's on-device model for utility work (07-shared §1.3): the helper next to this launcher.
 let fm = contents.appending(path: "MacOS/piopio-fm").path
 if env["PIOPIO_FM"] == nil, FileManager.default.isExecutableFile(atPath: fm) { setenv("PIOPIO_FM", fm, 1) }
+// Touching the iOS simulator (docs/spec/68 S3): the helper next to this launcher.
+let sim = contents.appending(path: "MacOS/piopio-sim").path
+if env["PIOPIO_SIM"] == nil, FileManager.default.isExecutableFile(atPath: sim) { setenv("PIOPIO_SIM", sim, 1) }
 // Secrets with no app connected (02-architecture §7): the helper app inside this bundle.
 let secrets = contents.appending(path: "Helpers/piopio-secrets.app/Contents/MacOS/piopio-secrets").path
 if env["PIOPIO_SECRETS_HELPER"] == nil, FileManager.default.isExecutableFile(atPath: secrets) { setenv("PIOPIO_SECRETS_HELPER", secrets, 1) }

@@ -12,7 +12,7 @@ import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { enginePaths } from "../src/paths.js";
 import { Projects } from "../src/projects.js";
 import { Engine } from "../src/server.js";
-import { canClone, cloneHeavyFolders, mergeAndTearDown, runScript, setUpWorktree, setupNote, tearDownWorktree, type WorktreeHost } from "../src/worktree-setup.js";
+import { canClone, cloneHeavyFolders, mergeAndTearDown, restoreWorktree, runScript, setUpWorktree, setupNote, tearDownWorktree, type WorktreeHost } from "../src/worktree-setup.js";
 import { TestClient } from "./client.js";
 
 // Claude Code's own trust (~/.claude.json) counts as trust: none here.
@@ -120,6 +120,39 @@ describe("PJ1: Setup and Archive", () => {
 		expect(readFileSync(saw, "utf8").trim()).toBe(path);
 		expect(existsSync(path)).toBe(false);
 		expect(sh(main, "branch", "--list", "piopio/archive")).toBe("");
+	});
+
+	// Found in FA-0b's run (docs/spec/56, 2026-12-31): four jobs at the Ship gate had lost their folders.
+	test("a worktree whose folder went is put back on its branch, with its commits and Setup; one that's there is left alone", async () => {
+		const main = repo();
+		const path = join(temp("wt"), "tree");
+		const scripts = host({ setup: "echo set up > setup.txt" });
+		await setUpWorktree({ repo: main, branch: "factory/job", base: "main", path }, scripts);
+		writeFileSync(join(path, "feature.txt"), "on\n");
+		sh(path, "add", "feature.txt");
+		sh(path, "commit", "-qm", "The feature");
+		const head = sh(path, "rev-parse", "HEAD");
+		expect(await restoreWorktree({ repo: main, branch: "factory/job", path }, scripts)).toBeUndefined();
+		rmSync(path, { recursive: true, force: true });
+		expect(await restoreWorktree({ repo: main, branch: "factory/job", path }, scripts)).toMatchObject({ ok: true, exit: 0 });
+		expect(sh(path, "branch", "--show-current")).toBe("factory/job");
+		expect(sh(path, "rev-parse", "HEAD")).toBe(head);
+		expect(readFileSync(join(path, "feature.txt"), "utf8")).toBe("on\n");
+		expect(readFileSync(join(path, "setup.txt"), "utf8")).toBe("set up\n");
+	});
+
+	test("a branch the repository no longer has is fetched, or the error names it", async () => {
+		const main = repo();
+		const path = join(temp("wt"), "tree");
+		await expect(restoreWorktree({ repo: main, branch: "factory/gone", path }, host({}))).rejects.toThrow("Its branch factory/gone isn't in the repository any more.");
+		let fetched = false;
+		const fetch = async () => {
+			fetched = true;
+			sh(main, "branch", "factory/gone", "main");
+		};
+		await restoreWorktree({ repo: main, branch: "factory/gone", path, fetch }, host({}));
+		expect(fetched).toBe(true);
+		expect(sh(path, "branch", "--show-current")).toBe("factory/gone");
 	});
 
 	test("Merge into base runs Archive after the merge, and not at all when the merge has conflicts", async () => {

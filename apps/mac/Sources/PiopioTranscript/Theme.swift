@@ -102,9 +102,16 @@ public struct Theme: Identifiable, Sendable, Equatable {
     /// Nil for a theme that's always dark (Nocturne, Midnight).
     public let light: Palette?
     public let dark: Palette
+    /// Your own theme's file (`ThemeFile`); nil for Piopio's.
+    public var file: URL? = nil
+    /// Text in it that won't read well, said on its tile.
+    public var warning: String? = nil
+    /// A theme of yours with only a light mode: it stays light (`dark` holds the same palette).
+    public var lightOnly = false
 
     public var darkOnly: Bool { light == nil }
-    public func palette(dark isDark: Bool) -> Palette { isDark ? dark : (light ?? dark) }
+    public var isYours: Bool { file != nil }
+    public func palette(dark isDark: Bool) -> Palette { lightOnly ? (light ?? dark) : isDark ? dark : (light ?? dark) }
 }
 
 /// The colour of what waits for you: the theme's own, or one you pick.
@@ -229,7 +236,12 @@ public enum Themes {
     /// In the order Settings shows them.
     public static let all: [Theme] = [grey, paper, slate, ember, nocturne, midnight, highContrast]
 
-    public static func named(_ id: String?) -> Theme { all.first { $0.id == id } ?? grey }
+    /// Piopio's theme with this id, or one of yours; Piopio's grey when there's none (a file that went or broke).
+    public static func named(_ id: String?, yours: [ThemeFile.Entry] = []) -> Theme {
+        if let theme = all.first(where: { $0.id == id }) { return theme }
+        for case .theme(let theme) in yours where theme.id == id { return theme }
+        return grey
+    }
 }
 
 /// What you chose in Settings › Appearance (light or dark is the app's own `AppAppearance`).
@@ -247,9 +259,11 @@ public struct LookChoice: Sendable, Equatable {
 
     static let themeKey = "theme", waitingKey = "waitingColor", textSizeKey = "textSize", translucentKey = "translucentSidebar"
 
-    public static var saved: LookChoice {
+    public static var saved: LookChoice { saved(yours: []) }
+
+    static func saved(yours: [ThemeFile.Entry]) -> LookChoice {
         let d = UserDefaults.standard
-        return LookChoice(theme: Themes.named(d.string(forKey: themeKey)),
+        return LookChoice(theme: Themes.named(d.string(forKey: themeKey), yours: yours),
                           waiting: d.string(forKey: waitingKey).flatMap(WaitingColor.init(rawValue:)) ?? .theme,
                           textSize: d.string(forKey: textSizeKey).flatMap(TextSize.init(rawValue:)) ?? .standard,
                           translucentSidebar: d.bool(forKey: translucentKey))
@@ -344,11 +358,12 @@ public final class Look: Observable, @unchecked Sendable {
     public static let didChange = Notification.Name("piopio.lookDidChange")
 
     private let registrar = ObservationRegistrar()
-    private let state: Mutex<(choice: LookChoice, colors: LookColors)>
+    private let state: Mutex<(choice: LookChoice, colors: LookColors, yours: [ThemeFile.Entry])>
 
     private init() {
-        let saved = LookChoice.saved
-        state = Mutex((saved, LookColors(saved)))
+        let yours = ThemeFile.load()
+        let saved = LookChoice.saved(yours: yours)
+        state = Mutex((saved, LookColors(saved), yours))
     }
 
     /// Observation's handle: nothing is stored here, reading it only says "this body depends on the look".
@@ -364,6 +379,32 @@ public final class Look: Observable, @unchecked Sendable {
         return state.withLock { $0.colors }
     }
 
+    /// Your themes, and the files in the Themes folder that aren't themes yet (`ThemeFile`).
+    public var yours: [ThemeFile.Entry] {
+        registrar.access(self, keyPath: \.revision)
+        return state.withLock { $0.yours }
+    }
+
+    /// Reads the Themes folder again (a file saved, added or taken away). The theme in use takes its file's new
+    /// colours; if its file went or broke, Piopio's grey stands in, and the saved choice waits for the file to be back.
+    @MainActor public func reloadYours() {
+        let yours = ThemeFile.load()
+        let changed: Bool = state.withLock { s in
+            guard s.yours != yours else { return false }
+            s.yours = yours
+            if s.choice.theme.isYours || UserDefaults.standard.string(forKey: LookChoice.themeKey)?.hasPrefix("user:") == true {
+                var next = s.choice
+                next.theme = Themes.named(UserDefaults.standard.string(forKey: LookChoice.themeKey), yours: yours)
+                if next != s.choice { s.choice = next; s.colors = LookColors(next) }
+            }
+            return true
+        }
+        guard changed else { return }
+        registrar.withMutation(of: self, keyPath: \.revision) {}
+        NotificationCenter.default.post(name: Self.didChange, object: nil)
+        for window in NSApp?.windows ?? [] { Self.redraw(window) }
+    }
+
     /// What a token draws with now: read while drawing, so not observed.
     func resolved(dark: Bool) -> ResolvedColors {
         let colors = state.withLock { $0.colors }
@@ -375,7 +416,7 @@ public final class Look: Observable, @unchecked Sendable {
         guard choice != state.withLock({ $0.choice }) else { return }
         if save { choice.save() }
         registrar.withMutation(of: self, keyPath: \.revision) {
-            state.withLock { $0 = (choice, LookColors(choice)) }
+            state.withLock { $0.choice = choice; $0.colors = LookColors(choice) }
         }
         NotificationCenter.default.post(name: Self.didChange, object: nil)
         for window in NSApp?.windows ?? [] { Self.redraw(window) }

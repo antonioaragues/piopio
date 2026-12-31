@@ -18,10 +18,11 @@ import { defineTool, type ExtensionFactory } from "@earendil-works/pi-coding-age
 import { runCheck } from "@piopio/pi-extensions";
 import { Type, type TSchema } from "typebox";
 import { promptSection, type PromptEvent } from "./prompt-sections.js";
+import { helperInput, keyFor, PRESS_KEYS, textRuns, type InputLink, type OpenInput } from "./simulator-input.js";
 
 export type ExecResult = { code: number; stdout: string; stderr: string };
-/** Runs a program with arguments, no shell; `env` adds to this process's environment. Replaceable in tests. */
-export type Exec = (file: string, args: readonly string[], options?: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string> }) => Promise<ExecResult>;
+/** Runs a program with arguments, no shell; `env` adds to this process's environment, `input` is its stdin. Replaceable in tests. */
+export type Exec = (file: string, args: readonly string[], options?: { signal?: AbortSignal; timeoutMs?: number; env?: Record<string, string>; input?: string }) => Promise<ExecResult>;
 /** Runs a command line with a shell in a folder (xcodebuild). Replaceable in tests. */
 export type RunLine = (commandLine: string, cwd: string, signal?: AbortSignal) => Promise<{ code: number | null; output: string; timedOut: boolean }>;
 
@@ -46,7 +47,34 @@ export type SimulatorOptions = {
 	 * /var/folders, which it maps to its own (68 S0).
 	 */
 	outputDir?: string;
+	/**
+	 * Touching the device (68 S3): a link to its `piopio-sim`. Default: the helper at `PIOPIO_SIM`. Without either, the
+	 * tap, swipe, type and press tools aren't there and the agent uses computer use on the Simulator app.
+	 */
+	input?: OpenInput;
 };
+
+/** The Xcode to touch the simulator with: DEVELOPER_DIR, else xcode-select's, else /Applications/Xcode.app (as build-app.sh). */
+async function developerDir(exec: Exec): Promise<string | undefined> {
+	if (process.env.DEVELOPER_DIR) return process.env.DEVELOPER_DIR;
+	const r = await exec("xcode-select", ["-p"], { timeoutMs: 10_000 });
+	const dir = r.code === 0 ? r.stdout.trim() : "";
+	if (dir && !dir.startsWith("/Library/Developer/CommandLineTools")) return dir;
+	return existsSync("/Applications/Xcode.app/Contents/Developer") ? "/Applications/Xcode.app/Contents/Developer" : dir || undefined;
+}
+
+/** The input a session gets: the one given, or the helper at PIOPIO_SIM. */
+export function simulatorInput(options: SimulatorOptions): OpenInput | undefined {
+	if (options.input) return options.input;
+	const helper = process.env.PIOPIO_SIM;
+	return helper ? helperInput(helper, () => developerDir(options.exec ?? defaultExec)) : undefined;
+}
+
+/** A PNG's width and height, from its header. */
+export function pngSize(png: Buffer): { width: number; height: number } | undefined {
+	if (png.length < 24 || png.toString("latin1", 12, 16) !== "IHDR") return undefined;
+	return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
 
 const BUILD_MS = 20 * 60_000;
 const SIMCTL_MS = 3 * 60_000;
@@ -61,6 +89,17 @@ const SECTION = `This project builds an iOS app, and you have the iOS Simulator:
 - simulator_open_url opens a link or a deep link in the simulator.
 - Taps, swipes and typing aren't simctl's: with computer use on, act in the "Simulator" app (computer_see with
   image:true, then computer_press on a ref or computer_click on a point of that picture). Without it, say what to tap.`;
+
+/** The section when Piopio can touch the device itself (68 S3). */
+const SECTION_INPUT = `This project builds an iOS app, and you have the iOS Simulator:
+- simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
+  shows its screen. Build, run, then look before you say a change works.
+- simulator_tap, simulator_swipe, simulator_type and simulator_press use the app as a person would. Points are pixels
+  of the last picture of that simulator you were shown; each comes back with a new picture. Tap a text field before
+  you type in it.
+- simulator_screenshot shows the screen as it is now; simulator_logs with the bundle id reads what the app printed and
+  logged (crashes too).
+- simulator_open_url opens a link or a deep link in the simulator.`;
 
 /** A project that builds for iOS: an Xcode project, workspace, XcodeGen spec or package naming iOS, here or one folder down. */
 export function isIosProject(cwd: string): boolean {
@@ -215,10 +254,11 @@ function readSmall(path: string, max: number): string {
 
 const defaultExec: Exec = (file, args, options = {}) =>
 	new Promise((done) => {
-		execFile(file, [...args], { maxBuffer: 32 * 1024 * 1024, timeout: options.timeoutMs ?? SIMCTL_MS, ...(options.signal ? { signal: options.signal } : {}), ...(options.env ? { env: { ...process.env, ...options.env } } : {}) }, (error, stdout, stderr) => {
+		const child = execFile(file, [...args], { maxBuffer: 32 * 1024 * 1024, timeout: options.timeoutMs ?? SIMCTL_MS, ...(options.signal ? { signal: options.signal } : {}), ...(options.env ? { env: { ...process.env, ...options.env } } : {}) }, (error, stdout, stderr) => {
 			const code = error ? (typeof (error as { code?: unknown }).code === "number" ? ((error as { code: number }).code) : 1) : 0;
 			done({ code, stdout: String(stdout), stderr: String(stderr) || (error && code !== 0 && !stderr ? error.message : "") });
 		});
+		if (options.input !== undefined) child.stdin?.end(options.input);
 	});
 
 const lastLines = (text: string, n: number) => text.split("\n").filter((l) => l.trim()).slice(-n).join("\n");
@@ -273,13 +313,22 @@ export function simulatorTools(options: SimulatorOptions) {
 	};
 
 	/** A phone's screen is about 1200 × 2600: smaller is as readable to a model and costs a third. */
-	const shrink = async (png: Buffer, signal?: AbortSignal): Promise<{ data: string; mimeType: string }> => {
+	/**
+	 * The size of the last picture of each device the model was shown, in its own pixels: simulator_tap's points are
+	 * in it. Kept for the engine's life.
+	 */
+	const pictures = new Map<string, { width: number; height: number }>();
+
+	const shrink = async (d: Device, png: Buffer, signal?: AbortSignal): Promise<{ data: string; mimeType: string }> => {
 		const dir = mkdtempSync(join(tmpdir(), "piopio-sim-"));
 		const file = join(dir, "screen.png");
 		try {
 			writeFileSync(file, png);
 			await exec("sips", ["-Z", "1400", file], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
-			return { data: readFileSync(file).toString("base64"), mimeType: "image/png" };
+			const small = readFileSync(file);
+			const size = pngSize(small);
+			if (size) pictures.set(d.udid, size);
+			return { data: small.toString("base64"), mimeType: "image/png" };
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -287,14 +336,14 @@ export function simulatorTools(options: SimulatorOptions) {
 
 	const screenshot = async (d: Device, signal?: AbortSignal): Promise<{ data: string; mimeType: string } | string> => {
 		const png = await capture(d, signal);
-		return typeof png === "string" ? png : shrink(png, signal);
+		return typeof png === "string" ? png : shrink(d, png, signal);
 	};
 
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 	/** After a launch, a link or a boot: the picture once the screen has stopped changing. */
-	const withPicture = async (d: Device, message: string, signal?: AbortSignal): Promise<Result> => {
-		await sleep(settle);
+	const withPicture = async (d: Device, message: string, signal?: AbortSignal, first = settle): Promise<Result> => {
+		await sleep(first);
 		const every = Math.min(500, settle);
 		const until = Date.now() + 8_500;
 		let last = await capture(d, signal);
@@ -310,7 +359,7 @@ export function simulatorTools(options: SimulatorOptions) {
 			last = next;
 		}
 		if (typeof last === "string") return text(`${message}\n(${last})`, { device: d.name });
-		const shot = await shrink(last, signal);
+		const shot = await shrink(d, last, signal);
 		const moving = same < 2 ? "\n(The screen was still changing when this picture was taken; look again with simulator_screenshot.)" : "";
 		return { content: [{ type: "text", text: message + moving }, { type: "image", data: shot.data, mimeType: shot.mimeType }], details: { device: d.name } };
 	};
@@ -328,6 +377,41 @@ export function simulatorTools(options: SimulatorOptions) {
 	};
 
 	const derivedData = (buildable: string) => join(tmpdir(), "piopio-simulator", createHash("sha1").update(buildable).digest("hex").slice(0, 12));
+
+	const input = simulatorInput(options);
+
+	/**
+	 * A touch or a key on a running device, then the picture once the screen settles. `at` turns a point of the last
+	 * picture the model saw into fractions of the screen; with no picture yet, it takes one to learn the size.
+	 */
+	const act = async (
+		wanted: string | undefined,
+		signal: AbortSignal | undefined,
+		does: (d: Device, link: InputLink, at: (x: number, y: number) => Promise<{ x: string; y: string } | string>) => Promise<string>,
+		firstMs = 300,
+	): Promise<Result> => {
+		if (!input) return fail("Piopio can't touch the simulator here: piopio-sim, which comes with Piopio.app, isn't available. With computer use on, act in the Simulator app.");
+		const d = await booted(wanted, signal);
+		if (typeof d === "string") return fail(d);
+		const link = await input(d.udid, signal);
+		if (typeof link === "string") return fail(`${link} With computer use on, act in the Simulator app instead.`);
+		const at = async (x: number, y: number): Promise<{ x: string; y: string } | string> => {
+			if (!Number.isFinite(x) || !Number.isFinite(y)) return "Give the point as numbers: pixels of the last picture.";
+			let size = pictures.get(d.udid);
+			if (!size) {
+				const shot = await screenshot(d, signal);
+				if (typeof shot === "string") return shot;
+				size = pictures.get(d.udid);
+			}
+			if (!size) return "Couldn't tell the size of the picture; look with simulator_screenshot first.";
+			if (x < 0 || y < 0 || x > size.width || y > size.height) return `${Math.round(x)}, ${Math.round(y)} is outside the last picture, which is ${size.width} × ${size.height}.`;
+			return { x: (x / size.width).toFixed(5), y: (y / size.height).toFixed(5) };
+		};
+		const said = await does(d, link, at);
+		// A refusal or a failure comes back as it is; what was done comes back with the screen after it.
+		if (!/^(Tapped|Swiped|Typed|Pressed) /.test(said)) return fail(said, { device: d.name });
+		return withPicture(d, said, signal, firstMs);
+	};
 
 	const tools = {
 		async simulator_devices(_p: Record<string, never>, signal?: AbortSignal): Promise<Result> {
@@ -422,6 +506,60 @@ export function simulatorTools(options: SimulatorOptions) {
 			return withPicture(d, `Opened ${p.url} on ${d.name}.`, signal);
 		},
 
+		async simulator_tap(p: { x: number; y: number; device?: string }, signal?: AbortSignal): Promise<Result> {
+			return act(p.device, signal, async (d, link, at) => {
+				const point = await at(p.x, p.y);
+				if (typeof point === "string") return point;
+				return (await link.send(`tap ${point.x} ${point.y}`, signal)) ?? `Tapped at ${Math.round(p.x)}, ${Math.round(p.y)} on ${d.name}.`;
+			});
+		},
+
+		async simulator_swipe(p: { from_x: number; from_y: number; to_x: number; to_y: number; duration_ms?: number; device?: string }, signal?: AbortSignal): Promise<Result> {
+			return act(p.device, signal, async (d, link, at) => {
+				const from = await at(p.from_x, p.from_y);
+				if (typeof from === "string") return from;
+				const to = await at(p.to_x, p.to_y);
+				if (typeof to === "string") return to;
+				const ms = Math.min(5_000, Math.max(100, Math.round(p.duration_ms ?? 300)));
+				return (await link.send(`swipe ${from.x} ${from.y} ${to.x} ${to.y} ${ms}`, signal)) ?? `Swiped on ${d.name}.`;
+			});
+		},
+
+		async simulator_type(p: { text: string; device?: string }, signal?: AbortSignal): Promise<Result> {
+			if (!p.text) return fail("Nothing to type.");
+			if (p.text.length > 2_000) return fail("That's more than 2,000 characters; type it in parts.");
+			return act(p.device, signal, async (d, link) => {
+				for (const run of textRuns(p.text)) {
+					if (run.typed) {
+						for (const char of run.text) {
+							const k = keyFor(char)!;
+							const failed = await link.send(`key ${k.usage}${k.shift ? " shift" : ""}`, signal);
+							if (failed) return failed;
+						}
+						continue;
+					}
+					// Symbols and letters keyboards place differently, emoji, accents: pasted, with ⌘V. simctl reads its stdin in
+					// the locale's encoding, MacRoman without one (an engine the app starts has none): UTF-8 said out loud (68 S3).
+					const copied = await exec("xcrun", ["simctl", "pbcopy", d.udid], { ...(signal ? { signal } : {}), input: run.text, env: { LC_ALL: "en_US.UTF-8" }, timeoutMs: 15_000 });
+					if (copied.code !== 0) return `Couldn't put the text on the simulator's clipboard: ${lastLines(copied.stderr || copied.stdout, 3)}`;
+					const failed = await link.send("key 25 command", signal);
+					if (failed) return failed;
+					// iOS pastes a moment later: keys typed straight after would land before the pasted text.
+					await sleep(400);
+				}
+				return `Typed ${p.text.length} character${p.text.length === 1 ? "" : "s"} on ${d.name}.`;
+			}, 500);
+		},
+
+		async simulator_press(p: { key: string; device?: string }, signal?: AbortSignal): Promise<Result> {
+			const key = PRESS_KEYS[p.key?.trim().toLowerCase()];
+			if (!key) return fail(`No key called "${p.key}". simulator_press knows ${Object.keys(PRESS_KEYS).join(", ")}.`);
+			return act(p.device, signal, async (d, link) => {
+				const failed = await link.send("button" in key ? `button ${key.button}` : `key ${key.usage}`, signal);
+				return failed ?? `Pressed ${p.key} on ${d.name}.`;
+			});
+		},
+
 		async simulator_screenshot(p: { device?: string }, signal?: AbortSignal): Promise<Result> {
 			const d = await booted(p.device, signal);
 			if (typeof d === "string") return fail(d);
@@ -497,6 +635,37 @@ export const SIMULATOR_TOOLS: Def[] = [
 		}),
 	},
 	{ name: "simulator_open_url", label: "Open a link in the simulator", description: "Opens a URL or a deep link (myapp://…) on the running simulator, then shows the screen.", parameters: Type.Object({ url: Type.String(), device }) },
+	{
+		name: "simulator_tap",
+		label: "Tap in the simulator",
+		description: "Taps a point of the running simulator's screen, given in pixels of the last picture of it you were shown; then shows the screen.",
+		parameters: Type.Object({ x: Type.Number({ description: "From the left, in pixels of the last picture." }), y: Type.Number({ description: "From the top, in pixels of the last picture." }), device }),
+	},
+	{
+		name: "simulator_swipe",
+		label: "Swipe in the simulator",
+		description: "Drags a finger from one point to another (to scroll, swipe or pull down), in pixels of the last picture; then shows the screen.",
+		parameters: Type.Object({
+			from_x: Type.Number(),
+			from_y: Type.Number(),
+			to_x: Type.Number(),
+			to_y: Type.Number(),
+			duration_ms: Type.Optional(Type.Number({ description: "How long the drag takes, 100 to 5000. Default 300; slower scrolls less far." })),
+			device,
+		}),
+	},
+	{
+		name: "simulator_type",
+		label: "Type in the simulator",
+		description: "Types text into what has the focus on the running simulator (tap a field first); then shows the screen. A line break presses Return.",
+		parameters: Type.Object({ text: Type.String(), device }),
+	},
+	{
+		name: "simulator_press",
+		label: "Press a key in the simulator",
+		description: "Presses a key or button on the running simulator: home, lock, return, escape, delete, tab, space, up, down, left or right; then shows the screen.",
+		parameters: Type.Object({ key: Type.String(), device }),
+	},
 	{ name: "simulator_screenshot", label: "Look at the simulator", description: "A picture of the running simulator's screen as it is now.", parameters: Type.Object({ device }) },
 	{
 		name: "simulator_logs",
@@ -510,16 +679,21 @@ export const SIMULATOR_TOOLS: Def[] = [
 	},
 ];
 
+/** The tools that touch the device: only with piopio-sim (68 S3). */
+export const INPUT_TOOLS = new Set(["simulator_tap", "simulator_swipe", "simulator_type", "simulator_press"]);
+
 /** The tools as a pi extension (Build sessions and, through claude-code-tools, coding agents). */
 export function simulatorExtension(options: SimulatorOptions): ExtensionFactory {
 	return (pi) => {
 		const tools = simulatorTools(options);
+		const touches = Boolean(simulatorInput(options));
 		pi.on("before_agent_start", (event) => {
-			promptSection(event as unknown as PromptEvent, "simulator", SECTION);
+			promptSection(event as unknown as PromptEvent, "simulator", touches ? SECTION_INPUT : SECTION);
 			return undefined;
 		});
 		for (const def of SIMULATOR_TOOLS) {
 			if (def.name === "simulator_build" && !options.wrap) continue;
+			if (INPUT_TOOLS.has(def.name) && !touches) continue;
 			pi.registerTool(
 				defineTool({
 					name: def.name,
