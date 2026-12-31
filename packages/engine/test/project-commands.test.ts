@@ -32,7 +32,8 @@ describe.skipIf(Boolean(sandboxUnavailable()))("in the sandbox", () => {
 	});
 
 	// 68 S0: xcodebuild resolving packages inside the sandbox failed with "sandbox_apply: Operation not permitted".
-	test("it finds swift and xcodebuild through the wrappers that turn their own sandbox off", () => {
+	// The wrappers are macOS's only (sandboxShims): Linux has no xcodebuild, and swift's sandbox there isn't Seatbelt.
+	test.skipIf(process.platform !== "darwin")("it finds swift and xcodebuild through the wrappers that turn their own sandbox off", () => {
 		const project = realpathSync(mkdtempSync(join(tmpdir(), "piopio-projcmd-")));
 		const found = spawnSync("/bin/sh", ["-c", projectCommandLine("command -v xcodebuild; command -v swift", project, policy)], { cwd: project, encoding: "utf8" }).stdout.trim().split("\n");
 		expect(found).toHaveLength(2);
