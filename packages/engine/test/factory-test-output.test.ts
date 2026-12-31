@@ -111,6 +111,63 @@ test.each([
 	expect(ranNothing("the check", output)).toBe(why);
 });
 
+// Written from pytest's format, not captured: a verbose run says each test as it runs, then repeats the ones that
+// failed. The percentage and a skip's reason are the runner's, not the test's.
+const PYTEST = `============================= test session starts ==============================
+platform darwin -- Python 3.12.0, pytest-8.3.2, pluggy-1.5.0
+collected 3 items
+
+tests/test_cart.py::test_add PASSED                                      [ 33%]
+tests/test_cart.py::test_empty FAILED                                    [ 66%]
+tests/test_cart.py::test_skip SKIPPED (unconditional skip)               [100%]
+
+=================================== FAILURES ===================================
+_________________________________ test_empty __________________________________
+
+    def test_empty():
+>       assert 1 == 0
+E       assert 1 == 0
+
+tests/test_cart.py:5: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_cart.py::test_empty - assert 1 == 0
+========================= 1 failed, 1 passed, 1 skipped in 0.03s =========================
+`;
+
+test("verbose pytest: passed, failed and skipped", () => {
+	expect(parseTests(PYTEST)).toEqual([
+		{ name: "tests/test_cart.py::test_add", result: "passed" },
+		{ name: "tests/test_cart.py::test_empty", result: "failed" },
+		{ name: "tests/test_cart.py::test_skip", result: "skipped" },
+	]);
+});
+
+test("verbose pytest: a test's name keeps its spaces and brackets, and its run and summary are one test", () => {
+	const output = `collected 2 items
+
+tests/test_cart.py::test_prices[an empty cart] PASSED                    [ 50%]
+tests/test_cart.py::test_prices[a full cart] FAILED                      [100%]
+
+FAILED tests/test_cart.py::test_prices[a full cart] - assert 40 == 30
+`;
+	expect(parseTests(output)).toEqual([
+		{ name: "tests/test_cart.py::test_prices[an empty cart]", result: "passed" },
+		{ name: "tests/test_cart.py::test_prices[a full cart]", result: "failed" },
+	]);
+});
+
+test("verbose pytest: a failing test named twice is one test", () => {
+	const output = `tests/test_total.py::test_add PASSED                                [ 50%]
+tests/test_total.py::test_total FAILED                                [100%]
+
+FAILED tests/test_total.py::test_total - assert 3 == 4
+`;
+	expect(parseTests(output)).toEqual([
+		{ name: "tests/test_total.py::test_add", result: "passed" },
+		{ name: "tests/test_total.py::test_total", result: "failed" },
+	]);
+});
+
 test("the counts are the runner's own, and nothing where it gives none", () => {
 	expect(testCounts("x", VITEST("1 passed (1)", "3 passed | 1 skipped (4)"))).toEqual({ passed: 3, failed: 0, skipped: 1 });
 	expect(testCounts("x", `${SWIFT}✘ Test one() failed after 0.001 seconds with 1 issue.\n✘ Test run with 3 tests in 0 suites failed after 0.001 seconds with 1 issue.`)).toEqual({ passed: 1, failed: 1, skipped: 1 });
