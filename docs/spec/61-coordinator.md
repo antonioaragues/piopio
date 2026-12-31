@@ -343,8 +343,10 @@ it still waits for the trial. Mockups were approved in the conversation that bui
   to start or dismiss it there. The phone's access is unchanged: nothing new is allowed from it. The example has a
   coordinator in the bike shop, with a thread to review and one at work.
 - **Seen in the app** (a copy apart, with the scripted model and data of its own): Move to Coordinator and Move Out of
-  Coordinator in their menus, the thread in Done and back in the sidebar, and "$0.00 with threads" with its popover. The
-  phone's screens weren't seen: the simulator was paired.
+  Coordinator in their menus, the thread in Done and back in the sidebar, and "$0.00 with threads" with its popover. On
+  the phone, in a simulator of its own with the example: the coordinator first in the bike shop with the ring, its
+  threads not listed apart, Threads with Ready to review and Working, and a thread opening as its conversation. The
+  example's threads have no transcript, so they open on the empty chat.
 - **Tests.** `coordinator.test.ts` (a conversation moved in: its state, its request, not woken, its report, moved out);
   `CoordinatorThreadsTests` (the sum, who can move in); `PhoneTests` (the project's coordinator and its threads apart).
 
