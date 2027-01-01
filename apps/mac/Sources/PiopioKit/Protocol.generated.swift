@@ -3568,6 +3568,20 @@ public struct FactoriesDiscardParams: Codable, Sendable, Hashable, Identifiable 
     public init(id: String) { self.id = id }
 }
 
+/// The params of `factories.events`.
+public struct FactoriesEventsParams: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var tracker: FactoryTracker
+    public init(id: String, tracker: FactoryTracker) { self.id = id; self.tracker = tracker }
+}
+
+/// The result of `factories.events`.
+public struct FactoriesEventsResult: Codable, Sendable, Hashable {
+    public var path: String
+    public var secret: String
+    public init(path: String, secret: String) { self.path = path; self.secret = secret }
+}
+
 /// The params of `factories.file`.
 public struct FactoriesFileParams: Codable, Sendable, Hashable {
     public var job: String
@@ -10198,6 +10212,7 @@ public enum ProtocolTypes {
         "factories.create": FactoriesCreateParams.self,
         "factories.diff": FactoriesDiffParams.self,
         "factories.discard": FactoriesDiscardParams.self,
+        "factories.events": FactoriesEventsParams.self,
         "factories.file": FactoriesFileParams.self,
         "factories.files": FactoriesFilesParams.self,
         "factories.gate": FactoriesGateParams.self,
@@ -10569,6 +10584,7 @@ public enum ProtocolTypes {
         "factories.create": FactoriesCreateResult.self,
         "factories.diff": FactoriesDiffResult.self,
         "factories.discard": Empty.self,
+        "factories.events": FactoriesEventsResult.self,
         "factories.file": FactoriesFileResult.self,
         "factories.files": FactoriesFilesResult.self,
         "factories.gate": FactoriesGateResult.self,

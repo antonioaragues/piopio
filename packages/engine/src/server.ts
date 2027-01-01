@@ -58,6 +58,7 @@ import { FactoryRunner } from "./factories/runner.js";
 import { factoryGuard, factoryReservations, factoryRunnerHost, modelOf } from "./factories/engine-host.js";
 import { AgentProjects, CHANGE_DECISIONS, changeDecisions } from "./agent-projects.js";
 import { ModelsOut } from "./factories/models-out.js";
+import { FactoryEvents } from "./factories/events.js";
 import { FactoryIntake } from "./factories/intake.js";
 import { JiraIssues } from "./factories/jira.js";
 import { LinearIssues } from "./factories/linear.js";
@@ -196,6 +197,8 @@ export class Engine {
 	readonly factoryTrials: TrialHost;
 	/** A factory's GitHub issues, read with the line's tick (docs/spec/56 SF4 a). */
 	readonly factoryIntake: FactoryIntake;
+	/** Linear's and Jira's events, on a server (56 FA-5b). */
+	readonly factoryEvents: FactoryEvents;
 	readonly factoryResults: FactoryResults;
 	readonly scenarioWriter: ScenarioWriter;
 	readonly lookBack: LookBack;
@@ -430,6 +433,11 @@ export class Engine {
 			finishedTrial: (factory) => this.factoryRunner.finishedTrial(factory),
 			changedSinceTrial: (job, item) => this.factoryRunner.changedSinceTrial(job, item),
 			carry: (job, item) => this.factoryRunner.carry(job, item),
+			log: (line) => this.log(line),
+		});
+		this.factoryEvents = new FactoryEvents(this.factories, {
+			secrets: { get: (name) => this.secrets.get(name, "Linear's and Jira's events for a factory"), set: (name, value) => this.secrets.set(name, value) },
+			look: (id) => void this.factoryIntake.scan(id).catch((error: unknown) => this.log(`Factory ${id}: looking after an event: ${(error as Error).message}`)),
 			log: (line) => this.log(line),
 		});
 		// Writing your scenarios and trying them (56 SF11).

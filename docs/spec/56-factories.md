@@ -1105,8 +1105,15 @@ It comes in three parts: when it asks you with the figures, then your rules for 
 - **A quit in the middle of a merge** is settled by what GitHub shows, never by merging again.
 - **Tested** with the pretend GitHub: ten updates merged with nobody asked and the eleventh, which touches a workflow, asking; a revert; a
   base that moves with two jobs ready. **Not yet:** a real repository, or a real model's `## For the person`.
-- **Not built: Linear's and Jira's events.** They're only of use on a server, and a factory there can't take their issues yet (FA-1's rest):
-  that comes first.
+- **Linear's and Jira's events** (2027-01-01, as the user approved it; `factories/events.ts`): `POST
+  /v1/hooks/<tracker>/<factory>` on the server's public door, open to anyone but taken only when signed with the
+  factory's own secret for that tracker (Linear's `Linear-Signature`, with its `webhookTimestamp` within a minute;
+  Jira's `X-Hub-Signature`, `sha256=`), up to a megabyte. An event is only "look now": its body isn't read as the issue,
+  and the look every 5 minutes stays, so a lost one changes only how soon. **The webhook is made by hand** (the user,
+  2027-01-01): neither MCP server creates one, so the tracker sheet's **Events** shows the address (the server's own,
+  as the Mac knows it) and the secret, made the first time (`factories.events`), with where to paste them. Private
+  only, or a certificate no public authority signed, says it can't be reached. Tested with a fake door and signatures;
+  not with real Linear or Jira, which haven't been seen sending to a server's IP certificate.
 
 ### Experimental (SF43, confirmed by the user 2026-12-27)
 

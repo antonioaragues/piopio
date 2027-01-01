@@ -20,6 +20,7 @@ import { figures } from "../factories/figures.js";
 import { take } from "../factories/lookback-host.js";
 import { MERGES_FIRST } from "../factories/lights-out.js";
 import { rulesInFile } from "../factories/rules.js";
+import { FactoryEvents } from "../factories/events.js";
 import { roomFor } from "../factories/move-host.js";
 import { serverOnly } from "./sessions.js";
 
@@ -183,6 +184,12 @@ export function factoriesHandlers(engine: Engine): Handlers<"factories"> {
 			const project = engine.projects.get(factory.project);
 			const { owner, name } = await engine.github.repoOf(project.path);
 			return { boards: await engine.github.projectBoards(`${owner}/${name}`) } satisfies Result<"factories.boards">;
+		},
+		"factories.events": async (params, _call) => {
+			const p = params as Params<"factories.events">;
+			if (!engine.options.host) throw new EngineError("INVALID", "Only a factory on your server gets events: this Mac has no address they could reach.");
+			if (!f().get(p.id).sources?.[p.tracker]) throw new EngineError("INVALID", "Turn that source on and save first.");
+			return { path: FactoryEvents.path(p.tracker, p.id), secret: await engine.factoryEvents.secret(p.id, p.tracker) } satisfies Result<"factories.events">;
 		},
 		"factories.tracker": async (params, _call) => {
 			const p = params as Params<"factories.tracker">;

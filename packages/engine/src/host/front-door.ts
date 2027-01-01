@@ -3,7 +3,8 @@
  * engine. The Mac's CloudLink connects to it as it connects to a Worker, so nothing on the Mac changes but where it
  * points.
  *
- * - `GET /v1/health`: the one open route.
+ * - `GET /v1/health`: the one open route for anyone, and `POST /v1/hooks/<tracker>/<factory>`, which only a
+ *   webhook signed with that factory's secret gets past (docs/spec/56 FA-5b).
  * - `POST /v1/pair`: a pairing code the server printed, once, for the owner's token (33 §4.2).
  * - `GET /v1/agents`: the agents hosted here (owner only).
  * - `GET /v1/ws?agent=<id>`: the Engine Protocol over a WebSocket (owner only, checked at the upgrade and again by
@@ -43,6 +44,14 @@ export interface HostedEngine {
 	 * handed over as they come. They carry their own tokens (a client's grant), never the owner's.
 	 */
 	outside?: { readonly servesPublic: boolean; handlePublic(request: IncomingMessage, response: ServerResponse, secure: boolean): Promise<void> };
+	/**
+	 * Linear's and Jira's events for a factory here (docs/spec/56 FA-5b; factories/events.ts): open to anyone, since
+	 * each is checked by its own signature, never by the owner's token.
+	 */
+	events?: {
+		owns(path: string): { tracker: "linear" | "jira"; factory: string } | undefined;
+		receive(tracker: "linear" | "jira", factory: string, headers: IncomingMessage["headers"], body: Buffer): Promise<{ status: number; error?: string }>;
+	};
 }
 
 /** A server's upkeep, done for the owner's Mac (33 §18); each is followed by `restart` once its answer is sent. */
@@ -245,6 +254,8 @@ export class FrontDoor {
 		}
 		if (this.options.engine.phones && /^\/v1\/phones?(\/|$)/.test(url.pathname)) return this.phones(url.pathname, request, response, this.options.engine.phones);
 		if (url.pathname === "/v1/ws") return this.fail(response, 426, "Expected a WebSocket upgrade");
+		const hook = this.options.engine.events?.owns(url.pathname);
+		if (hook) return this.hook(hook, request, response, this.options.engine.events!);
 		// Outside agents (41 MS3): before the owner's checks, since a client signs in with a grant of its own.
 		const outside = this.options.engine.outside;
 		if (outside?.servesPublic && OutsideServer.owns(url.pathname)) return outside.handlePublic(request, response, Boolean(this.options.tls));
@@ -368,6 +379,24 @@ export class FrontDoor {
 				}),
 			onClose: (listener) => ws.on("close", listener),
 		};
+	}
+
+	/** A tracker's event: its body read whole, up to a megabyte, then judged by its signature. */
+	private async hook(at: { tracker: "linear" | "jira"; factory: string }, request: IncomingMessage, response: ServerResponse, events: NonNullable<HostedEngine["events"]>): Promise<void> {
+		if (request.method !== "POST") return this.fail(response, 405, "Method not allowed");
+		const chunks: Buffer[] = [];
+		let size = 0;
+		for await (const chunk of request as AsyncIterable<Buffer>) {
+			size += chunk.length;
+			if (size > 1024 * 1024) return this.fail(response, 413, "Too large");
+			chunks.push(chunk);
+		}
+		const said = await events.receive(at.tracker, at.factory, request.headers, Buffer.concat(chunks)).catch((): { status: number; error?: string } => ({ status: 500, error: "It couldn't be taken" }));
+		if (said.status === 204) {
+			response.writeHead(204);
+			return void response.end();
+		}
+		return this.fail(response, said.status, said.error ?? "Refused");
 	}
 
 	private json(response: ServerResponse, status: number, body: unknown): void {

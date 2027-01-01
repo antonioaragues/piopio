@@ -252,6 +252,11 @@ extension EngineController {
     }
 
     /// What a tracker's source can be set to (SF32): its teams and people, and a team's states and labels.
+    /// Where a factory on your server gets Linear's or Jira's events, and their secret (FA-5b).
+    func factoryEvents(_ id: String, tracker: FactoryTracker) async throws -> FactoriesEventsResult {
+        try await connected().call("factories.events", FactoriesEventsParams(id: id, tracker: tracker), as: FactoriesEventsResult.self)
+    }
+
     /// The Projects boards linked to the factory's repository (SF34).
     func factoryBoards(_ id: String) async throws -> [FactoriesBoardsResult.Board] {
         try await connected().call("factories.boards", FactoriesBoardsParams(id: id), as: FactoriesBoardsResult.self).boards

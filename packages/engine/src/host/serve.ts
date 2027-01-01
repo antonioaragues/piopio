@@ -2,6 +2,7 @@
  * The server itself (docs/spec/33), run by `piopio-server serve`'s supervisor (main.ts) as its child: the engine hosting
  * agents behind the front door. It asks the supervisor for a restart (`RESTART_CODE`) after an update or a restore.
  */
+import { FactoryEvents } from "../factories/events.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git } from "../git.js";
@@ -97,7 +98,7 @@ if (browser) {
 else log("piopio-server: no Chromium here (PIOPIO_CHROMIUM), so conversations here have no browser");
 
 const door: FrontDoor = new FrontDoor({
-	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket), outside: engine.outside, ...(engine.serverBridge ? { phones: new PhoneHost(home, engine.serverBridge) } : {}) },
+	engine: { acceptStream: (stream) => engine.acceptStream(stream), hostedAgents: () => engine.hosted.list(), acceptBridge: (socket) => engine.acceptBridge(socket), outside: engine.outside, events: { owns: (path) => FactoryEvents.owns(path), receive: (tracker, factory, headers, body) => engine.factoryEvents.receive(tracker, factory, headers, body) }, ...(engine.serverBridge ? { phones: new PhoneHost(home, engine.serverBridge) } : {}) },
 	version,
 	ownerToken: () => state.ownerToken(),
 	// Update, Back up and Restore from the Mac (33 §18): each ends with the supervisor starting this server again.

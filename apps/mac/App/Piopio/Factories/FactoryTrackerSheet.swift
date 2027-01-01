@@ -1,3 +1,4 @@
+import AppKit
 import PiopioKit
 import PiopioTranscript
 import SwiftUI
@@ -19,6 +20,9 @@ struct FactoryTrackerSheet: View {
     @State private var matched: Int?
     @State private var queryError: String?
     @State private var checking = false
+    /// On your server: where its events go, and the secret they're signed with (FA-5b).
+    @State private var hook: FactoriesEventsResult?
+    @State private var hookError: String?
 
     private var place: String { FactoryIssues.place(tracker) }
 
@@ -77,6 +81,7 @@ struct FactoryTrackerSheet: View {
                     row("Keep a comment with where the job is", note: "One per job, edited in place, with the pull request") { toggle($draft.comment, "Keep a comment with where the job is") }
                 }
                 .settingsRows()
+                if factory.place == .server, factory.source(tracker) != nil { events }
                 if !c.canWrite, draft.moves || draft.comment {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(factory.place == .server ? "Creating and changing issues is off for \(place) on your server." : "Creating and changing issues is off for \(place) in Settings.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
@@ -133,6 +138,66 @@ struct FactoryTrackerSheet: View {
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 9)
+    }
+
+    /// Its events (FA-5b): the address and secret to paste in a webhook there, so the server looks at once.
+    @ViewBuilder private var events: some View {
+        let cloud = engine.cloud
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Events").font(.system(size: 13))
+                    Text("\(place) tells your server at once, instead of it looking every 5 minutes.").font(.system(size: 12)).foregroundStyle(Color.dsFg2)
+                }
+                Spacer()
+                if hook == nil, hookError == nil { Button("Show Address…") { Task { await loadHook() } }.buttonStyle(.link).font(.system(size: 13)) }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            if cloud?.private != nil {
+                note("Your server is Private only, so \(place) can't reach it. It looks every 5 minutes.")
+            } else if cloud?.fingerprint != nil {
+                note("Your server's certificate isn't signed by a public authority, so \(place) won't send to it. It looks every 5 minutes.")
+            }
+            if let hookError { note(hookError, color: .dsRed) }
+            if let hook, let base = cloud?.url {
+                Divider()
+                copyRow("Address", "\(base.hasSuffix("/") ? String(base.dropLast()) : base)\(hook.path)")
+                Divider()
+                copyRow("Secret", hook.secret, hidden: true)
+                note(tracker == .jira
+                    ? "In Jira, an administrator adds a webhook in System › WebHooks, with this address and secret, for issue events."
+                    : "In Linear, add a webhook in Settings › API › Webhooks, with this address and secret, for Issues.")
+            }
+        }
+        .settingsRows()
+    }
+
+    private func note(_ text: String, color: Color = .dsFg2) -> some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 16).padding(.bottom, 9).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func copyRow(_ title: String, _ value: String, hidden: Bool = false) -> some View {
+        HStack(spacing: 10) {
+            Text(title).font(.system(size: 13))
+            Spacer()
+            Text(hidden ? String(repeating: "•", count: 16) : value).font(.system(size: 12, design: .monospaced)).foregroundStyle(Color.dsFg2).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            Button("Copy") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(value, forType: .string)
+            }
+            .buttonStyle(.link).font(.system(size: 12)).accessibilityLabel("Copy the \(title.lowercased())")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+    }
+
+    private func loadHook() async {
+        do {
+            hook = try await engine.factoryEvents(factory.id, tracker: tracker)
+            hookError = nil
+        } catch {
+            hookError = error.localizedDescription
+        }
     }
 
     /// Asks Jira what the query matches now; the source, if it can be read.

@@ -826,6 +826,14 @@ export const factoryMethods = {
 		params: Type.Object({ id: Type.String() }),
 		result: Type.Object({ boards: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), fields: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), options: Type.Array(Named) })) })) }),
 	},
+	/**
+	 * On your server: where a factory's Linear or Jira events go (the path on the server's own address) and the secret
+	 * their webhook signs with, made the first time it's asked for (FA-5b). Refused on a Mac, which receives none.
+	 */
+	"factories.events": {
+		params: Type.Object({ id: Type.String(), tracker: FactoryTracker }),
+		result: Type.Object({ path: Type.String(), secret: Type.String() }),
+	},
 	"factories.tracker": {
 		/** `factory`: for one on your server, its choices come from the server's own sign-in. */
 		params: Type.Object({ tracker: FactoryTracker, team: Type.Optional(Type.String()), account: Type.Optional(Type.String()), factory: Type.Optional(Type.String()) }),

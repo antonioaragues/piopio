@@ -51098,6 +51098,46 @@
 				}
 			}
 		},
+		"factories.events.params": {
+			"type": "object",
+			"required": [
+				"id",
+				"tracker"
+			],
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"tracker": {
+					"anyOf": [
+						{
+							"type": "string",
+							"const": "linear"
+						},
+						{
+							"type": "string",
+							"const": "jira"
+						}
+					],
+					"title": "FactoryTracker"
+				}
+			}
+		},
+		"factories.events.result": {
+			"type": "object",
+			"required": [
+				"path",
+				"secret"
+			],
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"secret": {
+					"type": "string"
+				}
+			}
+		},
 		"factories.tracker.params": {
 			"type": "object",
 			"required": [

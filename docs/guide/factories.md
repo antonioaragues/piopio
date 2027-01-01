@@ -102,6 +102,8 @@ Three things are different in Jira:
 
 A factory [on your server](#move-it-to-your-server) takes them too, once your server is connected to them: in **Settings › Cloud**, under **Apps for your server**, press **Connect an App…** and choose **Linear** or **Atlassian**. You sign in on your Mac, and your server keeps its own sign-in. In **Setup**, the teams and projects you pick from are the ones your server’s sign-in sees.
 
+On your server, a factory can also hear from Linear or Jira as soon as an issue changes, instead of looking every 5 minutes. Save the source, open it again, and press **Show Address…** under **Events**. In Linear, add a webhook in **Settings › API › Webhooks** with that address and secret, for issues. In Jira, an administrator adds one in **System › WebHooks**. Piopio takes only events signed with that secret, and still looks every 5 minutes in case one is lost. This needs your server’s public address: with **Private only**, or a certificate no public authority signed, it only looks every 5 minutes, and the sheet says so.
+
 ## Decide when it asks
 
 By default, a new factory starts in **Hands-off**: it writes its brief internally, makes the change, runs the checks and opens a pull request, then waits for you to merge. It still pauses before coding when something is unclear or sensitive, or on every job if you choose **Supervised** in **Setup**. It also waits at a note if [its line](#change-its-steps) has a step that asks:
