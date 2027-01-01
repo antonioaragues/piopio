@@ -1,6 +1,6 @@
 # 56 · Factories: a project that takes work in and ships it
 
-Status: draft 2026-12-17; FA-0a and FA-0b are built, and FA-5 is started (§16 says what is there), and FA-0b's five real items went to merged on 2026-12-31 (§16); what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
+Status: draft 2026-12-17; FA-0a and FA-0b are built, and FA-5 is started (§16 says what is there), and FA-0b's five real items went to merged on 2026-12-31 (§16); FA-1's Projects board and Linear and Jira on your server, and FA-5b's events, were built on 2027-01-01 (§16), leaving FA-1's automations on a server; what FA-0a needs from §3 was confirmed as written by the user on 2026-12-18 (§3
 says which); the rest is proposed. Trackers and code hosts (SF31–SF36) were added on 2026-12-19, proposed. Written from a conversation
 with the user ("could you propose a spec for a section to build software factories? how would that be inside
 Piopio?"), merged the same day with the design proposal in
