@@ -269,9 +269,9 @@ struct SimulatorPanel: View {
     /// An Android device's screen in pixels, for its shape and the agent's touches.
     @State private var androidSize: CGSize?
     /// How the device is turned, in quarter turns counterclockwise (0 upright, 1 landscape left …), as read each second
-    /// for an Apple device and after each turn for Android; the screen is drawn that way.
+    /// for an Apple device and every few seconds for Android (`AndroidTurn.Pace`); the screen is drawn that way.
     @State private var turn = 0
-    @State private var turnedBy: String?
+    @State private var androidPace = AndroidTurn.Pace()
     /// What the project builds for ("iOS", "tvOS", "Android"), read from its folder: empty when it can't be told.
     @State private var platforms: Set<String> = []
     /// "Android" or "tvOS" when the project builds only for that.
@@ -616,6 +616,7 @@ struct SimulatorPanel: View {
             let next = (turn + 1) % 4
             turn = next
             if device.isAndroid, let serial = device.serial {
+                androidPace.turned(now: .now)
                 Task { await AndroidTools.rotate(serial, next) }
             } else {
                 // UIDeviceOrientation: 1 portrait, 3 landscape left, 2 upside down, 4 landscape right.
@@ -627,14 +628,18 @@ struct SimulatorPanel: View {
     }
 
     /// Which way the device is turned now: an Apple device's from what piopio-sim or this panel last turned it to;
-    /// Android's again after the agent turned it (each simulator_rotate step), not every second.
+    /// Android's display rotation every few seconds, and at once after the agent turned it (each simulator_rotate step).
     private func readTurn() {
         guard let device = center.device(for: refID, prefer: prefer), device.booted else { return }
         if device.isAndroid, let serial = device.serial {
             let last = simulatorTools.last { $0.tool == "simulator_rotate" && $0.status == .done }?.id ?? ""
-            guard turnedBy != "\(serial) \(last)" else { return }
-            turnedBy = "\(serial) \(last)"
-            Task { turn = await AndroidTools.turn(serial) }
+            let started = Date.now
+            guard androidPace.due(serial: serial, step: last, now: started) else { return }
+            Task {
+                let read = await AndroidTools.turn(serial)
+                guard androidPace.finished(startedAt: started), let read, read != turn else { return }
+                turn = read
+            }
         } else if case .success(let screen) = center.screen(device) {
             let now = [1: 0, 3: 1, 2: 2, 4: 3][Int(screen.orientation)] ?? 0
             if now != turn { turn = now }

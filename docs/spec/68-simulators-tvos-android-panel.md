@@ -453,7 +453,8 @@ De los bocetos [Round2.html](../design/simulator-panel/Round2.html): eligió 1A,
     - **Apple:** la capa de la pantalla gira con su forma (`CATransform3DMakeRotation`), y la foto que añade a tu mensaje
       sale girada.
     - **Android:** screenrecord mantiene la forma con la que empezó, así que se reinicia girado.
-    - **Qué orientación hay:** en Apple el panel la lee cada segundo; en Android, después de cada `simulator_rotate`.
+    - **Qué orientación hay:** en Apple el panel la lee cada segundo; en Android, la de la pantalla cada pocos segundos
+      y en cuanto acaba un `simulator_rotate` (§4.16).
 - **Probado en un emulador Android real** (Piopio_Pixel, con `PIOPIO_REAL_ANDROID`):
   - cada toque dijo lo que tocó ("Tapped “ADD A BIRD”", en mayúsculas como lo pinta el botón);
   - `simulator_rotate` dejó la foto apaisada (1400 × 630) y un toque en ella dio en el botón (la actividad se rehace al
@@ -562,6 +563,29 @@ botón que cuente los toques, compílalo, lánzalo en el emulador, tócalo tres 
     reconoce el espacio por la tecla 49.
 - **El menú de dispositivos** (§4.13): arriba "Android" con el Pixel marcado, y en Other simulators los iPhone y los
   Apple TV.
+
+### 4.16 El marco de Android, girado como su pantalla (2027-01-01)
+
+Lo vio la prueba de las chinchetas en Android (71 §16): tras Start, el marco del Pixel salía apaisado con la pantalla
+derecha, y solo tres Rotate lo volvían a poner bien.
+
+- **Por qué:** el panel leía el giro de los ajustes (`user_rotation`, si `accelerometer_rotation` era 0), una vez por
+  dispositivo y tras cada `simulator_rotate`. Un `user_rotation` 1 de una prueba anterior daba apaisado justo al
+  arrancar, y el panel no volvía a mirar. Los ajustes tampoco dicen lo que se ve: la pantalla de inicio del Pixel no gira
+  aunque `user_rotation` sea 1.
+- **Ahora** lee el giro de la pantalla, `mCurrentRotation` de `dumpsys window displays` (`AndroidTurn.parse`, en
+  PiopioKit). Lo lee al elegir un dispositivo y en cuanto acaba un `simulator_rotate`, y además cada 3 s, de uno en uno
+  (`AndroidTurn.Pace`): así sigue un arranque y los giros que no hace el panel. Cada lectura es un `adb shell` de unos
+  200 ms.
+- **Rotate Left** sigue girando el marco al instante. El panel no lee en los 3 s siguientes, y descarta una lectura
+  empezada antes del giro, para no deshacerlo mientras el emulador gira. Si la app no gira (la pantalla de inicio), la
+  siguiente lectura deja el marco derecho, como la pantalla.
+- **Probado** en una copia de Piopio con Piopio_Pixel:
+  - con `user_rotation` 1 y el giro automático apagado en la pantalla de inicio, el marco salió derecho, como la
+    pantalla;
+  - en Ajustes, un `user_rotation` 1 hecho con adb mientras el panel se veía lo puso apaisado en unos segundos.
+- **Sin probar en la app:** el botón Rotate Left y `simulator_rotate` con el cambio. Su orden de lecturas lo cubren los
+  tests (`AndroidTurnTests`).
 
 ## 5. Preguntas abiertas
 

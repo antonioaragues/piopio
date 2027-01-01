@@ -1,5 +1,6 @@
 import AppKit
 import CoreMedia
+import PiopioKit
 import SwiftUI
 import VideoToolbox
 
@@ -130,12 +131,12 @@ enum AndroidTools {
     /// Android's key codes for the panel's buttons and the Mac's keys (KeyEvent.KEYCODE_*).
     static let home = 3, back = 4
 
-    /// How the device is turned, in quarter turns counterclockwise (Surface.ROTATION_*): user_rotation while the
-    /// sensor's own turning is off, as simulator_rotate and Rotate Left leave it; upright otherwise.
-    static func turn(_ serial: String) async -> Int {
-        let auto = await adb(serial, ["shell", "settings", "get", "system", "accelerometer_rotation"]).output.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard auto == "0" else { return 0 }
-        return Int(await adb(serial, ["shell", "settings", "get", "system", "user_rotation"]).output.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    /// How the screen is turned, in quarter turns counterclockwise (Surface.ROTATION_*): the display's own rotation
+    /// (`AndroidTurn.parse`), not user_rotation, which an earlier test can leave landscape while the screen is upright.
+    /// Nil when it can't be read.
+    static func turn(_ serial: String) async -> Int? {
+        let r = await adb(serial, ["shell", "dumpsys window displays | grep mCurrentRotation"])
+        return r.status == 0 ? AndroidTurn.parse(r.output) : nil
     }
 
     static func rotate(_ serial: String, _ turn: Int) async {
