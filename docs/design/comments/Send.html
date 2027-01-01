@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enviar comentarios: opciones</title>
+<style>
+/* Piopio's grey ink tokens (docs/design/grey), as in docs/design/simulator-panel/Options.html. */
+:root {
+  --win:#fcfcfb; --side:#f4f4f2; --fg:#1f1f1e; --fg2:#6b6b67; --fg3:#9b9b96; --line:rgba(0,0,0,.09);
+  --field:#ebebe8; --chip:rgba(0,0,0,.06); --inv:#1f1f1e; --invfg:#fff; --link:#2f6fde; --page:#e9e9e6;
+  --bubble:#f0f0ed; --card:#ffffff; --yolk:#e0a100; --yolks:#fbf1d2; --track:rgba(0,0,0,.06); --seg:#ffffff;
+  --stage:#efefec; --ok:#2f9e57; --shadow:0 12px 36px rgba(0,0,0,.14); --pop:0 8px 24px rgba(0,0,0,.16);
+  --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --yolk:#e8b23a; --yolks:rgba(232,178,58,.14); --track:rgba(255,255,255,.08); --seg:#3a3a38;
+  --stage:#161615; --ok:#4cc27a; --shadow:0 12px 36px rgba(0,0,0,.5); --pop:0 8px 24px rgba(0,0,0,.55); color-scheme:dark;
+} }
+:root[data-theme="dark"] {
+  --win:#1e1e1d; --side:#191918; --fg:#ececea; --fg2:#a6a6a1; --fg3:#77776f; --line:rgba(255,255,255,.1);
+  --field:#252524; --chip:rgba(255,255,255,.08); --inv:#ececea; --invfg:#1e1e1d; --link:#6ea0ff; --page:#121211;
+  --bubble:#2b2b29; --card:#252524; --yolk:#e8b23a; --yolks:rgba(232,178,58,.14); --track:rgba(255,255,255,.08); --seg:#3a3a38;
+  --stage:#161615; --ok:#4cc27a; --shadow:0 12px 36px rgba(0,0,0,.5); --pop:0 8px 24px rgba(0,0,0,.55); color-scheme:dark;
+}
+* { box-sizing:border-box; min-width:0; }
+body { margin:0; background:var(--page); color:var(--fg); font:13px/1.45 var(--font); -webkit-font-smoothing:antialiased; overflow-x:clip; }
+main { max-width:1180px; margin:0 auto; padding:36px max(16px, env(safe-area-inset-right, 0px)) 80px max(16px, env(safe-area-inset-left, 0px)); }
+header h1 { font-size:22px; font-weight:600; margin:0 0 6px; }
+header p { color:var(--fg2); margin:0 0 4px; max-width:860px; font-size:14px; }
+header .small { font-size:12px; color:var(--fg3); }
+.theme { margin-top:10px; }
+h3 { font-size:15px; margin:48px 0 4px; font-weight:600; }
+.sub { color:var(--fg2); margin:0 0 14px; font-size:13px; max-width:860px; }
+section.opt { margin-top:36px; }
+.grid3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:24px; }
+@media (max-width:1100px) { .grid3 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:680px) { .grid3 { grid-template-columns:minmax(0, 1fr); } }
+.label { display:flex; gap:10px; align-items:baseline; margin:0 0 10px; }
+.label b { font-size:12px; color:var(--fg3); font-weight:600; }
+.label h2 { font-size:15px; margin:0; font-weight:600; }
+.note { color:var(--fg2); margin:12px 0 0; padding-left:18px; font-size:13px; max-width:900px; }
+.note li { margin:4px 0; }
+.note b { color:var(--fg); font-weight:600; }
+code { font:12px ui-monospace, "SF Mono", Menlo, monospace; background:var(--chip); padding:0 4px; border-radius:4px; }
+
+/* The window: conversation on the left, the View tab on the right. */
+.window { background:var(--win); border-radius:12px; box-shadow:var(--shadow); overflow:hidden; display:grid; grid-template-columns:minmax(0, 1fr) 560px; height:700px; border:.5px solid var(--line); }
+@media (max-width:980px) { .window { grid-template-columns:minmax(0, 1fr); height:auto; } .window .chat { display:none; } }
+.chat { display:flex; flex-direction:column; border-right:.5px solid var(--line); }
+.bar { height:46px; display:flex; align-items:center; gap:6px; padding:0 12px; border-bottom:.5px solid var(--line); flex:none; }
+.bar .t { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.bar .s { color:var(--fg3); font-size:12px; white-space:nowrap; }
+.sp { flex:1; }
+.ico { width:26px; height:26px; border-radius:6px; display:grid; place-items:center; color:var(--fg2); flex:none; }
+.ico.on { background:var(--chip); color:var(--fg); }
+.ico svg { width:16px; height:16px; }
+.tx { flex:1; padding:16px 18px; display:flex; flex-direction:column; gap:12px; overflow:hidden; }
+.me { align-self:flex-end; background:var(--bubble); border-radius:12px; padding:8px 12px; max-width:88%; font-size:13px; }
+.fold { color:var(--fg3); font-size:12.5px; }
+.ans { font-size:13.5px; line-height:1.55; }
+.files { display:flex; gap:6px; flex-wrap:wrap; }
+.file { border:.5px solid var(--line); background:var(--card); border-radius:8px; padding:4px 9px; font-size:12px; color:var(--fg2); }
+.file b { color:var(--fg); font-weight:600; }
+.composer { margin:0 14px 14px; border:.5px solid var(--line); border-radius:16px; padding:10px 12px; color:var(--fg3); background:var(--card); display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12.5px; flex:none; }
+.composer .chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.send { width:24px; height:24px; border-radius:50%; background:var(--inv); flex:none; }
+
+/* The comment message in the transcript. */
+.cmsg { align-self:flex-end; background:var(--bubble); border-radius:12px; padding:8px 10px; width:88%; font-size:12.5px; display:grid; gap:6px; }
+.cmsg .h { font-weight:600; font-size:12.5px; }
+.cmsg .h span { color:var(--fg3); font-weight:400; }
+.crow { display:grid; grid-template-columns:18px 38px minmax(0, 1fr); gap:8px; align-items:center; }
+.crop { height:24px; border-radius:4px; background:#fff; box-shadow:0 0 0 .5px var(--line); position:relative; overflow:hidden; }
+.crop::before { content:""; position:absolute; inset:7px 5px auto 5px; height:4px; border-radius:2px; background:#d9d9d4; }
+.crop::after { content:""; position:absolute; inset:14px 12px auto 5px; height:3px; border-radius:2px; background:#ececea; }
+.crop.big { height:54px; }
+
+/* Number marks used in lists (not on the view). */
+.n { width:18px; height:18px; border-radius:50%; background:var(--inv); color:var(--invfg); font:600 10.5px/18px var(--font); text-align:center; flex:none; position:relative; }
+.n.ai { background:var(--link); color:#fff; }
+.n.draft { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1.2px var(--fg); }
+
+/* The panel: the View tab. */
+.panel { display:flex; flex-direction:column; background:var(--win); }
+.title { display:flex; flex-direction:column; line-height:1.2; }
+.title b { font-weight:600; font-size:12.5px; }
+.title span { color:var(--fg3); font-size:11px; }
+.cbtn { display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 9px; border-radius:7px; font-size:12px; color:var(--fg2); flex:none; }
+.cbtn svg { width:15px; height:15px; }
+.cbtn.on { background:var(--inv); color:var(--invfg); }
+.cbtn kbd { font:11px var(--font); opacity:.6; }
+.stage { flex:1; background:var(--stage); padding:14px; overflow:hidden; position:relative; }
+.tray { flex:none; border-top:.5px solid var(--line); display:flex; align-items:center; gap:10px; padding:8px 12px; font-size:12px; color:var(--fg2); min-height:44px; }
+.tray b { color:var(--fg); font-weight:600; }
+.tray a { color:var(--fg); font-weight:600; text-decoration:none; }
+.tray .field { flex:1; background:var(--field); border-radius:7px; padding:5px 9px; color:var(--fg3); }
+.btn { background:var(--inv); color:var(--invfg); border-radius:8px; padding:5px 12px; font-weight:600; font-size:12px; white-space:nowrap; }
+.btn.q { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 .5px var(--line); font-weight:500; }
+.addr { flex:1; height:26px; border-radius:7px; background:var(--field); display:flex; align-items:center; padding:0 9px; font-size:12px; color:var(--fg2); }
+
+/* The mock being commented on: the user's own design, so its own (light) colours. */
+.mk { position:relative; background:#fff; color:#1b1b1a; border-radius:7px; box-shadow:0 0 0 .5px var(--line); padding:22px 26px 18px; font:13px/1.4 var(--font); height:100%; overflow:hidden; }
+.mk.dim > *:not(.pin):not(.pop):not(.area):not(.hl):not(.hint) { opacity:.55; }
+.mk h4 { font-size:22px; font-weight:700; margin:0 0 16px; letter-spacing:-.01em; display:inline-block; }
+.mk .sec { font-size:11px; font-weight:600; color:#8a8a85; text-transform:uppercase; letter-spacing:.04em; margin:0 0 6px; }
+.mk .box { border:1px solid #e6e6e2; border-radius:9px; margin-bottom:16px; position:relative; }
+.mk h4, .mk .row, .mk .foot { position:relative; }
+.mk .area { inset:-6px; }
+.mk .row { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-top:1px solid #efefec; }
+.mk .row:first-child { border-top:0; }
+.mk .row small { color:#8a8a85; font-size:12px; }
+.mk .tog { width:30px; height:18px; border-radius:9px; background:#34c759; position:relative; }
+.mk .tog::after { content:""; position:absolute; top:2px; right:2px; width:14px; height:14px; border-radius:50%; background:#fff; }
+.mk .tog.off { background:#dcdcd8; }
+.mk .tog.off::after { right:auto; left:2px; }
+.mk .foot { display:flex; justify-content:center; gap:8px; padding-top:4px; }
+.mk .foot.right { justify-content:flex-end; }
+.mk .b1 { background:#1b1b1a; color:#fff; border-radius:8px; padding:7px 18px; font-weight:600; font-size:12.5px; display:inline-block; }
+.mk .b2 { border:1px solid #dcdcd8; border-radius:8px; padding:6px 14px; font-size:12.5px; display:inline-block; }
+.mk.small { padding:14px 16px; font-size:12px; }
+.mk.small h4 { font-size:17px; margin-bottom:10px; }
+.mk.small .row { padding:7px 10px; }
+
+/* Pins: drawn by Piopio over the page (spec 71 SG1), the same on any page. */
+.pin { position:absolute; width:22px; height:22px; border-radius:50% 50% 50% 3px; background:#1f1f1e; color:#fff; font:600 11px/22px var(--font); text-align:center; box-shadow:0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.25); z-index:3; }
+.pin.draft { background:#fff; color:#1f1f1e; box-shadow:inset 0 0 0 1.5px #1f1f1e, 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.2); }
+.pin.ai { background:#2f6fde; }
+.pin.gone { opacity:.45; }
+.pin.sel { box-shadow:0 0 0 2px #fff, 0 0 0 4px #1f1f1e, 0 2px 6px rgba(0,0,0,.25); }
+.pin i, .n i { position:absolute; right:-5px; top:-5px; width:12px; height:12px; border-radius:50%; box-shadow:0 0 0 1.5px #fff; display:grid; place-items:center; }
+.pin i svg, .n i svg { width:8px; height:8px; }
+i.done { background:#2f9e57; color:#fff; }
+i.q { background:#e0a100; color:#fff; }
+i.no { background:#9b9b96; color:#fff; }
+i.wait { background:#fff; box-shadow:0 0 0 1.5px #9b9b96 !important; }
+.area { position:absolute; border:1.5px solid #1f1f1e; border-radius:6px; background:rgba(31,31,30,.04); z-index:2; }
+.area.draft { border-style:dashed; }
+.hl { position:absolute; border:1.5px solid #2f6fde; border-radius:4px; background:rgba(47,111,222,.07); z-index:2; }
+.hl span { position:absolute; left:-1.5px; top:-20px; background:#2f6fde; color:#fff; font:500 10.5px/18px var(--font); padding:0 6px; border-radius:4px; white-space:nowrap; }
+.hint { position:absolute; left:50%; bottom:12px; translate:-50% 0; background:rgba(31,31,30,.86); color:#fff; font-size:11.5px; padding:4px 10px; border-radius:7px; white-space:nowrap; z-index:4; }
+.cursor { position:absolute; width:14px; height:14px; z-index:5; }
+.cursor::before, .cursor::after { content:""; position:absolute; background:#1f1f1e; }
+.cursor::before { left:6px; top:0; width:1.5px; height:14px; }
+.cursor::after { top:6px; left:0; height:1.5px; width:14px; }
+
+/* The bubble: a comment's thread, in the app's colours. */
+.pop { position:absolute; width:262px; background:var(--card); color:var(--fg); border:.5px solid var(--line); border-radius:11px; box-shadow:var(--pop); padding:10px; font-size:12.5px; z-index:6; display:grid; gap:9px; }
+.msg { display:grid; gap:3px; }
+.who { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--fg3); }
+.who b { color:var(--fg); font-weight:600; }
+.tag { font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:5px; }
+.tag.done { background:rgba(47,158,87,.13); color:var(--ok); }
+.tag.q { background:var(--yolks); color:#9a6c00; }
+:root[data-theme="dark"] .tag.q { color:var(--yolk); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tag.q { color:var(--yolk); } }
+.tag.no { background:var(--chip); color:var(--fg2); }
+.tag.wait { background:var(--chip); color:var(--fg2); }
+.ba { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.ba div { display:grid; gap:2px; font-size:10.5px; color:var(--fg3); }
+.reply { display:flex; gap:6px; align-items:center; }
+.reply .field { flex:1; background:var(--field); border-radius:7px; padding:5px 8px; color:var(--fg3); font-size:12px; }
+.reply .field.typed { color:var(--fg); }
+.keys { font-size:11px; color:var(--fg3); display:flex; justify-content:space-between; }
+
+/* B: the comments block at the end of Piopio's answer. */
+.cblock { border:.5px solid var(--line); border-radius:10px; background:var(--card); display:grid; }
+.cblock .r { display:grid; grid-template-columns:18px minmax(0, 1fr) auto; gap:8px; padding:8px 10px; border-top:.5px solid var(--line); align-items:start; font-size:12.5px; }
+.cblock .r:first-child { border-top:0; }
+.cblock .r .q { color:var(--fg3); font-size:11.5px; }
+.cblock .r .acts { display:flex; gap:8px; font-size:11.5px; color:var(--fg2); white-space:nowrap; }
+.cblock .r .acts b { color:var(--fg); font-weight:600; }
+.cblock .r.wait { background:var(--yolks); }
+.cchip { display:inline-flex; align-items:center; gap:6px; background:var(--chip); border-radius:7px; padding:3px 8px 3px 4px; font-size:12px; color:var(--fg); }
+
+/* State cards. */
+.card { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); overflow:hidden; display:flex; flex-direction:column; height:400px; }
+.card .stage { padding:10px; }
+.list { padding:6px 0; display:grid; font-size:12.5px; }
+.list .h { color:var(--fg3); font-size:11px; padding:8px 12px 4px; }
+.list .r { display:grid; grid-template-columns:18px minmax(0, 1fr) auto; gap:9px; padding:6px 12px; align-items:start; }
+.list .r.on { background:var(--chip); }
+.list .r small { color:var(--fg3); display:block; font-size:11.5px; }
+.list .r em { font-style:normal; font-size:11.5px; color:var(--fg3); white-space:nowrap; }
+.list .r.res { color:var(--fg3); }
+.list .r.res .n { background:var(--chip); color:var(--fg3); }
+.seg { display:inline-flex; background:var(--track); border-radius:7px; padding:2px; font-size:11.5px; }
+.seg span { padding:2px 8px; border-radius:5px; color:var(--fg2); }
+.seg span.on { background:var(--seg); color:var(--fg); box-shadow:0 0 0 .5px var(--line); }
+.web { position:relative; background:#f6f7fb; color:#1b1b1a; border-radius:7px; box-shadow:0 0 0 .5px var(--line); height:100%; overflow:hidden; font:12px/1.4 var(--font); }
+.web .nav { height:34px; background:#fff; border-bottom:1px solid #e7e8ee; display:flex; align-items:center; padding:0 12px; gap:12px; font-weight:600; }
+.web .nav span { font-weight:400; color:#70727c; }
+.web .body { padding:14px; display:grid; gap:10px; }
+.web .inv { background:#fff; border:1px solid #e7e8ee; border-radius:8px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; }
+.web .inv small { color:#70727c; display:block; }
+.web .go { background:#4a5cf0; color:#fff; border-radius:7px; padding:5px 11px; font-weight:600; display:inline-block; }
+
+/* Send.html additions */
+.window.s { grid-template-columns:minmax(0,1fr) 520px; height:560px; }
+.mk { padding:18px 22px 16px; }
+.mk .srch { background:#f1f1ee; border-radius:8px; padding:6px 10px; color:#9a9a95; font-size:12px; margin:0 0 14px; }
+.mk .b1, .mk .b2 { position:relative; }
+.mk .row .l { display:flex; gap:9px; align-items:center; }
+.mk .row .ic { width:22px; height:22px; border-radius:6px; background:#ececea; flex:none; }
+.mk .row .t { display:grid; line-height:1.25; }
+.mk .chev { color:#b5b5b0; font-size:14px; }
+.what { display:grid; line-height:1.3; flex:1; }
+.what b { font-size:12.5px; }
+.what small { color:var(--fg3); font-size:11.5px; }
+.quiet { color:var(--fg); font-weight:500; font-size:12px; padding:5px 8px; border-radius:7px; white-space:nowrap; }
+.quiet.plus::before { content:"+ "; color:var(--fg3); }
+.spin { width:13px; height:13px; border-radius:50%; border:1.6px solid var(--line); border-top-color:var(--fg2); flex:none; }
+.minipins { display:flex; gap:3px; }
+.minipins .n { width:16px; height:16px; font-size:9.5px; line-height:16px; }
+.notebar { border-top:.5px solid var(--line); padding:8px 12px 2px; display:grid; gap:3px; }
+.notebar .field { background:var(--field); border-radius:7px; padding:6px 9px; color:var(--fg); font-size:12px; }
+.notebar small { color:var(--fg3); font-size:11px; }
+.pop .field { background:var(--field); border-radius:7px; padding:6px 8px; font-size:12.5px; }
+.pop .row2 { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.pop .row2 small { color:var(--fg3); font-size:11px; }
+.pop .sbtn { background:var(--inv); color:var(--invfg); border-radius:7px; padding:4px 10px; font-weight:600; font-size:11.5px; white-space:nowrap; }
+.pop .sbtn kbd { font:11px var(--font); opacity:.65; margin-left:3px; }
+.composer.full { flex-direction:column; align-items:stretch; gap:8px; color:var(--fg); border-color:var(--fg3); box-shadow:0 0 0 3px var(--chip); }
+.composer .top { display:flex; flex-direction:column; gap:5px; }
+.composer .ph { color:var(--fg3); }
+.composer .bot { display:flex; justify-content:space-between; align-items:center; color:var(--fg3); font-size:12px; }
+.sendlbl { background:var(--inv); color:var(--invfg); border-radius:14px; padding:4px 11px; font-weight:600; font-size:12px; white-space:nowrap; }
+.cchip .x { color:var(--fg3); margin-left:2px; }
+.cchip .n { width:16px; height:16px; font-size:9.5px; line-height:16px; }
+.arrow { font-weight:600; color:var(--fg); }
+.tagline { display:inline-block; font-size:11px; font-weight:600; color:var(--fg3); text-transform:uppercase; letter-spacing:.04em; margin:0 0 8px; }
+.rec { display:inline-block; font-size:11px; font-weight:600; background:var(--inv); color:var(--invfg); padding:1px 7px; border-radius:6px; margin-left:6px; vertical-align:2px; }
+.card.s { height:430px; }
+.card .chatmini { border-top:.5px solid var(--line); padding:10px 0 0; background:var(--win); }
+.card .chatmini .composer { margin:0 10px 10px; }
+.toast { position:absolute; left:50%; top:12px; translate:-50% 0; background:rgba(31,31,30,.88); color:#fff; font-size:11.5px; padding:5px 11px; border-radius:8px; white-space:nowrap; z-index:7; }
+.card .panel, .card .stage { min-height:0; }
+.card .mk { padding:12px 14px 10px; font-size:12px; }
+.card .mk h4 { font-size:17px; margin-bottom:8px; }
+.card .mk .srch { margin-bottom:8px; padding:4px 9px; }
+.card .mk .row { padding:6px 10px; }
+.card .mk .box { margin-bottom:10px; }
+.card .mk .row small { font-size:11px; }
+.card .tray { flex-wrap:wrap; }
+
+/* C2: the drafts card at the end of the conversation */
+.dcard { border:.5px solid var(--line); border-radius:12px; background:var(--card); box-shadow:0 0 0 3px var(--chip); display:grid; font-size:12.5px; }
+.dcard .hd { display:flex; align-items:center; gap:8px; padding:9px 11px 7px; }
+.dcard .hd b { font-weight:600; }
+.dcard .hd span { color:var(--fg3); font-size:11.5px; }
+.dcard .r { display:grid; grid-template-columns:18px 38px minmax(0,1fr) auto; gap:8px; align-items:center; padding:6px 11px; border-top:.5px solid var(--line); }
+.dcard .r .x { color:var(--fg3); font-size:13px; }
+.dcard .r.new { background:var(--chip); }
+.dcard .r.on { box-shadow:inset 2px 0 0 var(--fg); }
+.dcard .ft { display:flex; align-items:center; gap:8px; padding:8px 11px; border-top:.5px solid var(--line); }
+.dcard .ft small { color:var(--fg3); font-size:11.5px; flex:1; }
+.dcard .nf { margin:0 11px 8px; background:var(--field); border-radius:7px; padding:6px 9px; font-size:12px; }
+.dcard.sent { box-shadow:none; background:var(--bubble); border-color:transparent; }
+.dcard.sent .r { border-top-color:transparent; }
+.chatcard { background:var(--win); border-radius:12px; box-shadow:var(--shadow); border:.5px solid var(--line); overflow:hidden; display:flex; flex-direction:column; height:430px; }
+.chatcard .tx { padding:12px 12px; gap:10px; justify-content:flex-end; }
+.chatcard .composer { margin:0 10px 10px; }
+.dcard .st { color:var(--fg3); font-size:11px; white-space:nowrap; }
+.grid2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:24px; }
+@media (max-width:1100px) { .grid2 { grid-template-columns:minmax(0,1fr); } }
+.grid2 .window .chat { display:flex !important; }
+.grid2 .mk { padding:12px 14px 10px; font-size:12px; }
+.grid2 .mk h4 { font-size:17px; margin-bottom:8px; }
+.grid2 .mk .srch { margin-bottom:8px; padding:4px 9px; }
+.grid2 .mk .row { padding:6px 10px; }
+.grid2 .mk .box { margin-bottom:10px; }
+.grid2 .stage { min-height:0; }
+.undo { align-self:center; display:flex; align-items:center; gap:10px; background:var(--inv); color:var(--invfg); border-radius:9px; padding:6px 8px 6px 12px; font-size:12px; }
+.undo .quiet { color:var(--invfg); font-weight:600; background:rgba(255,255,255,.14); }
+.dcard .ft .quiet:first-child { color:var(--fg2); padding-left:0; }
+.grid2 .panel, .grid2 .chat { min-height:0; overflow:hidden; }
+.grid2 .window { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) !important; }
+.dcard .ft small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dcard.warn { box-shadow:0 0 0 3px var(--yolks); border-color:var(--yolk); }
+.dcard .wb { background:var(--yolks); color:var(--fg); font-size:11.5px; font-weight:500; padding:6px 11px; border-radius:11px 11px 0 0; }
+</style>
+</head>
+<body><main>
+<header>
+<h1>Enviar los comentarios: tres opciones</h1>
+<p>Hoy, al escribir un comentario y pulsar Return, la barra de abajo enseña «1 draft», un campo «A note for all…» y
+<b>Send 1</b>. El campo parece el paso obligatorio y nada dice que puedes seguir marcando. Las tres opciones quitan ese
+campo de en medio y dicen en cada momento qué sigue. Mismo mock (el de la prueba manual), con dos comentarios: uno en
+«Guardar» y un área sobre la lista.</p>
+<p class="small">docs/spec/71 §9, pregunta 1 (juntos o uno a uno). Los textos de la app, en inglés, como en la app.</p>
+</header>
+
+<section class="opt">
+<span class="tagline">Opción A</span><h3 style="margin-top:0">La barra dice qué sigue <span class="rec">mínimo cambio</span></h3>
+<p class="sub">Se sigue enviando todo junto, desde la vista. La barra dice cuántos hay listos, que puedes seguir y qué pulsar:
+<b>Send 2 to Piopio</b>. La nota queda detrás de <b>+ Note</b>, opcional y dicho así.</p>
+<div class="window s"><div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div>
+<div class="tx"><div class="me">Hazme un mock en HTML de la pantalla de Ajustes de una app de notas…</div>
+<div class="fold">Wrote mock-ajustes.html ›</div>
+<div class="ans">Aquí tienes el mock: título, buscador, cinco filas y los botones Guardar y Cancelar. Ábrelo y comenta lo que quieras cambiar.</div>
+<div class="files"><span class="file"><b>mock-ajustes.html</b> · HTML</span></div></div>
+<div class="composer"><span>Reply…</span><span class="send"></span></div></div><div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area draft" style="inset:-5px"></div><span class="pin draft" style="right:-12px;top:-17px">2</span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft" style="right:-12px;top:-16px">1</span></span></div>
+</div></div><div class="tray"><span class="minipins"><span class="n draft">1</span><span class="n draft">2</span></span><span class="what"><b>2 comments ready</b><small>Keep pinning, or send them when you're done.</small></span><span class="quiet plus">Note</span><span class="btn">Send 2 to Piopio</span></div></div></div>
+<div class="grid3" style="margin-top:24px"><div><div class="label"><b>1</b><h2>Escribes un comentario</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk dim">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box">
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft sel" style="right:-12px;top:-16px">1</span></span></div>
+</div><div class="pop" style="top:190px;left:60px"><div class="field">Más pequeño y a la derecha</div><div class="row2"><small>⌘↩ comment and send all</small><span class="sbtn">Comment<kbd>↩</kbd></span></div></div></div><div class="tray"><span class="what"><b>Click a spot or drag an area</b><small>⌥-click adds it to your message · Esc to stop</small></span></div></div></div></div><div><div class="label"><b>2</b><h2>Si quieres, una nota</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area draft" style="inset:-5px"></div><span class="pin draft" style="right:-12px;top:-17px">2</span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft" style="right:-12px;top:-16px">1</span></span></div>
+</div></div><div class="notebar"><div class="field">Que siga cabiendo en 390 px</div><small>Optional: goes with all your comments.</small></div><div class="tray"><span class="minipins"><span class="n draft">1</span><span class="n draft">2</span></span><span class="what"><b>2 comments ready</b></span><span class="btn">Send 2 to Piopio</span></div></div></div></div><div><div class="label"><b>3</b><h2>Enviados</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area" style="inset:-5px"></div><span class="pin" style="right:-12px;top:-17px">2<i class="wait"></i></span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin" style="right:-12px;top:-16px">1<i class="wait"></i></span></span></div>
+</div></div><div class="tray"><span class="spin"></span><span class="what"><b>Piopio is working on your 2 comments</b><small>It answers on each pin. You can keep pinning: new ones go next.</small></span></div></div></div></div></div>
+<ul class="note">
+<li><b>Bien:</b> el cambio más pequeño; lo que ya funciona (enviar juntos, una sola vuelta de Piopio) sigue igual.</li>
+<li><b>Menos bien:</b> sigue habiendo dos sitios para enviar: la conversación y la barra de la vista.</li>
+</ul>
+</section>
+
+<section class="opt">
+<span class="tagline">Opción B</span><h3 style="margin-top:0">Cada comentario se envía al escribirlo</h3>
+<p class="sub">Sin borradores: Return en el globo lo manda ya. Si Piopio está trabajando, los siguientes esperan y van con su
+próxima vuelta, como la cola de mensajes. No hay nota: lo general se escribe en la conversación.</p>
+<div class="window s"><div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div>
+<div class="tx"><div class="me">Hazme un mock en HTML de la pantalla de Ajustes de una app de notas…</div>
+<div class="fold">Wrote mock-ajustes.html ›</div>
+<div class="ans">Aquí tienes el mock: título, buscador, cinco filas y los botones Guardar y Cancelar. Ábrelo y comenta lo que quieras cambiar.</div>
+<div class="files"><span class="file"><b>mock-ajustes.html</b> · HTML</span></div></div>
+<div class="composer"><span>Reply…</span><span class="send"></span></div></div><div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area draft" style="inset:-5px"></div><span class="pin draft sel" style="right:-12px;top:-17px">2</span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin" style="right:-12px;top:-16px">1<i class="wait"></i></span></span></div>
+</div><div class="pop" style="top:170px;left:170px"><div class="field">Más aire entre filas</div><div class="row2"><small>Goes to Piopio now</small><span class="sbtn">Send<kbd>↩</kbd></span></div></div></div><div class="tray"><span class="spin"></span><span class="what"><b>Piopio is on comment 1</b><small>Comment 2 goes as soon as you press Return.</small></span></div></div></div>
+<div class="grid3" style="margin-top:24px"><div><div class="label"><b>1</b><h2>Escribes y envías</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk dim">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box">
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft sel" style="right:-12px;top:-16px">1</span></span></div>
+</div><div class="pop" style="top:190px;left:60px"><div class="field">Más pequeño y a la derecha</div><div class="row2"><small>Goes to Piopio now</small><span class="sbtn">Send<kbd>↩</kbd></span></div></div></div><div class="tray"><span class="what"><b>Click a spot or drag an area</b><small>Each comment goes to Piopio as you send it.</small></span></div></div></div></div><div><div class="label"><b>2</b><h2>Mientras trabaja</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area" style="inset:-5px"></div><span class="pin" style="right:-12px;top:-17px">2<i class="wait"></i></span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin" style="right:-12px;top:-16px">1<i class="wait"></i></span></span></div>
+</div></div><div class="tray"><span class="spin"></span><span class="what"><b>Piopio is on comment 1</b><small>1 more waiting: it goes with its next turn.</small></span></div></div></div></div><div><div class="label"><b>3</b><h2>Respondido</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area" style="inset:-5px"></div><span class="pin" style="right:-12px;top:-17px">2<i class="wait"></i></span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin" style="right:-12px;top:-16px">1<i class="done"></i></span></span></div>
+</div></div><div class="tray"><span class="what"><b>1 done · 1 in progress</b><small>Click a pin to read the answer.</small></span><span class="quiet">Resolve done</span></div></div></div></div></div>
+<ul class="note">
+<li><b>Bien:</b> ningún paso extra; está claro que escribir es enviar.</li>
+<li><b>Menos bien:</b> Piopio empieza a cambiar el mock mientras aún marcas (la página se recarga debajo de ti), y son más vueltas, así que cuesta más.</li>
+</ul>
+</section>
+
+<section class="opt">
+<span class="tagline">Opción C</span><h3 style="margin-top:0">Los comentarios van a tu mensaje <span class="rec">recomendada</span></h3>
+<p class="sub">Cada comentario se añade al compositor de la conversación como un chip numerado; se envían con el <b>Send</b> de
+siempre, y lo que escribas ahí es la nota. La barra de la vista solo señala hacia allí. Igual en la vista, el Browser y el
+Simulador.</p>
+<div class="window s"><div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div>
+<div class="tx"><div class="me">Hazme un mock en HTML de la pantalla de Ajustes de una app de notas…</div>
+<div class="fold">Wrote mock-ajustes.html ›</div>
+<div class="ans">Aquí tienes el mock: título, buscador, cinco filas y los botones Guardar y Cancelar. Ábrelo y comenta lo que quieras cambiar.</div>
+<div class="files"><span class="file"><b>mock-ajustes.html</b> · HTML</span></div></div>
+<div class="composer full"><div class="top">
+<span class="cchip"><span class="n draft">1</span>«Guardar»: más pequeño y a la derecha<span class="x">×</span></span>
+<span class="cchip"><span class="n draft">2</span>The list: más aire entre filas<span class="x">×</span></span>
+<span class="ph">Add a note, or just press Send</span></div>
+<div class="bot"><span>+ &nbsp;Auto-edit</span><span class="sendlbl">Send 2 comments ↑</span></div></div></div><div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area draft" style="inset:-5px"></div><span class="pin draft" style="right:-12px;top:-17px">2</span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft" style="right:-12px;top:-16px">1</span></span></div>
+</div></div><div class="tray"><span class="arrow">←</span><span class="what"><b>2 comments in your message</b><small>Keep pinning here, then send from the conversation.</small></span></div></div></div>
+<div class="grid3" style="margin-top:24px"><div><div class="label"><b>1</b><h2>Escribes un comentario</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk dim">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box">
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft sel" style="right:-12px;top:-16px">1</span></span></div>
+</div><div class="pop" style="top:190px;left:60px"><div class="field">Más pequeño y a la derecha</div><div class="row2"><small>It joins your message</small><span class="sbtn">Add<kbd>↩</kbd></span></div></div></div><div class="tray"><span class="what"><b>Click a spot or drag an area</b><small>⌥-click adds it to your message · Esc to stop</small></span></div></div></div></div><div><div class="label"><b>2</b><h2>La nota es tu mensaje</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area draft" style="inset:-5px"></div><span class="pin draft" style="right:-12px;top:-17px">2</span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft" style="right:-12px;top:-16px">1</span></span></div>
+</div></div><div class="tray"><span class="arrow">←</span><span class="what"><b>2 comments in your message</b></span></div></div><div class="chatmini"><div class="composer full"><div class="top"><span class="cchip"><span class="n draft">1</span>«Guardar»: más pequeño…<span class="x">×</span></span><span class="cchip"><span class="n draft">2</span>The list: más aire…<span class="x">×</span></span><span>Que siga cabiendo en 390 px</span></div><div class="bot"><span>+</span><span class="sendlbl">Send 2 comments ↑</span></div></div></div></div></div><div><div class="label"><b>3</b><h2>Enviados</h2></div>
+<div class="card s"><div class="panel" style="flex:1;display:flex;flex-direction:column"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area" style="inset:-5px"></div><span class="pin" style="right:-12px;top:-17px">2<i class="wait"></i></span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin" style="right:-12px;top:-16px">1<i class="wait"></i></span></span></div>
+</div></div><div class="tray"><span class="spin"></span><span class="what"><b>Piopio is working on your 2 comments</b><small>It answers on each pin.</small></span></div></div></div></div></div>
+<ul class="note">
+<li><b>Bien:</b> un solo sitio para enviar, el que ya conoces; la nota deja de ser un campo aparte; ves lo que va a salir antes de enviarlo, y un chip se quita con ×.</li>
+<li><b>Menos bien:</b> hay que mirar a la izquierda para enviar; si ya tenías texto escrito en el compositor, va en el mismo mensaje.</li>
+</ul>
+</section>
+
+<section class="opt">
+<span class="tagline">Opción C2</span><h3 style="margin-top:0">Los comentarios aterrizan en una tarjeta del chat <span class="rec">la que construiríamos</span></h3>
+<p class="sub">Al escribir el primero aparece una tarjeta, «not sent yet», que crece con cada comentario: número, recorte y
+texto, con × para quitarlo. Se envía solo con su <b>Send 2</b>; la nota es opcional, detrás de <b>+ Note</b>. El compositor
+va aparte: su Send envía solo lo que escribes ahí. Mientras espera, la tarjeta se queda <b>siempre al final</b> de la
+conversación, justo encima del compositor: si hablas con Piopio entretanto, baja por debajo de lo nuevo. Al enviarla se
+queda donde está como el mensaje enviado, con el estado de cada comentario. La tarjeta y las chinchetas son los mismos comentarios: quitar una fila con × quita su chincheta del prototipo, y borrar una chincheta desde su globo quita su fila. <b>Discard</b> descarta todos los que no se han enviado, con sus chinchetas, y deja «2 comments discarded · Undo» unos segundos en lugar de preguntar. Lo ya enviado no se toca. La tarjeta no espera para siempre: tras <b>dos mensajes</b> desde el compositor sin enviarla, avisa en el color de lo que espera por ti («these are discarded when you send your next message»); al tercero se descartan, con sus chinchetas, y queda «2 unsent comments discarded · Undo». Añadir un comentario reinicia la cuenta. La barra
+de la vista solo señala hacia ella, y clicar una fila selecciona su chincheta en la vista.</p>
+<div class="window s"><div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div>
+<div class="tx"><div class="me">Hazme un mock en HTML de la pantalla de Ajustes de una app de notas…</div>
+<div class="fold">Wrote mock-ajustes.html ›</div>
+<div class="ans">Aquí tienes el mock: título, buscador, cinco filas y los botones Guardar y Cancelar. Ábrelo y comenta lo que quieras cambiar.</div>
+<div class="dcard"><div class="hd"><b>2 comments on mock-ajustes.html</b><span>· not sent yet</span></div><div class="r "><span class="n draft">1</span><span class="crop"></span><span>«Guardar»: más pequeño y a la derecha</span><span class="x">×</span></div><div class="r new"><span class="n draft">2</span><span class="crop"></span><span>The list: más aire entre filas</span><span class="x">×</span></div><div class="ft"><span class="quiet">Discard</span><small>Keep pinning, or send.</small><span class="quiet plus">Note</span><span class="btn">Send 2</span></div></div></div>
+<div class="composer"><span>Reply…</span><span class="send"></span></div></div><div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span><span class="ico"></span><span class="ico"></span></div><div class="stage"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area draft" style="inset:-5px"></div><span class="pin draft" style="right:-12px;top:-17px">2</span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft" style="right:-12px;top:-16px">1</span></span></div>
+</div></div><div class="tray"><span class="arrow">←</span><span class="what"><b>2 comments waiting in the conversation</b><small>Keep pinning here; send them from the card.</small></span></div></div></div>
+<div class="grid3" style="margin-top:24px"><div><div class="label"><b>1</b><h2>Una nota, si quieres</h2></div>
+<div class="chatcard"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div>
+<div class="tx"><div class="dcard"><div class="hd"><b>2 comments on mock-ajustes.html</b><span>· not sent yet</span></div><div class="r on"><span class="n draft">1</span><span class="crop"></span><span>«Guardar»: más pequeño y a la derecha</span><span class="x">×</span></div><div class="r "><span class="n draft">2</span><span class="crop"></span><span>The list: más aire entre filas</span><span class="x">×</span></div><div class="nf">Que siga cabiendo en 390 px</div><div class="ft"><span class="quiet">Discard</span><small>Keep pinning, or send.</small><span class="btn">Send 2</span></div></div></div><div class="composer"><span>Reply…</span><span class="send"></span></div></div></div><div><div class="label"><b>2</b><h2>Hablas con Piopio mientras</h2></div>
+<div class="chatcard"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div>
+<div class="tx"><div class="me">¿Qué tipografía usa el mock?</div><div class="ans">La del sistema, SF Pro, a 13 px en las filas y 22 px en el título.</div><div class="dcard"><div class="hd"><b>2 comments on mock-ajustes.html</b><span>· not sent yet</span></div><div class="r "><span class="n draft">1</span><span class="crop"></span><span>«Guardar»: más pequeño y a la derecha</span><span class="x">×</span></div><div class="r "><span class="n draft">2</span><span class="crop"></span><span>The list: más aire entre filas</span><span class="x">×</span></div><div class="ft"><span class="quiet">Discard</span><small>Keep pinning, or send.</small><span class="quiet plus">Note</span><span class="btn">Send 2</span></div></div></div><div class="composer"><span>Reply…</span><span class="send"></span></div></div></div><div><div class="label"><b>3</b><h2>Enviados</h2></div>
+<div class="chatcard"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div>
+<div class="tx"><div class="dcard sent"><div class="hd"><b>2 comments on mock-ajustes.html</b><span>· sent</span></div><div class="r "><span class="n">1</span><span class="crop"></span><span>«Guardar»: más pequeño y a la derecha</span><span class="st">Piopio is on it</span></div><div class="r "><span class="n">2</span><span class="crop"></span><span>The list: más aire entre filas</span><span class="st">Piopio is on it</span></div></div><div class="fold">Working…</div></div><div class="composer"><span>Reply…</span><span class="send"></span></div></div></div></div>
+<div class="grid2" style="margin-top:24px"><div><div class="label"><b>4</b><h2>Quitas uno: × en la tarjeta o Delete en su globo</h2></div>
+<div class="window s" style="height:430px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+<div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div><div class="tx" style="justify-content:flex-end"><div class="dcard"><div class="hd"><b>1 comment on mock-ajustes.html</b><span>· not sent yet</span></div><div class="r"><span class="n draft">1</span><span class="crop"></span><span>«Guardar»: más pequeño y a la derecha</span><span class="x">×</span></div><div class="ft"><span class="quiet">Discard</span><small>Keep pinning, or send.</small><span class="quiet plus">Note</span><span class="btn">Send 1</span></div></div></div><div class="composer"><span>Reply…</span><span class="send"></span></div></div>
+<div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span></div><div class="stage card-like"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box">
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft" style="right:-12px;top:-16px">1</span></span></div>
+</div></div><div class="tray"><span class="arrow">←</span><span class="what"><b>1 comment waiting in the conversation</b></span></div></div></div></div><div><div class="label"><b>5</b><h2>Descartas todo: Discard</h2></div>
+<div class="window s" style="height:430px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+<div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div><div class="tx" style="justify-content:flex-end"><div class="undo"><span>2 comments discarded</span><span class="quiet">Undo</span></div></div><div class="composer"><span>Reply…</span><span class="send"></span></div></div>
+<div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span></div><div class="stage card-like"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box">
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar</span></div>
+</div></div><div class="tray"><span class="what"><b>Click a spot or drag an area</b><small>⌥-click adds it to your message · Esc to stop</small></span></div></div></div></div><div><div class="label"><b>6</b><h2>Dos mensajes después: avisa</h2></div>
+<div class="window s" style="height:430px">
+<div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div><div class="tx" style="justify-content:flex-end"><div class="me">¿Y en modo oscuro?</div><div class="ans">Fondo #1e1e1d y texto #ececea…</div><div class="me">Vale, ¿cuánto mide la fila?</div><div class="ans">52 px de alto, con 12 px de margen.</div><div class="dcard warn"><div class="wb">Not sent yet: these are discarded when you send your next message.</div><div class="hd"><b>2 comments on mock-ajustes.html</b><span>· not sent yet</span></div><div class="r"><span class="n draft">1</span><span class="crop"></span><span>«Guardar»: más pequeño y a la derecha</span><span class="x">×</span></div><div class="r"><span class="n draft">2</span><span class="crop"></span><span>The list: más aire entre filas</span><span class="x">×</span></div><div class="ft"><span class="quiet">Discard</span><small>Keep pinning, or send.</small><span class="quiet plus">Note</span><span class="btn">Send 2</span></div></div></div><div class="composer"><span>Reply…</span><span class="send"></span></div></div>
+<div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span></div><div class="stage card-like"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box"><div class="area draft" style="inset:-5px"></div><span class="pin draft" style="right:-12px;top:-17px">2</span>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar<span class="pin draft" style="right:-12px;top:-16px">1</span></span></div>
+</div></div><div class="tray"><span class="arrow">←</span><span class="what"><b>2 comments waiting in the conversation</b></span></div></div></div></div><div><div class="label"><b>7</b><h2>Al tercero: descartados, con Undo</h2></div>
+<div class="window s" style="height:430px">
+<div class="chat"><div class="bar"><span class="t">Ajustes de la app de notas</span><span class="sp"></span></div><div class="tx" style="justify-content:flex-end"><div class="me">Vale, ¿cuánto mide la fila?</div><div class="ans">52 px de alto, con 12 px de margen.</div><div class="undo"><span>2 unsent comments discarded</span><span class="quiet">Undo</span></div><div class="me">Gracias, así está bien</div><div class="ans">¡De nada!</div></div><div class="composer"><span>Reply…</span><span class="send"></span></div></div>
+<div class="panel"><div class="bar"><span class="title"><b>mock-ajustes.html</b><span>View</span></span><span class="sp"></span><span class="cbtn on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h12v9H9l-4 3v-3H4z"/></svg>Comment <kbd>C</kbd></span></div><div class="stage card-like"><div class="mk">
+  <h4>Ajustes</h4>
+  <div class="srch">Buscar en ajustes</div>
+  <div class="box">
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Cuenta<small>antonio@…</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Notificaciones<small>Recordatorios y menciones</small></span></span><span class="tog"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Tema<small>Automático</small></span></span><span class="chev">›</span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Copias de seguridad<small>Cada noche</small></span></span><span class="tog off"></span></div>
+    <div class="row"><span class="l"><span class="ic"></span><span class="t">Acerca de<small>Versión 2.4</small></span></span><span class="chev">›</span></div>
+  </div>
+  <div class="foot right"><span class="b2">Cancelar</span><span class="b1">Guardar</span></div>
+</div></div><div class="tray"><span class="what"><b>Click a spot or drag an area</b><small>⌥-click adds it to your message · Esc to stop</small></span></div></div></div></div></div>
+<ul class="note">
+<li><b>Bien:</b> lo que vas a enviar se ve entero donde acabará; el botón está junto a lo que envía; el compositor sigue siendo tuyo y no arrastra los comentarios sin querer; la tarjeta pendiente no se pierde arriba.</li>
+<li><b>Menos bien:</b> hay dos botones de enviar a la vista (el de la tarjeta y el del compositor), aunque cada uno junto a lo suyo.</li>
+</ul>
+</section>
+</main></body></html>
