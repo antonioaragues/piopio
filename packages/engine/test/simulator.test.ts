@@ -135,13 +135,24 @@ describe("the tools", () => {
 		expect(r.content[1]).toEqual({ type: "image", data: Buffer.from("PNGDATA").toString("base64"), mimeType: "image/png" });
 	});
 
-	it("asks to start one before a picture, a launch or a link", async () => {
+	it("asks to start one before a picture or a link", async () => {
 		const { exec } = simulator(undefined);
 		const tools = simulatorTools({ cwd: folder(), exec });
-		for (const r of [await tools.simulator_screenshot({}), await tools.simulator_run({ bundle_id: "com.example.Birds" }), await tools.simulator_open_url({ url: "birds://x" })]) {
+		for (const r of [await tools.simulator_screenshot({}), await tools.simulator_open_url({ url: "birds://x" })]) {
 			expect(r.isError).toBe(true);
 			expect(r.content[0]).toMatchObject({ text: "iPhone 18 Pro isn't running. Start it with simulator_boot first." });
 		}
+	});
+
+	it("starts an iPhone that's off before launching on it (68 §4.17)", async () => {
+		const { exec, calls } = simulator(undefined);
+		const r = await simulatorTools({ cwd: folder(), exec, settleMs: 0, outputDir: folder() }).simulator_run({ bundle_id: "com.example.Birds" });
+		expect(r.isError).toBeUndefined();
+		const boot = calls.indexOf("xcrun simctl bootstatus NEW-1 -b");
+		expect(boot).toBeGreaterThanOrEqual(0);
+		expect(calls).toContain("open -a Simulator --args -CurrentDeviceUDID NEW-1");
+		expect(calls.findIndex((c) => c.startsWith("xcrun simctl launch "))).toBeGreaterThan(boot);
+		expect(r.content[0]).toMatchObject({ text: "Started iPhone 18 Pro. com.example.Birds is running on iPhone 18 Pro." });
 	});
 
 	it("installs and launches the built app, quitting the old copy, then looks", async () => {

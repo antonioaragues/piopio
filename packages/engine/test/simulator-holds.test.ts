@@ -135,7 +135,7 @@ describe("the tools with holds", () => {
 		expect(said).toContain("iPhone 17 · iOS 27.3 · B (running) · in use by another conversation");
 	});
 
-	it("marks what simulator_boot started, so the hold's end shuts it down", async () => {
+	it.each(["simulator_boot", "simulator_run"] as const)("marks what %s started, so the hold's end shuts it down", async (tool) => {
 		const { holds, shut } = holdsAt(Date.now());
 		const calls: string[] = [];
 		const exec: Exec = async (file, args) => {
@@ -146,7 +146,10 @@ describe("the tools with holds", () => {
 			if (file === "xcrun" && args[1] === "io") writeFileSync(args[args.length - 1]!, "PNG");
 			return { code: 0, stdout: "", stderr: "" };
 		};
-		await simulatorTools({ cwd: folder(), exec, settleMs: 0, owner: "chat-1", holds }).simulator_boot({});
+		const tools = simulatorTools({ cwd: folder(), exec, settleMs: 0, owner: "chat-1", holds, outputDir: folder() });
+		const r = tool === "simulator_boot" ? await tools.simulator_boot({}) : await tools.simulator_run({ bundle_id: "com.example.Birds" });
+		expect(r.isError).toBeUndefined();
+		expect(calls).toContain("xcrun simctl bootstatus A -b");
 		expect(holds.holder("A")).toMatchObject({ owner: "chat-1", started: true });
 		await holds.release("chat-1");
 		expect(shut).toEqual(["A"]);

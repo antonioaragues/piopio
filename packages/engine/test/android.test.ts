@@ -210,6 +210,33 @@ describe("the tools on an Android device", () => {
 	});
 });
 
+describe("simulator_run on an emulator that's off (68 §4.17)", () => {
+	it("starts it, then installs and launches the app", async () => {
+		const root = sdk();
+		let started = false;
+		const launched: string[] = [];
+		const base = device(root, false);
+		const exec: Exec = async (file, args, options) => {
+			if (file === "xcrun" && args[1] === "list") return { code: 1, stdout: "", stderr: "no Xcode" };
+			const line = args.join(" ");
+			if (line === "devices") return { code: 0, stdout: `List of devices attached\n${started ? "emulator-5554\tdevice\n" : ""}`, stderr: "" };
+			if (line.endsWith("getprop sys.boot_completed")) return { code: 0, stdout: "1\n", stderr: "" };
+			if (args.includes("screencap") || args.includes("pull")) return { code: 1, stdout: "", stderr: "no picture here" };
+			return base.exec(file, args, options);
+		};
+		const android = new Android(androidSdk({ ANDROID_HOME: root })!, exec, (file, args) => {
+			launched.push([file.replace(root, "$SDK"), ...args].join(" "));
+			started = true;
+		}, folder());
+		const dir = folder();
+		writeFileSync(join(dir, "app-debug.apk"), "");
+		const r = await simulatorTools({ cwd: dir, exec, settleMs: 0, android }).simulator_run({ app: "app-debug.apk" });
+		expect(launched).toEqual(["$SDK/emulator/emulator -avd Piopio_Pixel -no-snapshot-save -no-boot-anim"]);
+		expect(base.calls).toContain(`$SDK/platform-tools/adb -s emulator-5554 install -r ${join(dir, "app-debug.apk")}`);
+		expect(r.content[0]).toMatchObject({ text: expect.stringContaining("Started Piopio Pixel. dev.piopio.sample.birds is running on Piopio Pixel.") });
+	});
+});
+
 describe("what a tap on Android hits", () => {
 	const xml = `<?xml version='1.0' ?><hierarchy rotation="0">
 <node text="" content-desc="" clickable="false" bounds="[0,0][1080,2400]">

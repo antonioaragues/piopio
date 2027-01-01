@@ -102,8 +102,8 @@ const LOG_LINES = 150;
 const BUILD_LINES = 60;
 
 const SECTION = `This project builds an app for the simulator, and you have it:
-- simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
-  shows its screen. Build, run, then look before you say a change works.
+- simulator_build builds it for the simulator and says where the .app is; simulator_run starts the simulator if it's
+  off, installs and launches it and shows its screen. Build, run, then look before you say a change works.
 - simulator_screenshot shows the screen as it is now; simulator_logs with the bundle id reads what the app printed and
   logged (crashes too).
 - simulator_open_url opens a link or a deep link in the simulator.
@@ -127,8 +127,8 @@ const SECTION_ANDROID = `
 
 /** The section when Piopio can touch the device itself (68 S3). */
 const SECTION_INPUT = `This project builds an app for the simulator, and you have it:
-- simulator_build builds it for the simulator and says where the .app is; simulator_run installs and launches it and
-  shows its screen. Build, run, then look before you say a change works.
+- simulator_build builds it for the simulator and says where the .app is; simulator_run starts the simulator if it's
+  off, installs and launches it and shows its screen. Build, run, then look before you say a change works.
 - simulator_tap, simulator_swipe, simulator_type and simulator_press use the app as a person would. Points are pixels
   of the last picture of that simulator you were shown; each comes back with a new picture. Tap a text field before
   you type in it. simulator_rotate turns the device, to check a layout in landscape.
@@ -432,6 +432,33 @@ export function simulatorTools(options: SimulatorOptions) {
 		return d.state === "Booted" ? d : `${d.name} isn't running. Start it with simulator_boot first.`;
 	};
 
+	/**
+	 * Starts a device that's off and waits until it runs apps: the emulator, or simctl's bootstatus and Simulator's window,
+	 * so you can watch and computer use can act in it. Why it didn't start, or nothing.
+	 */
+	const start = async (d: Device, signal?: AbortSignal): Promise<string | undefined> => {
+		if (d.platform === "Android") {
+			if (!android) return "There's no Android SDK on this Mac.";
+			const booted = await android.boot(avd(d), signal);
+			return typeof booted === "string" ? undefined : booted.error;
+		}
+		// bootstatus -b boots it if it's off and waits until it can run apps.
+		const r = await simctl(["bootstatus", d.udid, "-b"], signal, SIMCTL_MS);
+		if (r.code !== 0) return `${d.name} didn't start: ${lastLines(r.stderr || r.stdout, 8) || `exit ${r.code}`}`;
+		await exec("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", d.udid], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
+		return undefined;
+	};
+
+	/**
+	 * The device to run an app or open a link on, started first when it's off (68 §4.17): an agent that ran before it
+	 * booted got a failed step for nothing. `started`: Piopio started it, so the conversation's hold shuts it down after.
+	 */
+	const running = async (d: Device, signal?: AbortSignal): Promise<{ d: Device; started: boolean } | string> => {
+		if (d.state === "Booted") return { d, started: false };
+		const failed = await start(d, signal);
+		return failed ?? { d, started: true };
+	};
+
 	/** This conversation holds the device now; `started`: Piopio started it for it, so it shuts it down after (PN7). */
 	const hold = (d: Device, started = false) => {
 		if (holds && owner) holds.take(d.udid, d.name, owner, started);
@@ -603,8 +630,11 @@ export function simulatorTools(options: SimulatorOptions) {
 	/** Installs an APK (when given) on the running Android device and launches it (68 AN5). */
 	const runAndroid = async (p: { app?: string; bundle_id?: string; device?: string }, signal?: AbortSignal): Promise<Result> => {
 		if (!android) return fail("There's no Android SDK on this Mac.");
-		const d = await booted(p.device, signal, true, "Android");
-		if (typeof d === "string") return fail(d);
+		const picked = await device(p.device, signal, true, "Android");
+		if (typeof picked === "string") return fail(picked);
+		const on = await running(picked, signal);
+		if (typeof on === "string") return fail(on);
+		const { d, started } = on;
 		let pkg = p.bundle_id?.trim();
 		if (p.app) {
 			const apk = isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app);
@@ -616,8 +646,8 @@ export function simulatorTools(options: SimulatorOptions) {
 		}
 		const failed = await android.launchApp(serial(d), pkg!, signal);
 		if (failed) return fail(`${pkg} didn't launch on ${d.name}: ${failed}`);
-		hold(d);
-		return withPicture(d, `${pkg} is running on ${d.name}.`, signal);
+		hold(d, started);
+		return withPicture(d, `${started ? `Started ${d.name}. ` : ""}${pkg} is running on ${d.name}.`, signal);
 	};
 
 	const tools = {
@@ -636,18 +666,8 @@ export function simulatorTools(options: SimulatorOptions) {
 		async simulator_boot(p: { device?: string; platform?: string }, signal?: AbortSignal): Promise<Result> {
 			const d = await device(p.device, signal, true, asPlatform(p.platform));
 			if (typeof d === "string") return fail(d);
-			if (d.platform === "Android") {
-				if (!android) return fail("There's no Android SDK on this Mac.");
-				const booted = await android.boot(avd(d), signal);
-				if (typeof booted !== "string") return fail(booted.error, { device: d.name });
-				hold(d, d.state !== "Booted");
-				return withPicture(d, `${d.name} (${d.runtime}) is running.`, signal);
-			}
-			// bootstatus -b boots it if it's off and waits until it can run apps.
-			const r = await simctl(["bootstatus", d.udid, "-b"], signal, SIMCTL_MS);
-			if (r.code !== 0) return fail(`${d.name} didn't start: ${lastLines(r.stderr || r.stdout, 8) || `exit ${r.code}`}`, { device: d.name });
-			// Its window, so you can watch and computer use can act in it.
-			await exec("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", d.udid], { ...(signal ? { signal } : {}), timeoutMs: 30_000 });
+			const failed = await start(d, signal);
+			if (failed) return fail(failed, { device: d.name });
 			// Off before: Piopio started it for this conversation, and shuts it down when the conversation lets go.
 			hold(d, d.state !== "Booted");
 			return withPicture(d, `${d.name} (${d.runtime}) is running.`, signal);
@@ -702,9 +722,12 @@ export function simulatorTools(options: SimulatorOptions) {
 			// An Apple TV for a tvOS app, an iPhone for an iOS one (its Info.plist's DTPlatformName, 68 TV2).
 			const given = p.app ? (isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app)) : undefined;
 			const built = given && existsSync(join(given, "Info.plist")) ? await plist(join(given, "Info.plist"), "DTPlatformName", signal) : undefined;
-			const d = await booted(p.device, signal, true, built ? (/appletv/i.test(built) ? "tvOS" : "iOS") : undefined);
-			if (typeof d === "string") return fail(d);
-			if (d.platform === "Android") return runAndroid(p, signal);
+			const picked = await device(p.device, signal, true, built ? (/appletv/i.test(built) ? "tvOS" : "iOS") : undefined);
+			if (typeof picked === "string") return fail(picked);
+			if (picked.platform === "Android") return runAndroid(p, signal);
+			const on = await running(picked, signal);
+			if (typeof on === "string") return fail(on);
+			const { d, started } = on;
 			let bundle = p.bundle_id?.trim();
 			if (p.app) {
 				const app = isAbsolute(p.app) ? p.app : resolve(options.cwd, p.app);
@@ -724,8 +747,8 @@ export function simulatorTools(options: SimulatorOptions) {
 				env: { SIMCTL_CHILD_NSUnbufferedIO: "YES" },
 			});
 			if (launched.code !== 0) return fail(`${bundle} didn't launch on ${d.name}: ${lastLines(launched.stderr || launched.stdout, 8)}`);
-			hold(d);
-			return withPicture(d, `${bundle} is running on ${d.name}.`, signal);
+			hold(d, started);
+			return withPicture(d, `${started ? `Started ${d.name}. ` : ""}${bundle} is running on ${d.name}.`, signal);
 		},
 
 		async simulator_open_url(p: { url: string; device?: string }, signal?: AbortSignal): Promise<Result> {
@@ -915,7 +938,7 @@ export const SIMULATOR_TOOLS: Def[] = [
 	{
 		name: "simulator_run",
 		label: "Run in the simulator",
-		description: "Installs an .app on the running simulator (when given) and launches it, quitting the copy already running; then shows the screen.",
+		description: "Installs an .app on the simulator (when given) and launches it, quitting the copy already running; then shows the screen. Starts the simulator first if it's off.",
 		parameters: Type.Object({
 			app: Type.Optional(Type.String({ description: "The .app to install, as simulator_build gave it." })),
 			bundle_id: Type.Optional(Type.String({ description: "The app's bundle id, to launch one already installed." })),

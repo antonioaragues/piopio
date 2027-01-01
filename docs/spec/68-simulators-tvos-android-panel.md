@@ -5,7 +5,7 @@
 (§4.5), Android en el motor, S5 (§4.6), Android en el panel, S6 (§4.7), y la guía S7
 ([simulator.md](../guide/simulator.md)). Después, la segunda ronda del panel (§4.8–4.9), Solo lectura (§4.10), los
 errores al arrancar (§4.11), el marco del móvil (§4.12), el menú de dispositivos (§4.13) y la prueba con un agente real
-en Android, que arregló el proxy de Java (§4.14), y en iPhone (§4.15). Siguen abiertas las preguntas de §5. Escrita el 2026-12-30. Amplía PAR9 (09), el `piopio-simulator` de 05 §4 y SM7 (52).
+en Android, que arregló el proxy de Java (§4.14), y en iPhone (§4.15); `simulator_run` enciende el dispositivo si está apagado (§4.17). Siguen abiertas las preguntas de §5. Escrita el 2026-12-30. Amplía PAR9 (09), el `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
 se ve en vivo en un panel **Simulador** a la derecha de la conversación, donde tú también puedes tocar, como en el panel
@@ -602,6 +602,22 @@ derecha, y solo tres Rotate lo volvían a poner bien.
   - en Ajustes, un `user_rotation` 1 hecho con adb mientras el panel se veía lo puso apaisado en unos segundos.
 - **Sin probar en la app:** el botón Rotate Left y `simulator_rotate` con el cambio. Su orden de lecturas lo cubren los
   tests (`AndroidTurnTests`).
+
+### 4.17 `simulator_run` enciende el dispositivo apagado (2027-01-01)
+
+En la prueba de §4.15 el primer `simulator_run` falló ("iPhone 18 Pro isn't running. Start it with simulator_boot
+first"), y el agente tuvo que encenderlo y repetir: un paso fallido en la conversación sin motivo.
+
+- `simulator_run` enciende el dispositivo elegido si está apagado, igual que `simulator_boot` (`start`: `bootstatus -b`
+  y la ventana de Simulator, o el emulador), y después instala y lanza. El paso dice "Started iPhone 18 Pro. … is
+  running on iPhone 18 Pro."
+- Lo que enciende queda reservado como encendido por Piopio, así que se apaga cuando la conversación lo suelta (PN7).
+- Si no arranca, el paso dice por qué, como `simulator_boot`.
+- La foto, un enlace (`simulator_open_url`) y los toques siguen pidiendo un dispositivo encendido: mirar o tocar no
+  debería encender nada por su cuenta.
+- El prompt del proyecto lo dice ("simulator_run starts the simulator if it's off").
+- Tests: `simulator.test.ts` (iPhone), `simulator-holds.test.ts` (queda como encendido por Piopio) y `android.test.ts`
+  (el emulador). Sin probar en la app con un agente real.
 
 ## 5. Preguntas abiertas
 
