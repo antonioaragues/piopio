@@ -5,7 +5,7 @@
 (§4.5), Android en el motor, S5 (§4.6), Android en el panel, S6 (§4.7), y la guía S7
 ([simulator.md](../guide/simulator.md)). Después, la segunda ronda del panel (§4.8–4.9), Solo lectura (§4.10), los
 errores al arrancar (§4.11), el marco del móvil (§4.12), el menú de dispositivos (§4.13) y la prueba con un agente real
-en Android, que arregló el proxy de Java (§4.14). Siguen abiertas las preguntas de §5. Escrita el 2026-12-30. Amplía PAR9 (09), el `piopio-simulator` de 05 §4 y SM7 (52).
+en Android, que arregló el proxy de Java (§4.14), y en iPhone (§4.15). Siguen abiertas las preguntas de §5. Escrita el 2026-12-30. Amplía PAR9 (09), el `piopio-simulator` de 05 §4 y SM7 (52).
 
 **En una línea:** el agente compila y prueba apps de iPhone, Apple TV y Android con las mismas herramientas. Lo que hace
 se ve en vivo en un panel **Simulador** a la derecha de la conversación, donde tú también puedes tocar, como en el panel
@@ -563,6 +563,22 @@ botón que cuente los toques, compílalo, lánzalo en el emulador, tócalo tres 
     reconoce el espacio por la tecla 49.
 - **El menú de dispositivos** (§4.13): arriba "Android" con el Pixel marcado, y en Other simulators los iPhone y los
   Apple TV.
+
+### 4.15 La misma prueba en iPhone (2027-01-01)
+
+Con la app de ejemplo de los tests (`test/fixtures/simulator-birds`, copiada) y Sonnet 5.5: "compílala, lánzala en un
+iPhone, toca Add a bird tres veces, escribe Piopio en Name y pulsa Return".
+
+- **El agente** lo hizo sin pedir ninguna aprobación: `simulator_build` (6 s), un `simulator_run` que falló porque el
+  iPhone estaba apagado ("Start it with simulator_boot first"), `simulator_boot`, otra vez `simulator_run`, tres toques
+  ("Tapped “Add a bird”"), un toque en "Name", `simulator_type` y `simulator_press return`. Contestó "3 birds" y
+  "Piopio", como mostraba el panel, con el marco del iPhone y la isla en su sitio.
+- **Tu ratón:** tres clics llevaron el contador a 6; el primero puso "You're using it". Inicio, en la barra, volvió a
+  la pantalla de inicio del iPhone.
+- **Sin probar: tu teclado en el panel del iPhone.** La prueba corría en una segunda copia de Piopio y la ventana de
+  delante era la de verdad, con un borrador: escribir con la pantalla tomada habría ido a ese borrador.
+- La copia de prueba volvió sola a Inicio dos veces. Probablemente porque comparte las preferencias con la Piopio de
+  verdad (el mismo identificador), que se estaba usando a la vez; no se ha visto con una sola copia abierta.
 
 ### 4.16 El marco de Android, girado como su pantalla (2027-01-01)
 
