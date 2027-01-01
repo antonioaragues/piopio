@@ -79,7 +79,7 @@ struct FactoryTrackerSheet: View {
                 .settingsRows()
                 if !c.canWrite, draft.moves || draft.comment {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("Creating and changing issues is off for \(place) in Settings.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
+                        Text(factory.place == .server ? "Creating and changing issues is off for \(place) on your server." : "Creating and changing issues is off for \(place) in Settings.").font(.system(size: 12)).foregroundStyle(Color.dsWarn)
                         Button("Connectors…") { openSettings(.connectors) }.buttonStyle(.link).font(.system(size: 12))
                     }
                 }
@@ -176,10 +176,10 @@ struct FactoryTrackerSheet: View {
         reading = true
         defer { reading = false }
         do {
-            var c = try await engine.trackerChoices(tracker, team: draft.team.isEmpty ? nil : draft.team, account: source?.account)
+            var c = try await engine.trackerChoices(tracker, team: draft.team.isEmpty ? nil : draft.team, account: source?.account, factory: factory.place == .server ? factory.id : nil)
             if !c.teams.contains(where: { $0.id == draft.team }), let first = c.teams.first {
                 draft.team = first.id
-                c = try await engine.trackerChoices(tracker, team: first.id, account: source?.account)
+                c = try await engine.trackerChoices(tracker, team: first.id, account: source?.account, factory: factory.place == .server ? factory.id : nil)
             }
             guard !Task.isCancelled else { return }
             if source == nil, draft.label.isEmpty, choices == nil, tracker == .jira || c.labels.contains("factory") { draft.label = "factory" }

@@ -22,14 +22,14 @@ import { readJsonFile, writeFileAtomic } from "../atomic.js";
 import { EngineError } from "../models.js";
 import { packed, unpacked, type Pack, type ProjectSetup } from "./arrivals.js";
 import type { FactoryIntake } from "./intake.js";
-import { FINISHED, KIND_IS_CODE, type Binding, type Factory, type Move, type Place, type QueueItem } from "./model.js";
+import { FINISHED, KIND_IS_CODE, type Binding, type Factory, type Move, type Place, type QueueItem, type Tracker } from "./model.js";
 import type { FactoryRunner } from "./runner.js";
 import { TRACKER_NAME, TRACKERS } from "./trackers.js";
 import type { Give } from "./lookback.js";
 import type { Scenario } from "./scenarios.js";
 import type { Factories } from "./service.js";
 
-type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios?: boolean; rules?: boolean };
+type Room = { why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios?: boolean; rules?: boolean; trackers?: Tracker[] };
 type Known = { factory: FactoryView; queue: QueueItem[]; jobs: FactoryJob[]; scenarios?: Scenario[]; figures?: FactoryFigures; /** Its copy of your rules, or nothing from a server that can't have one. */ rules?: FactoryRules; lookBack?: FactoryLookBack; at: string };
 
 export type MovesHost = {
@@ -155,7 +155,11 @@ export class FactoryMoves {
 		if (this.factories.scenarios(id).length && !room.scenarios) needs.push({ what: "update", text: "It has scenarios, and your server needs an update to run them. Choose Update in Settings › Cloud." });
 		if (this.factories.rulesKept(id).list.length && !room.rules) needs.push({ what: "update", text: "It has rules for Review, and your server needs an update to follow them. Choose Update in Settings › Cloud." });
 		if (f.sources?.automations) needs.push({ what: "automations", text: "It takes what your automations find, and those run on this Mac. Turn that source off in Setup to move it." });
-		for (const what of TRACKERS) if (f.sources?.[what]) needs.push({ what, text: `It takes issues from ${TRACKER_NAME[what]}, which your server can't read yet. Turn that source off in Setup to move it.` });
+		// Its intake goes with it, so what it saw there isn't taken again as new (56 FA-1).
+		for (const what of TRACKERS) {
+			if (!f.sources?.[what] || room.trackers?.includes(what)) continue;
+			needs.push({ what, text: room.trackers ? `It takes issues from ${TRACKER_NAME[what]}, and your server isn't connected to it. Connect ${TRACKER_NAME[what] === "Jira" ? "Atlassian" : TRACKER_NAME[what]} in Settings › Cloud › Apps for your server.` : `It takes issues from ${TRACKER_NAME[what]}, and your server needs an update to read them. Choose Update in Settings › Cloud.` });
+		}
 		review.offered = room.models;
 		review.models = this.models(f, room.models);
 		for (const m of review.models) if (!m.there) needs.push({ what: "model", text: `${m.name} uses ${m.model}, which isn't on your server. Pick another for it there.` });

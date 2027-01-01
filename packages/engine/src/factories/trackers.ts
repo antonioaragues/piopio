@@ -12,6 +12,8 @@ import type { Tracker, TrackerSource } from "./model.js";
 export const TRACKERS: readonly Tracker[] = ["linear", "jira"];
 export const TRACKER_NAME: Record<Tracker, string> = { linear: "Linear", jira: "Jira" };
 /** Whose people are yours there (SF33), after "someone outside". */
+/** The connector each reads through (12 C3): Jira is Atlassian's. */
+export const CONNECTOR_OF: Record<Tracker, string> = { linear: "linear", jira: "atlassian" };
 export const TRACKER_HOME: Record<Tracker, string> = { linear: "your workspace", jira: "your Jira site" };
 /** Marks the comment Piopio keeps on an issue (SF34), which isn't part of what's asked. */
 export const STATUS_MARK = "piopio:status:";

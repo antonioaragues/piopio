@@ -4,6 +4,7 @@
  * doesn't compile until it has one.
  */
 import { type Params, type Result } from "@piopio/protocol";
+import { ConnectorHub } from "../connectors/hub.js";
 import { EngineError } from "../models.js";
 import type { Engine } from "../server.js";
 import type { Handlers } from "./types.js";
@@ -14,6 +15,16 @@ export function connectorsHandlers(engine: Engine): Handlers<"connectors"> {
 			// Not waited for: what changes comes as connectors.changed.
 			void engine.connectors.checkSignIns();
 			return { connectors: await engine.connectorInfos() } satisfies Result<"connectors.list">;
+		},
+		"connectors.adopt": async (params, _call) => {
+			const p = params as Params<"connectors.adopt">;
+			if (!engine.options.host) throw new EngineError("INVALID", "Only a Piopio Server takes a sign-in made elsewhere.");
+			try {
+				const account = await engine.connectors.adoptMcp(p.connector, p.state as never);
+				return { account: { id: account.id, label: account.label } } satisfies Result<"connectors.adopt">;
+			} catch (error) {
+				throw new EngineError("INVALID", (error as Error).message);
+			}
 		},
 		"connectors.cloudApps": async (_params, _call) => {
 			return (await engine.cloud.cloudApps()) satisfies Result<"connectors.cloudApps">;
@@ -29,6 +40,8 @@ export function connectorsHandlers(engine: Engine): Handlers<"connectors"> {
 				// For your cloud (K4): its own sign-in, whose tokens go to the Worker.
 				if (p.forCloud) {
 					if (!engine.cloud.connected) throw new Error("Connect your cloud first, in Settings › Cloud.");
+					// Your own server takes the apps its factories read issues from (56 FA-1).
+					if (engine.cloud.kind === "server" && !(ConnectorHub.FOR_SERVER as readonly string[]).includes(p.connector)) throw new Error("Your server takes Linear and Atlassian for now.");
 					return { loginId: engine.connectors.connectForCloud(p.connector, (app, state) => engine.cloud.addCloudApp(app, state)) } satisfies Result<"connectors.connect">;
 				}
 				return { loginId: engine.connectors.connect(p.connector) } satisfies Result<"connectors.connect">;

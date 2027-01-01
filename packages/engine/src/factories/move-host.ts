@@ -1,4 +1,6 @@
 /** What a factory's move needs of the engine around it (docs/spec/56 SF42): on this Mac (moves.ts) and on a server (arrivals.ts). */
+import { CONNECTOR_OF, TRACKERS } from "./trackers.js";
+import type { Tracker } from "./model.js";
 import type { SessionPack } from "@piopio/protocol";
 import { take } from "./lookback-host.js";
 import { factoryView, rulesView } from "../handlers/factories.js";
@@ -40,7 +42,7 @@ export function arrivalsHost(engine: Engine, log: (line: string) => void): Arriv
 }
 
 /** On a server: whether a factory of `repo` could run here, and what's missing. */
-export async function roomFor(engine: Engine, repo: string): Promise<{ why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios: boolean; rules: boolean }> {
+export async function roomFor(engine: Engine, repo: string): Promise<{ why?: string; gitHub: boolean; trusted: boolean; models: string[]; scenarios: boolean; rules: boolean; trackers: Tracker[] }> {
 	const why = engine.factoriesNotHere();
 	let trusted = false;
 	for (const p of engine.projects.list()) {
@@ -48,7 +50,7 @@ export async function roomFor(engine: Engine, repo: string): Promise<{ why?: str
 		const r = await engine.github.repoOf(p.path).catch(() => undefined);
 		if (r && `${r.owner}/${r.name}`.toLowerCase() === repo.toLowerCase()) trusted = p.trust === "trusted";
 	}
-	return { ...(why ? { why } : {}), gitHub: Boolean(await engine.github.token()), trusted, models: [`${engine.hub.defaultModel.provider}/${engine.hub.defaultModel.id}`], scenarios: true, rules: true };
+	return { ...(why ? { why } : {}), gitHub: Boolean(await engine.github.token()), trusted, models: [`${engine.hub.defaultModel.provider}/${engine.hub.defaultModel.id}`], scenarios: true, rules: true, trackers: TRACKERS.filter((t) => engine.connectors.accounts(CONNECTOR_OF[t]).length > 0) };
 }
 
 export function movesHost(engine: Engine, log: (line: string) => void): MovesHost {

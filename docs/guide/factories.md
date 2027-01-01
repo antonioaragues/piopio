@@ -100,7 +100,7 @@ Three things are different in Jira:
 
 **Intake** also has what was left out and why. **Take It Anyway** puts one in the queue.
 
-A factory [on your server](#move-it-to-your-server) can’t take issues from Linear or Jira yet.
+A factory [on your server](#move-it-to-your-server) takes them too, once your server is connected to them: in **Settings › Cloud**, under **Apps for your server**, press **Connect an App…** and choose **Linear** or **Atlassian**. You sign in on your Mac, and your server keeps its own sign-in. In **Setup**, the teams and projects you pick from are the ones your server’s sign-in sees.
 
 ## Decide when it asks
 
@@ -277,7 +277,7 @@ A night with nothing new costs nothing. Otherwise it spends 10 cents at most, wh
 On [your own server](server.md) a factory takes issues and works with your Mac closed. It can’t go to Cloudflare. In **Settings › Cloud**, your server says **Ready for factories**, or what it needs.
 
 1. Open the factory, then **Setup**. Beside **This Mac, while it’s awake**, press **Move…**.
-2. Read what goes, and solve what’s missing there: signing your server in to GitHub, trusting the project, or another model for a step whose own is only on your Mac.
+2. Read what goes, and solve what’s missing there: signing your server in to GitHub, connecting it to Linear or Atlassian if the factory takes their issues, trusting the project, or another model for a step whose own is only on your Mac. A factory that takes what your automations find can’t move: those run on your Mac.
 3. If jobs are under way, wait for them to finish or cancel them. While it waits, the factory takes nothing new. An [initiative](#take-on-something-bigger) counts until it ends, with all its jobs.
 4. Press **Move to Your Server**.
 

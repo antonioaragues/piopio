@@ -83,7 +83,7 @@ export const PHONE_ACCESS: Record<MethodName, "read" | "act" | "no"> = {
 	"channels.answerIn": "no", "channels.approve": "no", "channels.disconnect": "no", "channels.letIn": "no", "channels.prefer": "no", "channels.slackCancel": "no",
 	"channels.slackCode": "no", "channels.slackKeys": "no", "channels.slackMake": "no", "channels.slackPage": "no", "channels.slackSignIn": "no",
 	"channels.slackSignOut": "no", "channels.status": "no",
-	"computer.set": "no", "computer.setApp": "no", "connectors.calendars": "no", "connectors.cancel": "no", "connectors.cloudApps": "no",
+	"computer.set": "no", "computer.setApp": "no", "connectors.calendars": "no", "connectors.cancel": "no", "connectors.adopt": "no", "connectors.cloudApps": "no",
 	"connectors.cloudRemove": "no", "connectors.configure": "no", "connectors.connect": "no", "connectors.disconnect": "no", "connectors.list": "no",
 	"connectors.setCalendar": "no", "endpoints.check": "no", "endpoints.detect": "no", "endpoints.remove": "no", "endpoints.save": "no",
 	"engine.hello": "no", "engine.shutdown": "no", "engine.status": "no", "factories.activate": "no", "factories.cancel": "no", "factories.discard": "no", "factories.preview": "no", "factories.checkBase": "no",

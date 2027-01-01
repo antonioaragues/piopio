@@ -2494,6 +2494,14 @@ export const methods = {
 		params: Type.Object({ connector: Type.String(), forCloud: Type.Optional(Type.Boolean()) }),
 		result: Type.Object({ loginId: Type.String() }),
 	},
+	/**
+	 * On a Piopio Server: keeps a sign-in the paired Mac made for it (Linear, Atlassian), as this engine's own account
+	 * (docs/spec/56 FA-1). The Mac's `connectors.connect` with `forCloud` sends it here when its cloud is a server.
+	 */
+	"connectors.adopt": {
+		params: Type.Object({ connector: Type.String(), state: Type.Unknown() }),
+		result: Type.Object({ account: Type.Object({ id: Type.String(), label: Type.String() }) }),
+	},
 	/** The apps connected for your cloud's agents (K4): what each is and how many tools it has; never its tokens. */
 	"connectors.cloudApps": {
 		params: Type.Object({}),

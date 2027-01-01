@@ -211,17 +211,15 @@ struct CloudPane: View {
         agents(cloud).padding(.top, 22)
         CardTitle("What they can use").padding(.top, 22)
         ListCard {
-            if !server {
-                target(.apps, CloudAppsRow(engine: engine, apps: $apps).padding(.horizontal, 14).padding(.vertical, 10))
-            }
+            target(.apps, CloudAppsRow(engine: engine, apps: $apps, server: server).padding(.horizontal, 14).padding(.vertical, 10))
             // The Mac Bridge (docs/spec/30 §5, K5; 33 §3): agents there use this Mac's Apple apps while it's reachable.
             if let bridge = cloud.bridge {
-                if !server { RowDivider(inset: 14) }
+                RowDivider(inset: 14)
                 target(.macApps, bridgeRow(bridge, server: server))
             }
             // GitHub there: the Worker's build machine (K7) or your server, for Build sessions that continue there.
             if server || Areas.shared.contains(.build) {
-                if !server || cloud.bridge != nil { RowDivider(inset: 14) }
+                RowDivider(inset: 14)
                 target(.github, ServerGitHubRow(engine: engine, place: server ? "your server" : "your build machine", asksOnShow: server, status: $gitHub).padding(.horizontal, 14).padding(.vertical, 10))
             }
         }
@@ -503,13 +501,18 @@ struct CloudPane: View {
 
 /// Apps for your cloud's agents (docs/spec/30 §4.1, K4): each signed in for the cloud on its own, in the browser as
 /// any app; the tokens go to your Worker and nothing is kept on this Mac. Reading runs there; changes ask you first.
+/// On your own server (docs/spec/56 FA-1): Linear and Atlassian, kept there as the server's own accounts, for the
+/// factories that take their issues.
 private struct CloudAppsRow: View {
     let engine: EngineController
     @Binding var apps: [ConnectorsCloudAppsResult.App]
+    var server = false
     @State private var error: String?
 
     /// The apps the cloud reaches: MCP servers (Google Calendar's own), not GitHub's token or Outlook's Graph yet.
     private static let offered = ["google-calendar", "gmail", "google-drive", "linear", "notion", "atlassian", "sentry"]
+    /// What your server takes for now: where factories read issues.
+    private static let offeredOnServer = ["linear", "atlassian"]
     private var login: ConnectorLogin? { engine.cloudAppLogin }
 
     var body: some View {
@@ -517,13 +520,15 @@ private struct CloudAppsRow: View {
             HStack(spacing: 8) {
                 Image(systemName: "square.grid.2x2").font(.system(size: 13)).foregroundStyle(Color.dsFg2).frame(width: 18)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Apps for cloud agents").font(.system(size: 13))
-                    Text(apps.isEmpty ? "Connect Google Calendar, Gmail, Notion… for agents up there. Each signs in on its own; nothing is copied from this Mac." : "Reading runs there; changes, sending and deleting ask you first.")
+                    Text(server ? "Apps for your server" : "Apps for cloud agents").font(.system(size: 13))
+                    Text(server
+                        ? "Connect Linear or Atlassian for the factories there that take their issues. You sign in here; the server keeps its own sign-in, and nothing is copied from this Mac."
+                        : apps.isEmpty ? "Connect Google Calendar, Gmail, Notion… for agents up there. Each signs in on its own; nothing is copied from this Mac." : "Reading runs there; changes, sending and deleting ask you first.")
                         .font(.system(size: 12)).foregroundStyle(Color.dsFg2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 Menu("Connect an App…") {
-                    ForEach(engine.connectors.filter { Self.offered.contains($0.id) }) { c in
+                    ForEach(engine.connectors.filter { (server ? Self.offeredOnServer : Self.offered).contains($0.id) }) { c in
                         Button(c.name) { Task { await engine.connectForCloud(c) } }
                     }
                 }

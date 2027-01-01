@@ -2691,6 +2691,28 @@ public struct ConnectorSetCalendarParams: Codable, Sendable, Hashable {
     public init(accountId: String, calendarId: String, enabled: Bool) { self.accountId = accountId; self.calendarId = calendarId; self.enabled = enabled }
 }
 
+/// The params of `connectors.adopt`.
+/// On a Piopio Server: keeps a sign-in the paired Mac made for it (Linear, Atlassian), as this engine's own account
+/// (docs/spec/56 FA-1). The Mac's `connectors.connect` with `forCloud` sends it here when its cloud is a server.
+public struct ConnectorsAdoptParams: Codable, Sendable, Hashable {
+    public var connector: String
+    public var state: JSONValue
+    public init(connector: String, state: JSONValue) { self.connector = connector; self.state = state }
+}
+
+/// The result of `connectors.adopt`.
+/// On a Piopio Server: keeps a sign-in the paired Mac made for it (Linear, Atlassian), as this engine's own account
+/// (docs/spec/56 FA-1). The Mac's `connectors.connect` with `forCloud` sends it here when its cloud is a server.
+public struct ConnectorsAdoptResult: Codable, Sendable, Hashable {
+    public struct Account: Codable, Sendable, Hashable, Identifiable {
+        public var id: String
+        public var label: String
+        public init(id: String, label: String) { self.id = id; self.label = label }
+    }
+    public var account: Account
+    public init(account: Account) { self.account = account }
+}
+
 /// The result of `connectors.cloudApps`.
 /// The apps connected for your cloud's agents (K4): what each is and how many tools it has; never its tokens.
 public struct ConnectorsCloudAppsResult: Codable, Sendable, Hashable {
@@ -4019,7 +4041,9 @@ public struct FactoriesRoomResult: Codable, Sendable, Hashable {
     public var scenarios: Bool?
     /// Its Review follows your rules (SF54)
     public var rules: Bool?
-    public init(why: String? = nil, gitHub: Bool, trusted: Bool, models: [String], scenarios: Bool? = nil, rules: Bool? = nil) { self.why = why; self.gitHub = gitHub; self.trusted = trusted; self.models = models; self.scenarios = scenarios; self.rules = rules }
+    /// Linear and Jira, each where the server is signed in: a factory that takes their issues can move there
+    public var trackers: [FactoryTracker]?
+    public init(why: String? = nil, gitHub: Bool, trusted: Bool, models: [String], scenarios: Bool? = nil, rules: Bool? = nil, trackers: [FactoryTracker]? = nil) { self.why = why; self.gitHub = gitHub; self.trusted = trusted; self.models = models; self.scenarios = scenarios; self.rules = rules; self.trackers = trackers }
 }
 
 /// The params of `factories.rules.remove`.
@@ -4159,7 +4183,8 @@ public struct FactoriesTrackerParams: Codable, Sendable, Hashable {
     public var tracker: FactoryTracker
     public var team: String?
     public var account: String?
-    public init(tracker: FactoryTracker, team: String? = nil, account: String? = nil) { self.tracker = tracker; self.team = team; self.account = account }
+    public var factory: String?
+    public init(tracker: FactoryTracker, team: String? = nil, account: String? = nil, factory: String? = nil) { self.tracker = tracker; self.team = team; self.account = account; self.factory = factory }
 }
 
 /// The result of `factories.tracker`.
@@ -10143,6 +10168,7 @@ public enum ProtocolTypes {
         "computer.get": Empty.self,
         "computer.set": ComputerSetParams.self,
         "computer.setApp": ComputerSetAppParams.self,
+        "connectors.adopt": ConnectorsAdoptParams.self,
         "connectors.calendars": ConnectorAccountParams.self,
         "connectors.cancel": LoginIdParams.self,
         "connectors.cloudApps": Empty.self,
@@ -10513,6 +10539,7 @@ public enum ProtocolTypes {
         "computer.get": ComputerSettings.self,
         "computer.set": ComputerSettings.self,
         "computer.setApp": ComputerSettings.self,
+        "connectors.adopt": ConnectorsAdoptResult.self,
         "connectors.calendars": ConnectorCalendarsResult.self,
         "connectors.cancel": Empty.self,
         "connectors.cloudApps": ConnectorsCloudAppsResult.self,

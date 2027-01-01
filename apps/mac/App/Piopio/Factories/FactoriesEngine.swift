@@ -257,8 +257,9 @@ extension EngineController {
         try await connected().call("factories.boards", FactoriesBoardsParams(id: id), as: FactoriesBoardsResult.self).boards
     }
 
-    func trackerChoices(_ tracker: FactoryTracker, team: String?, account: String?) async throws -> FactoriesTrackerResult {
-        try await connected().call("factories.tracker", FactoriesTrackerParams(tracker: tracker, team: team, account: account), as: FactoriesTrackerResult.self)
+    /// `factory`: one on your server reads them with the server's own sign-in.
+    func trackerChoices(_ tracker: FactoryTracker, team: String?, account: String?, factory: String? = nil) async throws -> FactoriesTrackerResult {
+        try await connected().call("factories.tracker", FactoriesTrackerParams(tracker: tracker, team: team, account: account, factory: factory), as: FactoriesTrackerResult.self)
     }
 
     /// A fresh job from the item, an issue with its current text (SF22). `cancel`: one that's still going is cancelled first.

@@ -827,7 +827,8 @@ export const factoryMethods = {
 		result: Type.Object({ boards: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), fields: Type.Array(Type.Object({ id: Type.String(), name: Type.String(), options: Type.Array(Named) })) })) }),
 	},
 	"factories.tracker": {
-		params: Type.Object({ tracker: FactoryTracker, team: Type.Optional(Type.String()), account: Type.Optional(Type.String()) }),
+		/** `factory`: for one on your server, its choices come from the server's own sign-in. */
+		params: Type.Object({ tracker: FactoryTracker, team: Type.Optional(Type.String()), account: Type.Optional(Type.String()), factory: Type.Optional(Type.String()) }),
 		result: Type.Object({
 			workspace: Type.String(),
 			/** Settings lets Piopio change issues there. */
@@ -952,7 +953,7 @@ export const factoryMethods = {
 	/** On a server: whether a factory of this repository could run there, and what's missing. */
 	"factories.room": {
 		params: Type.Object({ repo: Type.String() }),
-		result: Type.Object({ why: Type.Optional(Type.String()), gitHub: Type.Boolean(), trusted: Type.Boolean(), models: Type.Array(Type.String()), scenarios: Type.Optional(Type.Boolean({ description: "It runs scenarios (SF11): a server from before them would lose them" })), rules: Type.Optional(Type.Boolean({ description: "Its Review follows your rules (SF54)" })) }),
+		result: Type.Object({ why: Type.Optional(Type.String()), gitHub: Type.Boolean(), trusted: Type.Boolean(), models: Type.Array(Type.String()), scenarios: Type.Optional(Type.Boolean({ description: "It runs scenarios (SF11): a server from before them would lose them" })), rules: Type.Optional(Type.Boolean({ description: "Its Review follows your rules (SF54)" })), trackers: Type.Optional(Type.Array(FactoryTracker, { description: "Linear and Jira, each where the server is signed in: a factory that takes their issues can move there" })) }),
 	},
 	/**
 	 * On a server: a factory that comes from a Mac. It clones the project and runs its check there, and starts nothing.

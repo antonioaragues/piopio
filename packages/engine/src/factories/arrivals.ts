@@ -15,11 +15,12 @@ import type { Playbook } from "./model.js";
 import type { LookBackState } from "./lookback.js";
 import { rulesFrom, type Rules } from "./rules.js";
 import { scenariosFrom, type Scenarios } from "./scenarios.js";
+import { TRACKERS } from "./trackers.js";
 import type { FactoryRunner } from "./runner.js";
 import type { Factories } from "./service.js";
 
 /** A factory between two engines: protocol's FactoryPack, as records. */
-export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; jobs: Job[]; playbook?: Playbook; scenarios?: Scenarios; rules?: Rules; lookBack?: LookBackState; conversations?: string[] };
+export type Pack = { factory: Factory; queue: QueueItem[]; intake?: Intake; /** Linear's and Jira's. */ trackerIntakes?: Intake[]; jobs: Job[]; playbook?: Playbook; scenarios?: Scenarios; rules?: Rules; lookBack?: LookBackState; conversations?: string[] };
 /** What the project needs there that isn't in its repository. */
 export type ProjectSetup = { check?: string; setup?: string; archive?: string; network?: "filtered" | "off"; hosts?: string[] };
 
@@ -40,10 +41,12 @@ export function packed(factories: Factories, id: string): Pack {
 	const { baseCheck: _b, move: _m, boundThere: _t, mainFailing: _f, dayOut: _d, ...factory } = factories.get(id);
 	const playbook = factories.playbooks.get(factory.playbook);
 	const intake = factories.store.intake(id);
+	const trackerIntakes = TRACKERS.flatMap((t) => factories.store.intake(id, t) ?? []);
 	return {
 		factory,
 		queue: [...factories.store.queue(id)],
 		...(intake ? { intake } : {}),
+		...(trackerIntakes.length ? { trackerIntakes } : {}),
 		jobs: factories.store.jobsOf(id).filter((j) => FINISHED.has(j.status)).map(({ worktree: _w, ...j }) => j),
 		...(playbook.builtIn ? {} : { playbook }),
 		scenarios: factories.store.scenarios(id),
@@ -66,6 +69,7 @@ export function unpacked(factories: Factories, pack: Pack, as: Pick<Factory, "pr
 	}
 	factories.store.setQueue(id, pack.queue);
 	if (pack.intake) factories.store.setIntake(id, pack.intake);
+	for (const i of pack.trackerIntakes ?? []) if (i && TRACKERS.includes(i.tracker!)) factories.store.setIntake(id, i);
 	if (scenarios) factories.store.setScenarios(id, scenarios);
 	const back = pack.lookBack;
 	if (back && typeof back.since === "string" && [back.list, back.seen, back.dismissed].every(Array.isArray)) factories.store.setLookBack(id, back);

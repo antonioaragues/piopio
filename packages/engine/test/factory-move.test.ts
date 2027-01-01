@@ -229,6 +229,34 @@ test("what the server can't run stays on this Mac, and says why", async () => {
 	expect(s.mac.engine.factories.get(s.id).bind).toEqual([{ station: "implement", runtime: "ollama/none" }]);
 }, 60_000);
 
+test("a factory that takes Linear's issues moves once your server is connected to Linear, with what it saw there (56 FA-1)", async () => {
+	const s = await both();
+	const c = s.mac.client;
+	s.mac.engine.factories.update(s.id, { linear: { team: { id: "t1", name: "Engineering" }, label: "factory" } });
+	const seen = { tracker: "linear" as const, label: "Engineering, labeled factory", since: "2026-12-31T00:00:00.000Z", primed: true, entries: [] };
+	s.mac.engine.factories.store.setIntake(s.id, seen);
+	const review = async () => (await c.call<{ review: FactoryMoveReview }>("factories.move.review", { id: s.id, to: "server" })).review;
+	expect((await review()).needs).toContainEqual({ what: "linear", text: "It takes issues from Linear, and your server isn't connected to it. Connect Linear in Settings › Cloud › Apps for your server." });
+	const call = s.mac.engine.cloud.serverCall;
+	const room = (change: (said: Record<string, unknown>) => void) =>
+		(s.mac.engine.cloud.serverCall = (async (method: string, params: unknown) => {
+			const said = (await call(method, params)) as Record<string, unknown>;
+			if (method === "factories.room") change(said);
+			return said;
+		}) as typeof call);
+	// A server from before this says nothing of them.
+	room((said) => delete said.trackers);
+	expect((await review()).needs).toContainEqual({ what: "linear", text: "It takes issues from Linear, and your server needs an update to read them. Choose Update in Settings › Cloud." });
+	// Connected there (Settings › Cloud › Apps for your server).
+	room((said) => (said.trackers = ["linear"]));
+	expect((await review()).needs.map((n) => n.what)).not.toContain("linear");
+	await c.call("factories.move", { id: s.id, to: "server", trust: true });
+	await s.settled((f) => f.place === "server" && !f.move);
+	expect(s.there.engine.factories.get(s.id).sources?.linear).toMatchObject({ team: { id: "t1" }, label: "factory" });
+	expect(s.there.engine.factories.store.intake(s.id, "linear")).toMatchObject({ tracker: "linear", since: seen.since, primed: true });
+	s.mac.engine.cloud.serverCall = call;
+});
+
 test("a server that doesn't answer: what it last said, nothing started here, and Start Again when you say so", async () => {
 	const s = await both();
 	const c = s.mac.client;

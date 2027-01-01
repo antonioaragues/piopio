@@ -39,6 +39,8 @@ struct FactorySetupView: View {
     @State private var boards: [FactoriesBoardsResult.Board]?
     @State private var boardsError: String?
     @State private var readingBoards = false
+    /// For one on your server: the apps it's connected to there (Settings › Cloud › Apps for your server).
+    @State private var serverApps: [ConnectorsCloudAppsResult.App]?
     /// Linear and Jira as sources (SF32): which are on, and each one's settings, kept while it's off.
     @State private var trackersOn: Set<FactoryTracker> = []
     @State private var trackers: [FactoryTracker: FactoryTrackerSource] = [:]
@@ -260,6 +262,7 @@ struct FactorySetupView: View {
             .frame(width: 480)
         }
         .task { await engine.loadConnectors() }
+        .task { if factory.place == .server { serverApps = try? await engine.cloudApps() } }
         .task { if engine.automations.isEmpty { await engine.loadAutomations() } }
         .sheet(isPresented: $activating) {
             FactoryActivateSheet(engine: engine, factory: factory) { left in
@@ -739,9 +742,13 @@ struct FactorySetupView: View {
         let on = trackersOn.contains(t)
         let connector = engine.connectors.first { $0.id == FactoryIssues.connector(t) }
         let account = connector?.accounts.first { trackers[t]?.account == nil || $0.id == trackers[t]?.account }
-        if factory.place == .server {
-            limitRow(name, note: "not on your server yet") { EmptyView() }
-        } else if account == nil || account?.problem != nil {
+        let onServer = factory.place == .server
+        let there = serverApps?.contains { $0.connector == FactoryIssues.connector(t) } ?? false
+        if onServer, !there, !on {
+            limitRow(name, note: serverApps == nil ? "Reading your server's apps…" : "Connect \(t == .jira ? "Atlassian" : name) for your server to use its issues") {
+                Button("Cloud Settings…") { openSettings(.cloud) }.buttonStyle(PillStyle(kind: .toolbar)).disabled(serverApps == nil)
+            }
+        } else if !onServer, account == nil || account?.problem != nil {
             limitRow(name, note: on ? "your sign-in ended" : "Sign in to use its issues") {
                 HStack(spacing: 8) {
                     Button("Sign In…") { signingIn = connector }.buttonStyle(PillStyle(kind: .toolbar)).disabled(connector == nil).accessibilityLabel("Sign in to \(name)")

@@ -358,6 +358,38 @@ export class ConnectorHub {
 	}
 
 	/** MCP apps: the server's own sign-in, then its tools and who signed in. */
+	/** Apps a Piopio Server takes a sign-in for from the Mac (`adoptMcp`): MCP ones that register their own client. */
+	static readonly FOR_SERVER = ["linear", "atlassian"] as const;
+
+	/**
+	 * A sign-in made on the Mac for this server (docs/spec/33, 56 FA-1): kept as this engine's own, as if made here. Its
+	 * OAuth state carries the client the app's server registered, so tokens are refreshed here as on the Mac.
+	 */
+	async adoptMcp(connector: string, state: McpOAuthState): Promise<Account> {
+		const def = this.definition(connector);
+		if (!def || !isMcp(def) || def.mcp.client || def.mcp.signIn === "token" || !(ConnectorHub.FOR_SERVER as readonly string[]).includes(connector)) throw new Error(`${def?.name ?? connector} can't be connected for your server yet.`);
+		if (!state?.tokens?.access_token) throw new Error(`${def.name}'s sign-in came without its tokens.`);
+		const io = memoryIO();
+		io.state = state;
+		const session = new McpAccount(def, def.mcp.url, { io, client: async () => undefined }, this.options.fetchImpl);
+		try {
+			const tools = toolInfos(def, await session.tools());
+			const who = (await def.mcp.identify?.(session.call, tools).catch(() => undefined)) ?? { id: "default", label: def.name };
+			const account: Account = { id: `${def.id}:${who.id}`, connector: def.id, label: who.label, addedAt: new Date().toISOString() };
+			await this.secrets.set(this.secretName(account.id), JSON.stringify(io.state ?? state));
+			await this.mcp.get(account.id)?.close();
+			this.mcp.delete(account.id);
+			this.state.accounts = [...this.state.accounts.filter((a) => a.id !== account.id), account];
+			this.state.tools = { ...this.state.tools, [def.id]: tools };
+			this.problems.delete(account.id);
+			this.save();
+			this.onChange?.();
+			return account;
+		} finally {
+			await session.close();
+		}
+	}
+
 	private async signInMcp(def: McpConnector, signal: AbortSignal, emit: (e: ProviderAuthEvent) => void): Promise<void> {
 		const byToken = def.mcp.signIn === "token";
 		if (byToken) emit({ type: "progress", message: `Connecting with your ${def.name} sign-in…` });

@@ -693,7 +693,7 @@ export class CloudLink {
 	private async apps(method: "GET" | "POST" | "DELETE", path = "", body?: unknown): Promise<Response> {
 		const config = this.config();
 		if (!config) throw new EngineError("INVALID", "No cloud is connected. Connect one in Settings › Cloud.");
-		if (config.kind === "server") throw new EngineError("INVALID", "Your own server connects apps on its own: not from here yet.");
+		if (config.kind === "server") throw new EngineError("INVALID", "Your own server keeps its apps as its own accounts.");
 		const res = await this.transport().fetch(`${config.url}/v1/connectors${path}`, {
 			method,
 			headers: { authorization: `Bearer ${await this.token()}`, ...(body ? { "content-type": "application/json" } : {}) },
@@ -762,6 +762,11 @@ export class CloudLink {
 	}
 
 	async cloudApps(): Promise<Result<"connectors.cloudApps">> {
+		// Your own server keeps them as its engine's own accounts (56 FA-1).
+		if (this.config()?.kind === "server") {
+			const { connectors } = await this.serverCall<Result<"connectors.list">>("connectors.list", {});
+			return { apps: connectors.flatMap((c) => c.accounts.map((a) => ({ id: a.id, connector: c.id, name: c.name, account: a.label, tools: c.capabilities.reduce((n, g) => n + g.tools.length, 0) }))) };
+		}
 		const res = await this.apps("GET");
 		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud answered ${res.status}.`);
 		return (await res.json()) as Result<"connectors.cloudApps">;
@@ -769,11 +774,13 @@ export class CloudLink {
 
 	/** An app signed in for the cloud: its record and OAuth state go to the Worker, nothing stays here. */
 	async addCloudApp(app: unknown, state: unknown): Promise<void> {
+		if (this.config()?.kind === "server") return void (await this.serverCall("connectors.adopt", { connector: (app as { connector: string }).connector, state }));
 		const res = await this.apps("POST", "", { app, state });
 		if (!res.ok) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud didn't take it (${res.status}: ${(await res.text()).slice(0, 200)}).`);
 	}
 
 	async removeCloudApp(id: string): Promise<void> {
+		if (this.config()?.kind === "server") return void (await this.serverCall("connectors.disconnect", { accountId: id }));
 		const res = await this.apps("DELETE", `/${encodeURIComponent(id)}`);
 		if (!res.ok && res.status !== 404) throw new EngineError("ENGINE_UNAVAILABLE", `Your cloud answered ${res.status}.`);
 	}

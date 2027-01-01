@@ -1000,7 +1000,17 @@ doesn't run on a server. How it will is in §17.
   tracker's is, Stop holds it, a trial makes none. It needs GitHub's `project` permission: Piopio's own sign-in asks for
   it now, and without it GitHub's answer becomes how to give it (`gh auth refresh -s project` for the GitHub CLI's).
   Tested against a fake GitHub only.
-- Still to build in FA-1: Linear, Jira and automations for a factory on the server.
+- **Linear and Jira on your server** (2027-01-01, as the user approved it): Settings › Cloud › **Apps for your server**
+  (the same row as a Worker's Apps for cloud agents, with Linear and Atlassian only). The sign-in runs on the Mac, as for
+  a Worker, and its OAuth state goes to the server's `connectors.adopt`, which keeps it as the server engine's own
+  account (`ConnectorHub.adoptMcp`): both register their own client, which the state carries, so the server refreshes
+  its tokens itself. 33 planned the callback on the server; the Mac's is what a Worker already uses. `factories.room`
+  says which trackers the server is signed in to; Move asks for the missing one, or an update from a server that says
+  nothing of them. A move carries Linear's and Jira's intakes with GitHub's, so what was seen isn't taken again as new.
+  `factories.tracker` takes a `factory`, so Setup's choices for one on the server come from the server's sign-in.
+  **Automations stay on the Mac** (the user, 2027-01-01): they run there, and moving them is 55's, not built.
+  Tested with a fake Linear MCP server and two engines; not with real Linear or Atlassian on a server.
+- Still to build in FA-1: automations for a factory on the server (after 55).
 
 ### FA-2, as it's built (from 2026-12-28)
 

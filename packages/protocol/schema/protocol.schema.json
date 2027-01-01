@@ -51122,6 +51122,9 @@
 				},
 				"account": {
 					"type": "string"
+				},
+				"factory": {
+					"type": "string"
 				}
 			}
 		},
@@ -67696,6 +67699,23 @@
 				"rules": {
 					"type": "boolean",
 					"description": "Its Review follows your rules (SF54)"
+				},
+				"trackers": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"type": "string",
+								"const": "linear"
+							},
+							{
+								"type": "string",
+								"const": "jira"
+							}
+						],
+						"title": "FactoryTracker"
+					},
+					"description": "Linear and Jira, each where the server is signed in: a factory that takes their issues can move there"
 				}
 			}
 		},
@@ -87682,6 +87702,42 @@
 			"properties": {
 				"loginId": {
 					"type": "string"
+				}
+			}
+		},
+		"connectors.adopt.params": {
+			"type": "object",
+			"required": [
+				"connector",
+				"state"
+			],
+			"properties": {
+				"connector": {
+					"type": "string"
+				},
+				"state": {}
+			}
+		},
+		"connectors.adopt.result": {
+			"type": "object",
+			"required": [
+				"account"
+			],
+			"properties": {
+				"account": {
+					"type": "object",
+					"required": [
+						"id",
+						"label"
+					],
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"label": {
+							"type": "string"
+						}
+					}
 				}
 			}
 		},
